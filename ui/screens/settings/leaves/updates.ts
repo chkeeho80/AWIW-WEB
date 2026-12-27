@@ -1,11 +1,12 @@
 // ⑤ New version: which version this is and whether a newer one waits, look for one, update and restart (its six
 // stages and how far it is), what happens to the work, looking by itself when AWIW starts (this browser's choice), the
-// last update and the release notes. The value is the one the shell watches too; this page only makes it read every 15 s.
+// last update and the release notes. Under it the Node.js AWIW runs on, looked for and changed apart from AWIW. The value is the one the shell watches too; this page only makes it read every 15 s.
 import { css, html } from 'lit';
 import '../../../parts/progress/progress.ts';
 import { appUpdates, applyUpdate, checkForUpdate, checkOnStart, rereadUpdates, setCheckOnStart, watchUpdatesClosely } from '../../../data/app-updates.ts';
+import { applyNode, checkNode, nodeUpdates } from '../../../data/node-updates.ts';
 import { choices } from '../../../parts/choices.ts';
-import { updatesView } from '../view.ts';
+import { nodeView, updatesView } from '../view.ts';
 import { Leaf, row } from '../rows.ts';
 import { locale, say, tr } from '../text.ts';
 
@@ -32,6 +33,7 @@ export class UpdatesPage extends Leaf {
     .stages [data-state=complete] { color: var(--color-ink-muted); } .stages [data-state=complete]::before { background: var(--color-ink-muted); }
     .stages [data-state=running] { color: var(--color-ink); } .stages [data-state=running]::before { background: var(--color-ink); }
     .stages [data-state=failed] { color: var(--color-danger); } .stages [data-state=failed]::before { background: var(--color-danger); }
+    .node { margin: 0 0 calc(var(--credit) * 10); }
     awiw-progress { margin-bottom: 18px; max-width: 600px; }
     .notes { max-width: calc(var(--credit) * 900); font-size: var(--font-size-credit-note); line-height: var(--line-height-body); color: var(--color-ink-muted); }
     .notes :is(p, ul) { margin: 4px 0; } .notes ul { padding-left: 18px; }
@@ -41,13 +43,24 @@ export class UpdatesPage extends Leaf {
 
   connectedCallback() {
     super.connectedCallback();
-    this.#watching = [appUpdates.subscribe(() => this.requestUpdate()), watchUpdatesClosely()];
+    this.#watching = [appUpdates.subscribe(() => this.requestUpdate()), nodeUpdates.subscribe(() => this.requestUpdate()), watchUpdatesClosely()];
   }
   disconnectedCallback() { super.disconnectedCallback(); for (const stop of this.#watching) stop(); }
 
   #onStart(on: boolean) {
     if (!setCheckOnStart(on)) this.context.toast(tr('scaleNotSaved'), { kind: 'error' });
     this.requestUpdate();
+  }
+
+  #node() {
+    const view = nodeView({ value: nodeUpdates.get() });
+    return row('Node.js', html`<p class="node" role="status">${view.current ?? ''}${view.next ? html` <span aria-hidden="true">→</span> <b>${view.next}</b>` : ''}${view.status
+        ? html` <span class="dim">${say(view.status)}${view.percent === null ? '' : ` ${tr('percent', { percent: view.percent })}`}</span>` : ''}</p>
+      ${view.problem ? html`<p class="warn" role="alert">${say(view.problem)}</p>` : ''}
+      ${view.look || view.apply ? html`<div class="line">
+        ${view.look ? html`<button type="button" class="act" data-action="node-check" ?disabled=${view.look.disabled} @click=${() => void checkNode()}>${tr('look')}</button>` : ''}
+        ${view.apply ? html`<button type="button" class="act main" data-action="node-apply" ?disabled=${view.apply.disabled} @click=${() => void applyNode()}>${tr('nodeApply')}</button>` : ''}</div>` : ''}`,
+      `${tr('nodeNote')}${view.busy ? ' ' + tr('nodeBusy') : ''}`);
   }
 
   render() {
@@ -72,6 +85,7 @@ export class UpdatesPage extends Leaf {
           ${view.reload ? html`<button type="button" class="act" data-action="reload" @click=${() => location.reload()}>${tr('reload')}</button>` : ''}
           <button type="button" class="act" data-action="tasks" @click=${() => this.context.navigate('tasks', 'all')}>${tr('seeTasks')}</button></div>`,
         `${tr('updateNote')}${owned.length ? ' ' + tr('updateComfy', { names: owned.join(', ') }) : ''} ${tr('updateFallback')}`)}
+      ${this.#node()}
       ${row(tr('onStart'), html`${choices({ label: tr('onStart'), value: view.checkOnStart ? 'look' : 'skip', size: 'large', onPick: id => this.#onStart(id === 'look'),
         options: [{ id: 'look', label: tr('look') }, { id: 'skip', label: tr('doNotLook') }] })}`, tr('onStartNote'))}
       ${row(tr('lastUpdate'), view.outcome ? html`${view.outcome.version ?? '—'} <span class="dim">${moment(view.outcome.startedAt)} · ${say(view.outcome.result)}</span>` : html`<span class="dim">${tr('noHistory')}</span>`, null, 'fact')}

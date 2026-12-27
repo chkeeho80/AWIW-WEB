@@ -32,3 +32,12 @@ If the power fails in the middle of replacing files, the records and backups sta
 ## For publishers
 
 Match the package version to the release tag. Stage the reviewed product changes, run `node scripts/build-update-source.mjs`, and stage the generated `resources/app-update-source-files.json` (paths, sizes and SHA-256 of the source files). Rebuild it whenever a product file changes. Check `resources/app-update-contract.json` for the protocol, data epoch and Node major version (Node 24). Updates download the source ZIP of the pinned commit over HTTPS; there is no separate publisher signature. Test the actual release before publishing it. See [Release notes](releases.en.md) for what changed in each version.
+
+## Updating Node.js by itself
+
+Node.js is the program AWIW runs on. So that a security fix does not wait for a new AWIW, the **Node.js** line under **Settings › New version** updates it on its own. This works in installations that use the Node.js prepared by `start.cmd`.
+
+- Only newer versions of the same major (26 now) are offered. A new major comes with an AWIW made for it.
+- With **When AWIW starts: Look for a new version** on, opening Settings reads the version list of nodejs.org at most once a day. Nothing about this computer is sent.
+- **Get it and restart** downloads from nodejs.org, compares the official SHA-256, starts AWIW once on empty data as a trial, then closes AWIW and starts it again. ComfyUI started by AWIW restarts too.
+- If AWIW does not start with the new version, the one before is put back and Settings says so.

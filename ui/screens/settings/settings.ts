@@ -8,6 +8,7 @@ import { controls } from '../../parts/controls.ts';
 import { aiConnections, remoteConnection } from '../../data/ai-connections.ts';
 import { chooseLanguage } from '../../data/app-language.ts';
 import { appUpdates } from '../../data/app-updates.ts';
+import { nodeUpdates } from '../../data/node-updates.ts';
 import { civitaiSettings } from '../../data/civitai-settings.ts';
 import { downloadSettings, saveDownloads } from '../../data/download-settings.ts';
 import { failureOf } from '../../data/live.ts';
@@ -76,7 +77,7 @@ export class Settings extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     const redraw = () => this.requestUpdate();
-    this.#watching = [aiConnections, remoteConnection, civitaiSettings, youtubeStatus, downloadSettings, appUpdates, storageCleanup].map(live => (live as { subscribe(watch: () => void): () => void }).subscribe(redraw));
+    this.#watching = [aiConnections, remoteConnection, civitaiSettings, youtubeStatus, downloadSettings, appUpdates, nodeUpdates, storageCleanup].map(live => (live as { subscribe(watch: () => void): () => void }).subscribe(redraw));
     for (const event of ['awiw:languagechange', 'awiw:uiscalechange']) {
       window.addEventListener(event, redraw);
       this.#watching.push(() => window.removeEventListener(event, redraw));
@@ -137,7 +138,7 @@ export class Settings extends LitElement {
     const updates = appUpdates.get(), prefs = this.context.screen, open = this.#place.open;
     const groups = linesOf({ screen: screenView({ scale: prefs.scale(), locale: getLocale() === 'ko' ? 'ko' : 'en', reducedMotion: prefs.reducedMotion(), motionNotSaved: this.#motionNotSaved }),
       ai: aiConnections.get(), remote: remoteConnection.get(), civitai: civitaiSettings.get(), youtube: youtubeStatus.get(),
-      downloads: downloadSettings.get(), updates: { data: updates.data, error: updates.error }, storage: storageCleanup.get() });
+      downloads: downloadSettings.get(), updates: { data: updates.data, error: updates.error }, node: nodeUpdates.get(), storage: storageCleanup.get() });
     const lines = groups.flat();
     return html`<nav aria-label=${tr('title')}>${groups.map(group => html`<div class="g">${group.map(line => this.#line(line, lines.indexOf(line)))}</div>`)}</nav>
       <div class="pane">${open ? this.#title(lines.find(line => line.id === lineOfItem(open))!) : ''}<div class="in">${this.#page ?? nothing}</div></div>

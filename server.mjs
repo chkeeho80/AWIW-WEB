@@ -94,6 +94,7 @@ import { createHttpLifecycle } from './backend/http-lifecycle.mjs';
 import { requestJsonBodyLimit } from './backend/request-body-policy.mjs';
 import { createAppRuntime } from './backend/app-runtime.mjs';
 import { createAppUpdates } from './backend/app-updates.mjs';
+import { createNodeUpdates } from './backend/node-updates.mjs';
 import { createExecutionEnvironmentManager } from './backend/execution-environments.mjs';
 import { createComfyExecutionAdapter } from './backend/comfy-execution-adapter.mjs';
 import { createComfyEnvironmentMigration } from './backend/comfy-environment-migration.mjs';
@@ -221,7 +222,7 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','storageCleanup','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeAnalytics','youtube',
+const appCloseOrder = ['httpStop','storageCleanup','requestProducersStop','appUpdates','nodeUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'musicAi','promptAi','characterStudio','composerWorks','reminique','memoryHistory','library','activity'];
@@ -703,7 +704,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   for(const data of imageRemix.activityJobs())activity.capture({kind:'image-remix',data,imported:true});
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});
-  let activeMutations=0,appUpdates;
+  let activeMutations=0,appUpdates,nodeUpdates;
   const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptAi,musicAi,voice,videoIdeas,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
   const runtimeControl=createAppRuntime({...runtimeOptions,getActiveTasks:async()=>{
     const tasks=await runtimeOptions.getActiveTasks();
@@ -716,9 +717,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(editVideo.busy())tasks.push({id:'edit-video',action:'video-edit',status:'running',titleEn:'Editing video',titleKo:'영상 편집 처리 중'});
     if(directorCanvas.busy())tasks.push({id:'director-canvas',action:'film',status:'running',titleEn:'Director canvas',titleKo:'디렉터 캔버스'});
     if(appUpdates?.busy())tasks.push({id:'app-update-preparation',action:'update',status:'running',titleEn:'Preparing an AWIW update',titleKo:'AWIW 업데이트 준비 중'});
+    if(nodeUpdates?.busy())tasks.push({id:'node-update-preparation',action:'update',status:'running',titleEn:'Preparing a new Node.js',titleKo:'새 Node.js 준비 중'});
     return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
   }});
   appUpdates=await start('appUpdates',createAppUpdates,{appRoot:resolve(appRoot),dataDir:resolve(dataDir),runtime:runtimeControl});
+  nodeUpdates=await start('nodeUpdates',createNodeUpdates,{appRoot:resolve(appRoot),runtime:runtimeControl});
   let operationTools;
   const getOperationTools=()=>{
     if(!operationTools){const address=server.address();if(!address||typeof address!=='object')throw failure(503,'Start the local application first.');
@@ -758,7 +761,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     isBusy:()=>Boolean(comfy.hasActiveJobs?.())||(voice.loaded&&Boolean(voice.isBusy?.()))||(editVideo.loaded&&Boolean(editVideo.busy?.()))
       ||civitai.jobs().some(job=>['queued','running'].includes(job.status))||Boolean(library.isForegroundBusy?.()),
     cacheUse:{'civitai-media':()=>civitai.mediaUse()},cacheSaved:{'civitai-media':()=>civitai.savedMedia()},activityRows:activity.store});
-  const services=[storageCleanup,reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[storageCleanup,reminique,editVideo,appUpdates,nodeUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
@@ -815,7 +818,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(mutation&&runtimeControl.updateMaintenance)throw failure(503,'AWIW is checking the replacement version before accepting changes.');
         if(mutation&&runtimeControl.state!=='running'&&!pathname.startsWith('/api/app/runtime'))throw failure(503,'The local server is preparing to stop, update or restart.');
         // Cover uploads and generation preparation before their owner has a job.
-        if(mutation&&!pathname.startsWith('/api/app/runtime')&&!pathname.startsWith('/api/app/updates')){activeMutations++;activeMutation=true;}
+        if(mutation&&!pathname.startsWith('/api/app/')){activeMutations++;activeMutation=true;}
         const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
         if (mutation && !pathname.startsWith('/api/reminique/') && !pathname.startsWith('/api/app/')) yieldDream?.();
         signal.throwIfAborted();

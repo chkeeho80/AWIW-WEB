@@ -1,4 +1,4 @@
-﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage, [ValidateSet('launching','first-run','recovery')][string]$PreparationMode = 'first-run')
+﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [int]$AfterProcess, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage, [ValidateSet('launching','first-run','recovery')][string]$PreparationMode = 'first-run')
 
 $ErrorActionPreference = 'Stop'
 $launcherScriptRoot = $PSScriptRoot
@@ -172,7 +172,17 @@ function Get-AwiwLaunchNode([string]$workspace, [string]$logPath) {
         'ARM64' { 'arm64' }
         default { throw 'AWIW automatic startup requires Windows x64 or ARM64.' }
     }
-    try { return Get-AwiwManagedNode -AppRoot $workspace -Architecture $architecture }
+    Enter-AwiwNodeTrial $workspace $architecture
+    try {
+        try { return Get-AwiwManagedNode -AppRoot $workspace -Architecture $architecture }
+        catch {
+            # A Node chosen in Settings whose files are gone or damaged: go on with the one before it.
+            $chosen = Read-AwiwNodeChoice $workspace $architecture
+            if (-not $chosen -or -not $chosen.current) { throw }
+            Undo-AwiwNodeChoice $workspace $architecture $_.Exception.Message
+            return Get-AwiwManagedNode -AppRoot $workspace -Architecture $architecture
+        }
+    }
     catch { throw ("AWIW could not prepare its app-owned Node runtime. Check your connection and available space, then run start.cmd again. Your system Node.js and settings were not changed.`r`n" + $_.Exception.Message + "`r`nLogs: " + $logPath) }
 }
 
@@ -300,8 +310,20 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
     return $context.Node
 }
 
+# End the AWIW this launcher started and has given up on: its server first closes its files, then the port is free.
+function Stop-AwiwLaunch($launcher) {
+    if (-not $launcher -or $launcher.HasExited) { return }
+    $children = @(Get-CimInstance Win32_Process -Filter ('ParentProcessId=' + $launcher.Id) | ForEach-Object { $_.ProcessId })
+    $launcher.Kill()
+    foreach ($id in $children) {
+        $child = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if ($child -and -not $child.WaitForExit(30000)) { $child.Kill() }
+    }
+}
+
 function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$DeferRepair) {
     $workspace = Split-Path -Parent $launcherScriptRoot
+    $trial = $false; $launcher = $null
     # Check before Node import/probing or automatic dependency preparation can
     # execute a partially replaced application after an interrupted update.
     Assert-AwiwUpdateReady $workspace
@@ -328,7 +350,9 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
         $probeOut = Join-Path $logPath ('launch-check-' + $PID + '.out.log')
         $probeErr = Join-Path $logPath ('launch-check-' + $PID + '.err.log')
         $context = Get-AwiwLaunchNode $workspace $logPath
-        $node = Confirm-AwiwLaunchNode $context $workspace $probeOut $probeErr -DeferRepair:$DeferRepair
+        # The first start with a Node chosen in Settings: whatever stops it puts the one before back (the catch below).
+        $trial = $context.Managed -and (Test-AwiwNodeTrial $workspace $context.Architecture)
+        $node = Confirm-AwiwLaunchNode $context $workspace $probeOut $probeErr -DeferRepair:($DeferRepair -or $trial)
         Send-AwiwLaunchProgress 'dependencies' 'complete'
         Send-AwiwLaunchProgress 'app' 'running'
 
@@ -348,7 +372,7 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
             throw
         }
         $lockPath = Join-Path $logPath 'app-server.lock'
-        for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        for ($attempt = 0; $attempt -lt $(if ($trial) { 240 } else { 60 }); $attempt++) {
             $launcher.Refresh()
             if ($launcher.HasExited) {
                 if ($launcher.ExitCode -ne 0) { throw ('AWIW could not start. See ' + $launchErr) }
@@ -358,13 +382,21 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
                 $owner = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
                 if ($owner.projectRoot -eq $workspace -and $owner.supervisorId) {
                     $status = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $owner.port + '/api/app/runtime') -TimeoutSec 1
-                    if ($status.managed -and $status.supervisorId -eq $owner.supervisorId) { return }
+                    if ($status.managed -and $status.supervisorId -eq $owner.supervisorId) {
+                        if ($trial) { Complete-AwiwNodeTrial $workspace $context.Architecture }
+                        return
+                    }
                 }
             } catch { }
             Start-Sleep -Milliseconds 500
         }
         throw ('AWIW is taking longer than expected to start. See the server logs in ' + $logPath)
     } catch {
+        if ($trial) {
+            Stop-AwiwLaunch $launcher
+            Undo-AwiwNodeChoice $workspace $context.Architecture $_.Exception.Message
+            return Start-AwiwApplication @PSBoundParameters
+        }
         if ($DeferRepair) { throw }
         if ($PreparationWorker -and $script:AwiwPreparationState) {
             $script:AwiwPreparationState.status = 'failed'
@@ -451,6 +483,11 @@ if ($MyInvocation.InvocationName -ne '.') {
             exit 1
         }
     } elseif ($CreateShortcutOnly -or $NoBrowser) {
+        # AWIW asked to be started again with another Node: wait until it has closed.
+        if ($AfterProcess) {
+            $closing = Get-Process -Id $AfterProcess -ErrorAction SilentlyContinue
+            if ($closing) { $null = $closing.WaitForExit(120000) }
+        }
         Start-AwiwApplication -CreateShortcutOnly:$CreateShortcutOnly -NoBrowser:$NoBrowser
     } else {
         . (Join-Path $launcherScriptRoot 'first-run-preparation.ps1')

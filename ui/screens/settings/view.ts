@@ -2,6 +2,7 @@
 // No document, clock or server here: the drawing reads these results and never weighs a condition again.
 import type { Reading } from '../../data/live.ts';
 import type { UpdatesValue } from '../../data/app-updates.ts';
+import type { NodeReading, NodeUpdates } from '../../data/node-updates.ts';
 import type { AiConnections, AppRuntime, AppUpdates, CivitaiSettings, ContentRatings, DownloadSettings, Locale, RatingLevel, RemoteConnection,
   ResourceProfile, StorageCleanup, YoutubeStatus } from '../../data/settings-types.ts';
 import type { Phrase } from '../../text/phrase.ts';
@@ -19,7 +20,7 @@ export type Line = { id: LineId; name: Phrase; entries: Entry[]; choice: { value
 type LinesInput = {
   screen: ReturnType<typeof screenView>;
   ai: Reading<AiConnections>; remote: Reading<RemoteConnection>; civitai: Reading<CivitaiSettings>; youtube: Reading<YoutubeStatus>;
-  downloads: Reading<DownloadSettings>; updates: Reading<AppUpdates>; storage: Reading<StorageCleanup>;
+  downloads: Reading<DownloadSettings>; updates: Reading<AppUpdates>; node: Reading<NodeUpdates>; storage: Reading<StorageCleanup>;
 };
 
 const say = (key: string, values?: Phrase['values']): Phrase => values ? { key, values } : { key };
@@ -38,7 +39,7 @@ const sum = (items: readonly { bytes: number }[]) => items.reduce((total, item) 
 const storedBytes = (data: StorageCleanup) => sum([...data.caches, ...data.logs, ...data.copies]);
 
 export function linesOf(input: LinesInput): Line[][] {
-  const { screen, updates } = input;
+  const { screen, updates } = input, node = input.node.data;
   const entry = (id: ItemId, state: { tone: Tone; word: Phrase; status: Phrase | null }): Entry => ({ id, href: hrefOf(id), ...state });
   /** An AI always stands as its name; how it is comes beside it only when something is wrong. */
   const named = <T,>(id: ItemId, reading: Reading<T>, state: (data: T) => [Tone, Phrase]): Entry => {
@@ -54,7 +55,8 @@ export function linesOf(input: LinesInput): Line[][] {
     line('motion', [], { choice: { value: screen.motion.value, options: [{ id: 'full', label: say('motionFull') }, { id: 'less', label: say('motionLess') }] }, note: screen.motion.notSaved ? say('motionNotSaved') : null, bad: screen.motion.notSaved }),
     line('server', [entry('home', from(updates, () => ({ tone: 'ok', word: say('serverOn') })))]),
     line('version', [entry('updates', from(updates, data => ({ tone: 'ok', word: say('versionOf', { version: data.current.version }) })))], { note: updates.error || !updates.data ? null
-      : updates.data.available ? say('statusUpdateReady', { version: updates.data.release?.version ?? '' }) : updates.data.status === 'error' ? say('statusUpdateUnchecked') : null }),
+      : updates.data.available ? say('statusUpdateReady', { version: updates.data.release?.version ?? '' }) : updates.data.status === 'error' ? say('statusUpdateUnchecked')
+      : node?.supported && node.latest?.security && node.latest.version !== node.failed?.version ? say('statusNodeSecurity', { version: node.latest.version }) : null }),
     line('storage', [entry('storage', from(input.storage, data => ({ tone: 'ok', word: say('bytesOf', { bytes: storedBytes(data) }) })))],
       { note: !input.storage.error && input.storage.data?.trash.batches.length ? say('statusTrash', { bytes: sum(input.storage.data.trash.batches) }) : null }),
   ], [
@@ -189,6 +191,24 @@ export function updatesView({ value, checkOnStart }: { value: UpdatesValue; chec
     outcome: operation && ['succeeded', 'rolled-back', 'failed'].includes(operation.status)
       ? { version: operation.version ?? null, startedAt: operation.startedAt ?? null, result: say(succeeded && operation.recovery?.pending ? 'outcomeReconnect' : `outcome-${operation.status}`) } : null,
     checkOnStart,
+  };
+}
+
+/** The Node.js AWIW runs on: what is so now, what went wrong last, and whether it can be looked for or changed. */
+const NODE_ERRORS = ['node_site_failed', 'node_trial_failed', 'runtime_busy'];
+export function nodeView({ value }: { value: NodeReading }) {
+  const { data } = value, latest = data?.latest ?? null, moving = Boolean(value.awaiting) || data?.status === 'preparing' || data?.status === 'restarting';
+  const looking = data?.status === 'checking', phase = data?.progress?.phase, total = data?.progress?.total ?? -1, problem = value.error ?? data?.error ?? null;
+  const status = !data ? say(value.error ? 'nodeUnread' : 'reading') : moving ? data.status === 'preparing' ? say(phase === 'downloading' ? 'nodeDownloading' : phase === 'trying' ? 'nodeTrying' : 'nodeChecking') : say('nodeRestarting')
+    : !data.supported ? say('nodeUnsupported') : looking ? say('nodeLooking') : latest ? say(latest.security ? 'nodeSecurity' : 'nodeNewer') : value.changed ? say('nodeChanged') : data.checkedAt ? say('nodeNewest') : null;
+  return {
+    current: data?.current ?? null, next: !data?.supported ? null : value.awaiting?.version ?? latest?.version ?? null, status,
+    percent: moving && phase === 'downloading' && total > 0 ? Math.floor(data!.progress!.received / total * 100) : null,
+    problem: moving || !data?.supported ? null : problem ? say(NODE_ERRORS.includes(problem.code ?? '') ? `nodeError-${problem.code}` : 'nodeError')
+      : data.failed ? say('nodeFailed', { version: data.failed.version }) : null,
+    look: Boolean(data?.supported) && !moving ? { disabled: looking } : null,
+    apply: data?.supported && latest && !moving ? { disabled: looking || !data.canApply } : null,
+    busy: Boolean(latest && data?.supported && !moving && data.activeTaskCount),
   };
 }
 

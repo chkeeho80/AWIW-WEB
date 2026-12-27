@@ -6,18 +6,100 @@ function Send-AwiwNodeProgress([string]$Phase, [long]$ReceivedBytes = 0, [long]$
     if ($callback -and $callback.Value) { try { $null = & $callback.Value $Phase $ReceivedBytes $TotalBytes } catch { } }
 }
 
-function Get-AwiwManagedNodeSpec([string]$Architecture) {
+# Settings can put a newer Node of the same major in place of the one named here (backend/node-updates.mjs writes the
+# choice). `trying` is the first start with it: it is kept once AWIW answers, and undone when it does not.
+function Get-AwiwNodeChoicePath([string]$AppRoot) { return Join-Path ([System.IO.Path]::GetFullPath($AppRoot)) 'runtimes\node\chosen.json' }
+
+function Read-AwiwNodeChoice([string]$AppRoot, [string]$Architecture) {
+    if (-not $AppRoot) { return $null }
+    $path = Get-AwiwNodeChoicePath $AppRoot
+    if (-not [System.IO.File]::Exists($path)) { return $null }
+    try {
+        $null = Assert-AwiwManagedNodePath $AppRoot $path
+        if (([System.IO.FileInfo]$path).Length -gt 8192) { return $null }
+        $choice = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
+    } catch { return $null }
+    if ($choice.schema -ne 1 -or $choice.architecture -cne $Architecture -or $choice.state -notin @('trying', 'good', 'undone')) { return $null }
+    foreach ($entry in @($choice.current, $choice.previous)) {
+        if ($entry -and ($entry.version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$' -or $entry.sha256 -cnotmatch '^[a-f0-9]{64}$')) { return $null }
+    }
+    return $choice
+}
+
+function Write-AwiwNodeChoice([string]$AppRoot, $Choice) {
+    $path = Get-AwiwNodeChoicePath $AppRoot
+    $null = Assert-AwiwManagedNodePath $AppRoot $path -AllowMissing
+    $fresh = $path + '.' + [System.Guid]::NewGuid().ToString('N')
+    [System.IO.File]::WriteAllText($fresh, ($Choice | ConvertTo-Json -Compress -Depth 4), [System.Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $fresh -Destination $path -Force
+}
+
+function Test-AwiwNodeTrial([string]$AppRoot, [string]$Architecture) {
+    $choice = Read-AwiwNodeChoice $AppRoot $Architecture
+    return [bool]($choice -and $choice.state -eq 'trying' -and $choice.launcher -eq $PID)
+}
+
+# Before a start: this launcher takes the trial. A trial whose launcher is gone never finished starting, so it is undone.
+function Enter-AwiwNodeTrial([string]$AppRoot, [string]$Architecture) {
+    $choice = Read-AwiwNodeChoice $AppRoot $Architecture
+    if (-not $choice -or $choice.state -ne 'trying' -or $choice.launcher -eq $PID) { return }
+    if ($choice.launcher) {
+        $owner = Get-Process -Id $choice.launcher -ErrorAction SilentlyContinue
+        if ($owner -and $owner.ProcessName -in @('powershell', 'pwsh')) { return }
+        Undo-AwiwNodeChoice $AppRoot $Architecture 'AWIW did not finish starting with it.'
+        return
+    }
+    $choice.launcher = $PID
+    Write-AwiwNodeChoice $AppRoot $choice
+}
+
+function Undo-AwiwNodeChoice([string]$AppRoot, [string]$Architecture, [string]$Reason) {
+    $choice = Read-AwiwNodeChoice $AppRoot $Architecture
+    if (-not $choice -or -not $choice.current) { return }
+    $choice.failed = [pscustomobject]@{ version = $choice.current.version; reason = $Reason.Substring(0, [Math]::Min(600, $Reason.Length)); at = [System.DateTime]::UtcNow.ToString('o') }
+    $choice.current = $choice.previous; $choice.previous = $null; $choice.launcher = $null
+    $choice.state = $(if ($choice.current) { 'good' } else { 'undone' })
+    Write-AwiwNodeChoice $AppRoot $choice
+}
+
+# AWIW answered under the new Node: keep it. The runtimes of the same major that nothing points at any more go; the one
+# named in this file stays, to go back to.
+function Complete-AwiwNodeTrial([string]$AppRoot, [string]$Architecture) {
+    $choice = Read-AwiwNodeChoice $AppRoot $Architecture
+    if (-not $choice -or $choice.state -ne 'trying') { return }
+    $choice.state = 'good'; $choice.previous = $null; $choice.launcher = $null; $choice.failed = $null
+    Write-AwiwNodeChoice $AppRoot $choice
+    $own = (Get-AwiwManagedNodeSpec -Architecture $Architecture).Version
+    $base = Join-Path ([System.IO.Path]::GetFullPath($AppRoot)) 'runtimes\node'
+    foreach ($folder in [System.IO.Directory]::GetDirectories($base)) {
+        $name = [System.IO.Path]::GetFileName($folder)
+        if ($name -notmatch '^\d+\.\d+\.\d+$' -or $name.Split('.')[0] -ne $own.Split('.')[0] -or $name -in @($own, $choice.current.version)) { continue }
+        try { Remove-AwiwManagedNodeFolder $AppRoot $folder } catch { }
+    }
+}
+
+function Get-AwiwManagedNodeSpec([string]$Architecture, [string]$AppRoot) {
     $version = '26.15.1'
     $hashes = @{
         x64 = 'd2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e'
         arm64 = '41319cc1ed09ff2ec785fcc23343867d03e9479c5ebed3546a7fa50fb220729a'
     }
     if (-not $hashes.ContainsKey($Architecture)) { throw 'AWIW supports dedicated Node.js on Windows x64 and arm64 only.' }
-    $directory = 'node-v' + $version + '-win-' + $Architecture
+    $sha256 = $hashes[$Architecture]
+    $choice = Read-AwiwNodeChoice $AppRoot $Architecture
+    # An app update may name a newer Node than the one chosen: the newer of the two runs.
+    if ($choice -and $choice.current -and ([version]$choice.current.version).Major -eq ([version]$version).Major -and [version]$choice.current.version -gt [version]$version) {
+        $version = $choice.current.version; $sha256 = $choice.current.sha256
+    }
+    return New-AwiwManagedNodeSpec $version $Architecture $sha256
+}
+
+function New-AwiwManagedNodeSpec([string]$Version, [string]$Architecture, [string]$Sha256) {
+    $directory = 'node-v' + $Version + '-win-' + $Architecture
     return [pscustomobject]@{
-        Version = $version; Architecture = $Architecture; DirectoryName = $directory
-        FileName = $directory + '.zip'; Uri = 'https://nodejs.org/dist/v' + $version + '/' + $directory + '.zip'
-        Sha256 = $hashes[$Architecture]
+        Version = $Version; Architecture = $Architecture; DirectoryName = $directory
+        FileName = $directory + '.zip'; Uri = 'https://nodejs.org/dist/v' + $Version + '/' + $directory + '.zip'
+        Sha256 = $Sha256
     }
 }
 
@@ -236,22 +318,26 @@ function Assert-AwiwManagedNodeRuntime([string]$AppRoot, [string]$RuntimeRoot, $
 
 function Remove-AwiwManagedNodeStage([string]$AppRoot, [string]$StagePath) {
     # Only this invocation's new, randomly named staging directory is removable.
-    $null = Assert-AwiwManagedNodePath $AppRoot $StagePath
     if ([System.IO.Path]::GetFileName($StagePath) -notmatch '^\.stage-node-[0-9a-f]{32}$') { throw 'The Node.js staging directory name is invalid.' }
-    $pending = [System.Collections.Generic.Queue[string]]::new(); $pending.Enqueue($StagePath)
+    Remove-AwiwManagedNodeFolder $AppRoot $StagePath
+}
+
+function Remove-AwiwManagedNodeFolder([string]$AppRoot, [string]$Path) {
+    $null = Assert-AwiwManagedNodePath $AppRoot $Path
+    $pending = [System.Collections.Generic.Queue[string]]::new(); $pending.Enqueue($Path)
     while ($pending.Count) {
         foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($pending.Dequeue())) {
             $null = Assert-AwiwManagedNodePath $AppRoot $entry
             if ([System.IO.Directory]::Exists($entry)) { $pending.Enqueue($entry) }
         }
     }
-    [System.IO.Directory]::Delete($StagePath, $true)
+    [System.IO.Directory]::Delete($Path, $true)
 }
 
-function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture) {
+function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture, $Spec) {
     $app = [System.IO.Path]::GetFullPath($AppRoot).TrimEnd([char[]]@('\', '/'))
     if (-not [System.IO.Directory]::Exists($app)) { throw 'The AWIW application folder is missing.' }
-    $spec = Get-AwiwManagedNodeSpec -Architecture $Architecture
+    if (-not $Spec) { $Spec = Get-AwiwManagedNodeSpec -Architecture $Architecture -AppRoot $app }
     $expectedName = 'node-v' + $spec.Version + '-win-' + $Architecture
     if ($Architecture -notin @('x64', 'arm64') -or $spec.Architecture -cne $Architecture -or $spec.Version -notmatch '^26\.\d+\.\d+$' -or $spec.FileName -cne $expectedName + '.zip' -or $spec.DirectoryName -cne $expectedName -or $spec.Sha256 -notmatch '^[a-f0-9]{64}$' -or $spec.Uri -cne 'https://nodejs.org/dist/v' + $spec.Version + '/' + $spec.FileName) {
         throw 'The dedicated Node.js distribution specification is invalid.'

@@ -344,7 +344,7 @@ function Get-AwiwPreparationRoute([string]$Workspace) {
             if ($marker -and $marker.workspace -and $marker.workspace -ine $workspacePath) { throw 'preparation-workspace-mismatch' }
         }
         $node = if ([IO.File]::Exists((Join-Path $workspacePath 'node\node.exe'))) { Join-Path $workspacePath 'node\node.exe' }
-            else { Join-Path $workspacePath ('runtimes\node\' + (Get-AwiwManagedNodeSpec 'x64').Version + '\x64\node.exe') }
+            else { Join-Path $workspacePath ('runtimes\node\' + (Get-AwiwManagedNodeSpec 'x64' $workspacePath).Version + '\x64\node.exe') }
         foreach ($path in @($node, (Join-Path $workspacePath 'node_modules\sharp\package.json'), (Join-Path $root 'main.py'), $python, (Join-Path $root 'venv\Lib\site-packages\torch\__init__.py'))) {
             Assert-AwiwPreparationPath $path
             if (-not [IO.File]::Exists($path)) { throw 'prepared-component-missing' }

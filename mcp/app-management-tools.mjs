@@ -234,6 +234,15 @@ export function createAppManagementTools(http) {
     z.strictObject({ releaseId: z.string().min(1).max(200).regex(/^[^\u0000-\u001f]+$/), version: z.string().min(1).max(80).regex(/^[0-9A-Za-z.+-]+$/), requestId: uuid }),
     input => ({ method: 'POST', path: '/api/app/updates/apply', body: { releaseId: input.releaseId, version: input.version, requestId: input.requestId } }), update,
     effect('app', 'update-apply', 'required', 'Install a new AWIW version and restart AWIW; this connection disconnects.'), { ...writes, destructiveHint: true }));
+  // Settings › New version › Node.js: the program AWIW runs on, changed apart from AWIW itself.
+  const node = value => Object.fromEntries(['current', 'supported', 'status', 'latest', 'checkedAt', 'error', 'failed', 'progress', 'canApply', 'activeTaskCount'].map(key => [key, value?.[key] ?? null]));
+  tools.push(tool('app_node_read', 'Node.js that AWIW runs on', 'Read the Node.js version AWIW runs on, the newer version of the same major the last look found (latest, with security true when it fixes security), whether it can be changed now (canApply), and failed when AWIW did not start with a version and went back. Looks for and changes nothing.',
+    z.strictObject({}), () => ({ path: '/api/app/node' }), node, effect('app', 'node-read', 'none', 'Read the Node.js version AWIW runs on.')));
+  tools.push(tool('app_node_check', 'Look for a new Node.js', 'Read the public version list of nodejs.org for a newer Node.js of the same major. Downloads and changes nothing.',
+    z.strictObject({}), () => ({ method: 'POST', path: '/api/app/node/check', body: {} }), node, effect('app', 'node-check', 'none', 'Look for a new Node.js.'), { ...writes, idempotentHint: true, openWorldHint: true }));
+  tools.push(tool('app_node_apply', 'Change to the new Node.js', 'Download the exact version awiw_app_node_read offers as latest from nodejs.org, check it, try AWIW with it, then close AWIW and start it again with it, once the person agreed. The person approves it in AWIW first. ComfyUI started by AWIW stops too and this connection disconnects. If AWIW does not start, the Node.js before is put back; read awiw_app_node_read afterwards.',
+    z.strictObject({ version: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/) }), input => ({ method: 'POST', path: '/api/app/node/apply', body: { version: input.version } }), node,
+    effect('app', 'node-apply', 'required', 'Download a new Node.js and restart AWIW with it; this connection disconnects.'), { ...writes, destructiveHint: true, openWorldHint: true }));
   const terminal = input => `${environmentRoute(input)}/terminal`;
   const consoleActions = [
     ['create', 'Open Comfy console session', { ...env, title: label.optional() }, 'create', []],

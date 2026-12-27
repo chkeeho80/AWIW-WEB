@@ -140,7 +140,7 @@ With full app use, the AI can do what you do on the screens. Some examples:
 - **ComfyUI:** start with AWIW, release model memory, read node changes, retry failed Model Hub downloads.
 - **Civitai:** browse Featured Images, your feeds and collections; reorder collections. Use `awiw_civitai_image_results_get` to look at the actual pictures.
 - **SYNAVIQUE:** read conversations, change the default model, read AI usage and check AI CLI updates. Sending messages and folder or permission settings stay on the screen.
-- **Settings → New version:** check for updates; installing needs your approval.
+- **Settings → New version:** check for updates; installing needs your approval. Node.js is checked and changed the same way.
 - **Reminique:** `awiw_reminique_context` reads a short summary of your creative patterns (see [SYNAVIQUE and Reminique](synavique.en.md#reminique)).
 
 Some things stay on the screen only: exporting and importing character packs, text signatures (they need the browser's fonts) and the filter presets in Edit → Image.

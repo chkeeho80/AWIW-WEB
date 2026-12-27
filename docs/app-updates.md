@@ -32,3 +32,12 @@ ComfyUI와 노드 업데이트는 따로 **ComfyUI › 업데이트**에서 해�
 ## 배포하는 사람을 위해
 
 패키지 버전과 릴리스 태그를 맞춰요. 검토한 제품 변경을 스테이징하고 `node scripts/build-update-source.mjs`를 실행한 뒤, 생성된 `resources/app-update-source-files.json`(소스 파일의 경로·크기·SHA-256)도 스테이징해요. 제품 파일이 바뀌면 다시 만들어요. `resources/app-update-contract.json`의 protocol, data epoch, Node 주 버전(Node 24)도 확인해요. 업데이트는 고정한 커밋의 소스 ZIP을 HTTPS로 받고, 별도의 배포자 서명은 없어요. 게시하기 전에 실제 릴리스로 시험해 보세요. 버전별 변경은 [릴리스 노트](releases.md)에 있어요.
+
+## Node.js만 올리기
+
+Node.js는 AWIW를 움직이는 프로그램이에요. 보안 수정이 나왔을 때 새 AWIW를 기다리지 않도록 **설정 › 새 버전**의 **Node.js** 줄에서 따로 올릴 수 있어요. `start.cmd`가 준비한 Node.js를 쓰는 설치에서만 돼요.
+
+- 같은 앞자리(지금은 26)의 새 버전만 보여요. 앞자리가 바뀌는 버전은 그에 맞춘 AWIW와 함께 와요.
+- **AWIW를 켤 때: 새 버전 확인**이 켜져 있으면 설정을 열 때 하루 한 번까지 nodejs.org의 버전 목록을 읽어요. 이 컴퓨터에 관한 내용은 보내지 않아요.
+- **받아서 다시 시작**을 누르면 nodejs.org에서 내려받아 공식 SHA-256과 맞춰 보고, 빈 데이터로 AWIW를 시험 삼아 켜 본 뒤 AWIW를 닫았다가 다시 켜요. AWIW가 켠 ComfyUI도 함께 꺼졌다 켜져요.
+- 새 버전으로 켜지지 않으면 앞의 버전으로 되돌려 다시 켜고, 설정에 그렇게 적어요.

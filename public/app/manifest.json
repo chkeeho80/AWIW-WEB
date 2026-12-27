@@ -1648,6 +1648,10 @@
       "sha256": "214303ba70c7a28c3e3ca1609f2b057c986d8931a2c00f27116a59f8babdbb8e"
     },
     {
+      "path": "ui/data/node-updates.ts",
+      "sha256": "3109c8f914638b5cdf87c87c5524a4c8cd057e17dfa36efcb7dbd20440de6e69"
+    },
+    {
       "path": "ui/data/pc-folders.ts",
       "sha256": "4bcf3dc7cc66ff08e0c1229c4d33465ffebfb01e48c9ac3d228ef94c42146f65"
     },
@@ -3457,7 +3461,7 @@
     },
     {
       "path": "ui/screens/settings/leaves/updates.ts",
-      "sha256": "044a318067b7dcd881f39ed713cdc7a161f0e1eb873e7b85b38e1cf2795dda60"
+      "sha256": "cc50d3f835a85c5d99521f942d3edf959bdb58b68ac055444c1aac4dae50f107"
     },
     {
       "path": "ui/screens/settings/route.ts",
@@ -3469,7 +3473,7 @@
     },
     {
       "path": "ui/screens/settings/settings.ts",
-      "sha256": "d550e83e2f6cde40ea93287a49bffc49087f045e90a167cb6fb631ef8b589669"
+      "sha256": "bfd1c9f566d35acafcf54b11d2b1a45ad58ccf5862c5a3e20a5a1548ad4f4c3c"
     },
     {
       "path": "ui/screens/settings/styles.ts",
@@ -3477,11 +3481,11 @@
     },
     {
       "path": "ui/screens/settings/text.ts",
-      "sha256": "7d44ce62339fcb4cbbd94f2729a43d67a67be450e6e84858063f5e9b200a21d2"
+      "sha256": "ce57de860399fc2e084339c387c8d2af21fd0fa7b69fc6fa9538dd516739d399"
     },
     {
       "path": "ui/screens/settings/view.ts",
-      "sha256": "144c7aa84a8359f7a91c901241160a864878bee99545ed789945592cfc26771d"
+      "sha256": "54c90e3142cd86e9c0ca446e8f70df6bae3a9bd5b4375d036b00210c2e484f91"
     },
     {
       "path": "ui/screens/settings/youtube/channel.ts",
@@ -3604,7 +3608,7 @@
     {
       "path": "public/app/app.js",
       "size": 252590,
-      "sha256": "1675dac3be65fd5ffca08a241df28e44d48431a2ffc9a8f4b15f5e0813faa2cd"
+      "sha256": "1f3569e0ed2db018c4617300d18621ed676a340cba6c37321586d74a424171fe"
     },
     {
       "path": "public/app/chunks/asset-picker-BQQYGSNK.js",
@@ -4347,9 +4351,9 @@
       "sha256": "11f27a870cd20fbc8f8e7f6f0123f2e39c52f88763a2419f2dd42819fcefff41"
     },
     {
-      "path": "public/app/chunks/settings-7GCCYUPI.js",
-      "size": 272358,
-      "sha256": "0e6d0b0b42605e640557f05a60f00573a03935f22c7b672e79f4d3cf38a9a904"
+      "path": "public/app/chunks/settings-MIJMARAC.js",
+      "size": 278322,
+      "sha256": "6010e12faac2cfb8fb30755e4fce4c41ea515eec816dd3290ae11bf314ec32c7"
     },
     {
       "path": "public/app/chunks/stage-U62GMLF3.js",
@@ -4484,7 +4488,7 @@
     "/ui/screens/library-videos/index.ts": "/public/app/chunks/library-videos-U5KHYS5K.js",
     "/ui/screens/records/index.ts": "/public/app/chunks/records-JZH7YEEQ.js",
     "/ui/screens/reminique/review-settings.ts": "/public/app/chunks/review-settings-X6FI54ZO.js",
-    "/ui/screens/settings/index.ts": "/public/app/chunks/settings-7GCCYUPI.js",
+    "/ui/screens/settings/index.ts": "/public/app/chunks/settings-MIJMARAC.js",
     "/ui/screens/synavique/index.ts": "/public/app/chunks/synavique-Y7PROEDE.js"
   }
 }

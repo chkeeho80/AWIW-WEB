@@ -121,24 +121,30 @@ export function createAppRuntime({ instanceId = randomUUID(), supervisorId, mana
 
   // Private owner boundary: the updates owner calls this only after its HTTP
   // acknowledgement has finished. There is deliberately no public /runtime/update.
-  async function requestUpdate(operationId) {
-    if (typeof operationId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(operationId)) throw fail(400, 'runtime_update_invalid', 'Use a valid update operation reference.');
+  async function closeFor(action, now, before, payload) {
     if (!canRestart) throw fail(409, 'runtime_update_unavailable', 'Update is available when AWIW is started with its launcher.');
     if (getUpdateMaintenance() === true) throw fail(409, 'runtime_update_verifying', 'The new application version is being verified.');
     if (reservation) throw fail(409, 'runtime_action_pending', 'A server action is already in progress.');
-    const current = { action: 'update', dispatched: false };
-    reservation = current; state = 'updating'; lastError = null;
+    const current = { action, dispatched: false };
+    reservation = current; state = now; lastError = null;
     try {
       const snapshot = await readSnapshot();
       if (snapshot.activeTaskCount) throw fail(409, 'runtime_busy', 'Finish or cancel active tasks before updating the application.');
+      await before();
       current.dispatched = true;
-      await requestAction('update', { operationId });
+      await requestAction(action, ...payload);
     } catch (error) {
       if (reservation === current) { reservation = null; state = 'running'; lastError = 'The update could not be started.'; }
       throw error;
     }
-    return { accepted: true, operationId, ...data() };
+    return { accepted: true, ...data() };
   }
+  async function requestUpdate(operationId) {
+    if (typeof operationId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(operationId)) throw fail(400, 'runtime_update_invalid', 'Use a valid update operation reference.');
+    return { operationId, ...await closeFor('update', 'updating', () => {}, [{ operationId }]) };
+  }
+  // The Node updater: AWIW closes for good, and the launcher that `before` started opens it again.
+  const requestRelaunch = before => closeFor('stop', 'restarting', before, []);
 
-  return { handle, snapshot: readSnapshot, requestUpdate, get state() { return state; }, get updateMaintenance() { return getUpdateMaintenance() === true; } };
+  return { handle, snapshot: readSnapshot, requestUpdate, requestRelaunch, get state() { return state; }, get updateMaintenance() { return getUpdateMaintenance() === true; } };
 }
