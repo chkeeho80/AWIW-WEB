@@ -159,6 +159,7 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 .rmc .rmc-hello [data-resume]{color:#ffe0a3;min-height:32px}
 .rmc .rmc-memory:focus{outline:none;border-left-color:#ffe0a3;background:linear-gradient(90deg,#ffe0a30e,transparent)}
 .rmc-chatting .rmc-hello{display:none}
+.rmc .rmc-chatting .rmc-scroll{padding-bottom:26px;mask-image:linear-gradient(#000 calc(100% - 26px),transparent)}
 .rmc .rmc-chatting .rmc-presence{position:absolute;top:0;left:4px;min-height:0;height:70px;width:68px;z-index:1}
 .rmc .rmc-chatting .rmc-presence canvas{position:absolute;width:106px;max-width:none}
 .rmc .rmc-chatting header{min-height:70px;padding-left:62px;justify-content:flex-start;margin:0 8px 6px 6px}

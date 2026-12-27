@@ -1253,7 +1253,7 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "76640149d108f8aaa44b6fdff95415ccda2b7e60a11f6ce691108df769767c66"
+      "sha256": "68c06caf52f7ba098d14a73f60e72678c866713e1047ed64d1aea69f8f920b78"
     },
     {
       "path": "src/reminique-companion.js",
@@ -4432,8 +4432,8 @@
     },
     {
       "path": "public/app/styles-02.css",
-      "size": 55408,
-      "sha256": "e581b25593ae06d53e5bd52b35766e5a51ba3627faf804a373263622aa02a2b1"
+      "size": 55522,
+      "sha256": "15f16a1098d8409373846eb3cf27ae55097516b2b900190c7ae34a3280da5f90"
     },
     {
       "path": "public/app/ui.css",
