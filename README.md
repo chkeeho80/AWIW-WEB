@@ -58,7 +58,7 @@ The **Library** shows each kind of file in its own way: **Images** as one large 
 
 <!-- screenshot: canvas -->
 
-**Director** has two tabs. **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, or start from a preset such as **Make a short**, **Make a drama** or **Make a music video**. Watch the finished film right there, say what should change, and only that cut is made again. **Stories** keeps a story bible: people, places, rules, episodes and scenes, each scene tied to its own canvas.
+In **Director**, **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, or start from a preset such as **Make a short**, **Make a drama** or **Make a music video**. Watch the finished film right there, say what should change, and only that cut is made again.
 
 ### SYNAVIQUE and Reminique
 
@@ -109,7 +109,7 @@ If the repository is private, you need a GitHub account with access to download 
 
 | What | Where |
 | --- | --- |
-| App records: library catalog, works, canvases, stories, talks, settings | `.awiw-data` in the app folder, or the folder set by `AWIW_DATA_DIR` |
+| App records: library catalog, works, canvases, talks, settings | `.awiw-data` in the app folder, or the folder set by `AWIW_DATA_DIR` |
 | Results made by the built-in ComfyUI | `output/comfy` in the app folder (for example `Images/Generated`, `Videos/Generated`, `Canvas`, `Characters`) |
 | Engines and runtimes | `runtimes` in the app folder |
 | Your own models, pictures and videos | Where they already were; AWIW only remembers the folders |

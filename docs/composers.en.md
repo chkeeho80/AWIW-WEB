@@ -63,7 +63,7 @@ Voice uses its own Python environment. The first preparation borrows the built-i
 
 ## Character
 
-A character is a person you can use again and again, in videos, on the canvas and in stories.
+A character is a person you can use again and again, in videos and on the canvas.
 
 1. **Describe them.** One sentence says who they are; press an underlined word to change it (age, build, hair and so on). **More details** opens the finer features.
 2. **Choose a face.** Press **Make face candidates**, or bring a picture in with **From Assets**. The candidates stand in the light; tap one behind to bring them forward, then press **This face**. The chosen face is what every later picture is held to.

@@ -35,7 +35,6 @@ import { nearestAngle, yawOf, expectedTurn, faceBar, turnWords, turnedScore, FRO
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { soundLevels, facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
-import { createDirectorStories } from './director-stories.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
 import { SONG_RECIPE, choiceFields, findChoice } from '../shared/model-choice.js';
 import { flickerOf, FLICKER, videoShotFrames, lastFrame, frameAt, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
@@ -850,26 +849,6 @@ function clearSpot(nodes, x, y, w, h, gap = 36) {
 // The canvas in words: what each card is, what it says, what goes into it and whether it has been made.
 // A made card whose picture or video it is made from was made again (or another take put in) after it: it still shows what is gone.
 // (C1 was made from a picture of a café that was then put right three times; it stood passed, and the work went on from C3.)
-// The bible's words under each cut of a drama's cut list ("흐름 1–2" → the lines 1 and 2, word for word), and a line on top naming
-// the flow lines no cut takes. The quotes are the app's: they are written again from the bible on every change, whatever was there.
-// (The first cut said "seen from the bathroom door, both from behind" where the bible says the steaming door opens and Leo comes out
-// drying his hair, humming; nobody could see on the canvas that the story's words had been left behind.)
-export const FLOW_QUOTE = '   └ 바이블 ', FLOW_MISSING = '⚠ 바이블 흐름 중 어느 컷에도 없는 것: ', CUTS_APART = '⚠ 컷 목록과 캔버스의 컷 카드가 달라요 — ';
-export function canvasFlowsOf(line) { const at = /흐름\s*([0-9][0-9\s,–~\-와및]*)/.exec(String(line || '')); if (!at) return [];
-  const out = new Set(); for (const part of at[1].replace(/\s*([–~\-])\s*/g, '$1').split(/[,와및]\s*|\s+/).filter(Boolean)) { const range = /^(\d+)\s*[–~\-]\s*(\d+)$/.exec(part); if (range) { for (let n = Number(range[1]); n <= Number(range[2]) && n - Number(range[1]) < 20; n += 1) out.add(n); } else if (/^\d+$/.test(part)) out.add(Number(part)); }
-  return [...out]; }
-export function canvasQuoteFlows(board, flow = []) {
-  const card = (board.nodes || []).find(node => node.kind === 'text' && /^(?:컷 목록|Cut list)$/i.test((node.title || '').trim())); if (!card || !flow.length) return false;
-  const lines = String(card.text || '').split('\n').filter(line => !line.startsWith(FLOW_QUOTE) && !line.startsWith(FLOW_MISSING) && !line.startsWith(CUTS_APART)), out = [], taken = new Set();
-  for (const line of lines) { out.push(line); if (!/^C\d/i.test(line.trim())) continue;
-    for (const n of canvasFlowsOf(line)) { const row = flow[n - 1]; if (!row?.text) continue; taken.add(n); out.push(`${FLOW_QUOTE}${n}: ${row.text}${row.intent ? ` · 의도: ${row.intent}` : ''}${row.shot ? ` · 보여주기: ${row.shot}` : ''}`); } }
-  // (The cut list said twelve cuts and the canvas still held the eleven columns of the list before it: both are said, so the columns are made to match.)
-  const listed = lines.map(line => /^C(\d{1,3}[a-z]?)\b/i.exec(line.trim())?.[1]?.toLowerCase()).filter(Boolean);
-  const onCanvas = [...new Set((board.nodes || []).filter(node => node.kind === 'video' && node.mode !== 'join' && !board.results?.[node.id]?.earlier && !/^\((?:보류|set aside)\)/i.test(node.title || '')).map(node => /^\s*C(\d{1,3}[a-z]?)\b/i.exec(node.title || '')?.[1]?.toLowerCase()).filter(Boolean))];
-  const onlyListed = listed.filter(id => !onCanvas.includes(id)), onlyCanvas = onCanvas.filter(id => !listed.includes(id));
-  const apart = onCanvas.length && (onlyListed.length || onlyCanvas.length) ? `${CUTS_APART}${[onlyListed.length ? `목록에만 ${onlyListed.map(id => 'C' + id).join(', ')}` : '', onlyCanvas.length ? `캔버스에만 ${onlyCanvas.map(id => 'C' + id).join(', ')}` : ''].filter(Boolean).join(' / ')}. 컷 카드(제목·길이·대사·연결)를 목록에 맞춰야 해요.` : '';
-  const missing = flow.map((row, index) => index + 1).filter(n => !taken.has(n)), text = [...(missing.length ? [`${FLOW_MISSING}${missing.join(', ')}`] : []), ...(apart ? [apart] : []), ...out].join('\n');
-  if (text === card.text) return false; card.text = text.length > LIMITS.text ? text.slice(0, LIMITS.text - 60) + '\n… (the rest of the flow did not fit on this card)' : text; return true; }
 // The pictures and videos a made card was made from, as they were wired when it was made. A card wired to another place or picture
 // after it was made shows what is no longer its input — even one the person had passed: the first cut's picture, passed, then wired
 // to the whole place picture, stayed "passed" and the next picture was made on top of the old one.
@@ -917,8 +896,6 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songHeard, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
-  // The stories a canvas is made against (their bibles), kept beside the canvases.
-  const stories = await createDirectorStories({ directory, think: typeof ai?.think === 'function' ? (...args) => ai.think(...args) : null });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
@@ -942,7 +919,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const sameBut = (one, two) => canonical({ ...one, revision: 0, updatedAt: '', layoutRevision: 0, nodes: one.nodes.map(({ mh, ...node }) => node) }) === canonical({ ...two, revision: 0, updatedAt: '', layoutRevision: 0, nodes: two.nodes.map(({ mh, ...node }) => node) });
   const update = (id, change, madeFrom) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key !== canvasGroupKey(next, group) && canvasOnlyDerived(before, next, group)) group.approved.key = canvasGroupKey(next, group); if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next);
       memoryHistory?.commit('canvas',before,next,canvasMedia,madeFrom);
-      if (next.story) sceneJoined(next); return next; });
+      return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId), ...(board.short ? { short: shorts.state(board.id) } : {}) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -958,7 +935,6 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (boards.size >= LIMITS.boards) throw fail(409, 'There are too many canvases. Remove one first.');
     if (body.executionBinding !== undefined && (!plain(body.executionBinding) || JSON.stringify(body.executionBinding).length > 8192)) throw fail(400, 'Provide the current execution binding.');
     const now = stamp(), board = { schemaVersion: 1, id: randomUUID(), name: words(body.name, LIMITS.name).trim() || 'Canvas', environmentId: body.environmentId, ...(body.executionBinding ? { executionBinding: body.executionBinding } : {}),
-      ...(plain(body.story) && ID.test(body.story.storyId || '') && ID.test(body.story.sceneId || '') ? { story: { storyId: body.story.storyId, sceneId: body.story.sceneId } } : {}),
       revision: 1, layoutRevision: 1, createdAt: now, updatedAt: now, nodes: [], wires: [], groups: [], files: {}, results: {}, ...(body.direct === true ? { direct: true, takes: {}, shown: {} } : {}) };
     await persist(board); boards.set(board.id, board);
     memoryHistory?.commit('canvas',null,board,canvasMedia);
@@ -1241,9 +1217,6 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
         if (!old || !by || next.results[old.id]?.earlier || next.results[old.id]?.status !== 'done' || !next.wires.filter(wire => wire.from === old.id).every(wire => { const to = next.nodes.find(node => node.id === wire.to); return to?.kind === 'image' && !next.wires.some(row => row.from === to.id); })) continue; /* (copies of it that go into nothing go with it) */ try { retire(next, old, by, false, cut.index); } catch {} }
       // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
-      // A drama made from a story scene carries the bible's own words under each cut of its cut list, and says which of the scene's
-      // flow lines no cut takes: what the person approves is held against what the story says, not only against what the AI wrote.
-      if (next.preset?.id === 'drama' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.cuts?.length ? brief.scene.cuts : brief.scene.flow || []); } catch { /* no story to quote */ } }
       // A short keeps its columns in order after every change.
       if (canvasColumned(next)) arrangeCanvasShorts(next);
       // A film's joining card takes its sound from the ambience cards and the song that say which cuts they lie under.
@@ -3119,30 +3092,12 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
   const saveLessons = async () => { const temp = lessonPath + '.tmp'; await writeFile(temp, JSON.stringify(lessonList, null, 1)); await replaceAtomicFile(temp, lessonPath); };
   const learn = async text => { const line = words(text, 300).trim(); if (!line || lessonList.some(row => row.toLowerCase() === line.toLowerCase())) return; lessonList = [...lessonList, line].slice(-60); await saveLessons(); };
-  // A canvas tied to a scene of a story is told the scene's bible with everything else it is told.
-  // A cut's new shot, chosen by the person on the canvas when the bible's would not come out, written back into the story: the
-  // step keeps its intent, gets the new shot (and what is seen, when that changed) and a note of what changed in the making.
-  async function writeBible(boardId, rows) {
-    const board = owned(boardId); if (!board.story) throw fail(409, 'This canvas is not made from a story scene.');
-    const story = stories.get(board.story.storyId); if (!story) throw fail(404, 'The story of this scene was not found.');
-    const wrote = [], episodes = story.episodes.map(episode => ({ ...episode, scenes: episode.scenes.map(scene => { if (scene.id !== board.story.sceneId) return scene;
-      const key = (scene.cuts || []).length ? 'cuts' : 'flow';   // the scene's direction when it has one, else its flow
-      return { ...scene, [key]: scene[key].map((cut, index) => { const row = rows.find(item => item.step === index + 1); if (!row) return cut; wrote.push(index + 1);
-        return { ...cut, ...(row.shot ? { shot: row.shot } : {}), ...(row.text ? { text: row.text } : {}), changed: [cut.shot && row.shot && cut.shot !== row.shot ? `전: ${cut.shot}` : '', row.why].filter(Boolean).join(' — ').slice(0, 300) }; }) }; }) }));
-    if (!wrote.length) throw fail(400, 'No step of the scene\'s flow was named.');
-    await stories.change(story.id, { episodes }, 'ai', 'a cut\'s shot changed while making the scene');
-    return wrote;
-  }
-  const outlineOf = board => { if (board.direct) { const { active: now, queued } = state(board); return { ...describeDirect(board, { now: now?.nodeId || null, waiting: queued }), ...(board.short ? { short: shorts.outline(board) } : {}) }; } const outline = describeCanvas(board, state(board)); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
-  // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
-  function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
-    const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
-    void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
+  const outlineOf = board => { if (board.direct) { const { active: now, queued } = state(board); return { ...describeDirect(board, { now: now?.nodeId || null, waiting: queued }), ...(board.short ? { short: shorts.outline(board) } : {}) }; } return describeCanvas(board, state(board)); };
   // A file another canvas keeps, as the canvas AI is shown it when it looks for things ("canvasFile": canvas id / file id): a picture
   // as it is, a video as its last moment.
   const canvasFilePeek = key => { const [boardId, fileId] = key.split('/'), board = owned(boardId), file = board.files?.[fileId]; if (!file) return null;
     return /^video\//.test(file.mime) ? lastOf(board, { kind: 'video', fileId, key: fileId }) : /^image\//.test(file.mime) ? readFile(filePath(board, fileId)) : null; };
-  const asks = createCanvasAsks({ ai: ai ? { ...ai, canvasThings: query => libraryFind(query), peek: key => /^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(key) ? canvasFilePeek(key) : ai.peek?.(key), models: async id => typeof modelChoices === 'function' ? Object.fromEntries(await Promise.all(['image', 'video', 'music', ...(owned(id).direct ? ['edit'] : [])].map(async kind => [kind, await modelChoices(owned(id).environmentId, kind)]))) : {} } : ai, owned, update, apply, run, keepOwn: own, writeBible, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai: ai ? { ...ai, canvasThings: query => libraryFind(query), peek: key => /^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(key) ? canvasFilePeek(key) : ai.peek?.(key), models: async id => typeof modelChoices === 'function' ? Object.fromEntries(await Promise.all(['image', 'video', 'music', ...(owned(id).direct ? ['edit'] : [])].map(async kind => [kind, await modelChoices(owned(id).environmentId, kind)]))) : {} } : ai, owned, update, apply, run, keepOwn: own, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     songsWritten: id => shorts.songsWritten(id), changed: (id, ids) => shorts.changed(id, ids),
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
@@ -3198,23 +3153,6 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     } catch { return null; } }
 
   async function handle({ method, path, body = {}, query = null }) {
-    // A scene of a story made on a canvas of its own: the canvas is made (where the last canvas made its pictures), tied to the
-    // scene, and the drama preset is started on it with the scene's bible.
-    const making = path.match(/^\/api\/canvas\/stories\/([A-Za-z0-9_-]+)\/make-scene$/);
-    if (making && method === 'POST') { const storyId = making[1], sceneId = typeof body?.sceneId === 'string' ? body.sceneId : '', brief = stories.sceneBrief(storyId, sceneId);
-      const last = [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], environmentId = ID.test(body?.environmentId || '') ? body.environmentId : last?.environmentId;
-      if (!environmentId) throw fail(409, 'Open the canvas once to choose where it makes pictures and videos.');
-      // (Checked before the canvas is made: a refused ask used to leave a new, empty canvas tied to the scene.)
-      if (!plain(body?.ai) || !words(body.ai.model, 160).trim() || !words(body.ai.reasoning, 40).trim()) throw fail(400, 'Choose a model and a thinking depth from the list.');
-      const name = `${brief.story.title} ${brief.episode.no}화 ${String(brief.sceneNo).padStart(2, '0')} ${brief.scene.title}`.trim();
-      const board = await create({ name, environmentId, ...(last?.environmentId === environmentId && last.executionBinding ? { executionBinding: last.executionBinding } : {}), story: { storyId, sceneId } });
-      await stories.sceneOn(storyId, sceneId, board.id);
-      const ai = plain(body?.ai) ? body.ai : {}, korean = /[가-힣]/.test(name);
-      const text = korean ? `스토리 「${brief.story.title}」 ${brief.episode.no}화 ${brief.sceneNo}장면 「${brief.scene.title}」을 바이블대로 만들어 줘.${typeof body?.text === 'string' && body.text.trim() ? ' ' + body.text.trim().slice(0, 1500) : ''}`
-        : `Make scene ${brief.sceneNo} of episode ${brief.episode.no} of the story "${brief.story.title}" ("${brief.scene.title}") as its bible has it.`;
-      const started = await asks.start(board.id, { text, preset: 'drama', options: { seconds: brief.seconds, ratio: brief.story.ratio, fromStory: true }, provider: ai.provider || 'claude', model: ai.model || '', reasoning: ai.reasoning || '' });
-      return { status: 201, data: { boardId: board.id, ask: started.ask } }; }
-    if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
     if (path === '/api/canvas/face') { if (method !== 'POST') throw fail(405, 'Use POST.'); if (typeof faceScoreImages !== 'function') throw fail(404, 'Face comparison is not available.');

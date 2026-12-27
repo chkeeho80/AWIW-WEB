@@ -59,16 +59,14 @@ export function workspaceTopics({task,text='',preset=false,cards=[]},includeStyl
     case 'music': allowed=['tempo'];break;
     case 'video': allowed=framing;break; // duration and sound are already set
     case 'cast': allowed=['hair'];break;
-    case 'story':
-    case 'direction':
     case 'film': {
       if (nonCreative.test(words)) break;
-      if (task==='film' && !preset && !creative.test(words)) break;
+      if (!preset && !creative.test(words)) break;
       if (named.has('direction')) allowed.push(...video);
       if (named.has('imageShape')) allowed.push(...image);
       if (named.has('tempo')) allowed.push('tempo');
       if (named.has('hair')) allowed.push('hair');
-      if (!allowed.length && task!=='story' && !/음성|낭독|효과음|대사|자막|\b(?:voice|speech|subtitles?|dialogue|sfx)\b/i.test(words)) {
+      if (!allowed.length && !/음성|낭독|효과음|대사|자막|\b(?:voice|speech|subtitles?|dialogue|sfx)\b/i.test(words)) {
         if (cards.length) {
           if (cards.includes('video')) allowed.push(...video);
           if (cards.includes('image')) allowed.push(...image);

@@ -1,5 +1,4 @@
-// Starts the app (ui/screens/app-shell) and hands it what still lives in src/: Reminique, which is developed on its own,
-// and Director › Stories, whose purpose is to be decided. This file goes when they do.
+// Starts the app (ui/screens/app-shell) and hands it what still lives in src/: Reminique. This file goes when that does.
 import { svg } from 'lit';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { escapeHtml as esc } from '../shared/html-escape.js';
@@ -47,10 +46,6 @@ startApp({
   async space() {
     const [{ createMemorySpace }] = await Promise.all([import('./reminique-space.js'), style('/src/reminique.css'), style('/src/reminique-space.css')]);
     return page('reminique-content', createMemorySpace({ escapeHtml: esc }));
-  },
-  async stories(tools) {
-    const [{ createDirectorStories }] = await Promise.all([import('./director-stories.js'), style('/src/director-stories.css')]);
-    return page('director-stories-content', createDirectorStories({ escapeHtml: esc, ...tools }));
   },
   onRecommendedPair: bindReminiqueComposer,
   companion: () => mountCompanion({ getLocale, isMotionReduced }),

@@ -30,7 +30,6 @@ export class CanvasTopBar extends DeskPart {
     .hint { font-size: var(--font-size-12); }
     @media (max-width: 1500px) { .hint { display: none; } }
     .zoom { min-width: 44px; color: var(--canvas-soft); font-size: var(--font-size-12); text-align: center; font-variant-numeric: tabular-nums; }
-    .story { padding: 4px 10px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--canvas-accent) 13%, transparent); color: var(--canvas-accent); font-size: var(--font-size-12); text-decoration: none; white-space: nowrap; }
     .meter { padding: 3px 9px; border-radius: var(--radius-8); background: var(--canvas-hover); color: var(--canvas-soft); font-size: var(--font-size-12); white-space: nowrap; }
     .meter.near, .bad { color: var(--canvas-bad); }
     .list { position: absolute; z-index: var(--layer-canvas-menu); left: 0; top: 40px; display: flex; flex-direction: column; gap: 2px; min-width: 300px; max-height: 60vh; padding: 8px; overflow: auto; }
@@ -114,13 +113,12 @@ export class CanvasTopBar extends DeskPart {
       ${tool(desk.unused ? tr('tidyGo', desk.unused) : tr('tidy'), () => desk.go(desk.tidy()), { title: tr('tidyHint'), cls: desk.unused ? 'on' : '' })}
       ${tool('↶', () => desk.undo(), { title: tr('undo') })}${tool(tr('fit'), () => desk.fit())}
       ${tool('−', () => surface.zoomAt(.8), { title: tr('zoomOut') })}<span class="zoom">${Math.round(surface.view.k * 100)}%</span>${tool('+', () => surface.zoomAt(1.25), { title: tr('zoomIn') })}
-      ${tool(tr('assistant'), () => { if (desk.talk.box && !desk.talk.box.cardIds.length) { desk.talk.close(); desk.paint(); } else desk.talk.open([], board.nodes.length ? surface.centre() : [0, 0]); }, { icon: ICON.ai, cls: desk.talk.box ? 'on' : '' })}`;
+      ${tool(tr('assistant'), () => { if (desk.talk.box && !desk.talk.box.cardIds.length) { desk.talk.close(); desk.paint(); } else desk.talk.open([], board.nodes.length ? surface.centre() : null); }, { icon: ICON.ai, cls: desk.talk.box ? 'on' : '' })}`;
   }
   render() {
     const { desk } = this, { board, boards } = desk, state = board?.state, cards = board?.nodes.length || 0, limit = board?.limits?.cards || 0;
     const status = boards.saveError ? tr('notSaved', { reason: boards.saveError }) : boards.error || (boards.loading ? tr('loading') : state?.active ? tr(state.queued?.length ? 'statusWaiting' : 'statusMaking', { waiting: state.queued?.length }) : '');
     return html`<div class="side"><div class="anchor"><button type="button" class="btn name" aria-expanded=${desk.boardsOpen} @click=${this.#open}><span class="cut">${board?.name || tr('canvas')}</span> ▾</button>${desk.boardsOpen ? this.#list() : ''}</div>
-        ${board?.story ? html`<a class="story" href="#director/stories?story=${encodeURIComponent(board.story.storyId)}" title=${tr('storyLinkHint')}>${tr('storyLink')}</a>` : ''}
         <span class="soft ${boards.saveError || boards.error ? 'bad' : ''}" role="status">${status}</span>
         ${limit && cards >= limit * .7 ? html`<span class="meter ${cards >= limit * .9 ? 'near' : ''}" title=${tr('meterTitle', { limit: limit.toLocaleString() })}>${tr('meter', { cards: cards.toLocaleString(), limit: limit.toLocaleString() })}</span>` : ''}</div>
       <div class="side">${this.#tools()}</div>`;

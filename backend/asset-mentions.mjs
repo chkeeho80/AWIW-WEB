@@ -11,7 +11,7 @@ const ASSET_ID = /image_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // Paths under the data folder: a JSON file, or a folder whose JSON files are read down to `depth` folders below it.
 export const ASSET_MENTION_STORES = [
   { path: 'director-canvas/trash', depth: 1 },
-  { path: 'director-canvas/stories', depth: 2 }, { path: 'voice', depth: 2 }, { path: 'youtube', depth: 2 },
+  { path: 'voice', depth: 2 }, { path: 'youtube', depth: 2 },
 ];
 
 export function createAssetMentions({ dataDir, stores = ASSET_MENTION_STORES } = {}) {

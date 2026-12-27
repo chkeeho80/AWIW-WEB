@@ -1,5 +1,5 @@
-// What the shell gets from code that still lives in src/ (src/app.js hands it over): Reminique, which has its own owner,
-// and Director › Stories, which waits for a decision. Everything else of the app is in ui/.
+// What the shell gets from code that still lives in src/ (src/app.js hands it over): Reminique. Everything else of the app
+// is in ui/.
 import type { WorkControls } from '../../data/creation-context.ts';
 import type { HomeContext } from '../home/context.ts';
 
@@ -23,13 +23,11 @@ type Memory = {
 
 /** A page of src/: draws itself into the host and answers how to take it away. */
 type OldPage = (host: HTMLElement) => () => void;
-type OldTools = { toast(text: string, options?: { kind?: string }): void; navigate(section: string, leaf?: string): void };
 
 export type Guests = {
   memory(): Promise<Memory>;
   /** Reminique › Memory map. */
   space(): Promise<OldPage>;
-  stories(tools: OldTools): Promise<OldPage>;
   /** Reminique opens a recommended pair in Create › Image through this. */
   onRecommendedPair(open: (value: unknown) => Promise<unknown>): void;
   /** The light that floats over every page. */

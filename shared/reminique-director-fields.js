@@ -2,7 +2,7 @@
 // Film timing, source media, joins and trims must keep their own settings.
 export function standaloneCard(board,node){
   return !!board && !!node && ['image','video'].includes(node.kind) &&
-    !board.story && !board.preset && !node.mode && !node.fileId && !node.assetId && !node.size &&
+    !board.preset && !node.mode && !node.fileId && !node.assetId && !node.size &&
     !node.cuts && node.at==null && !board.results?.[node.id] &&
     !board.wires?.some(w=>w.to===node.id||w.from===node.id);
 }

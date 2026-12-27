@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | 라이브러리 기록: 등록, 분류, 태그, 연결, 생성·활동 기록 | DATA의 여러 SQLite 데이터베이스 | 기록과 파일 자체는 별개예요. 실행 중인 `.sqlite3`만 복사하면 WAL 파일에 있는 최근 변경이 빠질 수 있어요. |
 | 만들기·편집의 초안과 저장한 작업 | DATA의 `composer-works.json`, `composer-work-archive` 폴더, `edit-video`, `image-postprocessing` | 보관된 작업까지 데이터 폴더 전체를 남겨요. |
-| 디렉터 캔버스, 스토리, 캐릭터 목소리 | `DATA/director-canvas`(목소리는 `director-canvas/voices`) | 카드는 아래 결과 폴더의 파일을 가리키니 둘 다 남겨요. |
+| 디렉터 캔버스, 캐릭터 목소리 | `DATA/director-canvas`(목소리는 `director-canvas/voices`) | 카드는 아래 결과 폴더의 파일을 가리키니 둘 다 남겨요. |
 | 시나비크 대화와 레미니크 기억 | DATA 안의 서버 관리 자료와 첨부 | 대화와 첨부는 비공개로 보관하세요. |
 | ComfyUI 등록, 워크플로, 실행 기록 | `DATA/comfy`, `execution-environments.json` | 환경 ID, 참조 파일, 설정이 서로 이어져 있어요. JSON 몇 개만 되돌리면 연결이 끊길 수 있어요. |
 | 올린 파일, 참조, 내부 사본 | `DATA/comfy`, `image-postprocessing`, `studio-attachments` 등 | 이름만 보고 썸네일뿐인 폴더라고 생각하지 마세요. |

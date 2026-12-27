@@ -1,13 +1,8 @@
-# Director: Canvas and Stories
+# Director: Canvas
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](director.md)
 
-The **Director** is where pictures, videos and sounds become a film. It has two tabs:
-
-| Tab | What it is |
-| --- | --- |
-| **Canvas** | An endless board of cards you wire together and make one by one |
-| **Stories** | Story bibles: people, places, rules, episodes and scenes |
+The **Director** is where pictures, videos and sounds become a film, on a **Canvas**: an endless board of cards you wire together and make one by one.
 
 Each canvas is one film. **New film** starts one; the list of films and the **Trash** are at the top. Making pictures and videos needs ComfyUI running ("Start ComfyUI first") and the models the cards use. Asking the canvas AI needs a signed-in AI CLI (Claude, Codex, Grok or Gemini), the same as [SYNAVIQUE](synavique.en.md).
 
@@ -61,24 +56,11 @@ Dramas and music videos work in stages (direction, faces, voices, places, props,
 - **Keep as a saved place** keeps a picture as a character's place (a wide picture plus upright parts).
 - **Download** saves a card's file anywhere. Results are already in the Library under **Film**.
 
-## Stories
-
-**Stories** keeps a story bible per story. **New story** asks for a name and, optionally, an idea the AI drafts the bible from. A bible has:
-
-- **Overview**: title, genres, frame, minutes per episode, logline and intent.
-- **Story devices**: the things the story runs on, of kinds you can add, with where each is used.
-- **People**: linked to your characters, with their role, bond, wants, secrets and way of speaking.
-- **Places**, **This story's rules**, **Common rules** (for every story) and **Scene tags**.
-- **Episodes** and **scenes**: situation, flow, key lines, what each scene takes on and leaves for the next, and its canvas (**Open this scene's film**). **Direct with AI** turns a scene's flow into cuts without changing the story.
-- **AI proposals**: when the AI wants to change the bible it says what and why; nothing changes until you **Apply**.
-- **Continuity**: where everyone is, what they wear, the time, props and mood, kept as each scene ends.
-- **Changes**: every edit is kept and can be **Put back**.
-
 ## Trash and storage
 
 **Put this film in the trash** hides a film. In **Trash** you can **Bring back** a film or **Delete for good**. Deleting for good sends what that film made to the Windows Recycle Bin; files you listed in the Library, files a character or another film uses, and files from elsewhere are kept. The dialog shows the counts before you confirm.
 
-Canvases and stories are stored in `.awiw-data/director-canvas`. What a canvas makes is saved under `output/comfy/Canvas` and shown in [Library → Film](assets.en.md#film).
+Canvases are stored in `.awiw-data/director-canvas`. What a canvas makes is saved under `output/comfy/Canvas` and shown in [Library → Film](assets.en.md#film).
 
 ## AI tools
 

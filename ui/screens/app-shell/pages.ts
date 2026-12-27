@@ -159,10 +159,10 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     const canvas = createDirectorCanvas({ toast, iconPath, growPerson: hand(() => createCharacter, 'composer/character-studio', 'startFrom'), ...memory.director });
     return host => { canvas.mount(host); return { close: canvas.unmount }; };
   }, 'canvas');
-  const old = (load: () => Promise<(host: HTMLElement) => () => void>, service?: 'canvas') => new Page(async () => {
+  const old = (load: () => Promise<(host: HTMLElement) => () => void>) => new Page(async () => {
     const mount = await load();
     return host => ({ close: mount(host) });
-  }, service);
+  });
 
   const settings = new Page(async () => {
     const module = await import('../settings/index.ts');
@@ -197,7 +197,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
       openVoice: hand(() => createVoice, 'composer/voice', 'openAsset') }),
     'assets/characters': library('assets/characters', () => import('../library-characters/index.ts')),
     'assets/film': library('assets/film', () => import('../library-film/index.ts')),
-    'director/canvas': director, 'director/stories': old(() => guests.stories(tools), 'canvas'),
+    'director/canvas': director,
     'civitai/search': plain(searchModule, () => ({ ...tools, openPrompt, openModel: showModel, chooseFolder: folder })),
     'civitai/curate': plain(() => import('../civitai-curate/index.ts'), () => ({ ...tools, openPrompt, openModel: showModel, openSearch })),
     'civitai/studio': plain(studioModule, () => ({ toast, chooseAsset, openGallery: (id?: string) => { if (id) void showMedia(id, { mediaType: 'image' }); else go('assets', 'images'); } })),
