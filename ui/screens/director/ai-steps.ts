@@ -10,6 +10,7 @@ type Trip = { from: Point; to: Point; began: number; ms: number; bow: number; ea
 type How = { ms?: number; bow?: number; each?: (share: number) => void };
 /** All its drawing takes no longer than this; a card takes some 1 s of it, a wire .9 s. With too many, wires come with their cards. */
 const LONGEST = 6500, CARD = 1000, WIRE = 900, FEWEST = .3;
+const PATIENCE = 4000;
 const COVERED = 'inset(0 100% 100% 0)', BARE = 'inset(0 0 0 0)';
 const ease = (t: number) => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
 
@@ -35,6 +36,7 @@ export class Steps {
   #todo: (() => Promise<void>)[] = [];
   #watched: string[] = [];
   #turn = 0;
+  #since = 0;
   /** Its tag stands over it even with room below. */
   #above = false;
   #stood = '';
@@ -46,6 +48,13 @@ export class Steps {
   get #unit() { return Math.max(.68, Math.min(this.#surface.width / 1920, this.#surface.height / 1080)); }
   #box(id: string) { const card = this.#desk.board && this.#desk.view.card(id); return card ? this.#surface.boxOf(card) : null; }
   #card(id: string) { return (this.#hand.getRootNode() as ShadowRoot | null)?.querySelector?.<HTMLElement>(`awiw-canvas-direct-card[data-id="${id}"]`) || null; }
+
+  /** Its answer is known before the cards it speaks of are on the board: it waits for them, but not for ever (one may be gone again). */
+  get early() {
+    if (!(this.#hand.item.added || []).some(id => !this.#laid.has(id))) { this.#since = 0; return false; }
+    if (!this.#since) { this.#since = performance.now(); setTimeout(() => this.#hand.requestUpdate(), PATIENCE + 50); }
+    return performance.now() - this.#since < PATIENCE;
+  }
 
   // --- what there is to do --------------------------------------------------
   /** The board or what is known of the request changed. */
@@ -59,7 +68,7 @@ export class Steps {
   #begin() {
     const { item } = this.#hand, box = item.cardIds.map(id => this.#box(id)).find(Boolean), { spot } = item;
     // What was there when it was first seen (the page opened in the middle of its work) is not drawn again.
-    for (const id of item.added || []) if (this.#box(id)) this.#laid.add(id);
+    for (const id of item.added || []) this.#laid.add(id);
     this.at = box ? [box.x + box.w * .7, box.y + box.h * .6] : spot ? [spot.x, spot.y] : this.#surface.centre();
   }
   /** New cards are not seen before they are drawn, nor their wires. */
@@ -158,14 +167,14 @@ export class Steps {
       const { view, height } = this.#surface, up = -(this.at[1] - this.#surface.toCanvas([0, 0])[1]) - height * .3 / view.k, aside = 60 / view.k, desk = this.#desk;
       const gone = ids.flatMap(id => { const card = this.#card(id); return card ? [card.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${aside}px, ${up}px) rotate(9deg)`, opacity: 0 }], { duration: 1000, fill: 'both' })] : []; });
       for (const one of gone) one.pause();
-      this.#carried.push(...gone); for (const wire of desk.board!.wires) if (ids.includes(wire.from) || ids.includes(wire.to)) desk.unjoined.add(wire.id);
+      this.#carried.push(...gone); const loose = desk.board!.wires.filter(wire => ids.includes(wire.from) || ids.includes(wire.to)).map(wire => wire.id); for (const id of loose) desk.unjoined.add(id);
       desk.shift(); await this.#to([this.at[0] + aside, this.at[1] + up], { ms: 760, bow: 0, each: share => { for (const one of gone) one.currentTime = share * 1000; } });
       // It comes back into sight; what could not be taken away after all is there again.
-      await this.#to(this.#surface.centre()); setTimeout(() => this.#putBack(ids), 6000);
+      await this.#to(this.#surface.centre()); setTimeout(() => this.#putBack(loose), 6000);
     });
     void this.#work();
   }
-  #putBack(ids: string[]) { const desk = this.#desk; for (const one of this.#carried.splice(0)) one.cancel(); for (const wire of desk.board?.wires || []) if (ids.includes(wire.from) || ids.includes(wire.to)) desk.unjoined.delete(wire.id); desk.shift(); }
+  #putBack(wires: string[]) { const desk = this.#desk; for (const one of this.#carried.splice(0)) one.cancel(); for (const id of wires) desk.unjoined.delete(id); desk.shift(); }
   /** Not seen any more: what is left to draw is simply there. */
   finish() { const trip = this.#trip; if (trip) { this.#trip = null; this.at = trip.to; trip.each?.(1); trip.done(); } if (this.#still) this.#uncover(); }
 

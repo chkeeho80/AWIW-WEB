@@ -80,7 +80,7 @@ export class CanvasAiHand extends DeskPart {
     return html`<div class="more">${item.say ? html`<p class="cut2">${item.say}</p>` : ''}</div><span class="now">${doingOf(item)}<awiw-canvas-since .from=${item.at}></awiw-canvas-since></span><div class="more"><button type="button" @click=${() => desk.go(desk.boards.answerAsk(item.id, false))}>${tr('aiStop')}</button></div>`;
   }
   render() {
-    const { desk, item } = this, { acting } = this.#steps, quiet = acting || desk.talk.turns().some(row => row.id === item.id), talks = !quiet && !this.starting && (this.#ended || item.status === 'waiting');
+    const { desk, item } = this, { acting, early } = this.#steps, quiet = acting || this.#ended && early || desk.talk.turns().some(row => row.id === item.id), talks = !quiet && !this.starting && (this.#ended || item.status === 'waiting');
     return html`<div class="hand" style="--tone:${toneOf(item)}"><svg class="arrow" viewBox="0 0 30 34" aria-hidden="true"><path d="M2.5 2.5 L26 12.2 Q28.4 13.4 25.9 14.6 L16.6 18.2 Q15.3 18.8 14.8 20.1 L11.2 29.6 Q10 32 8.9 29.4 Z"/></svg>
       <div class="tag ${talks ? 'talk' : ''}" title=${talks ? '' : whoOf(desk, item)} @pointerenter=${this.#enter} @pointerleave=${this.#leave} @click=${{ handleEvent: this.#press, capture: true }}><div class="in">${this.starting ? html`<p class="cut2">${item.text}</p>` : quiet ? aiName(item.provider)
         : item.status === 'waiting' ? html`${item.say ? html`<div class="say">${item.say}</div>` : ''}${leaveOf(desk, item, go => { if (go) this.#steps.carry(); })}` : this.#ended ? this.#answer() : this.#doing()}</div></div></div>

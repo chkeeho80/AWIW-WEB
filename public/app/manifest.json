@@ -2769,11 +2769,11 @@
     },
     {
       "path": "ui/screens/director/ai-hand.ts",
-      "sha256": "b0e0137805ffaa3b0518bd983330eb20cf66dbb1a29812eef34f14cfb3277728"
+      "sha256": "9a374403f1bca7d4776db0f6f9bfc814d4f589d260b73ba60213e2dba752f794"
     },
     {
       "path": "ui/screens/director/ai-steps.ts",
-      "sha256": "844ac7d870494c64ef74245860af1c44386be7d1ea11aa221de3e12acbbb9276"
+      "sha256": "0c989bb4eb444556924026cb96eb3be4985c69ae2498d6100fab1811254e74c3"
     },
     {
       "path": "ui/screens/director/ask.ts",
@@ -3612,7 +3612,7 @@
     {
       "path": "public/app/app.js",
       "size": 235375,
-      "sha256": "f89b1ee84112b8ca414d31623be9d262ba2e875cdcada47df7c5a51e8ac199c5"
+      "sha256": "575e23eda744cb3874221121f511f8c14691313e45c901781930778e238b3e1f"
     },
     {
       "path": "public/app/chunks/asset-picker-BQQYGSNK.js",
@@ -4290,9 +4290,9 @@
       "sha256": "e14b0ada2fe7f60b4c8633d1df4b874e4393797fa4c160b16006a0767ef06653"
     },
     {
-      "path": "public/app/chunks/director-W4LES6HB.js",
-      "size": 426736,
-      "sha256": "10e1e4aea474ffd53828b9b74a3a49db0864c7fe44a9be837fa5fc7cc320e1dc"
+      "path": "public/app/chunks/director-ZQOEVICZ.js",
+      "size": 426919,
+      "sha256": "b4a251c3b699617f59540dbc5e1c219b796b70a32da3c2832c2147773b40a788"
     },
     {
       "path": "public/app/chunks/edit-image-6JNPQCMF.js",
@@ -4497,7 +4497,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-OOD6ANAK.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-JZOER62Y.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-GJQ3755I.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-W4LES6HB.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-ZQOEVICZ.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-6JNPQCMF.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-ZB5BNTPH.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-3UGCDP3R.js",
