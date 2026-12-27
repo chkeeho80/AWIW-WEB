@@ -47,7 +47,7 @@ const notesSchema=answer({lines:{type:'array',minItems:1,maxItems:3,items:string
 
 // One at a time: shown two at once, the small AI on this PC mixes them up and tells both the same way.
 const lookSystem='Tell what is really in this picture, in a few plain words each. style: photograph, painting, drawing, 3D. subject: who or what, their colours, their pose, where they look. place: what is around them, and how much of the picture they take. light: where from, how strong, its colour. flaws: anything malformed or out of place, or an empty string. Say only what is visible.';
-const lookSchema=answer({style:string(),subject:string(),place:string(),light:string(),flaws:string()});
+const lookSchema=answer({style:string(40),subject:string(160),place:string(160),light:string(100),flaws:string(80)});
 const spotSchema=answer({found:{type:'boolean'},box_2d:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000}}});
 
 const NATIVE=['','하루','이틀','사흘','나흘','닷새','엿새','이레','여드레','아흐레','열흘','열하루','열이틀','열사흘','열나흘'];
@@ -97,7 +97,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     const url=attached(await image.clone().resize({width:1024,height:1024,fit:'inside'}).jpeg({quality:88}).toBuffer());
     signal?.throwIfAborted();
     return runtime.generate({modelId:status.vision.modelId,samplingProfile:'grounded',maxTokens:400,schema,signal,unloadAfter:last,
-      messages:[{role:'user',content:[url,{type:'text',text:question}]}]});
+      messages:[{role:'user',content:[url,{type:'text',text:question+' Answer with one JSON object on one line.'}]}]}); // Without it, it goes on with blanks to the very limit for some pictures.
   }
   // Nearly the same when hardly a colour moves, seen small. It is measured, not asked.
   async function alike(images) {
