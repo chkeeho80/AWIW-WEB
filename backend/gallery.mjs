@@ -159,7 +159,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   }
   let retryDelay=0;
   function scheduleRelations({catalogChanged=false,answersChanged=false}={}){
-    if(catalogChanged||answersChanged)imageGroups?.invalidate();
+    if(catalogChanged||answersChanged)imageGroups?.invalidate({answers:answersChanged});
     if(catalogChanged){
       relationIndex.invalidateCatalog();
       relationCatalogDirty=true;

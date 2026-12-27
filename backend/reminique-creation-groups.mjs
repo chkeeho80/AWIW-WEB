@@ -33,8 +33,8 @@ export function creationRoots(parents) {
 // The graph is present on the original. Start with the gallery's compact
 // presence projection, then let the detail reader prove both ends. Neither
 // filenames nor proximity in the embedding index can establish ancestry.
-// `known` keeps each picture's last answer with a digest of the files it was
-// read from, so one new picture does not read every saved graph again.
+// `known` keeps each picture's last answer with a digest of the files and models
+// it was read from, so one new picture does not read every saved graph again.
 async function inferredParents({db,library,localFilenameAnswersFor,live},excluded,tests,signal,known) {
   const parents=new Map();
   if (!library?.getModel) return parents;
@@ -48,6 +48,10 @@ async function inferredParents({db,library,localFilenameAnswersFor,live},exclude
     .all(...scope.args);
   const fetch=db.prepare('SELECT metadata FROM images WHERE id=? AND signature=?');
   const reader=imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
+  const states=new Map(),state=model=>{
+    if (!states.has(model)) states.set(model,receiptKey(reader.read(model)??null));
+    return states.get(model);
+  };
   let start=performance.now();
   for (const {id,signature} of ids) {
     if (performance.now()-start>=12) {
@@ -66,9 +70,12 @@ async function inferredParents({db,library,localFilenameAnswersFor,live},exclude
       }
       if (last.seed===null) continue;
       const rows=seedShortlist(db,excluded,last.seed),files=receiptKey(rows);
-      if (last.files!==files) {
-        const pair=productionCandidate({db,id,signature,archive:archive??read(),reader,excluded,tests,rows});
+      if (last.files!==files || last.models.some(([model,was])=>state(model)!==was)) {
+        const used=new Set();
+        const noting={...reader,resolve(relation){for(const {id:model} of relation.candidates||[])used.add(model);return reader.resolve(relation);}};
+        const pair=productionCandidate({db,id,signature,archive:archive??read(),reader:noting,excluded,tests,rows});
         last.child=pair?.info.role==='original' ? pair.info.peer : undefined;
+        last.models=[...used].map(model=>[model,state(model)]);
         last.files=files;
       }
       if (last.child) parents.set(last.child,id);
@@ -174,5 +181,6 @@ export function createImageGroups(context) {
     };
     return snapshot;
   }
-  return {read,invalidate(){generation++;cached=pending=undefined;known=new Map();}};
+  // An answer about a file name is kept outside the files and models: only that reads everything anew.
+  return {read,invalidate({answers=false}={}){generation++;cached=pending=undefined;if(answers)known=new Map();}};
 }
