@@ -37,11 +37,11 @@ const card=({id,score,count,used})=>({id,score,count,key:used.key,base:used.base
   ready:runnable(used),byName:used.base.byName || used.loras.some(row=>row.byName),
   missing:used.loras.filter(row=>!row.model).map(row=>row.name)});
 
-export async function earlierWorks({text,signal,scope,assets,readUsed}) {
+export async function earlierWorks({text,signal,scope,assets,readUsed,canvas}) {
   if (typeof text!=='string' || !text.trim() || text.length>2000) throw fail(400,'Describe your picture.');
   const initial=scope(),paused={status:'paused'};
   if (!initial || skipsSuggestions(text)) return paused;
-  const works=await assets.promptWorks(text.trim(),signal,()=>initial===scope());
+  const works=await assets.promptWorks(text.trim(),signal,()=>initial===scope(),{canvas});
   signal?.throwIfAborted();
   if (initial!==scope()) return paused;
   // It could not look just now, which is not the same as finding nothing.

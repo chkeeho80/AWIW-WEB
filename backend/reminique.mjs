@@ -227,9 +227,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     return scope() ? scope : undefined;
   }
   // Works made before that are like what is being written, and the settings of one.
+  // A card on a canvas (`canvas`) is offered what other canvases made as well.
   async function earlier(body,signal) {
     const asking=body?.asset!==undefined,soon=body?.soon===true;
-    if (!body || typeof body!=='object' || Object.keys(body).length!==1 ||
+    const canvas=typeof body?.canvas==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(body.canvas) ? body.canvas : '';
+    if (!body || typeof body!=='object' || Object.keys(body).length!==(canvas?2:1) ||
         (asking && (typeof body.asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.asset))))
       throw fail(400,'Describe your picture or choose one.');
     const scope=await unaskedScope(signal);
@@ -241,8 +243,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     const tests=await verifiedTests(dataDir);
     signal?.throwIfAborted();
-    const readUsed=()=>gallery.reminiqueUsedSettings(excluded,tests);
-    if (!asking) return earlierWorks({text:body.text,signal,scope,assets,readUsed});
+    const readUsed=()=>gallery.reminiqueUsedSettings(excluded,tests,{canvas});
+    if (!asking) return earlierWorks({text:body.text,signal,scope,assets,readUsed,canvas});
     image(body.asset);
     const {signature}=gallery.getDeletionAsset(body.asset);
     return earlierSettings({picture:{id:body.asset,revision:signature},signal,scope,readUsed,pairHost});

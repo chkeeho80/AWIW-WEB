@@ -25,6 +25,9 @@ export async function pairMatches(pair:Recommendation,signal:AbortSignal){
     JSON.stringify(newComposerEnvironment(items))===JSON.stringify(pair.environment);
 }
 
+/** The writing they are looked up for: its words now, whether it is still the one on the screen and free, and the canvas it stands on, if one. */
+export type Writing={prompt:()=>string;here:()=>boolean;busy:()=>boolean;environmentId:string;canvas?:string};
+
 /** Pictures made before from words like the ones being written. Looked up when the writing pauses. */
 export class EarlierWorks {
   private storage:Storage|null;
@@ -41,20 +44,20 @@ export class EarlierWorks {
   }
   set(value:boolean){this.enabled=value;this.clear();this.update();setPairEnabled(this.storage,value)}
   clear(){clearTimeout(this.timer);this.request?.abort();this.items=[]}
-  schedule(s:ImageSession){
+  schedule(writing:Writing){
     clearTimeout(this.timer);this.request?.abort();
-    const text=pairText(s.draft.prompt);
+    const prompt=writing.prompt(),text=pairText(prompt),{canvas}=writing;
     if(!this.enabled||document.hidden||!pairVisible(this.storage)){this.clear();return}
     // The first letters start the model that compares, so that it is ready at the pause.
     if(Date.now()-this.warmed>30_000){this.warmed=Date.now();void memoryData.earlierWorks({soon:true},undefined,this.fetcher).catch(()=>{})}
     if(!text){this.clear();return}
-    const {signal}=this.request=new AbortController(),{work}=s,prompt=s.draft.prompt;
-    const current=()=>!signal.aborted&&!document.hidden&&this.enabled&&pairVisible(this.storage)&&s.work===work&&s.draft.prompt===prompt&&!s.busy;
+    const {signal}=this.request=new AbortController();
+    const current=()=>!signal.aborted&&!document.hidden&&this.enabled&&pairVisible(this.storage)&&writing.here()&&writing.prompt()===prompt&&!writing.busy();
     let asked=0;
     const ask=async()=>{
       if(!current())return;
       try{
-        const result=await memoryData.earlierWorks({text},signal,this.fetcher);
+        const result=await memoryData.earlierWorks({text,canvas},signal,this.fetcher);
         // It could not look just now. Ask a few more times while the words stand.
         if(result.status==='busy'&&current()&&++asked<7)this.timer=window.setTimeout(ask,asked*1000);
         if(result.status!=='ready'||!current())return;
@@ -67,10 +70,9 @@ export class EarlierWorks {
     this.timer=window.setTimeout(ask,800);
   }
   /** Its settings for this work's ComfyUI, or nothing when they cannot be used here now. */
-  async settings(s:ImageSession,item:Earlier):Promise<{settings:UsedSettings;absent:string[]}|undefined>{
-    const {signal}=s,{work}=s;
-    const result=await memoryData.earlierWorks({asset:item.id},signal,this.fetcher);
-    return result.status==='ready'&&!signal.aborted&&s.work===work&&result.environment.environmentId===work.environmentId?result:undefined;
+  async settings({here,environmentId,canvas}:Writing,item:Earlier,signal:AbortSignal):Promise<{settings:UsedSettings;absent:string[]}|undefined>{
+    const result=await memoryData.earlierWorks({asset:item.id,canvas},signal,this.fetcher);
+    return result.status==='ready'&&!signal.aborted&&here()&&result.environment.environmentId===environmentId?result:undefined;
   }
 }
 

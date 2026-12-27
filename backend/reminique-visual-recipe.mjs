@@ -33,14 +33,14 @@ function transferable(card,parameters,stack) {
 }
 
 // Per-request only. What one current picture recorded about how it was made.
-function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests}) {
+function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests,canvas}) {
   let reader,query,whole,scope,names;
   // Without the settings, pictures with the same record are read once.
   const named=new Map();
   return (id,revision,full=true)=>{
     if (!revision || excluded.has(id) || tests?.has(revisionKey(id,revision))) return;
     if (!reader) {
-      scope=pairingScope(excluded);
+      scope=pairingScope(excluded,{canvas});
       reader=imageModelReader({getModel:key=>library.getModel(key),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
       query=columns=>db.prepare(`SELECT ${columns} FROM images i JOIN sources s ON s.id=i.source_id
         JOIN gallery_relation_documents d ON d.image_id=i.id

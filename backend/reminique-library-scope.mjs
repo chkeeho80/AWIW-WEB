@@ -9,9 +9,14 @@ import { revisionKey } from './reminique-evidence.mjs';
 export const recordedEditSource=`(s.status='ready' OR (s.status='idle' AND EXISTS(
   SELECT 1 FROM gallery_image_postprocessing e WHERE e.image_id=i.id AND e.signature=i.signature AND e.provenance<>'')))`;
 
-export function libraryPictures(media='image',{edits=false}={}){
+// `canvas`, the canvas a card is being written on, adds what the other canvases
+// made and still use, and leaves out what stands on this one already. Those
+// pictures stay out of the library itself.
+export function libraryPictures(media='image',{edits=false,canvas=''}={}){
   if(!['image','video','audio'].includes(media))throw new TypeError('Unknown medium');
-  const scope=galleryLibraryScope({},'i.');
+  const library=galleryLibraryScope({},'i.'),made=canvas&&galleryLibraryScope({origin:'canvas'},'i.');
+  const scope=made?{sql:`((${library.sql}) OR (${made.sql}))
+    AND i.id NOT IN(SELECT image_id FROM gallery_production_links WHERE work_id=?)`,args:[...library.args,...made.args,canvas]}:library;
   const status=edits&&media==='image'?recordedEditSource:media==='audio'?"s.status IN ('ready','idle')":"s.status='ready'";
   return {sql:`i.availability='available' AND ${status} AND ${galleryMediaTypeSql('i.')}='${media}'
     AND ${scope.sql}`,args:scope.args};
@@ -88,10 +93,10 @@ export function takeSignalVersions(allowed,ids,tests,domain){
 // Use the Gallery connection that owns character and production projections.
 // Voice lines and SFX descriptions share a per-query token. No text or text
 // fingerprint leaves this function. Preserve punctuation and case.
-export function pairingSignalIds(db,ids,tests,domain='image'){
+export function pairingSignalIds(db,ids,tests,domain='image',{canvas=''}={}){
   const grouped=domain==='voice'||domain==='sfx',audio=grouped||domain==='music';
   if(!audio&&domain!=='image'&&domain!=='video')throw new TypeError('Unknown choice domain');
-  const scope=libraryPictures(audio?'audio':domain,{edits:domain==='image'}),allowed=grouped?new Map():new Set();
+  const scope=libraryPictures(audio?'audio':domain,{edits:domain==='image',canvas}),allowed=grouped?new Map():new Set();
   const {where,line}=audio?audioScope(db,domain):{where:'',line:''};
   const rows=db.prepare(`SELECT i.id,i.signature${line} FROM images i JOIN sources s ON s.id=i.source_id
     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);

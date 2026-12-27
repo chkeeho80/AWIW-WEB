@@ -16,6 +16,8 @@ const shades = (name: string) => plainStrands(getComputedStyle(document.document
 
 /** What a line shows of its source: every strand, and the liveliest of the top, the middle and the bottom. */
 export type Colours = { rows: string[]; three: string[]; lit: string };
+/** The same of a picture that is on no card. */
+export const coloursIn = (picture: CanvasImageSource) => colours(pictureStrands(picture, STRANDS, WIDE));
 const colours = (rows: string[]): Colours => {
   const third = STRANDS / 3, three = [0, 1, 2].map(part => rows.slice(Math.floor(part * third), Math.floor((part + 1) * third)).reduce((best, row) => lively(row) > lively(best) ? row : best));
   return { rows, three, lit: three.reduce((best, row) => lively(row) > lively(best) ? row : best) };

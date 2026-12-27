@@ -54,6 +54,8 @@ export class OpenSide extends DeskPart {
     .seed b { display: block; font-size: var(--font-size-open-value); font-weight: var(--weight-medium); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .seed:hover b, .seed[aria-pressed=true] b { color: var(--canvas-accent); }
     .seed.differs b { color: var(--canvas-warm); }
+    @keyframes lit { 0%, 55% { filter: drop-shadow(0 0 calc(var(--u) * .25) var(--canvas-accent)); } }
+    .lit { animation: lit 2s var(--ease-out); }
     .fine { display: flex; flex-direction: column; gap: calc(var(--u) * 1.1); }
     .loras { display: flex; flex-wrap: wrap; align-items: flex-end; gap: calc(var(--u) * .7) calc(var(--u) * 1.6); }
     .loras span { display: flex; align-items: flex-end; gap: calc(var(--u) * .5); }
@@ -64,6 +66,9 @@ export class OpenSide extends DeskPart {
   protected get live() { return Boolean(this.desk.board && this.desk.view.card(this.card.id)); }
   /** Where the first words of a new card are written, if that is here. */
   focusWords() { const words = this.renderRoot.querySelector<HTMLTextAreaElement>('textarea.words'), blank = words && /\[[^\]]+\]/.exec(words.value); words?.focus({ preventScroll: true }); if (blank) words!.setSelectionRange(blank.index, blank.index + blank[0].length); }
+
+  /** The model and its values were just put in from elsewhere: they are shown, and light up once. */
+  light() { this.fine = true; void this.updateComplete.then(() => { for (const part of this.renderRoot.querySelectorAll<HTMLElement>('.model, .fine')) { part.classList.remove('lit'); void part.offsetWidth; part.classList.add('lit'); } }); }
 
   // --- the hands -----------------------------------------------------------
   #set(values: Partial<Settings>) { this.desk.setValues(this.card, values); }
@@ -160,7 +165,7 @@ export class OpenSide extends DeskPart {
     const { desk, over, card } = this, board = desk.board!, kind = kindOf(card); if (desk.view.holds(card)) return this.#held();
     const own = card.settings || {}, seen = over?.settings || own, busy = desk.view.working(card), made = shownTake(board, card.id), result = desk.view.result(card), why = busy ? '' : stopping(desk, card), odd = busy ? null : unfit(desk, card), edits = kind === 'image' && (over ? Boolean(over.inputs?.length) : fromPictures(board, card)), as = JSON.stringify;
     const words = over?.sent || (made && !made.did && !over && as([made.settings.prompt, made.care || [], made.ownCare || []]) === as([own.prompt, card.care || [], card.ownCare || []]) ? made.sent : '') || wordsOf(desk, card), silent = kind === 'video' && (over?.maker || makerOf(desk, card)) === 'h3-swap', { main, fine, names = [] } = this.#values(kind, seen, made);
-    const typed = (key: 'prompt' | 'direction') => (event: Event) => { this.#set({ [key]: (event.target as HTMLTextAreaElement).value }); if (key === 'prompt') desk.boards.recall?.input(event, card); }, written = ['image', 'video', 'song'].includes(kind) && !silent, note = (over || made)?.note, spoken = kind === 'voice', english = (over || (made?.settings.direction === own.direction ? made : null))?.english;
+    const typed = (key: 'prompt' | 'direction') => (event: Event) => { this.#set({ [key]: (event.target as HTMLTextAreaElement).value }); if (key === 'prompt') { desk.boards.recall?.input(event, card); emit(this, 'written'); } }, written = ['image', 'video', 'song'].includes(kind) && !silent, note = (over || made)?.note, spoken = kind === 'voice', english = (over || (made?.settings.direction === own.direction ? made : null))?.english;
     return html`<div class="told">${this.#title()}
       ${written ? html`<textarea class="words ${kind === 'song' ? 'short' : ''}" aria-label=${say('words.' + kind)} placeholder=${say('words.' + kind)} spellcheck="false" .value=${seen.prompt || ''} ?readonly=${Boolean(over)} @input=${typed('prompt')} @compositionend=${typed('prompt')}></textarea>` : silent ? html`<p class="calm">${say('noWords')}</p>` : ''}
       ${spoken ? html`<textarea class="short" aria-label=${say('mood')} placeholder=${say(seen.voiceId || (over ? over.inputs?.length : materials(board, card).length) ? 'moodKept' : 'mood')} maxlength=${SPEECH.directed} spellcheck="false" .value=${seen.direction || ''} ?readonly=${Boolean(over)} @input=${typed('direction')}></textarea>${english ? html`<p class="sent note">${say('moodSent', { english })}</p>` : ''}` : ''}

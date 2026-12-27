@@ -234,13 +234,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,making=busy,
 
   // Manual indexing keeps its original scope. A library batch also has
   // to pass the Gallery's current rules before it can occupy a result slot.
-  function visibility(signal,visible,onError) {
+  function visibility(signal,visible,onError,options) {
     return async rows=>{
       const managed=rows.filter(r=>r.managed);
       let allowed;
       if (managed.length) {
         try {
-          visible??=await build.membership(signal);
+          visible??=await build.membership(signal,undefined,options);
           allowed=visible(managed);
         } catch {
           signal.throwIfAborted();
@@ -549,10 +549,10 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,making=busy,
   const promptScene=async(text,signal,groups,current)=>plainScene(text)?
     settledPrompt(signal,current,job=>scene(text,job,groups)):undefined;
   // Everything made before from words that mean what is being written now.
-  const promptWorks=(text,signal,current)=>settledPrompt(signal,current,async job=>{
+  const promptWorks=(text,signal,current,options)=>settledPrompt(signal,current,async job=>{
     if (!prompts.counts(encoder.key).done) return [];
     const query=unit((await encoder.embed({dataDir,text:promptLead(text),signal:job}))[0]);
-    return prompts.works(encoder.key,query,{capacity:60,visible:visibility(job)});
+    return prompts.works(encoder.key,query,{capacity:60,visible:visibility(job,undefined,undefined,options)});
   });
   // Writing has begun, so a question is near. Start the model for it.
   function promptSoon(current) {

@@ -5,7 +5,8 @@ import {koEn} from '../../../shared/i18n.js';
 import {normalizeName} from '../../../shared/composer-lora-assets.js';
 import {imageOutputFiles} from '../../../shared/image-draft.js';
 import {thumbnail} from '../../data/reminique.js';
-import type {Earlier,EarlierWorks,UsedSettings} from '../../data/image-assistance.ts';
+import type {Earlier,EarlierWorks,UsedSettings,Writing} from '../../data/image-assistance.ts';
+import {absentText,countText,EARLIER_PAGE as page,earlierNotes,howMade,loadEarlier,noSettings,turnPage,type EarlierShown} from '../../parts/earlier-works.ts';
 import type {ImageSession} from '../../data/create-image.ts';
 import {imageProgress} from '../../parts/create/generation-progress.ts';
 import {motionReduced} from '../../parts/base.ts';
@@ -20,15 +21,21 @@ type Host={
   start:(id:string)=>void;
 };
 type Box={x:number;y:number;w:number;h:number};
-const page=3,grown=1.24,margin=28;
+const grown=1.24,margin=28;
 const same=(a:string,b:string)=>normalizeName(a).split('/').pop()===normalizeName(b).split('/').pop();
+
+/** What is being written here, for the search. */
+export function writingOf(s:ImageSession):Writing{
+  const {work}=s;
+  return {prompt:()=>work.draft.prompt,here:()=>s.work===work,busy:()=>s.busy,environmentId:work.environmentId};
+}
 
 /** Reminique's earlier pictures beside the sheet or the result: they float up when the writing pauses, and their settings can be used or compared. */
 export class EarlierPictures{
   private host:Host;
   private from:Earlier[]=[];
   private at=0;
-  private shown:(Earlier&{ratio:number})[]=[];
+  private shown:EarlierShown[]=[];
   private on='';
   private going=false;
   private busy=false;
@@ -65,20 +72,15 @@ export class EarlierPictures{
     if(items.length&&items!==this.from&&!this.host.covered()&&!this.comparing){this.from=items;void this.show(0)}
   }
   private async show(at:number){
-    const {from}=this,rows=from.slice(at,at+page);
-    const ready=await Promise.all(rows.map(async item=>{
-      const image=new Image();image.src=thumbnail(item.id);
-      try{await image.decode();return {...item,ratio:image.naturalWidth/image.naturalHeight}}catch{return undefined}
-    }));
+    const {from}=this,shown=await loadEarlier(from.slice(at,at+page));
     if(from!==this.from)return;
     this.at=at;this.going=false;this.on='';
-    this.shown=ready.filter(row=>row!==undefined);
+    this.shown=shown;
     this.host.repaint();
   }
   private more(by:number){
     if(this.from.length<=page||this.busy)return;
-    const last=Math.floor((this.from.length-1)/page),next=(this.at/page+by+last+1)%(last+1);
-    void this.show(next*page);
+    void this.show(turnPage(this.from.length,this.at,by));
   }
   private pick(id:string){clearTimeout(this.leave);if(this.going||this.on===id)return;this.on=id;this.host.repaint()}
   private drop(){clearTimeout(this.leave);this.leave=window.setTimeout(()=>{if(!this.busy){this.on='';this.host.repaint()}},260)}
@@ -87,25 +89,16 @@ export class EarlierPictures{
     const {draft}=this.host.session();
     return same(item.base,draft.modelName)&&item.loras.length===draft.loras.length&&item.loras.every(name=>draft.loras.some(row=>same(row.name,name)));
   }
-  private how(item:Earlier){
-    const loras=item.loras.length?'LoRA '+this.host.names(item.loras).join(', '):koEn('LoRA 없이','No LoRA');
-    return [item.steps&&koEn(`${item.steps}단계`,`${item.steps} steps`),item.cfg&&'CFG '+item.cfg,item.sampler,loras].filter(Boolean).join(' · ');
-  }
-  private notes(item:Earlier){
-    const {missing,count}=item;
-    return [count>1&&koEn(`같은 글로 ${count}장`,`${count} from the same words`),
-      !item.ready?koEn('이 모델은 지금 없어요','This model is not here now'):missing.length?koEn(`LoRA ${missing.length}개는 지금 없어 빼고 만들어요`,`Made without ${missing.length} LoRA${missing.length>1?'s':''} no longer here`):
-        item.byName&&koEn('이름이 같은 파일로 만들어요','Uses the file with the same name')].filter(Boolean).join(' · ');
-  }
+  private how(item:Pick<Earlier,'steps'|'cfg'|'sampler'|'loras'>){return howMade(item,files=>this.host.names(files))}
   private async take(item:Earlier,then:(settings:UsedSettings)=>Promise<void>){
     const s=this.host.session();
     if(this.busy||!this.host.usable())return;
     this.busy=true;this.host.repaint();
     try{
-      const used=await this.host.works().settings(s,item);
+      const used=await this.host.works().settings(writingOf(s),item,s.signal);
       if(s.signal.aborted)return;
-      if(!used){this.host.toast(koEn('지금은 이 설정을 가져올 수 없어요. ComfyUI가 켜져 있는지 확인해 주세요.','These settings cannot be used now. Check that ComfyUI is on.'));return}
-      if(used.absent.length)this.host.toast(koEn(`그때 쓴 ${used.absent.join(', ')}은(는) 이 ComfyUI에 없어 기본값으로 바꿨어요.`,`${used.absent.join(', ')} is not in this ComfyUI, so the default is used.`));
+      if(!used){this.host.toast(noSettings());return}
+      if(used.absent.length)this.host.toast(absentText(used.absent));
       await then(used.settings);
     }catch(e){this.host.report(e)}
     finally{this.busy=false;this.host.repaint()}
@@ -160,8 +153,7 @@ export class EarlierPictures{
       @wheel=${{passive:false,handleEvent:(e:WheelEvent)=>{e.preventDefault();if(e.timeStamp-this.turned<420)return;this.turned=e.timeStamp;this.more(Math.sign(e.deltaY)||1)}}}>
       <canvas aria-hidden="true"></canvas>
       ${keyed(this.shown[0].id,this.shown.map((item,i)=>this.picture(item,i)))}
-      <button class="earlier-count" ?disabled=${!paging} title=${paging?koEn('다음 세 장','Next three'):nothing} @click=${()=>this.more(1)}>${
-        this.at?koEn(`${this.at+1}–${this.at+this.shown.length} / ${total}장`,`${this.at+1}–${this.at+this.shown.length} of ${total}`):koEn(`비슷한 그림 ${total}장`,`${total} like this`)}</button>
+      <button class="earlier-count" ?disabled=${!paging} title=${paging?koEn('다음 세 장','Next three'):nothing} @click=${()=>this.more(1)}>${countText(this.at,this.shown.length,total)}</button>
     </div>`;
   }
   private picture(item:Earlier,i:number){
@@ -171,7 +163,7 @@ export class EarlierPictures{
         <button class="pic" aria-label=${koEn(`${name}로 만든 예전 그림`,`Earlier picture made with ${name}`)} @focus=${()=>this.pick(item.id)} @click=${()=>this.pick(item.id)}>
           <img src=${thumbnail(item.id)} alt=""></button></figure>
       ${on?html`<section class="earlier-say" aria-busy=${this.busy} @pointerenter=${()=>clearTimeout(this.leave)} @pointerleave=${()=>this.drop()}>
-        <strong>${name}</strong><span>${this.how(item)}</span>${this.notes(item)?html`<small>${this.notes(item)}</small>`:nothing}
+        <strong>${name}</strong><span>${this.how(item)}</span>${earlierNotes(item)?html`<small>${earlierNotes(item)}</small>`:nothing}
         <div>${item.ready?html`<button ?disabled=${off} @click=${()=>this.use(item)}>${koEn('이 설정으로 만들기','Use these settings')}</button>`:nothing}
           ${item.ready&&!this.like(item)&&this.host.session().ready?html`<button ?disabled=${off} @click=${()=>this.both(item)}>${koEn('둘 다 만들어 비교','Create both to compare')}</button>`:nothing}
           <button ?disabled=${off} @click=${()=>{this.away();this.host.start(item.id)}}>${koEn('이 그림에서 시작','Start from this picture')}</button></div>
@@ -203,7 +195,7 @@ export class EarlierPictures{
       const file=imageOutputFiles(job)[0],d=job.settings,name=this.host.names([d?.modelName||''])[0]||job.name||'';
       return html`<figure><button class="made" aria-label=${koEn(`${name} 결과 크게 보기`,`Open the ${name} result`)} @click=${()=>{work.selectedId=job.promptId;work.file=0;this.together=false;this.host.save()}}>
         ${file?keyed(file.url,html`<img src=${file.url} alt=${name}>`):html`<div class="paper" style=${styleMap({'--aspect':d?String(d.width/d.height):'1'})}><div class="lights"><i></i><i></i><i></i></div></div>`}</button>
-        <figcaption><strong>${name}</strong><span>${d?this.how({steps:String(d.generation.steps),cfg:String(d.generation.cfg),sampler:d.generation.sampler,loras:d.loras.map(row=>row.name)} as Earlier):nothing}</span>
+        <figcaption><strong>${name}</strong><span>${d?this.how({steps:String(d.generation.steps),cfg:String(d.generation.cfg),sampler:d.generation.sampler,loras:d.loras.map(row=>row.name)}):nothing}</span>
           ${job.error||(imageActive(job)?imageProgress(job,tr):nothing)}</figcaption></figure>`;
     })}</div>`;
   }

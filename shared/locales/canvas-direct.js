@@ -2,6 +2,8 @@ import { registerMessages } from '../i18n.js';
 registerMessages('canvasDirect', {
   en: {
     title: 'Open card', close: 'Close', peek: 'See the board', peekHint: 'The board shows while you hold it (Space)', name: 'Name this card',
+    earlierOne: 'Earlier picture made with {name}', earlierNext: 'Next ones', earlierUndo: 'Undo', 'earlierTo.use': 'Use this picture as it is', 'earlierTo.base': 'Put it in and change it', 'earlierTo.ref': 'Take from it', 'earlierTo.start': 'As the first picture', 'earlierTo.set': 'Use these settings',
+    earlierUse: 'The earlier picture is in this card. Nothing was made.', earlierBase: 'The picture goes in. It is changed as you write.', earlierStart: 'The video begins on this picture.', earlierRef: 'It is made looking at this picture. The first moment may differ.', earlierLook: 'It is made looking at this picture too.', earlierSet: 'The model and values are those of that picture. Your words and shape stay.',
     material: '+ Material', drop: 'Take out {name}', openIt: 'Open {name}', roleHint: 'Change what it is for',
     'role.base': 'To change', 'role.ref': 'Taken from', 'role.person': 'Person', 'part.body': 'Build',
     care: 'To mind when making', careAdd: '+ Add', careNew: 'e.g. five fingers', sentShow: 'See the words really sent', sentHide: 'Fold', sentEnglish: 'Written in Korean, this is put into English before it is sent. A made picture shows the English that was used.',
@@ -37,6 +39,8 @@ registerMessages('canvasDirect', {
   },
   ko: {
     title: '펼친 카드', close: '닫기', peek: '판 보기', peekHint: '누르고 있는 동안 판이 보여요 (스페이스)', name: '카드 이름',
+    earlierOne: '{name}로 만든 예전 그림', earlierNext: '다음 그림', earlierUndo: '되돌리기', 'earlierTo.use': '이 그림 그대로 쓰기', 'earlierTo.base': '재료로 넣어 바꾸기', 'earlierTo.ref': '참고로', 'earlierTo.start': '첫 그림으로', 'earlierTo.set': '이 설정으로 만들기',
+    earlierUse: '만들지 않고 예전 그림을 이 카드에 넣었어요.', earlierBase: '이 그림을 재료로 이었어요. 적은 글대로 바꿔 만들어요.', earlierStart: '이 그림에서 영상이 시작돼요.', earlierRef: '이 그림을 보고 만들어요. 첫 장면은 달라질 수 있어요.', earlierLook: '이 그림도 보고 만들어요.', earlierSet: '그때 쓴 모델과 값으로 바꿨어요. 글과 모양은 그대로예요.',
     material: '+ 재료', drop: '{name} 빼기', openIt: '{name} 열기', roleHint: '역할 바꾸기',
     'role.base': '바꿀 그림', 'role.ref': '참고', 'role.person': '인물', 'part.body': '체형',
     care: '만들 때 챙길 것', careAdd: '+ 추가', careNew: '예: 손가락은 다섯 개', sentShow: '실제로 보내는 글 보기', sentHide: '접기', sentEnglish: '한국어로 적은 글은 영어로 옮겨서 보내요. 옮긴 글은 만들고 나면 여기에 보여요.',
