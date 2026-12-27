@@ -1257,7 +1257,7 @@
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "fc9b006e32ea6dbdd68658e64d0577df848eed853675c5208e30e74b20708177"
+      "sha256": "4525bdb6447a5b1a58612447875a01159bd38b33fb831cf5ab0d43bacf8995c6"
     },
     {
       "path": "src/reminique-composer-recall.js",
@@ -3647,8 +3647,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 234827,
-      "sha256": "2901df845c6e6851828876c93f7accea3a07bd4512a42a24519d1550910de252"
+      "size": 234833,
+      "sha256": "02896f0b571ee35720997c5e2cc415df58abca7d701e8aeecda62efb6f05dc66"
     },
     {
       "path": "public/app/chunks/asset-picker-BQQYGSNK.js",

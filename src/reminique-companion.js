@@ -468,7 +468,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-personality]').onclick=character;
   $('[data-experience]').onclick=()=>experience.open();
   $('[data-dreams]').onclick=()=>dreams.open();
-  sense.onclick=impressions.open;
+  sense.onclick=()=>impressions.open();
   draft.addEventListener('input',dreams.entered);
   $('[data-side]').onclick=()=>{
     pref.left=!pref.left;save();position();menu(false);draft.focus();
