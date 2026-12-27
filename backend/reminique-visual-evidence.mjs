@@ -42,16 +42,17 @@ function words(text) {
 
 const negative=/말고|제외|빼고|없이|없는|없게|아닌|대신|금지|\b(?:no|not|without|never|omit|except|avoid|exclude)\b/i;
 
+// Meaning alone cannot tell "a cat" from "anything but a cat".
+export const plainScene=text=>!ambiguousScene(text)&&!negative.test(text);
+
 export function visualEvidence(text) {
-  if (ambiguousScene(text)||negative.test(text)) return;
+  if (!plainScene(text)) return;
   const cues=[...words(text)].filter(word=>word.includes(' ')||(/^[a-z]{3,}$/.test(word)&&
     !/^(the|and|with|from|for|this|that|image|photo|picture|scene|show|make|draw|create|into|under|near|over)$/.test(word)));
   if (!cues.length) return;
   const required=cues.filter(word=>subjects.includes(word));
   return prompt=>{
     const present=words(prompt.split(/[,.;\n]/).filter(part=>!negative.test(part)).join(' '));
-    const supported=required.every(word=>present.has(word));
-    const coverage=cues.filter(word=>present.has(word)).length/cues.length;
-    return {supported,bonus:supported?0.08*coverage:0,corroborated:cues.length>=2 && coverage===1};
+    return required.every(word=>present.has(word));
   };
 }

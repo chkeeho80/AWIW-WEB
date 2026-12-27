@@ -1,6 +1,7 @@
 import { encoderRegistry, embeddingWidth as width } from './reminique-ai-models.mjs';
 import { createCreatorKnowledge, setupCreatorKnowledge } from './reminique-creator-knowledge.mjs';
-import { visualEvidence, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
+import { plainScene, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
+import { promptIndex, promptLead, setupPromptIndex } from './reminique-prompt-index.mjs';
 import { validBuildRequest, visualBuild } from './reminique-visual-build.mjs';
 import { wemmMemoryLow } from './reminique-wemm-session.mjs';
 import { analysisPacing, analysisBatchSize, eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
@@ -72,7 +73,7 @@ function validate(body) {
 // reader joins the live Gallery read-only. No memory log or model prompts.
 export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,creatorCatalog,creatorAI,recording=()=>false,available,encoder=createWemm({busy}),alternatives=[]}) {
   const file = join(dataDir,'reminique-assets.sqlite');
-  let writer, reader, build, active, snapshot, closed = false, epoch = 0;
+  let writer, reader, build, prompts, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
   // question or the request fragments used to compare personal choices.
   let exampleVectors=new WeakMap();
@@ -100,6 +101,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       const target=selected && registry.has(selected)?registry.get(selected):encoder;
       if (encoder!==target) {encoder=target;epoch++;exampleVectors=new WeakMap();}
       setupCreatorKnowledge(writer);
+      setupPromptIndex(writer);
       for (const id of excluded) forgetCreator(id);
     } catch {
       writer?.close(); writer=null;
@@ -118,6 +120,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       reader.prepare('ATTACH DATABASE ? AS catalog').run(join(dataDir,'gallery.sqlite3'));
       reader.function('allowed',id=>Number(allowed(id)));
       build=visualBuild({writer,reader,gallery,dataDir,pending});
+      prompts=promptIndex({writer,reader});
       // Recover a missed invalidation (e.g. an exclusion while the index was offline).
       for (const id of excluded) remove(id);
     } catch {
@@ -198,6 +201,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     try {
       writer.prepare('DELETE FROM embedding WHERE asset=?').run(id);
       build.settle([{id}]);
+      prompts.drop(id);
       writer.exec('COMMIT');
     } catch (error) {writer.exec('ROLLBACK');throw error;}
   }
@@ -311,7 +315,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       if (picture?.signature===row.revision) items.push({id:row.id,name:picture.name});
     }
     const refresh={enabled:automatic(),recording:canRecord(),...totals};
-    return {enabled:true,ready,indexed,remaining,items,refresh,build:build.status()};
+    return {enabled:true,ready,indexed,remaining,items,refresh,build:build.status(),prompts:prompts.counts(encoder.key)};
   }
 
   async function prepare(row,signal,building,target) {
@@ -430,7 +434,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       signal.throwIfAborted();
       query = unit((await encoder.embed({dataDir,pictures,text:text?.trim(),signal}))[0]);
     }
-    const top = asset ? await nearest(query,asset,signal) : await textMatches(query,visualEvidence(text),signal);
+    const top = asset ? await nearest(query,asset,signal) : await earlierWorks(query,signal);
     if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
     const items = [];
     for (const {id,revision} of top) {
@@ -492,30 +496,17 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     }
   }
 
-  // Inspect only the visible shortlist. Never load prompt blobs for a full
-  // vector scan or expose them to callers. Keep the original cosine for the
-  // recommendation confidence checks, including the minimum similarity.
-  async function textMatches(query,evidence,signal,groups,mode='search') {
-    if (!evidence || !reader.prepare("SELECT 1 FROM pragma_table_info('images','catalog') WHERE name='metadata'").get())
-      return mode==='prompt'?[]:nearest(query,null,signal,groups);
-    const rows=await nearest(query,null,signal,groups,limit*4);
+  // The words a picture was made with say what it was meant to be, so they
+  // come first. Looks alone fill in for pictures that kept no words. A
+  // recommendation takes only what stays close to the best one.
+  async function earlierWorks(query,signal,groups,recommend=false) {
+    const works=await prompts.match(encoder.key,query,{capacity:limit,visible:visibility(signal),groups,offer:recommend});
     signal.throwIfAborted();
-    const prompt=reader.prepare(`SELECT CASE WHEN json_valid(i.metadata)
-      THEN substr(json_extract(i.metadata,'$.positive'),1,4096) END AS positive
-      ${eligible} AND i.id=? AND i.signature=?`);
-    const ranked=[];
-    for (const row of rows) {
-      const picture=prompt.get(row.id,row.revision);
-      if (!picture) continue;
-      const {supported,bonus,corroborated}=evidence(picture.positive??'');
-      // Beyond the ordinary visual neighborhood, only allow a second
-      // chance when multiple distinct cues all agree. Keep raw scores.
-      if (mode!=='search' && row.score+(corroborated?bonus:0)<rows[0].score-sceneSimilarityGap) continue;
-      // An unsolicited suggestion needs both visual and written evidence.
-      if (mode==='prompt' && !bonus) continue;
-      if (mode==='search' || supported) ranked.push({row,rank:row.score+bonus});
-    }
-    return ranked.sort((a,b)=>b.rank-a.rank).slice(0,limit).map(item=>item.row);
+    if (recommend && works.length) return works;
+    const seen=new Set(works.map(row=>groups?.get(row.id)??row.id));
+    const looks=(await nearest(query,null,signal,groups)).filter((row,i,rows)=>
+      !seen.has(groups?.get(row.id)??row.id) && (!recommend || row.score>=rows[0].score-sceneSimilarityGap));
+    return [...works,...looks].slice(0,limit);
   }
 
   // Internal to the pairing reader. Never launch the encoder or start indexing
@@ -556,14 +547,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
   // foreground work. Back off after a slow start without retaining user text.
   async function promptScene(text,signal,groups,current) {
     if (!reader || closed || active || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
-    const evidence=visualEvidence(text);
-    if (!evidence) return;
+    if (!plainScene(text)) return;
     const deadline=AbortSignal.timeout(4000);
     const bound=signal?AbortSignal.any([signal,deadline]):deadline;
     try {
       bound.throwIfAborted();
       if (await busy?.() || bound.aborted || active || closed || !current()) return;
-      return await withWorker(bound,job=>scene(text,job,groups,evidence),true,true);
+      return await withWorker(bound,job=>scene(text,job,groups),true,true);
     } catch {
       signal?.throwIfAborted();
     } finally {
@@ -571,13 +561,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     }
   }
 
-  async function scene(text,signal,groups,promptEvidence) {
+  async function scene(text,signal,groups) {
     const start=epoch;
     let matches=[],vision='empty';
-    if (reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
+    if (prompts.counts(encoder.key).done || reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
       try {
-        const query=unit((await encoder.embed({dataDir,text,signal}))[0]);
-        matches=await textMatches(query,promptEvidence??visualEvidence(text),signal,groups,promptEvidence?'prompt':'scene');
+        const query=unit((await encoder.embed({dataDir,text:promptLead(text),signal}))[0]);
+        matches=await earlierWorks(query,signal,groups,true);
         vision='searched';
       } catch {
         signal.throwIfAborted();
@@ -801,6 +791,25 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     build.finish(rows,result.failed);
     return build.running();
   }
+  // Read the words pictures were made with, once each, while nothing else runs.
+  async function readPrompts(size) {
+    const calm=async()=>!closed && !pacing.memoryLow() && enabled() && canRecord() && !await busy?.();
+    if (active || !await calm() || active) return;
+    while (prompts.follow()) await yieldTurn();
+    const model=encoder.key,rows=prompts.next(model,size);
+    if (!rows.length) return;
+    return withWorker(null,async signal=>{
+      if (!await encoder.check(signal)) return;
+      for (const {digest,text} of rows) {
+        const [vector]=await encoder.embed({dataDir,text,signal});
+        signal.throwIfAborted();
+        if (closed || model!==encoder.key) return;
+        prompts.save(model,digest,unit(vector));
+        if (!await calm()) return;
+      }
+      return true;
+    },true,true);
+  }
   async function maintain(size=analysisBatchSize) {
     if (closed || active || !writer && !existsSync(file)) return;
     open();
@@ -808,7 +817,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     const model=encoder.key, auto=automatic() && canRecord();
     if (!cursor) {
       sweep=model+':'+auto+':'+reader.prepare('PRAGMA catalog.data_version').get().data_version;
-      if (sweep===completed && Date.now()<nextCheck) return advance(model,size);
+      if (sweep===completed && Date.now()<nextCheck) return await readPrompts(size) || advance(model,size);
     }
     const limit=auto ? (isolateThrough?1:size) : 0;
     const {rows,next}=maintenancePage(reader,writer,model,cursor,limit,waiting);
@@ -838,7 +847,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       }
     }
     if (rows.length) return !!next || build.running();
-    return await advance(model,size) || !!next;
+    return await readPrompts(size) || await advance(model,size) || !!next;
   }
   if (existsSync(file)) schedule(10000);
 

@@ -96,6 +96,13 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     const running=showAnalysis({$,L,number,info,busy});
     if (running && !busy && !signal.aborted) poll=setTimeout(progress,4000);
   }
+  function promptNote() {
+    const words=info?.prompts;
+    if (!words?.total) return '';
+    if (words.done<words.total) return L('만들 때 쓴 글 '+number(words.done)+' / '+number(words.total)+'개를 읽었어요. 앱이 쉴 때 이어서 읽어요.',
+      'Read '+number(words.done)+' of '+number(words.total)+' prompts. Continues while the app is idle.');
+    return L('만들 때 쓴 글 '+number(words.total)+'개로 찾아요.','Searches '+number(words.total)+' prompts by meaning.');
+  }
   function controls() {
     const on=!!info?.enabled, ready=on && info.ready;
     power.hidden=!info;
@@ -122,13 +129,13 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     const selecting=!!state.sceneMode;
     $('[data-find-mode]').setAttribute('aria-pressed',String(!selecting));
     $('[data-scene-mode]').setAttribute('aria-pressed',String(selecting));
-    input.disabled=$('form button').disabled=busy || !on || (!selecting && (!info.indexed || !ready));
+    input.disabled=$('form button').disabled=busy || !on || (!selecting && (!(info.indexed || info.prompts?.done) || !ready));
     $('form button').textContent=selecting ? L('추천받기','Suggest') : L('찾기','Find');
     input.setAttribute('aria-label',selecting ? L('만들고 싶은 장면','Describe your scene') : L('그림 설명','Describe a picture'));
     input.placeholder=selecting ? L('비 오는 밤, 네온사인이 빛나는 거리','A neon street on a rainy night') : L('비가 그친 뒤 노을이 비치는 기차역','A train station at sunset after rain');
     $('.rma-foot').textContent=selecting ? L('조합 추천은 허용한 기억만 참조해요. 새 작업을 열면 설명이 프롬프트로 들어가고 직접 생성을 눌러야 해요.',
       'Uses allowed memories only. Opening a draft copies your description to the prompt. You control generation.') :
-      L('WeMM 3B · CPU로 분석해요. 검색어는 저장하지 않아요.','WeMM 3B · Runs on CPU. Searches are not saved.');
+      [L('WeMM 3B · CPU로 분석해요. 검색어는 저장하지 않아요.','WeMM 3B · Runs on CPU. Searches are not saved.'),promptNote()].join(' ');
     $('[data-latest]').hidden=!on || !(state.text || state.similar || state.scene);
     root.classList.toggle('rma-busy',busy);
     if (!on) return;

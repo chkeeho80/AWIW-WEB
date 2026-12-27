@@ -90,7 +90,7 @@ function matchModel(model,{wanted,omit,compound},synced,evidence) {
   const combined=hits();
   // One incidental tag cannot establish a multi-part request.
   if (combined.length===local.length || (!identified && combined.length===1 && compound) ||
-      (evidence && !evidence(extra.join(',')).supported)) return {model,hits:local,local};
+      (evidence && !evidence(extra.join(',')))) return {model,hits:local,local};
   return {model,hits:combined,local,source:[synced.modelId,synced.id]};
 }
 
@@ -291,7 +291,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   }
   let snapshot;
   const prompt=text.trim();
-  const visualScope=automatic && !recipesOnly && prompt.length<=240 && signals.imageChoiceScope?.();
+  const visualScope=automatic && !recipesOnly && signals.imageChoiceScope?.();
   const permitted=()=>initial===scope() && (!visualScope || visualScope===signals.imageChoiceScope());
   const read=async()=>{
     if (initial!==scope()) return;
