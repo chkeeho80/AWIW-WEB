@@ -88,7 +88,7 @@ export function mountPersonality({shell,light,L,getLocale,back}){
     }
     const {timeline,traits}=model;
     if(!model.active){
-      light.evolve({});
+      light.evolve({},true);
       el(panel,'h3',L('지금은 처음의 빛으로 쉬고 있어.','I’m resting in my original form.'));
       el(panel,'p',!model.enabled?L('설정에서 다시 켜면 이어서 자랄 수 있어.','Turn growth on in settings to resume.'):
         L('기억 기록과 자동 참고, 대화 기억, 선택 이유 기억과 반응에 맞춰 조절이 켜져 있어야 해.','Enable recording, automatic references, chat memory, reasons and adaptation to resume.'));
@@ -131,7 +131,7 @@ export function mountPersonality({shell,light,L,getLocale,back}){
       const when=preview?L('미리 보기 · 기록에 남지 않아','Preview · not recorded'):first?L('처음 만난 빛','My first light'):
         live?L('지금의 빛','My light now'):date(past.date)+L('의 빛','');
       caption.textContent=when;slider.setAttribute('aria-valuetext',when);
-      light.evolve(preview?{[t.key]:1}:first?{}:live?now():past.light);
+      light.evolve(preview?{[t.key]:1}:first?{}:live?now():past.light,preview||!live);
       title.textContent=name(t);
       const side=t.override||t.lean;
       let line=side?L(...w.slice(side>0?2:4)):t.days.length?

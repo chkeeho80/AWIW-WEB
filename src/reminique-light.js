@@ -1,19 +1,27 @@
-import { limit, nebula, traits } from '../shared/star-nebula.js';
+import { limit, traits } from '../shared/star-nebula.js';
+import { onWear, starBody, worn } from '../ui/parts/star/body.ts';
 
 // One body of light follows the launcher, the greeting and then the conversation.
 // Its geometry is deterministic so folding or changing size never replaces it.
 export function createLight(shell,reduced) {
   const canvas=document.createElement('canvas');
   canvas.setAttribute('aria-hidden','true');
-  canvas.width=720;canvas.height=440;
   const ctx=canvas.getContext('2d');
-  ctx?.setTransform(2,0,0,2,360,220);
-  const draw=ctx?nebula(ctx):()=>{};
+  // Fine threads are lost when a large picture is shown small: a look of its own is drawn as large as it is seen.
+  function fit(){
+    const wide=worn()&&Math.min(720,Math.ceil(canvas.getBoundingClientRect().width*devicePixelRatio/20)*40)||720;
+    if(canvas.width!==wide||canvas.height!==wide*11/18){canvas.width=wide;canvas.height=wide*11/18;ctx?.setTransform(wide/360,0,0,wide/360,wide/2,wide*11/36);}
+    canvas.toggleAttribute('data-own',Boolean(worn()));
+  }
+  fit();
+  const draw=ctx?starBody(ctx):()=>{};
   const star=shell.querySelector('.rmc-star');
   const shape=traits.map(()=>0);
-  let desired=shape.slice(),flash=0;
-  const paint=()=>draw(time,energy,x,y,canvas.parentNode===star,dream,shape,flash);
-  function evolve(values={}){
+  let desired=shape.slice(),flash=0,before=0,first=0;
+  const paint=()=>draw(time,energy,x,y,Number(canvas.parentNode===star),dream,shape,flash,first);
+  /** `begun`: shown as the ball it began with, which is what its traits colour. */
+  function evolve(values={},begun=false){
+    before=Number(begun);if(reduced())first=before;
     desired=traits.map(key=>limit(values[key]||0));
     if(reduced())shape.splice(0,traits.length,...desired);
     wake();
@@ -33,7 +41,7 @@ export function createLight(shell,reduced) {
       dream+=(Number(shell.classList.contains('rmc-dreaming'))-dream)*.085;
       if(last)time+=Math.min(85,dt)*(busy?.0026:.001-dream*.0004)*(1+.29*shape[4]-.26*shape[3]+.1*shape[1]);
       for(let i=0;i<shape.length;i++)shape[i]+=(desired[i]-shape[i])*.09;
-      flash*=.946;
+      flash*=.946;first+=(before-first)*.12;
       last=now;
       x+=(tx-x)*.15;y+=(ty-y)*.15;
       energy+=(Number(busy)-energy)*.095;
@@ -51,6 +59,7 @@ export function createLight(shell,reduced) {
   function move(target,from) {
     animation?.cancel();
     target.append(canvas);
+    fit();
     paint();
     if(!visible())return;
     if(!reduced() && from?.width) {
@@ -84,5 +93,7 @@ export function createLight(shell,reduced) {
   new IntersectionObserver(syncMotion).observe(canvas);
   document.addEventListener('visibilitychange',syncMotion);
   document.addEventListener('fullscreenchange',syncMotion);
+  window.addEventListener('resize',fit);
+  onWear(()=>{fit();wake();});
   return {shape:()=>desired,move,wake,evolve,sparkle,syncMotion,origin:()=>canvas.getBoundingClientRect()};
 }

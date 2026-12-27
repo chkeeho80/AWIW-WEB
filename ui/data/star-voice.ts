@@ -11,6 +11,12 @@ export type Played = { way: Way; prefer: 'left' | 'right'; sides: { left: string
 /** Its own taste, the pictures it has a word for, and those both have said something of. `side`: what it says to take that picture's side. */
 export type Tasted = { id: string; like: boolean; first: string; then: string; side: string; spot?: string };
 export type Taste = { likes: { text: string; pictures: string[] }[]; pictures: Tasted[]; shared: { you: string[]; both: string[]; me: string[] }; way: Way | '' };
+/** Its body as it has written it: formulas for threads and dust of light, read by shared/star-form.js. `dim`: they liked it darker. */
+type Layer = { count: number; let: { name: string; is: string }[]; x: string; y: string; z: string; light: string; hue: string };
+export type Look = { colours: string[]; speed: number; threads: Layer[]; dust: Layer[]; lights: { x: string; y: string; light: string; size: number; colour: string }[]; dim?: boolean };
+/** What it wears (null: the look it began with), those before it, one it would like to have, and how far a new one is: `see`, when it has to see itself first. */
+export type Looks = { now: { id: number; look: Look } | null; past: { id: number; at?: number; look: Look | null; line?: string }[]; making: boolean; due: boolean; failed?: 'no-ai' | 'little' | 'lost'; see?: { id: number; looks: Look[] }; offer?: { id: number; look: Look; say: string[]; pictures: string[]; rested: boolean } };
+type LookAct = { act: 'state' | 'begin' } | { act: 'offered' | 'pass'; id: number } | { act: 'seen'; id: number; picture: string } | { act: 'wear'; id: number; dim?: boolean };
 type Opinion = { prefer: 'left' | 'right'; first: string; then: string; agree: string; differ: string; whys: string[]; spot?: string };
 type Greeting = { work: { kind: string; id: string }; picture?: string; first: string; then: string; on: string; later: string; bye: string };
 type Note = { words: string; picture: string };
@@ -40,6 +46,18 @@ export async function tastes(): Promise<Taste | 'little' | 'paused' | 'lost'> { 
 export const share = (picture: string, yours: boolean) => heard<{ saved: true; meet?: string; part?: string }>(speak({ moment: 'share', picture, yours, language: language() }));
 /** How it is to be for today; '' is itself again. */
 export const be = (way: Way | '') => heard<{ way: Way | '' }>(speak({ moment: 'today', way }));
+export const ownLook = (body: LookAct) => heard<Looks>(speak({ moment: 'look', language: language(), ...body }));
+let thinking: Promise<Looks | undefined> | undefined;
+/** A new look is written, seen in the mirror and written again; over when it can be shown, or when nothing came of it. */
+export const thinkUp = (begin: boolean, portrait: (looks: Look[]) => string | undefined) => thinking ||= (async () => {
+  let told = await ownLook({ act: begin ? 'begin' : 'state' });
+  while (told?.making || told?.see) {
+    const { see } = told, picture = see && portrait(see.looks);
+    if (!see) await new Promise(done => setTimeout(done, 3000));
+    told = await ownLook(see ? picture ? { act: 'seen', id: see.id, picture } : { act: 'pass', id: see.id } : { act: 'state' });
+  }
+  return told;
+})().finally(() => { thinking = undefined; });
 /** False when it could not be kept. */
 export async function learn(answer: Learned) { try { await speak({ moment: 'learn', language: language(), ...answer }); return true; } catch { return false; } }
 /** Where in a picture (its number, or the picture itself) the thing is, in parts of its width and height. */

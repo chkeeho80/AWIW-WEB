@@ -5,7 +5,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { Change, Part } from '../../data/ask-star.ts';
 import type { Earlier } from '../../data/image-assistance.ts';
 import { koEn } from '../../../shared/i18n.js';
-import { nebula } from '../../../shared/star-nebula.js';
+import { starBody, worn } from './body.ts';
 import { base, motionReduced } from '../base.ts';
 import { countText, EARLIER_PAGE, earlierNotes, loadEarlier, madeWhen, turnPage } from '../earlier-works.ts';
 import type { EarlierShown } from '../earlier-works.ts';
@@ -46,7 +46,7 @@ export class AskStar extends LitElement {
   #at = 0; #run?: AbortController; #life = new AbortController(); #frame = 0; #last = 0; #leaving = 0; #hover = 0; #turned = 0;
   #told = false; #pinned = false; #lit = ''; #grow = 0; #spin = 0; #reading = 0; #pulse = 0; #wrote = 0; #taking = false;
   #star = { x: 0, y: 0, r: 0 }; #home = { x: 0, y: 0, r: .1 };
-  #draw?: ReturnType<typeof nebula>; #shape = [...CALM]; #want = CALM; #clock = .8; #flash = 0; #energy = 0; #lean: Point = [0, 0]; #toward: Point = [0, 0]; #drawn = 0; #starK = 0;
+  #draw?: ReturnType<typeof starBody>; #shape = [...CALM]; #want = CALM; #clock = .8; #flash = 0; #energy = 0; #lean: Point = [0, 0]; #toward: Point = [0, 0]; #drawn = 0; #starK = 0;
   #tones: Record<'look' | 'gold' | 'blue' | 'violet', string> = { look: '', gold: '', blue: '', violet: '' };
   constructor() { super(); this.question = this.text = this.on = ''; this.busy = this.here = false; this.rows = []; this.ring = []; this.changes = []; this.done = null; }
 
@@ -193,15 +193,15 @@ export class AskStar extends LitElement {
     this.#offered(boxes, thread, u, star, edge);
   };
   #body(now: number, u: number, still: boolean) {
-    const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('.star')!, star = this.#star, k = inside(u * devicePixelRatio, .75, 2);
+    const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('.star')!, star = this.#star, k = inside(u * devicePixelRatio, .75, 2) * (worn() ? Math.min(1, Math.ceil(star.r * 4) / 4) : 1);
     canvas.style.transform = `translate(${star.x - WIDE * u / 2}px,${star.y - HIGH * u / 2}px) scale(${star.r})`;
     const dt = Math.min(85, now - this.#drawn); if (dt < 30 || still && this.#starK === k && this.#drawn) return; this.#drawn = now;
-    const pen = canvas.getContext('2d')!; this.#draw ||= nebula(pen);
+    const pen = canvas.getContext('2d')!; this.#draw ||= starBody(pen);
     if (this.#starK !== k) { this.#starK = k; canvas.width = WIDE * k; canvas.height = HIGH * k; pen.setTransform(3 * k, 0, 0, 3 * k, WIDE * k / 2, HIGH * k / 2); }
     const own = this.host.asked?.shape || CALM;
     this.#shape = this.#shape.map((value, at) => value + (inside(own[at] * .5 + this.#want[at], -1, 1) - value) * (still ? 1 : .06));
     this.#flash *= .95; this.#energy += (Number(this.busy) - this.#energy) * .1; this.#lean = this.#lean.map((value, at) => value + (this.#toward[at] - value) * .1) as Point; this.#clock += dt * (this.busy ? .0026 : .001);
-    this.#draw!(this.#clock, this.#energy, still ? 0 : this.#lean[0], still ? 0 : this.#lean[1], star.r < .5, 0, this.#shape, this.#flash);
+    this.#draw!(this.#clock, this.#energy, still ? 0 : this.#lean[0], still ? 0 : this.#lean[1], worn() ? inside((.5 - star.r) / .35, 0, 1) : Number(star.r < .5), 0, this.#shape, this.#flash);
   }
   /** An orbit is dust and light, not a drawn line; every picture trails its own colour. */
   #orbit(pen: CanvasRenderingContext2D, ring: Going[], [cx, cy]: Point, rx: number, ry: number, u: number, now: number, still: boolean) {

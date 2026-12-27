@@ -3,6 +3,7 @@
 // The words come from the connected AI, which is given words only. Pictures are looked at by the small AI on this PC and stay here.
 import { fail } from './app-error.mjs';
 import { createKnown, isIntimate } from './reminique-known.mjs';
+import { createLooks } from './reminique-looks.mjs';
 import { createOwn } from './reminique-own.mjs';
 
 const day=86400000,away=2*day,repeat=14*day,kept=60,ownRest=20*3_600_000;
@@ -122,6 +123,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   }
   const known=createKnown({db,readWords,write,showable});
   const own=createOwn({db,readWords,write,showable,theirs:language=>known.lines(language).map(row=>row.text)});
+  const looks=createLooks({db,aiBrain,own});
   const friendly=language=>{const today=own.way();return {knows:known.lines(language),answers:known.answers(),yours:own.lines(language),both:own.answers(),...(today?{today}:{})};};
   // A result of just now comes from the screen itself, an earlier picture from the library.
   const drawn='data:image/jpeg;base64,';
@@ -247,6 +249,8 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     return !asked()?quiet('paused'):said||quiet('little');
   }
   const share=body=>asked()?own.share(body):quiet('paused');
+  // How it looks. What it looks like is told whatever is asked of its memory; it thinks of a new look only while it may look back.
+  const looking=body=>['begin','seen'].includes(body.act) && !asked()?quiet('paused'):looks.look(body);
   const today=({way})=>way===undefined?{way:own.way()}:own.be(way);
   // Where in a picture the thing is that was spoken of, in parts of its width and height.
   async function spot({picture,what},signal) {
@@ -269,6 +273,8 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     taste:[taste,b=>exact(b,'moment','language') && spoken(b)],
     share:[share,b=>exact(b,'moment','picture','yours','language') && spoken(b) && picture(b.picture) && typeof b.yours==='boolean'],
     today:[today,b=>exact(b,'moment','way') && (b.way===undefined || ['','against','with'].includes(b.way))],
+    look:[looking,b=>exact(b,'moment','act','language','id','picture','dim') && spoken(b) && ['state','begin','seen','offered','pass','wear'].includes(b.act) && (['state','begin'].includes(b.act)?b.id===undefined:Number.isInteger(b.id) && b.id>=(b.act==='wear'?0:1)) &&
+      (b.act==='seen'?typeof b.picture==='string' && b.picture.length<=1_600_000 && b.picture.startsWith(drawn):b.picture===undefined) && (b.dim===undefined || b.act==='wear' && typeof b.dim==='boolean')],
     learn:[learn,b=>exact(b,'moment','about','answer','line','why','language') && spoken(b) && (b.about==='known'?Number.isInteger(b.line) && ['yes','no','work','was'].includes(b.answer) && b.why===undefined:
       text(b.line,300) && (b.why===undefined || text(b.why,80)) && (b.about==='idea'?['taken','passed']:b.about==='choice'?['same','other']:[]).includes(b.answer))],
     hello:[hello,b=>exact(b,'moment','language') && spoken(b)],
@@ -279,5 +285,5 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     if (!row || !row[1](body)) throw fail(400,'Choose a moment the star can speak in.');
     return row[0](body,signal);
   }
-  return Object.assign(speak,{likes:own.likes,forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();}});
+  return Object.assign(speak,{likes:own.likes,forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();looks.forget();}});
 }

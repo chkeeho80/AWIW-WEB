@@ -98,7 +98,8 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 }
 .rmc #rmc-window[inert]{pointer-events:none}
 .rmc canvas{display:block;flex:none;pointer-events:none;aspect-ratio:18/11;max-width:none;max-height:none}
-.rmc-star canvas{width:116px;filter:drop-shadow(0 0 8px #4779ea88)}
+.rmc-star canvas{width:116px}
+.rmc-star canvas:not([data-own]){filter:drop-shadow(0 0 8px #4779ea88)}
 .rmc-star.rmc-new::after{
   content:'';position:absolute;top:3px;right:4px;width:8px;height:8px;background:#fff3c5;
   border-radius:50%;box-shadow:0 0 3px 1px #ffffe0,0 0 10px 3px #ffb05bbd;

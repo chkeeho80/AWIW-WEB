@@ -94,6 +94,10 @@ export function createOwn({db,readWords,write,showable,theirs}) {
     lines(language) {return (current(language)?.likes||[]).map(row=>plain(row.text));},
     /** The same without thinking it over anew: for its dreams and what it notes by itself. */
     likes() {const row=db.prepare('SELECT taste FROM companion_own ORDER BY at DESC LIMIT 1').get();return row?JSON.parse(row.taste).likes.map(line=>plain(line.text)):[];},
+    /** What its look grows from: the lines and the pictures they stand on, as they are kept. */
+    base(language) {const own=kept(language)||kept(language==='ko'?'en':'ko');return own && {at:own.at,likes:own.likes.map(row=>plain(row.text)),pictures:[...new Set(own.likes.slice(0,2).flatMap(row=>row.pictures))]};},
+    /** Those of them that may be shown. */
+    async may(pictures) {return pictures.filter(await showable());},
     /** What the person makes of a picture it had its say on; with it, where the two meet or part by now. */
     share({picture,yours,language}) {
       const own=kept(language)?.pictures.find(({id})=>id===picture);

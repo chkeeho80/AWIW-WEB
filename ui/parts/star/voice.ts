@@ -2,7 +2,10 @@
 // a line to the thing it means, and what can be answered stands under the words. What is said and when is friend.ts.
 import { css, html, LitElement, nothing } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
-import { nebula } from '../../../shared/star-nebula.js';
+import { koEn } from '../../../shared/i18n.js';
+import type { Look } from '../../data/star-voice.ts';
+import { glowing, starBody, worn } from './body.ts';
+import type { Shown as Showing } from './body.ts';
 import { base, motionReduced } from '../base.ts';
 
 type Point = { x: number; y: number };
@@ -12,7 +15,7 @@ export type Answer = { label: string; run: () => void; lively?: boolean; plain?:
 /** The words in [ ] can be pointed at and pressed; each is told by the number of its line. */
 type Keys = { look: (line: number) => void; leave: () => void; press: (line: number) => void };
 /** The times it can tell of, the oldest first, as places on one path of light. */
-type Times = { names: string[]; on: number; go: (at: number) => void };
+type Times = { names: string[]; on: number; go: (at: number) => void; looks?: (Look | null)[] };
 /** A picture it brings: `at` a place in it. */
 /** `take`: it can be taken with the hand, or pressed; `spot` is where its middle stands then, and `held` that a hand has it. */
 export type Shown = { src: string; box: Box; take?: { label: string; run: (event?: PointerEvent) => void }; spot?: Point & { z: number }; held?: boolean; state: '' | 'on' | 'dim' | 'away' | 'far' | 'near' | 'off'; at: (x: number, y: number) => Point };
@@ -32,10 +35,12 @@ const parts = (line: string) => line.split(/(\[[^\]]+\])/).filter(Boolean).map(p
 const plain = (line: string) => line.replace(/[[\]]/g, '');
 
 export class StarVoice extends LitElement {
-  static properties = { lines: { state: true }, answers: { state: true }, hush: { state: true }, pictures: { state: true }, seat: { state: true }, night: { state: true }, keys: { state: true }, looked: { state: true }, times: { state: true }, sides: { state: true }, way: { state: true } };
+  static properties = { lines: { state: true }, answers: { state: true }, hush: { state: true }, pictures: { state: true }, seat: { state: true }, night: { state: true }, keys: { state: true }, looked: { state: true }, times: { state: true }, sides: { state: true }, way: { state: true }, touch: { state: true } };
   declare lines: string[]; declare answers: Answer[]; declare hush: Answer | null; declare pictures: Shown[]; declare seat: Seat;
   /** The greeting has the whole screen to itself; what it knows of the person stands on it, and it takes the presses. */
-  declare night: '' | 'greet' | 'known' | 'taste' | 'game';
+  declare night: '' | 'greet' | 'known' | 'taste' | 'game' | 'look';
+  /** It can be pressed and held, to see how it looked before. */
+  declare touch: boolean;
   /** What each of the two likes, and both: a name and how many stand over it. */
   declare sides: { name: string; count: number; x: number }[] | null;
   /** It takes the other side of everything today. */
@@ -46,9 +51,9 @@ export class StarVoice extends LitElement {
   taken!: Taken;
   #star = { x: 0, y: 0, r: .1 }; #home = { x: 0, y: 0, r: .1 }; #to = { x: 0, y: 0, r: .1 }; #speed = 420; #leaving?: () => void;
   #want = MOODS.calm; #shape = [...MOODS.calm]; #flash = 0; #busy = 0; #energy = 0; #clock = .8; #year = 0; #lean: Point = { x: 0, y: 0 }; #toward: Point = { x: 0, y: 0 };
-  #frame = 0; #last = 0; #drawn = 0; #scale = 0; #draw?: ReturnType<typeof nebula>; #motes: Mote[] = []; #links: Link[] = []; #pairs: Pair[] = []; #life = new AbortController();
+  #frame = 0; #last = 0; #drawn = 0; #scale = 0; #draw?: ReturnType<typeof starBody>; #form?: Showing; #turned?: { since: number; ms: number }; #held = 0; #holding = false; #dressed?: Look | null; #small: { pen: CanvasRenderingContext2D; draw: ReturnType<typeof starBody>; look: Look | null }[] = []; #turn = 0; #motes: Mote[] = []; #links: Link[] = []; #pairs: Pair[] = []; #life = new AbortController();
   #tone = { look: '', gold: '', accent: '' };
-  constructor() { super(); this.lines = []; this.answers = []; this.hush = null; this.pictures = []; this.night = ''; this.keys = this.times = this.sides = null; this.way = false; this.looked = -1; this.seat = { x: 0, y: 0, r: .5, w: 440 }; }
+  constructor() { super(); this.lines = []; this.answers = []; this.hush = null; this.pictures = []; this.night = ''; this.keys = this.times = this.sides = null; this.way = this.touch = false; this.looked = -1; this.seat = { x: 0, y: 0, r: .5, w: 440 }; }
   get unit() { return Math.min(this.offsetWidth / 1920, this.offsetHeight / 1080) || 1; }
   /** The layer is drawn in the page's own measure, which a large screen enlarges. */
   onLayer(box: DOMRect): Box { const page = this.getBoundingClientRect(), z = page.width / this.offsetWidth || 1; return { x: (box.x - page.x) / z, y: (box.y - page.y) / z, w: box.width / z, h: box.height / z }; }
@@ -62,6 +67,19 @@ export class StarVoice extends LitElement {
     const style = getComputedStyle(this), tone = (name: string) => style.getPropertyValue(name).trim(), { x, y, w, h } = this.onLayer(this.taken.from);
     this.#tone = { look: tone('--star-look'), gold: tone('--star-gold'), accent: tone('--color-accent') };
     this.#home = { x: x + w / 2, y: y + h / 2, r: w / (WIDE * this.unit) }; this.#star = { ...this.#home }; this.#to = { ...this.#home };
+  }
+  // --- what it looks like -------------------------------------------------------
+  /** How it looks is shown here alone and only for now; for good is wear() (body.ts). */
+  show(from: Look | null, to: Look | null, at: number) { this.#turned = undefined; this.#form = { from, to, at }; }
+  /** Before their eyes. */
+  become(to: Look | null, ms: number) { const from = this.#form ? this.#form.to : worn(); this.show(from, to, motionReduced() ? 1 : 0); this.#turned = { since: performance.now(), ms }; }
+  get was() { return this.#form ? this.#form.from : worn(); }
+  get still() { return motionReduced(); }
+  #showing = (): Showing => this.#form ? { ...this.#form, held: this.#held } : { from: worn(), to: worn(), at: 1 };
+  /** What it speaks with has the light of its body. */
+  #dress(look: Look | null) {
+    if (this.#dressed === look) return; this.#dressed = look; const { style } = this; for (const name of ['--star-look', '--star-lit']) if (look) style.setProperty(name, glowing(look)); else style.removeProperty(name);
+    this.#tone.look = getComputedStyle(this).getPropertyValue('--star-look').trim();
   }
   // --- what it does -----------------------------------------------------------
   mood(mood: keyof typeof MOODS) { this.#want = MOODS[mood]; }
@@ -156,7 +174,7 @@ export class StarVoice extends LitElement {
     if (air.width !== Math.round(W * fine) || air.height !== Math.round(H * fine)) { air.width = Math.round(W * fine); air.height = Math.round(H * fine); }
     pen.setTransform(fine, 0, 0, fine, 0, 0); pen.clearRect(0, 0, W, H); pen.globalCompositeOperation = 'lighter';
     for (const link of this.#links) this.#stream(pen, link, now, u, still);
-    if (this.times) this.#path(pen, this.times, now, u, still);
+    if (this.times) { this.#path(pen, this.times, now, u, still); if (this.times.looks) this.#looks(pen, this.times.looks, this.times.on, u, fine); }
     if (this.sides) this.#shore(pen, this.sides, now, u, still);
     pen.fillStyle = this.#tone.look; this.#motes = this.#motes.filter(mote => now < mote.from + mote.ms);
     for (const mote of this.#motes) {
@@ -172,14 +190,23 @@ export class StarVoice extends LitElement {
     pen.globalAlpha = 1;
   };
   /** The time gone by is a path of light, and the star's own light stands where it is told of. */
-  #path(pen: CanvasRenderingContext2D, { names, on }: Times, now: number, u: number, still: boolean) {
-    const W = this.offsetWidth, to = this.#time(on, names.length), wide = 400 * u, y = (x: number) => this.offsetHeight - (114 + Math.cos((x - W / 2) / wide * Math.PI / 2) * 16) * u;
-    this.#year = this.#year && !still ? this.#year + (to - this.#year) * .06 : to;
+  #path(pen: CanvasRenderingContext2D, { names, on, looks }: Times, now: number, u: number, still: boolean) {
+    const W = this.offsetWidth, to = this.#time(on, names.length), wide = Math.max(400, names.length * 100 + 120) * u, low = looks ? 158 : 114, y = (x: number) => this.offsetHeight - (low + Math.cos((x - W / 2) / wide * Math.PI / 2) * 16) * u;
+    this.#year = this.#year && !still && !looks ? this.#year + (to - this.#year) * .06 : to;
     for (let at = 0; at < 260; at += 1) {
       const x = W / 2 - wide + 2 * wide * ((at * .618034 % 1 + (still ? 0 : now / 90_000)) % 1), rim = Math.min(1, (wide - Math.abs(x - W / 2)) / (90 * u)), near = Math.exp(-(((x - this.#year) / (70 * u)) ** 2));
       this.#dot(pen, x, y(x) + Math.sin(at * 7.3 + (still ? 0 : now / 1100)) * 3 * u, (.7 + 1.1 * (at * .53 % 1) ** 2) * u, rim * (.16 + .7 * near), at % 7 ? this.#tone.look : this.#tone.gold);
     }
     this.#glow(pen, { x: this.#year, y: y(this.#year) }, 26 * u, .9, this.#tone.look);
+  }
+  /** The looks it had stand on the path, small as they are in the corner; one of them is drawn anew at a time. */
+  #looks(pen: CanvasRenderingContext2D, looks: (Look | null)[], on: number, u: number, fine: number) {
+    const s = .4 * u * fine, w = Math.round(WIDE / 3 * s), h = Math.round(HIGH / 3 * s); this.#turn += 1;
+    for (const [at, look] of looks.entries()) {
+      let one = this.#small[at]; if (one?.look !== look || one.pen.canvas.width !== w) { const own = document.createElement('canvas').getContext('2d')!; own.canvas.width = w; own.canvas.height = h; own.setTransform(s, 0, 0, s, w / 2, h / 2); this.#small[at] = one = { pen: own, look, draw: starBody(own, () => ({ from: look, to: look, at: 1 })) }; one.draw(at * 5 + 2, 0, 0, 0, 1, 0, [...MOODS.calm], 0); }
+      if (!motionReduced() && this.#turn % (looks.length * 2) === at * 2) one.draw(this.#clock * .8 + at * 5 + 2, 0, 0, 0, 1, 0, [...MOODS.calm], 0);
+      const near = Math.max(0, 1 - Math.abs(on - at)), size = mix(.8, 1.2, near) / fine, x = this.#time(at, looks.length); pen.globalAlpha = mix(.55, 1, near); pen.drawImage(one.pen.canvas, x - w * size / 2, this.offsetHeight - 168 * u - h * size / 2, w * size, h * size);
+    }
   }
   /** Under what each likes the light gathers. */
   #shore(pen: CanvasRenderingContext2D, sides: { count: number; x: number }[], now: number, u: number, still: boolean) {
@@ -205,20 +232,22 @@ export class StarVoice extends LitElement {
   #body(now: number, u: number, still: boolean) {
     const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('.star')!, star = this.#star, float = still ? 0 : Math.sin(now / 1300) * 7 * Math.min(1, star.r * 1.6) * u;
     canvas.style.transform = `translate(${star.x - WIDE * u / 2}px,${star.y - HIGH * u / 2 + float}px) scale(${star.r})`;
-    const fine = Math.max(.75, Math.min(2, u * devicePixelRatio)), dt = Math.min(85, now - this.#drawn); if (dt < 30 || still && this.#drawn && this.#scale === fine) return; this.#drawn = now;
-    const pen = canvas.getContext('2d')!; this.#draw ||= nebula(pen);
-    if (this.#scale !== fine) { this.#scale = fine; canvas.width = WIDE * fine; canvas.height = HIGH * fine; pen.setTransform(3 * fine, 0, 0, 3 * fine, WIDE * fine / 2, HIGH * fine / 2); }
+    const form = this.#form, own = form ? form.from || form.to : worn(), fine = Math.max(.75, Math.min(2, u * devicePixelRatio)) * (own ? Math.min(1, Math.ceil(this.#to.r * 4) / 4) : 1), dt = Math.min(85, now - this.#drawn);
+    if (form && this.#turned) form.at = Math.min(1, (now - this.#turned.since) / this.#turned.ms); this.#held += (Number(this.#holding) - this.#held) * (still ? 1 : .16); this.#dress(form ? form.at < .5 || this.#held > .5 ? form.from : form.to : worn());
+    if (dt < 30 || still && this.#drawn && this.#scale === fine) return; this.#drawn = now;
+    const pen = canvas.getContext('2d')!; this.#draw ||= starBody(pen, this.#showing);
+    if (Math.abs(this.#scale - fine) > .001) { this.#scale = fine; canvas.width = WIDE * fine; canvas.height = HIGH * fine; pen.setTransform(3 * fine, 0, 0, 3 * fine, WIDE * fine / 2, HIGH * fine / 2); }
     this.#shape = this.#shape.map((value, at) => value + (Math.max(-1, Math.min(1, this.taken.shape[at] * .5 + this.#want[at])) - value) * (still ? 1 : .07));
     this.#flash *= .94; this.#energy += (this.#busy - this.#energy) * .12; for (const key of ['x', 'y'] as const) this.#lean[key] += (this.#toward[key] - this.#lean[key]) * .1; this.#clock += dt * (this.#busy ? .0022 : .001);
-    this.#draw!(this.#clock, this.#energy, still ? 0 : this.#lean.x, still ? 0 : this.#lean.y, star.r < .4, 0, this.#shape, this.#flash);
+    this.#draw!(this.#clock, this.#energy, still ? 0 : this.#lean.x, still ? 0 : this.#lean.y, own ? Math.min(1, Math.max(0, (.5 - star.r) / .35)) : Number(star.r < .4), 0, this.#shape, this.#flash);
   }
   render() {
-    const { seat, keys, times, sides, night } = this, u = this.unit, wide = night === 'known' || night === 'taste' || night === 'game';
+    const { seat, keys, times, sides, night } = this, u = this.unit, wide = night === 'known' || night === 'taste' || night === 'game', hold = (on: boolean) => (event: Event) => { if (event instanceof KeyboardEvent && event.key !== ' ' && event.key !== 'Enter') return; this.#holding = on; };
     const placed = ({ box, spot }: Shown) => spot ? `transform:translate(${spot.x - box.x - box.w / 2}px,${spot.y - box.y - box.h / 2}px) scale(${spot.z});` : '';
     const key = (words: unknown, text: string, line: number) => html`<span class="key" data-line=${line} ?data-look=${this.looked === line} role=${keys ? 'button' : nothing} tabindex=${keys ? 0 : nothing} aria-label=${keys ? text : nothing} @pointerenter=${() => this.keys?.look(line)} @pointerleave=${() => this.keys?.leave()} @focus=${() => this.keys?.look(line)} @blur=${() => this.keys?.leave()} @click=${() => this.keys?.press(line)} @keydown=${(event: KeyboardEvent) => { if (this.keys && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); this.keys.press(line); } }}>${words}</span>`;
     return html`<div class="night" data-all=${night || nothing} ?data-way=${this.way} ?data-on=${this.lines.length > 0} style="--x:${seat.x}px;--y:${seat.y + 200 * u}px"></div>
-      ${this.pictures.map((shown, at) => { const { src, box, state, take, held } = shown; return html`<img class="pic" draggable="false" ?data-soft=${night === 'known' || night === 'taste'} ?data-hand=${Boolean(shown.spot)} ?data-held=${held} data-state=${state} src=${src} alt=${take?.label || ''} role=${take ? 'button' : nothing} tabindex=${take ? 0 : nothing} @pointerdown=${(event: PointerEvent) => { if (take && event.button === 0) { event.preventDefault(); take.run(event); } }} @keydown=${(event: KeyboardEvent) => { if (take && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); take.run(); } }} style="--at:${at};${placed(shown)}left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">`; })}
-      <canvas class="star" aria-hidden="true"></canvas><canvas class="air" aria-hidden="true"></canvas>
+      ${this.pictures.map((shown, at) => { const { src, box, state, take, held } = shown; return html`<img class="pic" draggable="false" ?data-soft=${night === 'known' || night === 'taste' || night === 'look'} ?data-hand=${Boolean(shown.spot)} ?data-held=${held} data-state=${state} src=${src} alt=${take?.label || ''} role=${take ? 'button' : nothing} tabindex=${take ? 0 : nothing} @pointerdown=${(event: PointerEvent) => { if (take && event.button === 0) { event.preventDefault(); take.run(event); } }} @keydown=${(event: KeyboardEvent) => { if (take && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); take.run(); } }} style="--at:${at};${placed(shown)}left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">`; })}
+      <canvas class="star" aria-hidden="true"></canvas><canvas class="air" aria-hidden="true"></canvas>${this.touch ? html`<button type="button" class="touch" aria-label=${koEn('전의 모습 보기', 'See how I was')} style="left:${seat.x}px;top:${seat.y}px;width:${420 * seat.r * u}px" @pointerdown=${(event: PointerEvent) => { (event.currentTarget as Element).setPointerCapture(event.pointerId); this.#holding = true; }} @pointerup=${hold(false)} @pointercancel=${hold(false)} @keydown=${hold(true)} @keyup=${hold(false)} @blur=${hold(false)}></button>` : nothing}
       <div class="low" ?data-known=${wide} style="left:${seat.x}px;top:${seat.y + 300 * seat.r * u}px;width:${seat.w}px">
         ${keyed(this.lines, this.lines.length ? html`<div class="said" ?data-look=${this.looked >= 0} aria-hidden=${keys ? nothing : 'true'}>${this.lines.map((line, at) => html`<p ?data-maybe=${line.startsWith('?')}>${parts(line.replace(/^\?/, '')).map(part => { const words = part.text.split(/( )/).map(word => html`<i>${[...word].map(letter => html`<u>${letter}</u>`)}</i>`); return part.key ? key(words, part.text, at) : words; })}</p>`)}</div>` : nothing)}
         ${this.answers.length || this.hush ? html`<div class="answers">${this.answers.map(({ label, run }) => html`<button type="button" class="answer" @click=${run}>${label}</button>`)}</div>` : nothing}
@@ -238,6 +267,8 @@ export class StarVoice extends LitElement {
     .night[data-all=taste] { pointer-events: auto; background: radial-gradient(48% 62% at 73% 36%, var(--star-dusk), transparent 76%), var(--star-ground); }
     .night[data-all=game] { pointer-events: auto; background: radial-gradient(48% 60% at 50% 30%, var(--star-dusk), transparent 76%), var(--star-ground); }
     .night[data-all=game][data-way] { background: radial-gradient(48% 60% at 50% 30%, var(--star-rose), transparent 76%), var(--star-ground); }
+    .night[data-all=look] { pointer-events: auto; background: radial-gradient(48% 62% at 50% 34%, var(--star-dusk), transparent 76%), var(--star-ground); }
+    .touch { position: absolute; z-index: var(--layer-star-front); translate: -50% -50%; aspect-ratio: 1; border-radius: 50%; touch-action: none; }
     .pic { position: absolute; border-radius: var(--radius-18); object-fit: cover; box-shadow: var(--star-lift); opacity: 0; scale: .94; filter: blur(14px) brightness(1.5); transition: opacity .9s, filter .8s, scale .9s var(--ease-motion); }
     .pic[data-state=on] { opacity: 1; scale: 1; filter: none; }
     .pic[data-state=dim] { opacity: .38; scale: .97; filter: none; }

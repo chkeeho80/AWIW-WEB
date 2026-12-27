@@ -3,7 +3,7 @@
 // want to make one by its own taste. What it knows of the person and what it likes itself are told when they ask (known.ts, taste.ts). It never speaks
 // into writing: as soon as they go on with anything it steps aside. The star itself and its light are voice.ts.
 import { koEn } from '../../../shared/i18n.js';
-import { be, compare, find, greet, learn, remember, StarMind, tell } from '../../data/star-voice.ts';
+import { be, compare, find, greet, learn, ownLook, remember, StarMind, tell } from '../../data/star-voice.ts';
 import type { Played, Way, Wish } from '../../data/star-voice.ts';
 import { smallPicture } from '../../data/ask-star.ts';
 import { mediaFile, thumbnail } from '../../data/reminique.js';
@@ -11,12 +11,13 @@ import { deepFocus } from '../base.ts';
 import { StarHost } from './host.ts';
 import type { Making } from './host.ts';
 import { aboutMe, StarKnown } from './known.ts';
+import { askLooks, dress, newLook, StarLooks } from './looks.ts';
 import { askTaste, forToday, StarTaste } from './taste.ts';
 import { phraseBox, StarVoice, wait } from './voice.ts';
 import type { Answer, Box, Seat, Shown, Taken } from './voice.ts';
 
 /** Writing has stopped this long; after it spoke, or had nothing to say, it leaves them be this long. */
-const PAUSE = 2500, REST = 180_000, NOTHING = 45_000, UNANSWERED = 45_000, AGAIN = 6 * 3_600_000;
+const PAUSE = 2500, REST = 180_000, NOTHING = 45_000, UNANSWERED = 45_000, IDLE = 30_000, AGAIN = 6 * 3_600_000;
 const HERE = ['input', 'textarea', 'select', '[contenteditable]:not([contenteditable=false])'].join();
 
 /** The page is in front of the person and nothing else has it. */
@@ -32,8 +33,10 @@ class StarFriend {
   #voice?: StarVoice; #run?: AbortController; #asking?: AbortController; #timer = 0; #wait = 0; #greeted = 0; #still = Promise.resolve();
   /** The words it has already looked at, so that each is spoken of once. */
   #seen = '';
+  /** When something was last written or pressed, or it was opened. */
+  #used = Date.now();
   async start() {
-    await this.mind.meet(); this.#dim();
+    void dress(); await this.mind.meet(); this.#dim();
     for (const type of ['input', 'pointerdown', 'hashchange', 'blur'] as const) window.addEventListener(type, this.#aside, { capture: true, passive: true });
     window.addEventListener('keydown', event => { if (event.key === 'Escape' && this.speaking) { event.preventDefault(); event.stopImmediatePropagation(); if (!this.#scene?.free()) void this.#leave(); } }, true);
     window.addEventListener('focus', () => void this.#hello());
@@ -50,7 +53,7 @@ class StarFriend {
   async look() { await this.mind.meet(); this.#dim(); }
   #dim() { window.dispatchEvent(new CustomEvent('awiw:star-quiet', { detail: { quiet: this.mind.quiet } })); }
   /** They went on with something: it steps aside at once. */
-  #aside = (event: Event) => { if (event.type === 'blur' && (event.target !== window || this.#scene)) return; if (this.#making && (event.type === 'blur' || event.type === 'pointerdown')) return; this.#asking?.abort(); if (this.#voice && !event.composedPath().includes(this.#voice)) void this.#leave(true); };
+  #aside = (event: Event) => { if (event.type === 'input' || event.type === 'pointerdown') this.#used = Date.now(); if (event.type === 'blur' && (event.target !== window || this.#scene)) return; if (this.#making && (event.type === 'blur' || event.type === 'pointerdown')) return; this.#asking?.abort(); if (this.#voice && !event.composedPath().includes(this.#voice)) void this.#leave(true); };
 
   // --- the star comes and goes -------------------------------------------------
   async #out(host: StarHost | null | undefined = [...StarHost.here].find(host => host.free)) {
@@ -61,23 +64,23 @@ class StarFriend {
     this.#voice = voice; this.#run = new AbortController(); this.#timer = 0; host?.speak(true); this.#host = host; return { voice, signal: this.#run.signal };
   }
   /** What the whole night belongs to. */
-  #host?: StarHost | null; #scene?: StarKnown | StarTaste;
+  #host?: StarHost | null; #scene?: StarKnown | StarTaste | StarLooks;
   /** Pictures it was told to make are on their way: it waits for them, also when another window is looked at. */
   #making = false;
   /** What was only tried goes back when it leaves. */
   #undo?: () => void;
   #leave(fast = false) {
     const voice = this.#voice, host = this.#host; if (!voice) return this.#still; clearTimeout(this.#timer);
-    this.#run?.abort(); this.#voice = this.#host = this.#scene = undefined; this.#undo?.(); this.#undo = undefined; this.#making = false; this.#wait = Math.max(this.#wait, Date.now() + REST); host?.speak(false);
-    return this.#still = voice.leave(fast).then(() => { voice.remove(); voice.taken.back(); this.#dim(); });
+    this.#run?.abort(); const thinking = this.#scene instanceof StarLooks; if (this.#scene instanceof StarLooks) this.#scene.leave(); this.#voice = this.#host = this.#scene = undefined; this.#undo?.(); this.#undo = undefined; this.#making = false; this.#wait = Math.max(this.#wait, Date.now() + REST); host?.speak(false);
+    return this.#still = voice.leave(fast).then(() => { voice.remove(); voice.taken.back(); this.#dim(); if (thinking) void this.#mirror(); }); // (Told to call once it has a new look, it does.)
   }
   #seat(voice: StarVoice, room?: Box): Seat {
     const u = voice.unit, W = voice.offsetWidth, w = Math.max(470 * u, 330), fits = room && room.w > 300 * u;
     return { x: fits ? room.x + room.w / 2 : W - w / 2 - 60 * u, y: voice.offsetHeight * .23, r: .52, w: fits ? Math.min(w, room.w - 24 * u) : w };
   }
   /** What can be answered. Unanswered, it goes back by itself. */
-  #reply(voice: StarVoice, signal: AbortSignal, answers: Answer[], hush: 'quiet' | 'lively' | '' = 'quiet') {
-    voice.reply(answers, !hush ? null : hush === 'quiet' ? { label: koEn('조용히 있어 줘', 'Stay quiet for now'), run: () => void this.#quiet() } : { label: koEn('이제 먼저 말 걸어도 돼', 'You can speak up again'), run: () => void this.#lively(), lively: true });
+  #reply(voice: StarVoice, signal: AbortSignal, answers: Answer[], hush: 'quiet' | 'lively' | '' | Answer = 'quiet') {
+    voice.reply(answers, !hush ? null : typeof hush === 'object' ? hush : hush === 'quiet' ? { label: koEn('조용히 있어 줘', 'Stay quiet for now'), run: () => void this.#quiet() } : { label: koEn('이제 먼저 말 걸어도 돼', 'You can speak up again'), run: () => void this.#lively(), lively: true });
     const expire = () => { this.#timer = window.setTimeout(() => { if (signal.aborted) return; if (voice.matches(':hover') || voice.shadowRoot!.activeElement) expire(); else void this.#leave(); }, UNANSWERED); }; clearTimeout(this.#timer); expire();
   }
   /** One more line, and it goes. `then` is done as the last words fade. */
@@ -91,7 +94,7 @@ class StarFriend {
 
   // --- back after days away ---------------------------------------------------------
   async #hello() {
-    if (this.mind.quiet || Date.now() - this.#greeted < AGAIN) return; this.#greeted = Date.now();
+    if (this.mind.quiet || Date.now() - this.#greeted < AGAIN) return; this.#greeted = Date.now(); void this.#mirror();
     const said = await greet(new AbortController().signal); if (!said || deepFocus()?.matches(HERE)) return;
     const on = await this.#out(); if (!on) return; const { voice, signal } = on, u = voice.unit, W = voice.offsetWidth, H = voice.offsetHeight, wide = said.picture ? .64 : .5;
     voice.night = 'greet'; voice.mood('warm'); voice.sit({ x: W * wide, y: H * .326, r: .74, w: Math.max(620 * u, 330) }, 900); await wait(1300, signal);
@@ -100,6 +103,23 @@ class StarFriend {
     if (!await voice.say([said.then], signal, () => { if (picture) voice.link(picture.at(.5, .5)); })) return;
     this.#reply(voice, signal, [{ label: said.on, run: () => { location.hash = address(said.work); void this.#leave(); } }, { label: said.later, run: () => { if (picture) voice.turn(picture, 'away'); void this.#end(said.bye, { mood: 'warm' }); } }]);
   }
+
+  // --- how it would like to look -------------------------------------------------------
+  #mirroring = false;
+  /** When its taste has moved on it thinks of a look by itself. Nothing is said before it has one, and it waits until nothing is being done here. */
+  async #mirror() {
+    if (this.#mirroring) return; this.#mirroring = true;
+    try {
+      let told = await ownLook({ act: 'state' }); if (told && (told.due || told.making || told.see)) told = await newLook(told.due); if (!told?.offer?.rested) return;
+      const never = new AbortController().signal; while (!this.heard || !open() || Date.now() - this.#used < IDLE) { if (this.mind.quiet) return; await wait(5000, never); }
+      const { offer } = await ownLook({ act: 'state' }) || {}; if (!offer?.rested) return; await this.#looking((scene, signal) => scene.offer(offer, signal));
+    } finally { this.#mirroring = false; }
+  }
+  #looking(begin: (scene: StarLooks, signal: AbortSignal) => Promise<void>) {
+    return this.#night((voice, again, close) => { const scene = new StarLooks(voice, again, close, (answers, later) => this.#reply(voice, this.#run!.signal, answers, later)); return { scene, begin: signal => begin(scene, signal) }; });
+  }
+  /** Asked how it looks. */
+  looks() { return this.#looking((scene, signal) => scene.begin(signal)); }
 
   // --- in a pause of writing ----------------------------------------------------------
   /** Words were written on a screen it can see. */
@@ -204,9 +224,9 @@ class StarFriend {
   day(way: Way | '') { return this.#night((voice, again, close) => { const scene = new StarTaste(voice, again, close); return { scene, begin: signal => scene.day(way, signal) }; }); }
   /** Something said to it that it answers by itself, wherever it was written. */
   hears(text: string) {
-    const way = forToday(text); return way !== undefined ? () => void this.day(way) : aboutMe(text) ? () => void this.about() : askTaste(text) ? () => void this.taste() : undefined;
+    const way = forToday(text); return way !== undefined ? () => void this.day(way) : aboutMe(text) ? () => void this.about() : askTaste(text) ? () => void this.taste() : askLooks(text) ? () => void this.looks() : undefined;
   }
-  async #night(set: (voice: StarVoice, again: () => AbortSignal, close: () => void) => { scene: StarKnown | StarTaste; begin: (signal: AbortSignal) => Promise<void> }) {
+  async #night(set: (voice: StarVoice, again: () => AbortSignal, close: () => void) => { scene: StarKnown | StarTaste | StarLooks; begin: (signal: AbortSignal) => Promise<void> }) {
     await this.#leave(true); for (let at = 0; at < 20 && [...StarHost.here].some(host => host.open); at += 1) await wait(60, new AbortController().signal);
     const on = await this.#out(null); if (!on) return; const { voice, signal } = on;
     const { scene, begin } = set(voice, () => this.#again(), () => void this.#leave()); this.#scene = scene; await begin(signal);

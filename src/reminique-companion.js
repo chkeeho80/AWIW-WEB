@@ -52,7 +52,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 4l5 5-5 5"/></svg>
       </button>
       <div id="rmc-options" hidden>
-        <button type="button" data-saved></button><button type="button" data-personality></button><button type="button" data-experience></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
+        <button type="button" data-saved></button><button type="button" data-personality></button><button type="button" data-looks></button><button type="button" data-experience></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
       </div>
       <div class="rmc-memories" hidden></div>
@@ -213,7 +213,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
     $('[data-recheck]').textContent=L('다시 확인','Check again');
-    $('[data-patterns]').textContent=L('넌 뭘 좋아해?','What do you like?');$('[data-flow] span').textContent=L('나에 대해 뭘 알아?','What do you know about me?');
+    $('[data-patterns]').textContent=L('넌 뭘 좋아해?','What do you like?');$('[data-looks]').textContent=L('네 모습','How you look');$('[data-flow] span').textContent=L('나에 대해 뭘 알아?','What do you know about me?');
     personality.greet();
     draft.placeholder=L('레미니크에게 말 걸기','Talk to Reminique');
     draft.setAttribute('aria-label',draft.placeholder);
@@ -257,6 +257,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   function about() {close();void starFriend.about();}
   // Its own taste as well (taste.ts).
   function taste() {close();void starFriend.taste();}
+  // And how it looks (looks.ts).
+  function looks() {close();void starFriend.looks();}
   async function submit(event) {
     event.preventDefault();
     if (request) { request.abort();return; }
@@ -475,7 +477,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   };
   $('[data-vanish]').onclick=()=>{pref.hidden=true;save();invalidateSuggestions();close();};
   $('[data-recheck]').onclick=()=>void checkBrain(true);
-  $('[data-flow]').onclick=about;$('[data-patterns]').onclick=taste;
+  $('[data-flow]').onclick=about;$('[data-patterns]').onclick=taste;$('[data-looks]').onclick=looks;
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
