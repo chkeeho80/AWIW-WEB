@@ -72,7 +72,7 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,creatorCatalog,creatorAI,recording=()=>false,available,encoder=createWemm({busy}),alternatives=[]}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,making=busy,creatorSource,creatorCatalog,creatorAI,recording=()=>false,available,encoder=createWemm({busy:making}),alternatives=[]}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, build, prompts, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
@@ -554,6 +554,12 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     const query=unit((await encoder.embed({dataDir,text:promptLead(text),signal:job}))[0]);
     return prompts.works(encoder.key,query,{capacity:60,visible:visibility(job)});
   });
+  // Writing has begun, so a question is near. Start the model for it.
+  function promptSoon(current) {
+    void settledPrompt(undefined,current,async job=>{
+      if (prompts.counts(encoder.key).done) await encoder.embed({dataDir,text:'scene',signal:job});
+    });
+  }
   async function settledPrompt(signal,current,run) {
     if (!reader || closed || active && !active.maintenance || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
     // Starting the model takes about three seconds, longer while the app itself
@@ -564,11 +570,12 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     const left=once(bound,'abort').then(()=>undefined);
     try {
       bound.throwIfAborted();
-      if (active?.maintenance) {
+      if (await making?.()) return;
+      while (active?.maintenance && !bound.aborted) {
         stepAside();
         await Promise.race([active.done,left]);
       }
-      if (await busy?.() || bound.aborted || active || closed || !current()) return;
+      if (bound.aborted || active || closed || !current()) return;
       const limit=AbortSignal.timeout(30000);
       const work=withWorker(limit,run,true,true,true);
       work.catch(()=>{if (limit.aborted) retryPromptAt=Date.now()+60000;});
@@ -984,11 +991,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     activateEncoder:(key,signal)=>changeEncoder(key,true,signal),
     activity() {
       pacing.activity();
-      if (active?.maintenance) active.controller.abort();
+      // Saving what is being written must not put out the model it is about to need.
+      if (active?.maintenance) stepAside();
       encoder.activity?.();
     },
     promptScene,
     promptWorks,
+    promptSoon,
     // A permission probe alone must never create an index or start WeMM.
     promptScope() {
       if (closed || (active && !active.maintenance)) return null;

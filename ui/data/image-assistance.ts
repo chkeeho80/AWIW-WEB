@@ -31,7 +31,7 @@ export class EarlierWorks {
   private fetcher:typeof fetch;
   private request?:AbortController;
   private timer?:number;
-  private next=0;
+  private warmed=0;
   private update:()=>void;
   items:Earlier[]=[];
   enabled:boolean;
@@ -41,10 +41,13 @@ export class EarlierWorks {
   }
   set(value:boolean){this.enabled=value;this.clear();this.update();setPairEnabled(this.storage,value)}
   clear(){clearTimeout(this.timer);this.request?.abort();this.items=[]}
-  schedule(s:ImageSession,event:InputEvent){
-    this.clear();
+  schedule(s:ImageSession){
+    clearTimeout(this.timer);this.request?.abort();
     const text=pairText(s.draft.prompt);
-    if(!this.enabled||!text||event.isComposing||document.hidden||!pairVisible(this.storage))return;
+    if(!this.enabled||document.hidden||!pairVisible(this.storage)){this.clear();return}
+    // The first letters start the model that compares, so that it is ready at the pause.
+    if(Date.now()-this.warmed>30_000){this.warmed=Date.now();void memoryData.earlierWorks({soon:true},undefined,this.fetcher).catch(()=>{})}
+    if(!text){this.clear();return}
     const {signal}=this.request=new AbortController(),{work}=s,prompt=s.draft.prompt;
     const current=()=>!signal.aborted&&!document.hidden&&this.enabled&&pairVisible(this.storage)&&s.work===work&&s.draft.prompt===prompt&&!s.busy;
     let asked=0;
@@ -52,14 +55,16 @@ export class EarlierWorks {
       if(!current())return;
       try{
         const result=await memoryData.earlierWorks({text},signal,this.fetcher);
-        this.next=Date.now()+(result.pace==='active'?3500:8000);
         // It could not look just now. Ask a few more times while the words stand.
-        if(result.status==='busy'&&current()&&++asked<4)this.timer=window.setTimeout(ask,5000);
-        if(result.status!=='ready'||!result.items.length||!current())return;
-        this.items=result.items;this.update();
+        if(result.status==='busy'&&current()&&++asked<7)this.timer=window.setTimeout(ask,asked*1000);
+        if(result.status!=='ready'||!current())return;
+        // The pictures stay while the writing goes on, and change only when others are nearer.
+        const names=(items:Earlier[])=>items.map(item=>item.id).join();
+        if(names(result.items)!==names(this.items)){this.items=result.items;this.update()}
       }catch{/* Remembering is optional. A failure is not asked again. */}
     };
-    this.timer=window.setTimeout(ask,Math.max(1800,this.next-Date.now()));
+    // A Korean syllable still being composed is read as it stands: it stays open until the next key.
+    this.timer=window.setTimeout(ask,800);
   }
   /** Its settings for this work's ComfyUI, or nothing when they cannot be used here now. */
   async settings(s:ImageSession,item:Earlier):Promise<{settings:UsedSettings;absent:string[]}|undefined>{

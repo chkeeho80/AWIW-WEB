@@ -723,7 +723,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
     pairHost:{library,comfy,creatorPage:civitai.creatorPage,creatorSource:civitai.creatorSource,cachedModelTerms:civitai.cachedModelTerms,cachedExamples:civitai.cachedExamples},
     dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
-      busy:()=>creationBusy(1) },
+      busy:()=>creationBusy(1),
+      // Something is being made. Saving a draft is not.
+      making:()=>creationBusy(Infinity) },
     memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
     videoWorks:async(id,collect)=>(await composerWorks.ready()).reminiqueVideos((projects,videoFile)=>{
       for (const project of projects) if (project.id===id) return collect([project],videoFile);

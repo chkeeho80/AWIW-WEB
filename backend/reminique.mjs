@@ -51,7 +51,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const reference = referenceControls(db);
   const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
-  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
+  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,making:dreamHost?.making,
     creatorAI:pairHost?.creatorPage && {
       discover:(signal,run)=>dreams?.discover(signal,run),
       ask:options=>aiBrain.ask(options)
@@ -228,16 +228,21 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   }
   // Works made before that are like what is being written, and the settings of one.
   async function earlier(body,signal) {
-    const asking=body?.asset!==undefined;
+    const asking=body?.asset!==undefined,soon=body?.soon===true;
     if (!body || typeof body!=='object' || Object.keys(body).length!==1 ||
         (asking && (typeof body.asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.asset))))
       throw fail(400,'Describe your picture or choose one.');
     const scope=await unaskedScope(signal);
     if (!scope) return {status:'paused'};
+    if (soon) {
+      const initial=scope();
+      if (initial) assets.promptSoon(()=>initial===scope());
+      return {status:'ready',items:[]};
+    }
     const tests=await verifiedTests(dataDir);
     signal?.throwIfAborted();
     const readUsed=()=>gallery.reminiqueUsedSettings(excluded,tests);
-    if (!asking) return {...await earlierWorks({text:body.text,signal,scope,assets,readUsed}),pace:reference.readPace().pace};
+    if (!asking) return earlierWorks({text:body.text,signal,scope,assets,readUsed});
     image(body.asset);
     const {signature}=gallery.getDeletionAsset(body.asset);
     return earlierSettings({picture:{id:body.asset,revision:signature},signal,scope,readUsed,pairHost});
