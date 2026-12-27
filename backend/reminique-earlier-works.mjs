@@ -1,5 +1,6 @@
 import { pairRecipeId, preparePairDraft } from './reminique-pair-draft.mjs';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { recordedSampling } from '../shared/comfy-metadata-workflow.js';
 import { skipsSuggestions } from './reminique-intent.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -70,10 +71,10 @@ export async function earlierSettings({picture,signal,scope,readUsed,pairHost}) 
   if (!initial) return {status:'paused'};
   const used=readUsed()(picture);
   if (!used || !runnable(used)) return {status:'base'};
-  const {base,settings:s}=used,here=used.loras.filter(row=>row.model);
+  const {base,settings:s}=used,sampling=recordedSampling(s.Sampler||'',s.Scheduler||''),here=used.loras.filter(row=>row.model);
   const weight=value=>value===undefined || value==='' ? 1 : Number(value);
   const result=await preparePairDraft(pairHost,{base:base.model,recipeId:recipeOf(base.model),used:{
-    generation:{steps:Number(s.Steps),cfg:Number(s.CFG),sampler:s.Sampler,scheduler:s.Scheduler},
+    generation:{steps:Number(s.Steps),cfg:Number(s.CFG),...sampling},
     loras:here.map(({model,strength})=>({model,strengthModel:weight(strength?.model),
       strengthClip:weight(strength?.clip||strength?.model)})),
   }},signal);
@@ -81,5 +82,7 @@ export async function earlierSettings({picture,signal,scope,readUsed,pairHost}) 
   if (result.status!=='ready') return result;
   const {recipeId,modelName,clipName1,clipName2,vaeName,generation:{steps,cfg,sampler,scheduler},loras}=result.settings;
   return {status:'ready',environment:result.environment,missing:used.loras.filter(row=>!row.model).map(row=>row.name),
+    // A sampler this engine does not have is said, not passed over.
+    absent:[['sampler',sampler],['scheduler',scheduler]].filter(([key,now])=>sampling[key] && sampling[key]!==now).map(([key])=>sampling[key]),
     settings:{recipeId,modelName,clipName1,clipName2,vaeName,generation:{steps,cfg,sampler,scheduler},loras}};
 }

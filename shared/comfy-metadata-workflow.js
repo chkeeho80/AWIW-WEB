@@ -100,15 +100,10 @@ export function createMetadataWorkflowDraft(detail,{models=[]}={}) {
     if(!Number.isFinite(number)||number<min||number>max||integer&&!Number.isSafeInteger(number))notice('invalidSetting',{field,value:String(value)});
     else generation[field]=number;
   }
-  const sourceSampler=text(params.get('sampler')).trim(),sourceScheduler=text(params.get('scheduler')).trim();
-  // These are spelling aliases only. Do not guess the closest installed sampler.
-  const samplers={'euler':'euler','euler a':'euler_ancestral','ddim':'ddim','heun':'heun','lms':'lms','dpm++ 2m':'dpmpp_2m','dpm++ 2m sde':'dpmpp_2m_sde','dpm++ sde':'dpmpp_sde','dpm++ 2s a':'dpmpp_2s_ancestral'};
-  let sampler=sourceSampler.toLowerCase(),suffix='';
-  for(const label of ['karras','exponential','sgm_uniform'])if(sampler.endsWith(' '+label)){sampler=sampler.slice(0,-label.length-1);suffix=label;break;}
-  if(sampler)generation.sampler=samplers[sampler]||sourceSampler;
+  const {sampler,scheduler}=recordedSampling(text(params.get('sampler')),text(params.get('scheduler')));
+  if(sampler)generation.sampler=sampler;
   else notice('missingSetting',{field:'sampler'});
-  if(sourceScheduler)generation.scheduler=sourceScheduler.toLowerCase().replaceAll(' ','_');
-  else if(suffix)generation.scheduler=suffix;
+  if(scheduler)generation.scheduler=scheduler;
   else notice('missingSetting',{field:'scheduler'});
   const size=text(params.get('size')).match(/^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i);
   const validSize=values=>values.every(value=>Number.isSafeInteger(value)&&value>0&&value<=1_000_000);
@@ -154,6 +149,15 @@ export function createMetadataWorkflowDraft(detail,{models=[]}={}) {
 
 /** The draft "open the recorded workflow" starts from: a picture's record and the local models its relations point to
  *  (the asset table and the ComfyUI workspace open the same draft from the same record). */
+// How ComfyUI spells the sampler and scheduler a picture recorded. These are spelling aliases only, and a scheduler written
+// into the sampler's name. Do not guess the closest installed sampler.
+const samplers={'euler a':'euler_ancestral','dpm++ 2m':'dpmpp_2m','dpm++ 2m sde':'dpmpp_2m_sde','dpm++ 3m sde':'dpmpp_3m_sde','dpm++ sde':'dpmpp_sde','dpm++ 2s a':'dpmpp_2s_ancestral'};
+export function recordedSampling(sampler,scheduler){
+  const given=sampler.trim(),[,name,suffix='']=given.toLowerCase().match(/^(.+?)[ _](karras|exponential|sgm_uniform|simple|normal|beta57|beta|ddim_uniform|bong_tangent)$/)||[,given.toLowerCase()];
+  return {sampler:samplers[name]||(suffix||/^(euler|ddim|heun|lms|lcm)$/.test(name)?name:given),
+    scheduler:scheduler.trim().toLowerCase().replaceAll(' ','_')||suffix};
+}
+
 export function draftFromRecord(detail) {
   return createMetadataWorkflowDraft(detail,{models:[...new Set((detail?.relations||[]).map(relation=>relatedModelTarget(relation).local?.id).filter(Boolean))]});
 }

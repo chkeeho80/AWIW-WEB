@@ -58,7 +58,7 @@ export class EarlierWorks {
     },Math.max(1800,this.next-Date.now()));
   }
   /** Its settings for this work's ComfyUI, or nothing when they cannot be used here now. */
-  async settings(s:ImageSession,item:Earlier):Promise<{settings:UsedSettings;missing:string[]}|undefined>{
+  async settings(s:ImageSession,item:Earlier):Promise<{settings:UsedSettings;absent:string[]}|undefined>{
     const {signal}=s,{work}=s;
     const result=await memoryData.earlierWorks({asset:item.id},signal,this.fetcher);
     return result.status==='ready'&&!signal.aborted&&s.work===work&&result.environment.environmentId===work.environmentId?result:undefined;

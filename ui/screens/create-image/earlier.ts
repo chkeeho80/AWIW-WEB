@@ -105,6 +105,7 @@ export class EarlierPictures{
       const used=await this.host.works().settings(s,item);
       if(s.signal.aborted)return;
       if(!used){this.host.toast(koEn('지금은 이 설정을 가져올 수 없어요. ComfyUI가 켜져 있는지 확인해 주세요.','These settings cannot be used now. Check that ComfyUI is on.'));return}
+      if(used.absent.length)this.host.toast(koEn(`그때 쓴 ${used.absent.join(', ')}은(는) 이 ComfyUI에 없어 기본값으로 바꿨어요.`,`${used.absent.join(', ')} is not in this ComfyUI, so the default is used.`));
       await then(used.settings);
     }catch(e){this.host.report(e)}
     finally{this.busy=false;this.host.repaint()}
