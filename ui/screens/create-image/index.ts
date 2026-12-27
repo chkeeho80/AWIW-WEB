@@ -12,7 +12,7 @@ import { WorkMenu, workStyles } from '../../parts/create/work-menu.ts';
 import { SettingsDeck, stageText as st } from '../../parts/create/settings-deck.ts';
 import { ImageSession, imageActive, imageText as tr, type Draft } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
-import {ImageSuggestions, PhotoRemix, type Recommendation} from '../../data/image-assistance.ts';
+import {EarlierWorks, PhotoRemix, pairMatches, type Recommendation} from '../../data/image-assistance.ts';
 import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
@@ -24,7 +24,7 @@ import {EditImages,imageInput} from '../../data/edit-image.js';
 import {FixTools,type Origin} from '../../data/image-fix.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
-import {suggestionView,suggestionStyles} from './suggestions.ts';
+import {EarlierPictures,earlierStyles} from './earlier.ts';
 import { stageStyles } from './stage.ts';
 import { createCreationSession, mountCreationScreen } from '../../../shared/creation-session.js';
 import { workText } from '../../../shared/creation-text.js';
@@ -46,7 +46,6 @@ type Context=CreationContext<Snapshot>&{
   launcher:()=>void; hub:(environmentId:string)=>void; chooseAsset?:ChooseAsset; character?:Record<string,Function>; receiveEditedAsset?:(input:unknown)=>Promise<unknown>; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
   workflow?:(value:{name:string;environmentId:string;workflow:object;format:string})=>void;
   gallery?:()=>void;
-  chooseOnePicture?:Parameters<ImageSuggestions['approve']>[1];
   review?:(args:{header:HTMLElement;job:ImageSession['selected'];environmentId:string;file:unknown;storage:Storage|null;
     fetcher:typeof fetch;signal:AbortSignal;ko:boolean})=>void;
   takeOnePicture?:(value:Recommendation)=>null|{
@@ -62,15 +61,14 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles,fixStyles];
+  static styles=[base,controls,workStyles,settingsStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles,fixStyles,earlierStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
   private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
-  private checkingPair=false;
-  private suggestions!:ImageSuggestions;
+  private works!:EarlierWorks;
   private remix!:PhotoRemix;
   private settings=new ImageSettings(()=>this.requestUpdate(),()=>this.context.workControls);
   private deck!:SettingsDeck;
@@ -85,8 +83,12 @@ class CreateImage extends LitElement {
   private blend=new ImageBlend({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),validate:()=>this.validate(),
     opened:()=>{this.releasePhoto();this.words.close();this.deck.open=false;this.rest.wake()},names:files=>this.settings.fileLabels(files),list:()=>this.settings.modelList});
   private fix=new ImageFix({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),usable:()=>this.usable(),
-    elsewhere:()=>!!this.photo||this.blend.open||!!this.s.peek||this.automatic,canRepeat:()=>this.s.ready&&!!this.s.draft.prompt.trim(),finish:()=>this.characterReady?{label:koEn('캐릭터에 쓰기','Use for the character'),run:()=>this.toCharacter()}:null,again:()=>this.make(),leave:()=>{this.fix.write(true);this.rest.wake()},
+    elsewhere:()=>!!this.photo||this.blend.open||this.earlier.beside||!!this.s.peek||this.automatic,canRepeat:()=>this.s.ready&&!!this.s.draft.prompt.trim(),finish:()=>this.characterReady?{label:koEn('캐릭터에 쓰기','Use for the character'),run:()=>this.toCharacter()}:null,again:()=>this.make(),leave:()=>{this.fix.write(true);this.rest.wake()},
     hub:id=>this.context.hub(id),chooseAsset:request=>this.context.chooseAsset!(request),character:()=>this.context.character?.characterEditOutputContext(this.s.work.characterEdit)??null});
+  private earlier=new EarlierPictures({session:()=>this.s,works:()=>this.works,root:()=>this.root,repaint:()=>this.requestUpdate(),drawn:()=>this.updateComplete,report:e=>this.report(e),
+    save:()=>{this.settings.clear();this.save()},toast:text=>this.context.toast(text),names:files=>this.settings.fileLabels(files),usable:()=>this.usable()&&!this.s.submissionBlocked,
+    covered:()=>!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||!!this.s.peek||!!this.photo||this.automatic,
+    start:id=>void this.loadPhoto(this.s.photo(id,'picture.png'))});
   private photoRequest=0;
   private photo?:{file:File;url:string};
   private stageHeight=0;
@@ -96,7 +98,7 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
-    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.words.clear();this.blend.clear();this.fix.clear();this.rest.settle(this.root);
+    this.releasePhoto();this.works.clear();this.earlier.clear();this.settings.clear();this.recentRail.fold();this.words.clear();this.blend.clear();this.fix.clear();this.rest.settle(this.root);
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
   }
@@ -107,7 +109,7 @@ class CreateImage extends LitElement {
     if(!imageWorkSupportsWorkspace(initial,'create'))initial={};
     this.deck=new SettingsDeck(this.root,()=>{this.words.close();this.requestUpdate();return this.updateComplete});
     this.s=new ImageSession(initial,ctx.fetcher,persist=>persist?this.save():this.requestUpdate(),apply=>this.session.fillDefaults(apply));
-    this.suggestions=new ImageSuggestions(ctx.storage,ctx.fetcher,()=>this.requestUpdate(),this.lifetime.signal);
+    this.works=new EarlierWorks(ctx.storage,ctx.fetcher,()=>this.requestUpdate(),this.lifetime.signal);
     this.remix=new PhotoRemix(ctx.fetcher,()=>this.requestUpdate());
     const s=this.s;
     const options={
@@ -138,7 +140,7 @@ class CreateImage extends LitElement {
       if(this.words.open)this.words.close();
       else if(this.deck.open)this.deck.close();
       else if(this.photo)this.releasePhoto();
-      else if(!this.blend.release()&&!this.fix.release())return;
+      else if(!this.earlier.release()&&!this.blend.release()&&!this.fix.release())return;
       e.preventDefault();e.stopPropagation();this.requestUpdate();
     },{signal:this.lifetime.signal});
     this.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},{signal:this.lifetime.signal});
@@ -163,7 +165,7 @@ class CreateImage extends LitElement {
   }
   disconnectedCallback(){
     this.mounted=false;clearInterval(this.refreshTimer);this.observer?.disconnect();this.lifetime.abort();
-    this.settings.clear();if(this.s)this.blend.stop();this.session?.unmount();this.s?.dispose();this.suggestions?.clear();this.releasePhoto();
+    this.settings.clear();if(this.s)this.blend.stop();this.session?.unmount();this.s?.dispose();this.works?.clear();this.releasePhoto();
     super.disconnectedCallback();
   }
   private usable(){return this.mounted && this.session.hasCurrent() && !this.session.blocked()}
@@ -283,7 +285,7 @@ class CreateImage extends LitElement {
     work.materials=run?.materials||[];
     if(run)work.draft.prompt=run.prompt;
     work.random=false;work.preserveModelSelection=true;work.remix={appliedProof:restoreProof(settings.remix)};
-    this.settings.clear();this.suggestions.clear();this.save();
+    this.works.clear();this.earlier.clear();this.settings.clear();this.save();
   }
   /** What a model with its own prompt form was really sent, and a way to go on from that text. */
   private sentText(settings:Draft,id:string){
@@ -308,7 +310,7 @@ class CreateImage extends LitElement {
           <input aria-label=${koEn('추가 요청','Idea')} placeholder=${koEn('추가 요청','Idea')} .value=${live(rx.idea)}
             ?disabled=${rx.busy} @input=${(e:Event)=>{rx.idea=(e.target as HTMLInputElement).value;rx.invalidate();this.requestUpdate()}}>`:nothing}
         ${rx.candidates.map(row=>html`<button title=${row.positivePrompt} @click=${()=>{
-          this.suggestions.clear();rx.apply(s,row);this.save();
+          rx.apply(s,row);this.save();
         }}>${row.title||row.positivePrompt}</button>`)}
         ${rx.candidates.length===3?html`<p>${rx.reference?koEn('원본 참조','Reference')+' · '+rx.reference:koEn('글을 바탕으로 생성','Generate from text')}</p>
           <button class="make-three" ?disabled=${rx.busy||s.busy||s.loading||(!rx.reference&&!s.ready)} @click=${async()=>{
@@ -339,7 +341,7 @@ class CreateImage extends LitElement {
     if(!current()||!value?.settings?.modelName||!value.settings.loras?.length||!value.environment?.environmentId)return false;
     const grant=value.approval?this.context.takeOnePicture?.(value):null;
     if(value.approval&&!grant)return false;
-    if(!await this.suggestions.matches(value,signal)||!current())return false;
+    if(!await pairMatches(value,signal)||!current())return false;
     const snapshot={...this.s.fresh(),...value.environment,draft:restoreImageDraft(value.settings),preserveModelSelection:true};
     const previous=this.session.getActiveId();
     const opened=await this.session.createWork({snapshot,title:value.title||tr('title')});
@@ -362,25 +364,6 @@ class CreateImage extends LitElement {
     }
     return true;
   }
-  private proposals(){
-    const pairs=this.suggestions,{items}=pairs,confirm=this.context.chooseOnePicture;
-    if(!items.length||this.s.draft.blend||this.s.selected?.settings?.blend||this.blend.open||this.deck.open||this.words.open||this.s.busy||this.photo)return nothing;
-    const open=async(item?:typeof items[number])=>{
-      if(this.checkingPair)return;
-      this.checkingPair=true;this.requestUpdate();
-      try{
-        const value=item?await pairs.choose(this.s,item):confirm&&await pairs.approve(this.s,confirm);
-        if(items!==pairs.items)return;
-        if(!value){
-          if(item)this.context.toast(koEn('추천 조합을 다시 확인해 주세요.','Check the suggested pair again.'));
-        }else if(!await this.openRecommendedPair(value))this.context.toast(tr('reuseBusy'));
-      }catch(error){this.report(error)}
-      finally{this.checkingPair=false;this.requestUpdate()}
-    };
-    return keyed(items,suggestionView(items,this.s.draft.modelName,this.settings.modelLabel(this.s),this.checkingPair,
-      open,confirm&&this.context.takeOnePicture?()=>open():undefined,
-      ()=>{pairs.clear();this.requestUpdate();this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus()}));
-  }
   private async recent(id:string){
     if(!this.usable())return;
     const owner=workForResult(this.session.list(''),id,this.s.work.environmentId);
@@ -388,10 +371,10 @@ class CreateImage extends LitElement {
     if(!await this.session.openWork(owner.id)||this.session.getActiveId()!==owner.id||!this.mounted)return;
     this.s.work.selectedId=id;this.s.work.file=0;this.save();await this.s.poll();
   }
-  protected willUpdate(){if(this.mounted&&!this.starting)this.blend.before()}
+  protected willUpdate(){if(this.mounted&&!this.starting){this.blend.before();this.earlier.before()}}
   protected updated(){
     if(!this.mounted||this.starting)return;
-    this.words.updated(this.root);this.blend.updated();this.fix.updated();
+    this.words.updated(this.root);this.blend.updated();this.earlier.updated();this.fix.updated();
     if(this.deck.open)this.settings.hydrate(this.s);
     const header=this.root.querySelector<HTMLElement>('.review');
     const {work,selected:job,signal}=this.s;
@@ -410,6 +393,9 @@ class CreateImage extends LitElement {
     const s=this.s,w=s.work,job=s.selected;
     if(this.photo)return this.photoView(this.photo.file,this.photo.url);
     if(this.blend.open)return this.blend.view(imageOutputFiles(job)[w.file]?.url,job?.settings?.blend);
+    if(this.earlier.comparing)return this.earlier.sheets(this.settings.modelLabel(s));
+    const two=!s.peek&&this.earlier.results();
+    if(two)return two;
     if(s.peek){
       const other=s.peek;
       return html`<img class="result" src=${imageOutputFiles(other)[0].url} alt=${tr('result')}>
@@ -438,6 +424,7 @@ class CreateImage extends LitElement {
       ${file?html`<span class="review"></span>`:nothing}
       ${file&&job.settings?.blend?this.blend.label(job.settings.blend,()=>this.remixAgain(job)):nothing}
       <div class="result-actions">
+        ${this.earlier.paired?html`<button @click=${()=>{this.earlier.together=true;this.requestUpdate()}} title=${koEn('나란히 보기','Side by side')} aria-label=${koEn('나란히 보기','Side by side')}>${stageIcon('columns-2')}</button>`:nothing}
         ${file?html`<button @click=${()=>this.transfer(target,this.context.openImage).catch(this.report)} title=${koEn('다듬기','Touch up')} aria-label=${koEn('다듬기','Touch up')}>${stageIcon('sliders-horizontal')}</button>`:nothing}
         ${files.length>1?files.map((_:unknown,n:number)=>html`<button aria-pressed=${n===w.file} @click=${()=>{w.file=n;this.save()}}>${n+1}</button>`):nothing}
         ${job.settings?html`<button @click=${()=>this.root.querySelector<HTMLDialogElement>('.run-info')?.showModal()} title=${tr('details')} aria-label=${tr('details')}>${stageIcon('circle-info')}</button>
@@ -482,16 +469,16 @@ class CreateImage extends LitElement {
     if(made.recipeId!==this.s.draft.recipeId)this.reuse(made,job.promptId);
     this.blend.again(made.blend!);
   }
-  private get resting(){const {s}=this;return !this.blend.open&&!this.fix.on&&!this.fix.waiting&&this.rest.resting(!!(s.work.selectedId||s.peek||s.busy))}
+  private get resting(){const {s}=this;return !this.blend.open&&!this.earlier.comparing&&!this.fix.on&&!this.fix.waiting&&this.rest.resting(!!(s.work.selectedId||s.peek||s.busy))}
   private make(){
     const {s}=this;
-    if(!this.blend.run())void s.generate(()=>{const ok=this.validate();if(ok){this.words.close();this.deck.open=false;this.rest.settle(this.root)}return ok},undefined,undefined,this.blend.drawn).then(id=>{if(id){this.blend.shut();this.releasePhoto();this.requestUpdate()}});
+    if(!this.blend.run())void s.generate(()=>{const ok=this.validate();if(ok){this.words.close();this.deck.open=false;this.rest.settle(this.root)}return ok},undefined,undefined,this.blend.drawn,this.earlier.other).then(id=>{if(id){this.blend.shut();this.earlier.made();this.releasePhoto();this.requestUpdate()}});
   }
   private runControls(){
     const s=this.s;
     return html`${s.stoppable?html`<button class="stop" ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
     <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.make()}>
-        ${s.layingOut?preparingWords():s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
+        ${s.layingOut?preparingWords():s.dispatching?tr('submitting'):this.blend.runLabel||this.earlier.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
   }
   render(){
     if(!this.mounted||this.starting)return nothing;
@@ -503,7 +490,7 @@ class CreateImage extends LitElement {
       <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
         <aside class="history" ?hidden=${this.blend.open}>${s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:!s.peek&&job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;
-          s.peek=undefined;this.releasePhoto();w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
+          s.peek=undefined;this.releasePhoto();this.earlier.release();this.earlier.together=false;w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
         },...file?{art:html`<img src=${file.url} loading="lazy" alt="">`}:{name:jobLabel(job.status,tr)}})})}
           ${this.recentRail.view(s.others.map(job=>({id:job.promptId,title:job.settings?.prompt||st('otherRecent'),pressed:s.peek?.promptId===job.promptId,
             disabled:!this.usable(),open:()=>this.recent(job.promptId).catch(this.report),art:html`<img src=${imageOutputFiles(job)[0].url} loading="lazy" alt="">`})))}
@@ -511,18 +498,19 @@ class CreateImage extends LitElement {
         ${this.result()}
       </section>
       <canvas class="blend-cells"></canvas>
+      ${this.earlier.view()}
       <section class="dock" data-sf-composer style=${styleMap({'--box-light':this.words.light||null})} @pointermove=${followLight} ?data-resting=${this.resting} ?data-fix=${fixing}>
         ${fixing?this.fix.trail():nothing}
-        ${fixing?this.fix.box():html`${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
-        ${this.words.pane(s.submissionBlocked)}${this.proposals()}
+        ${fixing?this.fix.box():html`${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.works,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
+        ${this.words.pane(s.submissionBlocked)}
         <div class="ask"><textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
-          .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;this.suggestions.schedule(s,e as InputEvent);this.save()}}></textarea>
+          .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;if(!this.earlier.comparing)this.works.schedule(s,e as InputEvent);this.save()}}></textarea>
         ${hint?html`<button class="launcher" @click=${this.context.launcher}>${hint.actionLabel}</button>`:nothing}${this.runControls()}</div>
         ${this.blend.open?this.blend.sentence(s.submissionBlocked):this.words.sentence(s.submissionBlocked)}`}
         ${w.imageUncertain&&!s.dispatching?html`<div class="notice" role="alert">${tr('networkHelp')} <button ?disabled=${s.loading} @click=${()=>s.recover()}>${tr('checkJob')}</button></div>`:
           s.error?html`<div class="notice" role="alert">${s.error} <button @click=${()=>s.refresh()}>${tr('retry')}</button></div>`:
           hint?html`<div class="notice">${hint.detail}</div>`:nothing}
-        ${fixing?this.fix.line(keep):this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`${this.fix.waiting?html`<button type="button" class="to-fix" @click=${()=>{this.deck.open=false;this.words.close();this.fix.write(false)}}>${koEn('이 그림을 말로 고치기','Change this picture by words')}</button>`:nothing}${keep}`)}
+        ${fixing?this.fix.line(keep):this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`${this.earlier.trailing()}${this.fix.waiting?html`<button type="button" class="to-fix" @click=${()=>{this.deck.open=false;this.words.close();this.fix.write(false)}}>${koEn('이 그림을 말로 고치기','Change this picture by words')}</button>`:nothing}${keep}`)}
       </section>
       <awiw-comfy-off .engine=${w.environmentId} .launcher=${this.context.launcher}></awiw-comfy-off>
     </main>`;

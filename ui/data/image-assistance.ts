@@ -3,7 +3,7 @@ import { appRequest } from '../../shared/app-request.js';
 import { memoryData } from './reminique.js';
 import { getLocale, koEn } from '../../shared/i18n.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
-import { watchSuggestions, pairText, pairEnabled, setPairEnabled, pairVisible, otherPairs } from '../../shared/image-pair.js';
+import { watchSuggestions, pairText, pairEnabled, setPairEnabled, pairVisible } from '../../shared/image-pair.js';
 import { CATEGORIES, DEFAULTS, remixModel, ENGINES, imageRemixInstruction, remixDirections, useReference } from '../../shared/image-remix.js';
 import type { Draft, ImageSession } from './create-image.ts';
 import {readEnvironments} from './comfy-environments.ts';
@@ -12,80 +12,56 @@ export type Recommendation = {
   settings:Draft;environment:{environmentId:string;executionBinding?:object};title?:string;
   promptAtClick?:string;signal?:AbortSignal;approval?:unknown;
 };
-export type Suggestion={
-  terms?:string[];base:string;file:string;token:string;count?:number;examples?:string[];byPictureChoice?:boolean;
-  creator?:{trigger?:boolean;weight?:number|string;steps?:number|string;cfg?:number|string;caution?:boolean};
-};
+/** One earlier work: a picture that came of like words, and what it was made with. `count` pictures came of the same text and models. */
+export type Earlier={id:string;count:number;base:string;loras:string[];steps?:string;cfg?:string;sampler?:string;ready:boolean;byName:boolean;missing:string[]};
+/** What an earlier picture was made with, for the draft: everything but the words, the size and the seed. */
+export type UsedSettings=Pick<Draft,'recipeId'|'modelName'|'clipName1'|'clipName2'|'vaeName'|'loras'>&{generation:Omit<Draft['generation'],'seed'>};
 import {imageReader,stopReading,type Candidate,type Run} from './image-reader.ts';
 
-export class ImageSuggestions {
+/** Whether a recommended pair can still be made with the ComfyUI it was prepared for. */
+export async function pairMatches(pair:Recommendation,signal:AbortSignal){
+  const {items}=await readEnvironments(signal);
+  return items.some((env)=>env.id===pair.environment.environmentId&&env.runtimeState==='ready') &&
+    JSON.stringify(newComposerEnvironment(items))===JSON.stringify(pair.environment);
+}
+
+/** Pictures made before from words like the ones being written. Looked up when the writing pauses. */
+export class EarlierWorks {
   private storage:Storage|null;
   private fetcher:typeof fetch;
   private request?:AbortController;
   private timer?:number;
   private next=0;
-  private original='';
   private update:()=>void;
-  items:Suggestion[]=[];
+  items:Earlier[]=[];
   enabled:boolean;
   constructor(storage:Storage|null,fetcher:typeof fetch,update:()=>void,signal:AbortSignal){
     this.storage=storage;this.fetcher=fetcher;this.update=update;this.enabled=pairEnabled(storage);
-    watchSuggestions(window,signal,()=>{
-      this.enabled=pairEnabled(storage);
-      this.clear();this.update();
-    },true);
+    watchSuggestions(window,signal,()=>{this.enabled=pairEnabled(storage);this.clear();this.update()},true);
   }
-  set(value:boolean){
-    this.enabled=value;this.clear();this.update();setPairEnabled(this.storage,value);
-  }
+  set(value:boolean){this.enabled=value;this.clear();this.update();setPairEnabled(this.storage,value)}
   clear(){clearTimeout(this.timer);this.request?.abort();this.items=[]}
   schedule(s:ImageSession,event:InputEvent){
     this.clear();
     const text=pairText(s.draft.prompt);
     if(!this.enabled||!text||event.isComposing||document.hidden||!pairVisible(this.storage))return;
-    const {signal}=this.request=new AbortController(),work=s.work;
-    this.original=s.draft.prompt;
-    const current=()=>!signal.aborted && !document.hidden && this.enabled && pairVisible(this.storage) &&
-      s.work===work && s.draft.prompt===this.original && !s.busy;
+    const {signal}=this.request=new AbortController(),{work}=s,prompt=s.draft.prompt;
+    const current=()=>!signal.aborted&&!document.hidden&&this.enabled&&pairVisible(this.storage)&&s.work===work&&s.draft.prompt===prompt&&!s.busy;
     this.timer=window.setTimeout(async()=>{
       if(!current())return;
       try{
-        const access=await memoryData.promptPairs({},signal,this.fetcher);
-        if(access.status!=='allowed'||!current())return;
-        this.next=Date.now()+(access.pace==='active'?3500:8000);
-        const result=await memoryData.promptPairs({text},signal,this.fetcher);
-        if(result.status!=='ready'||!current())return;
-        this.items=otherPairs(result.items,{modelName:s.draft.modelName,loras:s.draft.loras.map(l=>l.name)});
-        this.update();
-      }catch{/* Suggestions are optional. Never retry in the background. */}
+        const result=await memoryData.earlierWorks({text},signal,this.fetcher);
+        this.next=Date.now()+(result.pace==='active'?3500:8000);
+        if(result.status!=='ready'||!result.items.length||!current())return;
+        this.items=result.items;this.update();
+      }catch{/* Remembering is optional. Never retry in the background. */}
     },Math.max(1800,this.next-Date.now()));
   }
-  async approve(s:ImageSession,confirm:(input:{
-    doc:Document;items:Suggestion[];prompt:string;text:string;signal:AbortSignal;valid:()=>boolean;
-    request:(text:string,token:string)=>Promise<unknown>;L:typeof koEn;
-  })=>Promise<Recommendation&{status:string}>) {
-    const signal=this.request?.signal,prompt=this.original,items=this.items;
-    const valid=()=>!document.hidden&&this.enabled&&pairEnabled(this.storage)&&pairVisible(this.storage)&&
-      !signal?.aborted&&!s.busy&&s.draft.prompt===prompt&&items===this.items;
-    if(!signal||!valid())return;
-    const result=await confirm({doc:document,items,text:pairText(prompt),prompt,signal,valid,L:koEn,
-      request:(text,token)=>memoryData.promptPairs({text,token},signal,this.fetcher)});
-    if(!valid()||result.status==='canceled')return;
-    if(result.status!=='ready'||!result.approval)throw new Error(koEn('조합을 다시 확인하세요','Check the suggested pair again'));
-    // Installing the accepted draft disposes the suggestion list. Its signal ends here.
-    return {...result,promptAtClick:prompt};
-  }
-  async choose(s:ImageSession,item:Suggestion){
-    const signal=this.request?.signal,prompt=this.original;
-    if(!signal||signal.aborted||!this.items.includes(item)||s.busy||!pairEnabled(this.storage)||!pairVisible(this.storage)||s.draft.prompt!==prompt)return;
-    const result=await memoryData.promptPairs({text:pairText(prompt),token:item.token},signal,this.fetcher);
-    if(signal.aborted||result.status!=='ready'||!pairEnabled(this.storage)||!pairVisible(this.storage)||s.draft.prompt!==prompt)return;
-    return {settings:{...result.settings,prompt},environment:result.environment,title:result.title,promptAtClick:prompt,signal};
-  }
-  async matches(pair:Recommendation,signal:AbortSignal){
-    const {items}=await readEnvironments(signal);
-    return items.some((env)=>env.id===pair.environment.environmentId&&env.runtimeState==='ready') &&
-      JSON.stringify(newComposerEnvironment(items))===JSON.stringify(pair.environment);
+  /** Its settings for this work's ComfyUI, or nothing when they cannot be used here now. */
+  async settings(s:ImageSession,item:Earlier):Promise<{settings:UsedSettings;missing:string[]}|undefined>{
+    const {signal}=s,{work}=s;
+    const result=await memoryData.earlierWorks({asset:item.id},signal,this.fetcher);
+    return result.status==='ready'&&!signal.aborted&&s.work===work&&result.environment.environmentId===work.environmentId?result:undefined;
   }
 }
 

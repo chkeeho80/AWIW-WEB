@@ -10,7 +10,7 @@ import {blendWith} from '../../../shared/model-blend.js';
 import {cleanupPrompt} from '../../../shared/prompt-cleanup.js';
 import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
 import {direction,type WorkControls} from '../../data/creation-context.ts';
-import type {ImageSuggestions} from '../../data/image-assistance.ts';
+import type {EarlierWorks} from '../../data/image-assistance.ts';
 import {imageText as tr, type ImageSession, type Draft} from '../../data/create-image.ts';
 import {slider} from '../../parts/create/slider.ts';
 import {choices as words} from '../../parts/choices.ts';
@@ -80,7 +80,7 @@ export class ImageSettings {
       {section:'negative',body:st('avoid')}
     ];
   }
-  view(s:ImageSession,save:()=>void,suggestions:ImageSuggestions,browse?:()=>void){
+  view(s:ImageSession,save:()=>void,works:EarlierWorks,browse?:()=>void){
     const w=s.work,d=s.draft,g=d.generation,o=d.output,c=s.catalog,options=c?.options,recipe=s.recipe;
     const numeric=<T extends object>(owner:T,key:NumberKey<T>,min:number,max:number,step=1,prefix='',use:{from?:number;to?:number;note?:string}={})=>{
       const field=String(key),shaped=field==='width'||field==='height';
@@ -128,9 +128,9 @@ export class ImageSettings {
         <div class="line"><small>${koEn('모델','Model')}</small>
           ${this.models.view(this.making(s,save))}
           <button class="renew" title=${tr('refresh')} aria-label=${tr('refresh')} ?disabled=${s.loading} @click=${()=>s.refresh()}><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 6.5A7 7 0 1 0 17 10M16.5 3v4h-4"/></svg></button>
-          <label><input type="checkbox" data-rm-suggest .checked=${live(suggestions.enabled)}
-            @change=${(e:Event)=>{try{suggestions.set((e.target as HTMLInputElement).checked)}catch{s.error=tr('storageError')}}}>
-            ${koEn('레미니크 조합 자동 제안','Suggest pairs with Reminique')}</label>
+          <label><input type="checkbox" data-earlier-works .checked=${live(works.enabled)}
+            @change=${(e:Event)=>{try{works.set((e.target as HTMLInputElement).checked)}catch{s.error=tr('storageError')}}}>
+            ${koEn('쓰다 멈추면 비슷한 예전 그림 보기','Show similar earlier pictures when I pause')}</label>
           ${d.recipeId&&!s.ready?html`<span role="alert">${tr('invalidStored')}</span>`:nothing}
         </div>
         ${recipe?.setupRequired?html`<p>${tr('manualModelSetup')}</p>`:nothing}

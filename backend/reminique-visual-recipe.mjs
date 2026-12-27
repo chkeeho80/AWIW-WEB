@@ -32,23 +32,30 @@ function transferable(card,parameters,stack) {
   return {width,height,generation,loras};
 }
 
-// Per-request only. Evaluate the small visual shortlist against the same
-// Gallery projection as ordinary pairings. The compact relation table alone
-// cannot establish a recipe, even when two model IDs happen to be present.
-export function createVisualRecipeReader({db,library,localFilenameAnswersFor,excluded,tests}) {
-  const memo=new Map();
-  let reader,query,scope;
-  function inspect(id,revision) {
+// Per-request only. What one current picture recorded about how it was made.
+function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests}) {
+  let reader,query,whole,scope,names;
+  // Without the settings, pictures with the same record are read once.
+  const named=new Map();
+  return (id,revision,full=true)=>{
+    if (!revision || excluded.has(id) || tests?.has(revisionKey(id,revision))) return;
     if (!reader) {
       scope=pairingScope(excluded);
       reader=imageModelReader({getModel:key=>library.getModel(key),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
-      query=db.prepare(`SELECT i.file,i.metadata,d.relations,EXISTS(
-        SELECT 1 FROM gallery_image_postprocessing p WHERE p.image_id=i.id AND p.signature=i.signature
-      ) postprocessed FROM images i JOIN sources s ON s.id=i.source_id
+      query=columns=>db.prepare(`SELECT ${columns} FROM images i JOIN sources s ON s.id=i.source_id
         JOIN gallery_relation_documents d ON d.image_id=i.id
         WHERE i.id=? AND i.signature=? AND ${scope.sql}`);
     }
-    const record=query.get(id,revision,...scope.args);
+    if (!full) {
+      names??=query('i.file,d.relations');
+      const record=names.get(id,revision,...scope.args);
+      if (record && !named.has(record.relations)) named.set(record.relations,
+        pictureResources({file:record.file,originalMetadata:{},relations:JSON.parse(record.relations)},reader,false));
+      return record && named.get(record.relations);
+    }
+    whole??=query(`i.file,i.metadata,d.relations,EXISTS(SELECT 1 FROM gallery_image_postprocessing p
+      WHERE p.image_id=i.id AND p.signature=i.signature) postprocessed`);
+    const record=whole.get(id,revision,...scope.args);
     if (!record) return;
     const relations=JSON.parse(record.relations);
     if (!Array.isArray(relations) || !relations.length || relations.length>200) return;
@@ -56,28 +63,42 @@ export function createVisualRecipeReader({db,library,localFilenameAnswersFor,exc
     if (!Array.isArray(cached?.parameters) || !Array.isArray(cached.references)) return;
     const originalMetadata=normalizeCachedGeneration(cached,{filename:record.file});
     if (originalMetadata.status==='invalid') return;
-    const {rows,weights}=pictureResources({file:record.file,originalMetadata,relations},reader);
+    return {postprocessed:!!record.postprocessed,parameters:recordedParameters(originalMetadata),
+      ...pictureResources({file:record.file,originalMetadata,relations},reader)};
+  };
+}
+
+const plain=file=>!!file && !/[:\\/\p{Cc}\p{Cf}]/u.test(file);
+const once=parameters=>parameters.filter(p=>fields.includes(p.label) && parameters.filter(q=>q.label===p.label).length===1);
+
+// Evaluate the small visual shortlist against the same Gallery projection as
+// ordinary pairings. The compact relation table alone cannot establish a
+// recipe, even when two model IDs happen to be present.
+export function createVisualRecipeReader(options) {
+  const memo=new Map(),read=pictureRecords(options);
+  function inspect(id,revision) {
+    const picture=read(id,revision);
+    if (!picture) return;
+    const {rows,weights,parameters,postprocessed}=picture;
     const bases=rows.filter(r=>r.group==='checkpoints' || r.group==='diffusion');
     if (bases.length!==1 || !bases[0].model || !bases[0].family) return;
     const base=bases[0].model;
     if (rows.some(r=>r.family && r.family!==base.family)) return;
     const stack=rows.filter(r=>r.group==='loras' && r.model && r.family===base.family);
-    if (!stack.length || stack.length>64 || stack.some(r=>!r.model.file || /[:\\/\p{Cc}\p{Cf}]/u.test(r.model.file))) return;
+    if (!stack.length || stack.length>64 || stack.some(r=>!plain(r.model.file))) return;
     // Catalog order can differ from the recorded stack. Never drop an
     // extra loader just because the local catalog has no matching row.
     const order=[...weights].filter(([key])=>!key.startsWith('version:')).map(([,strength])=>strength);
     const fullOrder=order.length===stack.length && order.every(value=>value && stack.some(r=>r.strength===value));
     if (fullOrder) stack.sort((a,b)=>order.indexOf(a.strength)-order.indexOf(b.strength));
     const ids=new Set([base.id,...stack.map(r=>r.model.id)]);
-    const parameters=recordedParameters(originalMetadata);
-    const settings=parameters.filter(p=>fields.includes(p.label) && parameters.filter(q=>q.label===p.label).length===1);
-    const card={id,settings,postprocessed:!!record.postprocessed,incomplete:ids.size!==rows.length,
+    const card={id,settings:once(parameters),postprocessed,incomplete:ids.size!==rows.length,
       loras:stack.map(r=>({file:r.model.file,strength:r.strength}))};
     const values=fullOrder ? transferable(card,parameters,stack) : undefined;
     return {ids,base,revision,card,values,models:stack.map(r=>r.model)};
   }
   return ({id,revision})=>{
-    if (!revision || excluded.has(id) || tests?.has(revisionKey(id,revision))) return;
+    if (!revision) return;
     const key=revisionKey(id,revision);
     if (!memo.has(key)) {
       let result;
@@ -86,5 +107,38 @@ export function createVisualRecipeReader({db,library,localFilenameAnswersFor,exc
       memo.set(key,result);
     }
     return memo.get(key);
+  };
+}
+
+// The model and LoRAs a picture names, with the file here that each one is.
+// A file that only shares the name says so: the person decides by using it.
+export function createUsedReader(options) {
+  const read=pictureRecords(options);
+  const stem=name=>name.split(/[\\/]/).pop().replace(/\.(?:safetensors|ckpt|pt|pth|bin|gguf|sft)$/i,'').toLowerCase();
+  const entry=row=>{
+    const model=row.model || (row.state==='candidate' && row.candidates.length===1 ? row.candidates[0] : null);
+    const file=model && model.fileRevision && plain(model.file) ? model : null;
+    return {name:file?.file||row.name,model:file,byName:!!file && !row.model,strength:row.strength};
+  };
+  // `full` also reads the strengths and settings of that one picture.
+  return ({id,revision},full=true)=>{
+    let picture;
+    try {picture=read(id,revision,full);}
+    catch {return;} // An unreadable record says nothing about how it was made.
+    if (!picture) return;
+    const named=new Map(),loras=new Map();
+    for (const row of picture.rows) {
+      const into=row.group==='loras' ? loras : ['checkpoints','diffusion'].includes(row.group) ? named : null;
+      if (!into || !row.name) continue;
+      const item=entry(row),key=item.model?.id||stem(item.name);
+      if (!into.has(key) || (into.get(key).byName && !item.byName)) into.set(key,item);
+    }
+    // The same model is often recorded twice, by its title and by its file.
+    const bases=[...named.values()],known=bases.filter(b=>b.model);
+    const base=known.length===1 ? known[0] : bases.length===1 ? bases[0] : null;
+    if (!base) return;
+    const settings=Object.fromEntries(once(picture.parameters||[]).map(p=>[p.label,p.value]));
+    return {base,loras:[...loras.values()],settings,
+      key:JSON.stringify([stem(base.name),...[...loras.values()].map(l=>stem(l.name)).sort()])};
   };
 }

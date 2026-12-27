@@ -545,15 +545,22 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
   let retryPromptAt=0;
   // Composer sends a settled prompt. Read an existing index only, behind
   // foreground work. Back off after a slow start without retaining user text.
-  async function promptScene(text,signal,groups,current) {
+  const promptScene=async(text,signal,groups,current)=>plainScene(text)?
+    settledPrompt(signal,current,job=>scene(text,job,groups)):undefined;
+  // Everything made before from words that mean what is being written now.
+  const promptWorks=(text,signal,current)=>settledPrompt(signal,current,async job=>{
+    if (!prompts.counts(encoder.key).done) return [];
+    const query=unit((await encoder.embed({dataDir,text:promptLead(text),signal:job}))[0]);
+    return prompts.works(encoder.key,query,{capacity:60,visible:visibility(job)});
+  });
+  async function settledPrompt(signal,current,run) {
     if (!reader || closed || active || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
-    if (!plainScene(text)) return;
     const deadline=AbortSignal.timeout(4000);
     const bound=signal?AbortSignal.any([signal,deadline]):deadline;
     try {
       bound.throwIfAborted();
       if (await busy?.() || bound.aborted || active || closed || !current()) return;
-      return await withWorker(bound,job=>scene(text,job,groups),true,true);
+      return await withWorker(bound,run,true,true);
     } catch {
       signal?.throwIfAborted();
     } finally {
@@ -953,6 +960,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       encoder.activity?.();
     },
     promptScene,
+    promptWorks,
     // A permission probe alone must never create an index or start WeMM.
     promptScope() {
       if (closed || (active && !active.maintenance)) return null;

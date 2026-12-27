@@ -100,13 +100,34 @@ export function promptIndex({writer,reader}) {
     loaded={stamp,rows};
     return rows;
   }
+  const near=(a,b)=>{let sum=0;for (let i=0;i<a.length;i++) sum+=a[i]*b[i];return sum;};
+  const closest=(model,query,offer)=>vectors(model).map(row=>({...row,score:near(row.vector,query)}))
+    .filter(row=>row.score>=least[offer?'offer':'search']).sort((a,b)=>b.score-a.score);
+  // Every picture of the texts close enough to be offered, for telling apart
+  // what they were made with. Texts that say nearly the same thing are one.
+  async function works(model,query,{capacity,visible}) {
+    if (!ready) return [];
+    const scored=closest(model,query,true),chosen=[];
+    for (const row of scored) {
+      if (row.score<scored[0].score-gap) break;
+      const alike=chosen.find(other=>near(other.vector,row.vector)>=same);
+      if (alike) alike.digests.push(row.digest);
+      else if (chosen.length<capacity) chosen.push({...row,digests:[row.digest]});
+    }
+    const pictures=reader.prepare(`SELECT i.id,i.signature AS revision,1 AS managed ${joined}
+      AND p.digest IN (SELECT value FROM json_each(?)) ORDER BY i.favorite DESC,i.modified DESC LIMIT 200`);
+    const found=[];
+    for (const {score,digests} of chosen) {
+      const rows=await visible(pictures.all(JSON.stringify(digests)));
+      if (rows.length) found.push({score,pictures:rows.map(({id,revision})=>({id,revision}))});
+    }
+    return found;
+  }
   // One picture stands for each text, and texts that say nearly the same
   // thing count once, so a list shows different works.
   async function match(model,query,{capacity,visible,groups,offer=false}) {
     if (!ready) return [];
-    const near=(a,b)=>{let sum=0;for (let i=0;i<a.length;i++) sum+=a[i]*b[i];return sum;};
-    const scored=vectors(model).map(row=>({...row,score:near(row.vector,query)}))
-      .filter(row=>row.score>=least[offer?'offer':'search']).sort((a,b)=>b.score-a.score);
+    const scored=closest(model,query,offer);
     const pictures=reader.prepare(`SELECT i.id,i.signature AS revision,1 AS managed ${joined}
       AND p.digest=? ORDER BY i.favorite DESC,i.modified DESC LIMIT 24`);
     const chosen=[],roots=new Set();
@@ -120,5 +141,5 @@ export function promptIndex({writer,reader}) {
     }
     return chosen.map(({id,revision,score})=>({id,revision,score}));
   }
-  return {follow,next,save,counts,match,drop};
+  return {follow,next,save,counts,match,works,drop};
 }

@@ -25,6 +25,7 @@ import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
 import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { intentPairs } from './reminique-scene-pairs.mjs';
+import { earlierSettings, earlierWorks } from './reminique-earlier-works.mjs';
 import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -205,9 +206,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     const relationship=reasons?.relationship;
     return relationship&&!relationship.quietUntil?relationship:null;
   }
-  async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
-    const paused={status:'paused'};
-    if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
+  // Permission to bring something up unasked. It is read again after every
+  // wait, so nothing outlives a switch that was turned off meanwhile.
+  async function unaskedScope(signal,revision) {
+    if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return;
     const {reasons}=await conversations();
     signal?.throwIfAborted();
     // Recheck the permission and current journal after reading history and
@@ -222,7 +224,27 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const epoch=assets.promptScope();
       return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
     };
-    if (!scope()) return paused;
+    return scope() ? scope : undefined;
+  }
+  // Works made before that are like what is being written, and the settings of one.
+  async function earlier(body,signal) {
+    const asking=body?.asset!==undefined;
+    if (!body || typeof body!=='object' || Object.keys(body).length!==1 ||
+        (asking && (typeof body.asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.asset))))
+      throw fail(400,'Describe your picture or choose one.');
+    const scope=await unaskedScope(signal);
+    if (!scope) return {status:'paused'};
+    const tests=await verifiedTests(dataDir);
+    signal?.throwIfAborted();
+    const readUsed=()=>gallery.reminiqueUsedSettings(excluded,tests);
+    if (!asking) return {...await earlierWorks({text:body.text,signal,scope,assets,readUsed}),pace:reference.readPace().pace};
+    image(body.asset);
+    const {signature}=gallery.getDeletionAsset(body.asset);
+    return earlierSettings({picture:{id:body.asset,revision:signature},signal,scope,readUsed,pairHost});
+  }
+  async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
+    const scope=await unaskedScope(signal,revision);
+    if (!scope) return {status:'paused'};
     if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
       return {status:'allowed',pace:reference.readPace().pace};
     return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope,automatic:true,recipesOnly,onVerified});
@@ -266,6 +288,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (!isWorkspaceRequest()) throw fail(403,'Use the local picture review.');
         if (query.size) throw fail(400,'Unexpected review parameters.');
         return {data:await evaluations.request(body,signal)};
+      }
+      if (path==='/api/reminique/earlier-works') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
+        if (query.size) throw fail(400,'Unexpected search parameters.');
+        return {data:await earlier(body,signal)};
       }
       const automatic=path==='/api/reminique/prompt-pairs';
       if (automatic || path==='/api/reminique/intent-pairs') {

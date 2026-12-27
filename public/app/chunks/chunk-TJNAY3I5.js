@@ -1,4 +1,4 @@
-import{e as l}from"./chunk-EQISKJWO.js";import{a,b as r,e as i}from"./chunk-GWIM5YYE.js";var s=t=>t??i;var n=4;function c(t){return r`<button class="rail-result" data-result=${t.id} title=${t.title} aria-label=${s(t.name?void 0:t.title)}
+import{e as l}from"./chunk-ZBNGJ6ZZ.js";import{a,b as r,e as i}from"./chunk-GWIM5YYE.js";var s=t=>t??i;var n=4;function c(t){return r`<button class="rail-result" data-result=${t.id} title=${t.title} aria-label=${s(t.name?void 0:t.title)}
     aria-pressed=${!!t.pressed} ?disabled=${!!t.disabled} @click=${t.open}>
     ${t.art}${t.name?r`<span><b>${t.name}</b>${t.detail?r`<small>${t.detail}</small>`:i}</span>`:i}</button>`}var p=class{all=!1;repaint;constructor(e){this.repaint=e}fold(){this.all=!1}view(e){return e.length?r`<p class="rail-title" title=${l("otherRecentHelp")}>${l("otherRecent")}</p>
       ${(this.all?e:e.slice(0,n)).map(c)}

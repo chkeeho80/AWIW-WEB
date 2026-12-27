@@ -7,6 +7,8 @@
 /* Colours that ease from one sound, or one voice, to the next. */
 /* How far the light round the side menu's island has turned. */
 @property --menu-turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+/* How soft the edge of a remembered picture is (create-image/earlier.ts). */
+@property --feather { syntax: '<percentage>'; inherits: true; initial-value: 13%; }
 @property --tint { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 
 :root {

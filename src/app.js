@@ -31,10 +31,10 @@ const page = (id, { mount, unmount }) => host => {
 startApp({
   async memory() {
     const [parts] = await Promise.all([import('./reminique-beside.js'), style('/src/reminique.css')]);
-    const { openReminique, memoryIcon, chooseOnePicture, mountAssistantPairs, showPictureReview, rememberPictureReview, reviewJob } = parts;
+    const { openReminique, memoryIcon, mountAssistantPairs, showPictureReview, rememberPictureReview, reviewJob } = parts;
     return {
       workControls: parts.createWorkControls,
-      picture: { chooseOnePicture: request => chooseOnePicture({ ...request, esc }), takeOnePicture: parts.takeOnePicture, recordReview: rememberPictureReview, review: showPictureReview },
+      picture: { takeOnePicture: parts.takeOnePicture, recordReview: rememberPictureReview, review: showPictureReview },
       home: { pictureChoice: parts.pictureChoice, pictureWriter: parts.pictureWriter, writerLabel: parts.writerLabel, reviewLabel: parts.reviewLabel, reviewCues: parts.reviewCues,
         variationPicker: parts.variationPicker, mountAssistantPairs: options => mountAssistantPairs({ fetcher, esc, L: koEn, ...options }),
         review: (job, closed) => reviewJob(document.body, job, fetcher, closed) },

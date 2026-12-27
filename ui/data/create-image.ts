@@ -14,6 +14,7 @@ import {readEnvironments} from './comfy-environments.ts';
 import '../../shared/locales/composer-image.js';
 import type {BlendRow} from './model-blend.ts';
 import {restoreFix,type Fix,type Step} from './image-fix.ts';
+import type {UsedSettings} from './image-assistance.ts';
 
 export const imageText = (key:string, values?:Record<string,unknown>) => t('composerImage.'+key, values);
 export type Draft = Omit<ReturnType<typeof restoreImageDraft>,'loras'> & {
@@ -40,6 +41,8 @@ type Snapshot = {
   jobIds:string[]; jobEnvironments:Record<string,string>; selectedId:string; file:number; imageUncertain:boolean;
   /** Changes made to pictures by words (image-fix.ts). With `root` and nothing selected, the opened picture is on the stage. */
   fix:Fix;
+  /** Two pictures made of the same words and seed to compare: with the draft, and with an earlier picture's settings. */
+  twos:string[][];
   editor?:unknown; characterEdit?:unknown; pendingImage?:unknown;
 };
 const validId = (value:unknown):value is string => typeof value==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
@@ -61,6 +64,7 @@ function restore(value:Partial<Snapshot>):Snapshot {
     remix:{appliedProof:restoreProof(proof)},
     remixStage:restoreImageRemixStage(value.remixStage,ids),
     jobIds:ids, jobEnvironments:restoreComposerJobEnvironments(value.jobEnvironments,ids,environmentId),
+    twos:(Array.isArray(value.twos)?value.twos:[]).filter(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(id=>ids.includes(id))).slice(-64),
     selectedId, fix, file:Math.max(0,Math.trunc(value.file||0)), imageUncertain:value.imageUncertain===true};
 }
 
@@ -336,10 +340,19 @@ export class ImageSession {
     if(this.recipe?.supportsNegativePrompt===false)settings.negativePrompt='';
     return settings;
   }
+  /** The same picture asked for with other settings. Both read the same English, so only the settings differ. */
+  private withSettings(settings:Draft,other:UsedSettings,sent?:Draft['modelPrompt']):Draft{
+    const recipe=this.catalog?.recipes.find(row=>row.id===other.recipeId);
+    const next:Draft={...structuredClone(settings),...structuredClone(other),generation:{...other.generation,seed:settings.generation.seed},
+      negativePrompt:recipe?.supportsNegativePrompt===false?'':this.draft.negativePrompt};
+    delete next.modelPrompt;
+    if(sent&&recipe?.promptFormat!=='json'&&this.recipe?.promptFormat!=='json')next.modelPrompt=sent;
+    return next;
+  }
   async generate(validate:()=>boolean,admit?:()=>Promise<boolean>,round?:{
     parent:string;runId:string;candidates:{id:string;positivePrompt:string;title:string}[];
     picks:object[];reference?:{engine:string;sourceId:string;width:number;height:number;instructions:string[]};
-  },sameSeed=false){
+  },sameSeed=false,other?:UsedSettings){
     // Only an explicit, ordinary generation can be queued behind an accepted job.
     const serial=!!(admit||round);
     if(this.submissionBlocked||(serial&&this.running)||this.loading||this.peek||(!round?.reference&&!this.ready)||!validate())return;
@@ -381,8 +394,15 @@ export class ImageSession {
       if(work.random&&!sameSeed)settings.generation.seed=crypto.getRandomValues(new Uint32Array(1))[0];
       const proof=work.remix.appliedProof;
       const id=await this.submit({settings,...(proof?{remix:proof}:{})},settings);
-      if(work.materials.length)work.materialRuns[id]={prompt:work.draft.prompt,materials:structuredClone(work.materials)};
+      const keep=(made:string)=>{if(work.materials.length)work.materialRuns[made]={prompt:work.draft.prompt,materials:structuredClone(work.materials)}};
+      keep(id);
       this.notify(true);
+      if(other){
+        const second=this.withSettings(settings,other,this.jobs.find(job=>job.promptId===id)?.settings?.modelPrompt);
+        const twin=await this.submit({settings:second},second);
+        keep(twin);
+        work.twos=[...work.twos,[id,twin]].slice(-64);work.selectedId=id;
+      }
       return id;
     }catch(e){
       if(signal.aborted)return;

@@ -77,7 +77,7 @@ async function unchanged(library,selected) {
   return info.isFile() && revision(info)===signature && key(await realpath(model.path))===key(path.resolve(model.path));
 }
 
-function settingsFor(recipe,modelName,loraName) {
+function settingsFor(recipe,modelName,loraName='') {
   const fields=recipe.modelFields, d=recipe.defaults;
   if (!d || !Number.isInteger(d.width) || !Number.isInteger(d.height) || !Number.isInteger(d.steps) ||
       !Number.isFinite(d.cfg) || !d.sampler || !d.scheduler) return;
@@ -94,15 +94,15 @@ function settingsFor(recipe,modelName,loraName) {
     if (!safe(row.name) || !Number.isFinite(row.strengthModel) || !Number.isFinite(row.strengthClip)) return;
     settings.loras.push({name:row.name,strengthModel:row.strengthModel,strengthClip:row.strengthClip});
   }
-  if (!settings.loras.some(row=>key(row.name)===key(loraName)))
+  if (loraName && !settings.loras.some(row=>key(row.name)===key(loraName)))
     settings.loras.push({name:loraName,strengthModel:1,strengthClip:1});
   return settings;
 }
 
 // No workflow preparation, submission, file transfer or environment startup.
 export async function preparePairDraft({comfy,library},pair,signal,resolvePaths=resolveHubModelPaths) {
-  const {base,lora,recipeId,example}=pair;
-  const stack=example?.models || [lora];
+  const {base,lora,recipeId,example,used}=pair;
+  const stack=used?.loras.map(row=>row.model) || example?.models || [lora];
   async function filesCurrent() {
     for (const model of [base,...stack]) {
       signal?.throwIfAborted();
@@ -158,6 +158,20 @@ export async function preparePairDraft({comfy,library},pair,signal,resolvePaths=
           r.strengthModel===required.strengthModel && r.strengthClip===required.strengthClip))) return unavailable('settings');
       Object.assign(settings,{width,height,loras:restored});
       Object.assign(settings.generation,generation);
+    }
+    // What an earlier picture recorded, as far as this engine can take it.
+    if (used) {
+      const {steps,cfg,sampler,scheduler}=used.generation,g=settings.generation;
+      if (Number.isInteger(steps) && steps>0 && steps<=200) g.steps=steps;
+      if (Number.isFinite(cfg) && cfg>=0 && cfg<=30) g.cfg=cfg;
+      if (catalog.options.samplers?.includes(sampler)) g.sampler=sampler;
+      if (catalog.options.schedulers?.includes(scheduler)) g.scheduler=scheduler;
+      for (const [i,row] of used.loras.entries()) {
+        const strengths={strengthModel:row.strengthModel,strengthClip:row.strengthClip};
+        const placed=settings.loras.find(item=>key(item.name)===key(names[i]));
+        if (!placed) settings.loras.push({name:names[i],...strengths});
+        else if (!recipe.requiredLoras?.some(item=>key(item.name)===key(names[i]))) Object.assign(placed,strengths);
+      }
     }
     issue='changed';
     if (JSON.stringify(environment)!==JSON.stringify(await environments()) || !await filesCurrent()) return unavailable(issue);

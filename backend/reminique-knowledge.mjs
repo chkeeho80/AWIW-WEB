@@ -207,7 +207,7 @@ export function pictureResources(picture,reader,withWeights=true) {
     const name=nameOf(ref.name)||nameOf(remote?.modelName)||nameOf(model?.file);
     const family=familyOf(model?.family) || (group && remote?.baseModel ?
       familyOf(classifyModelFamily({group,path:'resource.safetensors',base:remote.baseModel}).family) : '');
-    return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible:possible.map(m=>nameOf(m.file)),strength:null};
+    return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible:possible.map(m=>nameOf(m.file)),candidates:possible,strength:null};
   });
   const weights=withWeights ? recordedWeights(meta,select,rows,picture.relations) : new Map();
   if (weights.size) for (const [i,row] of rows.entries()) {
@@ -309,7 +309,7 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
   return {
     status, width:picture.width, height:picture.height, postprocessed:!!picture.postprocessing,
     ...(recovery?{recovery:{settings:recordedParameters(recovery)}}:{}),
-    settings, resources:rows.map(({model,...row})=>({
+    settings, resources:rows.map(({model,candidates,...row})=>({
       ...(examples.get(model?.id)?{external:examples.get(model.id)}:{}),
       ...row, file:nameOf(model?.file), alternatives:alternatives(row), shared:other.get(model?.id)||0,
       triggers:row.group==='loras'&&Array.isArray(model?.triggerWords) ? model.triggerWords.slice(0,4).map(nameOf).filter(Boolean) : [],
