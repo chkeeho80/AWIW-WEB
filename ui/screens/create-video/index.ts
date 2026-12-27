@@ -14,7 +14,7 @@ import {createStyles,stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
-import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
+import {WorkMenu,stopped,workStyles} from '../../parts/create/work-menu.ts';
 import {workText} from '../../../shared/creation-text.js';
 import {SettingsDeck,stageText as st} from '../../parts/create/settings-deck.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
@@ -220,7 +220,7 @@ class CreateVideo extends LitElement {
   }
   render(){
     const s=this.s;if(!s)return nothing;
-    return html`<main>${this.menu.view(this.session,false,s.candidates.filter(c=>c.sourceInfo).length)}${this.stage()}${this.dock()}
+    return html`<main>${this.menu.view(this.session,false,s.candidates.filter(c=>c.sourceInfo||stopped(s.jobFor(c))).length)}${this.stage()}${this.dock()}
       <awiw-comfy-off .engine=${s.execution} .launcher=${s.ctx.launcher}></awiw-comfy-off>
       ${this.view.dialogs()}${this.settings.presetDialog(s)}
       <dialog data-notice @cancel=${()=>s.consent(false)}>

@@ -1,6 +1,6 @@
 // What a saved work is known by in the list of works: its newest results still kept (backend/work-faces.mjs).
 export type Face={id:string;media:'image'|'video'|'audio';url:string;thumb?:string;wave?:string;width?:number;height?:number};
-export type Known={count:number;faces:Face[];/** A result is saved but not in the Library yet. */waiting?:boolean};
+export type Known={count:number;faces:Face[];/** A result is saved but not in the Library yet. */waiting?:boolean;/** Every try failed or was stopped: still only writing. */unmade?:boolean};
 
 // The saved works of Create and Edit, one store per kind (image, video, music …).
 import { appRequest } from '../../shared/app-request.js';

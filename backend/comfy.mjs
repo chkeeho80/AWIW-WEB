@@ -76,6 +76,7 @@ import { promptIdsInUse as recordsNamingPromptIds } from './storage-cleanup-stor
 import { videoJobStage } from './comfy-video-stage.mjs';
 import { musicJobStage } from './comfy-music-stage.mjs';
 import { imageJobStage } from './comfy-image-stage.mjs';
+import { COME_TO_NOTHING } from './work-faces.mjs';
 import { EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
 import { createExecutionState } from '../resources/awiw-comfy-nodes/web/ExecutionProgress/execution_state.js';
 
@@ -1333,9 +1334,9 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
       return promptIds.map(id=>found.get(id)||null);},
-    // The same for the list of saved works: finished jobs with their saved files and when they finished.
+    // The same for the list of saved works: jobs that ended, with their saved files and when, or that they failed.
     finishedOutputs:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
-      for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,{finishedAt:job.finishedAt,files:(job.files||[]).filter(file=>file?.type==='output'&&typeof file.filename==='string')});
+      for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&(job.status==='complete'||COME_TO_NOTHING.has(job.status)))found.set(job.promptId,{failed:job.status!=='complete',finishedAt:job.finishedAt,files:(job.files||[]).filter(file=>file?.type==='output'&&typeof file.filename==='string')});
       return promptIds.map(id=>found.get(id)||null);},
     attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
       for (const job of stoppedAtStart) if (job.promptId) void manager.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:'interrupted'}).catch(()=>{}); },

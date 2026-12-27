@@ -14,7 +14,7 @@ import {settingsRowStyles} from '../../parts/create/settings-rows.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {fitDials,wordDialStyles} from '../../parts/create/word-dial.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
-import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
+import {WorkMenu,stopped,workStyles} from '../../parts/create/work-menu.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {workSentence} from '../../../shared/composer-work-summary.js';
 import {workText} from '../../../shared/creation-text.js';
@@ -250,7 +250,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
     if(!s||!this.session)return nothing;
     if(!this.started)return html`<p role="status">${k('음성 작업을 불러오는 중…','Loading voice work…')}</p>`;
     return html`<main data-color=${s.character?'character':s.tts?'':'listen'}>
-      ${this.menu.view(this.session,false,s.jobs.filter(job=>job.status==='complete').length)}
+      ${this.menu.view(this.session,false,s.jobs.filter(job=>job.status==='complete'||stopped(job)).length)}
       ${keyed(s,this.studio())}${this.dock()}
     </main>`;
   }

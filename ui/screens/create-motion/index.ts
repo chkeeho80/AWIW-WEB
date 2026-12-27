@@ -10,7 +10,7 @@ import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
 import '../../parts/create/comfy-off.ts';
 import {railStyles} from '../../parts/create/recent.ts';
-import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
+import {WorkMenu,stopped,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck} from '../../parts/create/settings-deck.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
@@ -124,7 +124,7 @@ class CreateMotion extends LitElement{
     const p=s.project,v=s.state,step=p.stepNow(),swap=p.swapOn(),job=v.job,result=step==='result'&&job;
     return html`<main>
       ${job?.status==='done'?html`<div class="wash" aria-hidden="true">${keyed(job.id,html`<img src=${p.route('jobs/'+job.id+'/thumb')} alt="">`)}</div>`:nothing}
-      ${this.menu.view(s.works,false,s.state.takes.filter(take=>take.status==='done').length)}
+      ${this.menu.view(s.works,false,s.state.takes.filter(take=>take.status==='done'||stopped(take)).length)}
       <div class="viewport" @click=${this.fold}>
         <div class="bench" data-cmw data-step=${step} data-view=${v.view} ?data-away=${!!v.picker} ?inert=${!!v.picker}>
           <div class="scene" data-cmw-scene aria-hidden="true"><i data-beam="ref"></i><i data-beam="base"></i><i class="cmw-floor"></i></div>

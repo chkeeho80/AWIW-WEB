@@ -43,6 +43,9 @@ const words=(text:string)=>text&&!isDefaultWorkTitle(text)?text:k('글 없이 �
 
 /** The name and the works of a Create or Edit screen: the pill at the top, the strip at the left and the wall they open.
     The document owner, including Video or Character Studio, supplies actions and rows; nothing of a work is kept here. */
+/** A try that ended without a result. */
+export const stopped=(job?:{status?:string}|null)=>/^(failed|cancell?ed|interrupted)$/.test(job?.status||'');
+
 export class WorkMenu{
   private offer?:HTMLElement;
   private works?:Works;
@@ -75,13 +78,14 @@ export class WorkMenu{
   private get wall(){return this.root?.querySelector<WorkWall>('awiw-work-wall')}
   get open(){return !!this.wall?.open}
   private rows(query=''){return this.works!.list(query).filter(row=>!this.leaving.has(row.id))}
-  private made(query=''){return this.rows(query).filter(row=>this.works!.isMade(row))}
+  private made(query=''){return this.rows(query).filter(this.isWork)}
+  private isWork=(row:Row)=>this.works!.isMade(row)&&!this.of(row)?.unmade;
   private of=(row:Row)=>this.about.known?.(row)??this.known[row.id];
   /** Asked again whenever a work got or lost a result. */
   private learn(done:unknown){
     // A result just made is taken into the Library a moment later: asked for again until then, but not for ever.
     const {kind}=this.about;if(!kind||this.asking)return;
-    const key=this.made().map(row=>row.id+(row.snapshot?.jobIds?.length||0)).join()+'|'+done;
+    const key=this.rows().filter(row=>this.works!.isMade(row)).map(row=>row.id+(row.snapshot?.jobIds?.length||0)).join()+'|'+done;
     if(key===this.asked)return;
     this.asking=true;
     void composerWorks.faces(kind).then(known=>{
@@ -103,7 +107,7 @@ export class WorkMenu{
   private undo=()=>{clearTimeout(this.noteTimer);const note=this.note;this.note=undefined;note?.undo();this.repaint()};
   /** A new work. Words that were being written stay among the writing left off, and can be taken straight back. */
   fresh=async()=>{
-    const works=this.works!,row=works.current(),id=works.getActiveId(),wrote=!!row&&!works.isMade(row)&&this.rows().some(one=>one.id===id);
+    const works=this.works!,row=works.current(),id=works.getActiveId(),wrote=!!row&&!this.isWork(row)&&this.rows().some(one=>one.id===id);
     if(await this.act('new')===false||!wrote)return;
     this.say(k('쓰던 글은 “쓰다 만 글”에 뒀어요','What you were writing is kept under “left unfinished”'),()=>void this.act('choose',id));
   };
@@ -128,7 +132,7 @@ export class WorkMenu{
   private wallHost(works:Works){
     return Object.assign(this.host,{
       made:(query:string)=>(works.trash?.open?works.list(query):this.made(query)).map(row=>({id:row.id,title:row.title,at:row.savedAt||row.updatedAt,known:this.of(row)}) as WallWork),
-      started:(query:string)=>this.rows(query).filter(row=>!works.isMade(row)&&row.id!==works.getActiveId()).map(row=>({id:row.id,text:words(this.about.sentence(row))})),
+      started:(query:string)=>this.rows(query).filter(row=>!this.isWork(row)&&row.id!==works.getActiveId()).map(row=>({id:row.id,text:words(this.about.sentence(row))})),
       current:()=>works.getActiveId(),blocked:()=>works.blocked(),seat:this.seat,trash:works.trash,kept:!!works.bringBack,newName:this.newName,listing:works.listing,
       open:(id:string)=>this.act('choose',id),
     });
@@ -158,10 +162,10 @@ export class WorkMenu{
     this.saved={at,said:true};
     setTimeout(()=>{if(this.saved.at===at){this.saved.said=false;this.repaint()}},2200);
   }
-  /** `done` changes whenever this work got another result. */
+  /** `done` changes whenever a try of this work ended, with a result or without one (`stopped`). */
   view(works:Works,readOnly=false,done:unknown=''){
     this.works=works;this.learn(done);
-    const current=works.current(),id=works.getActiveId(),locked=works.blocked(),status=works.getSaveStatus(),made=!!current&&works.isMade(current);
+    const current=works.current(),id=works.getActiveId(),locked=works.blocked(),status=works.getSaveStatus(),made=!!current&&this.isWork(current);
     this.answer(status.phase==='saved'&&current?.saveKind==='manual'&&current.savedAt||'');
     // Recovered copies are a note to read when wanted, behind a small mark; only trouble speaks up by itself.
     const recovered=status.phase!=='error'&&!!status.recoveredCount;

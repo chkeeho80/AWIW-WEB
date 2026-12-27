@@ -14,6 +14,7 @@ import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
+import { COME_TO_NOTHING } from './work-faces.mjs';
 import { expectedSeconds } from '../shared/motion-time.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -760,7 +761,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const file = async (environmentId, id) => { await ready; const job = find(environmentId, id); if (!job.result) throw fail(404, 'This video is not ready.'); return fs.readFile(path.join(work, `${job.id}.result.mp4`)); };
   // Motion models stay loaded between takes; the shared memory owner lets them go once nothing has used ComfyUI for a while.
   return { busy: environmentId => jobs.some(row => running.has(row.id) && (!environmentId || row.environmentId === environmentId)), catalog, start, get, stop, file, handle,
-    resultAssets: ids => { const wanted = new Set(ids); return Object.fromEntries(jobs.flatMap(job => wanted.has(job.id) && job.result?.assetId ? [[job.id, job.result.assetId]] : [])); }, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
+    resultAssets: ids => { const wanted = new Set(ids); return Object.fromEntries(jobs.flatMap(job => wanted.has(job.id) && job.result?.assetId ? [[job.id, job.result.assetId]] : wanted.has(job.id) && COME_TO_NOTHING.has(job.status) ? [[job.id, null]] : [])); }, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
     async close() { closed = true; for (const controller of running.values()) controller.abort(); await saving; } };
 }

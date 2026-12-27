@@ -17,7 +17,7 @@ import {sentenceStyles} from '../../parts/create/sentence.ts';
 import {settingsRowStyles} from '../../parts/create/settings-rows.ts';
 import {trayStyles} from '../../parts/create/tray.ts';
 import {fitDials,wordDialStyles} from '../../parts/create/word-dial.ts';
-import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
+import {WorkMenu,stopped,workStyles} from '../../parts/create/work-menu.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
@@ -333,7 +333,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const s=this.s;if(!s||!this.session)return nothing;
     if(!this.started)return html`<p role="status">${k('음악 작업을 불러오는 중…','Loading music work…')}</p>`;
     return html`<main data-tint=${!this.writing&&this.plan.tint||s.work.sound.preset}>
-      ${this.menu.view(this.session,false,s.jobs.filter(job=>musicFile(job)).length)}
+      ${this.menu.view(this.session,false,s.jobs.filter(job=>musicFile(job)||stopped(job)).length)}
       <section class="studio" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${this.fold}>
         ${this.writing?nothing:html`${this.stage()}${this.history()}${this.actions(this.job)}`}
         ${notebook(s,this.writing,name=>this.section(name))}

@@ -7,7 +7,7 @@ import {openLocalAi,localAiLabel} from '../../parts/local-ai/window.ts';
 import {imageProgress,jobLabel} from '../../parts/create/generation-progress.ts';
 import { base,motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
-import { WorkMenu, workStyles } from '../../parts/create/work-menu.ts';
+import { WorkMenu,stopped, workStyles } from '../../parts/create/work-menu.ts';
 import { SettingsDeck, stageText as st } from '../../parts/create/settings-deck.ts';
 import { ImageSession, imageActive, imageText as tr, type Draft } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
@@ -470,7 +470,7 @@ class CreateImage extends LitElement {
     const fixing=this.fix.on,keep=html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`;
     const hint=!fixing&&s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
-      ${this.menu.view(this.session,false,s.jobs.filter(job=>imageOutputFiles(job).length).length)}
+      ${this.menu.view(this.session,false,s.jobs.filter(job=>imageOutputFiles(job).length||stopped(job)).length)}
       <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
         <aside class="work-strip" ?hidden=${this.blend.open}>${this.menu.strip(this.session,s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;

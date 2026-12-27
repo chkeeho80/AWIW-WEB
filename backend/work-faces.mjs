@@ -1,6 +1,10 @@
 import { stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { caseKey } from './file-paths.mjs';
+import { isMadeWork } from '../shared/composer-work-summary.js';
+
+/** The ways a job ends without a result. */
+export const COME_TO_NOTHING = new Set(['failed', 'canceled', 'cancelled', 'interrupted']);
 
 const WAITING = Symbol('waiting'), FACES = 6, MEDIA = /\.(?:png|jpe?g|webp|avif|mp4|webm|mov|mkv|wav|mp3|flac|ogg|opus|m4a)$/i, list = value => Array.isArray(value) ? value : [];
 
@@ -28,13 +32,17 @@ export function createWorkFaces({ gallery, outputRoots, jobFiles, motionAssets, 
     return { ids: ids.filter(id => typeof id === 'string' && id), source: sources.find(source => typeof source.url === 'string' && source.url.startsWith('/api/')) };
   }
   return async function faces(kind, items) {
-    const rows = items.map(item => ({ id: item.id, snapshot: item.snapshot || {}, runs: [...new Set(list(item.snapshot?.jobIds))].filter(id => typeof id === 'string' && !list(item.snapshot.hiddenJobIds).includes(id)).reverse() }));
-    if (kind === 'voice') return Object.fromEntries(rows.map(row => [row.id, row.runs.flatMap(id => {
+    const rows = items.map(item => ({ item, id: item.id, snapshot: item.snapshot || {}, runs: [...new Set(list(item.snapshot?.jobIds))].filter(id => typeof id === 'string' && !list(item.snapshot.hiddenJobIds).includes(id)).reverse() }));
+    // A work whose every try failed or was stopped, and that nothing else makes a work, is still only writing.
+    const failed = new Set(), unmade = (item, runs) => runs.length > 0 && runs.every(run => failed.has(run)) && !isMadeWork({ ...item, snapshot: { ...item.snapshot, jobIds: [] } });
+    const answer = shown => { for (const { item, runs } of rows) if (unmade(item, runs)) shown[item.id].unmade = true; return shown; };
+    if (kind === 'voice') return answer(Object.fromEntries(rows.map(row => [row.id, row.runs.flatMap(id => {
       const run = voiceRun(id), url = '/api/voice/runs/' + encodeURIComponent(id);
+      if (COME_TO_NOTHING.has(run?.status)) failed.add(id);
       return run?.kind === 'tts' && run.status === 'complete' ? [{ id, media: 'audio', url: url + '/file', wave: url + '/waveform' }] : [];
-    })]).map(([id, faces]) => [id, { count: faces.length, faces: faces.slice(0, FACES) }]));
+    })]).map(([id, faces]) => [id, { count: faces.length, faces: faces.slice(0, FACES) }])));
     const wanted = new Map(), waiting = new Set();
-    if (kind === 'motion') for (const [run, assetId] of Object.entries(motionAssets(rows.flatMap(row => row.runs)))) wanted.set(run, assetId);
+    if (kind === 'motion') for (const [run, assetId] of Object.entries(motionAssets(rows.flatMap(row => row.runs)))) assetId ? wanted.set(run, assetId) : failed.add(run);
     else {
       const asked = new Map();
       for (const { snapshot, runs } of rows) for (const run of runs) {
@@ -43,6 +51,7 @@ export function createWorkFaces({ gallery, outputRoots, jobFiles, motionAssets, 
       }
       const files = [];
       for (const [owner, runs] of asked) for (const [index, job] of jobFiles(owner, runs).entries()) {
+        if (job?.failed) { failed.add(runs[index]); continue; }
         const file = job?.files.find(row => MEDIA.test(row.filename));
         if (file) files.push({ run: runs[index], finishedAt: job.finishedAt, ...file });
       }
@@ -55,10 +64,10 @@ export function createWorkFaces({ gallery, outputRoots, jobFiles, motionAssets, 
       const { mediaType, mediaUrl, thumbnailUrl, width, height } = records.get(assetId);
       return { id, assetId, media: mediaType, url: mediaUrl, ...(mediaType === 'audio' ? { wave: mediaUrl.replace(/\/file$/, '/waveform') } : { thumb: thumbnailUrl, width, height }) };
     };
-    return Object.fromEntries(works.map(({ id, made, own, waiting }) => {
+    return answer(Object.fromEntries(works.map(({ id, made, own, waiting }) => {
       if (made.length) return [id, { count: made.length, waiting, faces: made.slice(0, FACES).filter(face => records.has(face.assetId)).map(face => faceOf(face.id, face.assetId)) }];
       const known = own.ids.find(assetId => records.has(assetId)), { source } = own;
       return [id, { count: 0, waiting, faces: known ? [faceOf(known, known)] : source ? [{ id: source.id, media: 'image', url: source.url, width: source.width, height: source.height }] : [] }];
-    }));
+    })));
   };
 }
