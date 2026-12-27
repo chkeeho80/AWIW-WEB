@@ -55,7 +55,8 @@ main {display:block;background:var(--color-on-accent)}
 .how span {display:flex;align-items:center;white-space:nowrap}
 .alerts {position:absolute;top:18px;left:50%;translate:-50% 0;z-index:var(--layer-edit-notice);display:grid;justify-items:center;gap:8px;max-width:70%}
 .alerts .message {position:static;translate:none}
-.confirm {padding:22px 26px}
+.confirm {width:min(610px,85vw);max-height:75vh;padding:22px 26px;color:var(--create-paper);background:var(--create-panel);border:1px solid var(--create-line);border-radius:var(--radius-12);box-shadow:var(--shadow-create-float)}
+.confirm::backdrop {background:color-mix(in srgb,var(--color-on-accent) 64%,transparent)}
 .landing {position:absolute;inset:0}
 .landing h1 {position:absolute;inset:22cqh 0 auto;margin:0;text-align:center;font-size:var(--font-size-36);font-weight:680;letter-spacing:-.035em}
 .pick {position:absolute;inset:calc(22cqh + 78px) 0 auto;display:flex;justify-content:center;gap:28px;font-size:var(--font-size-create-choice);font-weight:620;color:var(--create-muted)}

@@ -73,7 +73,7 @@ export const musicStylesheet=css`
   .player h2 {font-size:var(--font-size-music-title);font-weight:700;letter-spacing:-.04em;margin:0;line-height:1.22}
   p {margin:0;overflow-wrap:anywhere}
   .player p {font-size:var(--font-size-create-body);color:var(--create-dim);line-height:1.6;margin:16px 0 18px}
-  .rail {position:absolute;left:calc(var(--work-inset) - var(--stage-offset,0px));top:70px;max-height:calc(100% - 70px);width:236px;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;overflow:auto;scrollbar-width:none;padding-bottom:24px}
+  .work-strip {left:calc(var(--work-inset) - var(--stage-offset,0px))}
   .mark {flex:none;display:flex;align-items:center;justify-content:center;gap:2.5px;width:34px;height:34px;border-radius:var(--radius-10);background:linear-gradient(160deg,color-mix(in srgb,var(--music-light) 20%,var(--create-surface)),var(--create-surface) 70%);border:1px solid color-mix(in srgb,var(--music-light) 24%,transparent)}
   .mark i {width:3px;border-radius:var(--radius-pill);background:linear-gradient(var(--music-light),var(--music-dream))}
   @keyframes level {to {transform:scaleY(.4)}}
@@ -154,9 +154,8 @@ export const musicStylesheet=css`
   .sheet .is-caret-on-label {caret-color:transparent}
   /* The takes stand in the corner of the record: it makes room for them. */
   @container (max-width:1500px){
-    .album:not([data-take]):has(~.rail .rail-result) {width:min(1120px,100cqw - 350px);gap:clamp(48px,5cqw,90px)}
+    .album:not([data-take]):has(~.work-strip .rail-result) {width:min(1120px,100cqw - 350px);gap:clamp(48px,5cqw,90px)}
   }
-  @container (max-width:1350px){.rail {width:150px} .rail .mark {display:none}}
   @container (max-width:1150px){
     .album[data-take] {width:calc(100% - 300px);transform:translateX(50px)}
     .beside-take {right:12px}
@@ -171,7 +170,6 @@ export const musicStylesheet=css`
   @container (max-width:800px){
     .album,.album[data-take] {grid-template-columns:1fr;gap:12px;width:min(90%,470px);transform:none}
     .album:not([data-take]) .turntable {display:none}
-    .rail {max-width:21%}
     .paper {padding-left:28px;padding-right:14px}
     .paper::before {left:17px}
     .page header {overflow-x:auto;white-space:nowrap}

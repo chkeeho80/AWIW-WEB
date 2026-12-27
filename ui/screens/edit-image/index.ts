@@ -12,7 +12,7 @@ import {signaturePlacement,signatureBounds} from '../../../shared/signature-shap
 import {signatureStyles,signatureLayer,signatureFrame,signaturePanel} from '../../parts/edit/signature.js';
 import {type CreationContext} from '../../data/creation-context.ts';
 import {imageInput} from '../../data/edit-image.js';
-import {describeSavedWork} from '../../../shared/composer-work-summary.js';
+import {workSentence} from '../../../shared/composer-work-summary.js';
 import {koEn as tr} from '../../../shared/i18n.js';
 import {imageAdjustmentFields} from '../../../shared/image-adjustment-fields.js';
 import {imageLutName,paintFilter,filterIdFromState} from '../../../shared/image-filter.js';
@@ -44,7 +44,7 @@ export class EditImage extends LitElement{
   private original:HTMLCanvasElement|null=null;
   private space=false;
   private drag:{id:number;x:number;start:number;moved:boolean;pan:boolean;peek:number}|null=null;
-  private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
+  private menu=new WorkMenu(()=>this.requestUpdate(),{kind:'image',sentence:row=>workSentence('image',row)});
   private picker?:ReturnType<typeof createImageEditSourcePicker>;
   private probe=document.createElement('canvas');
   private resize?:ResizeObserver;
@@ -79,7 +79,7 @@ export class EditImage extends LitElement{
     },{signal});
     await w.start();
   }
-  disconnectedCallback(){clearTimeout(this.throughTimer);this.resize?.disconnect();this.picker?.unmount();this.w?.close();super.disconnectedCallback()}
+  disconnectedCallback(){clearTimeout(this.throughTimer);this.resize?.disconnect();this.picker?.unmount();this.menu.leave();this.w?.close();super.disconnectedCallback()}
 
   // ---------- pictures in ----------
   pick(purpose='original'){
@@ -335,7 +335,7 @@ export class EditImage extends LitElement{
     const {source}=w.basic,{photo}=this;
     return html`<main>
       ${source&&photo?html`<img class="ambient" aria-hidden="true" alt="" src=${source.url}>`:nothing}
-      ${this.menu.view(w.session,true,false,'edit-image')}
+      ${this.menu.view(w.session,false,w.basic.savedResult?.assetId||'')}
       ${source?html`${this.picture()}<fieldset ?disabled=${!w.enabled||!photo}>${this.box()}</fieldset>`:w.session.waiting||w.loading?nothing:this.landing()}
       ${w.loading||w.session.waiting&&!source?html`<div class="message" role="status">${tr('그림 여는 중','Opening the picture')}</div>`:
         w.error||w.notice?html`<div role="status" class="message" ?data-error=${!!w.error}>${w.error||w.notice}

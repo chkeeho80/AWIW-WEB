@@ -98,9 +98,8 @@ export function situationLabel(s,L){
 export function currentWork() {
   const kind=here();
   if(!kind)return {};
-  const target=kind==='edit'?'edit-video':kind;
   const id=kind==='canvas'?document.querySelector('[data-reminique-board]')?.dataset.reminiqueBoard:
-    activeCreationWork(document,kind)??document.querySelector('[data-composer-workbar="'+target+'"] .composer-work-tab.is-active[data-work-tab]')?.dataset.workTab;
+    activeCreationWork(document,kind);
   return id && /^[a-zA-Z0-9][\w-]{0,199}$/.test(id)?{work:{kind,id}}:{};
 }
 export function localIntent(text,offline=false) {

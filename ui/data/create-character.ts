@@ -150,21 +150,12 @@ export class CharacterSession{
     await this.p.sync.loadLatest({apply:true});
     if(!this.signal.aborted)await this.p.refresh();
   }
-  async manual(){
-    if(!await this.p.persist({immediate:true,touch:false,manual:true}))throw Error(this.cs.storageError||this.p.tr('sharedSaveError'));
+  async manual(id?:string){
+    if(!await this.p.persist({immediate:true,touch:false,manual:true,...id?{touchId:id}:{}}))throw Error(this.cs.storageError||this.p.tr('sharedSaveError'));
   }
   async activate(id:string){
     if(!this.p.showCharacter(id))return false;
     await this.p.persist({touch:false});await this.p.refresh();return true;
-  }
-  async close(id:string){
-    const closed=this.p.closeTab(id);if(!closed)return;
-    const [path,query]=location.hash.split('?'),params=new URLSearchParams(query);
-    for(const key of ['characterId','work'])if(params.get(key)===id)params.delete(key);
-    if(query&&query!==params.toString())history.replaceState(history.state,'',path+(params.size?'?'+params:''));
-    if(closed.active&&!this.draft)this.p.addDraft({entry:true});
-    else if(closed.active)await this.p.refresh();
-    if(!closed.transient)await this.p.persist({immediate:true,touch:false,touchId:id});
   }
   async retry(){
     await this.p.sync.retryPreservingLocal();this.cs.sharedReady=true;this.cs.storageError='';

@@ -10,11 +10,10 @@ export const voiceStyles=css`
   .stage {position:absolute;inset:0;overflow:hidden;container-type:size;text-align:center}
   .stage>canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   /* The line of light does not run through the names of the earlier works. */
-  .stage:has(~.rail)>canvas {mask:linear-gradient(90deg,transparent 200px,var(--create-paper) 330px)}
+  .stage:has(~.work-strip)>canvas {mask:linear-gradient(90deg,transparent 200px,var(--create-paper) 330px)}
   .sides {position:absolute;top:22px;left:50%;translate:-50%;display:flex;gap:28px;font-size:var(--font-size-create-add);font-weight:620}
   .sides button {height:30px;white-space:nowrap;color:var(--create-muted);transition:color var(--duration-base)}
   .sides :is([aria-pressed=true],button:hover:enabled) {color:var(--create-paper)}
-  .rail {position:absolute;left:var(--work-inset);top:70px;max-height:calc(100% - 70px);width:150px;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;overflow:auto;scrollbar-width:none;padding-bottom:24px}
 
   /* ---- a line and the voices that say it */
   .spoken {position:absolute;inset-inline:max(15%,var(--rail));top:calc(92 * var(--voice-u));height:calc(250 * var(--voice-u));display:grid;place-items:center;cursor:text;word-break:keep-all}
@@ -170,19 +169,12 @@ export const voiceStyles=css`
   }
   @container (width < 1000px){
     main {--rail:24px}
-    .stage:has(~.rail)>canvas {mask:none}
-    .stage:has(~.rail) {top:66px}
     .sides {left:auto;right:84px;translate:none}
-    .rail {display:flex;top:60px;right:20px;width:auto;max-height:52px;overflow:auto hidden;padding:0}
-    .rail :is(.rail-title,.rail-more) {flex:none}
-    .rail .rail-result {width:150px}
     .riders {mask:linear-gradient(90deg,transparent,var(--create-paper) 12% 88%,transparent)}
     .voices {grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   @container (width < 620px){
     .sides {top:60px;right:20px}
-    .rail {top:92px}
-    .stage:has(~.rail) {top:128px}
     .voices,.three {grid-template-columns:minmax(0,1fr)}
     .three {overflow:auto}
     .hearit,.after,.then {gap:16px;flex-wrap:wrap}

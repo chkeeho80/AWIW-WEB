@@ -11,11 +11,11 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const box = (x, y, w, h) => ({ x: Math.round(x), y: Math.round(y), w: Math.max(0, Math.round(w)), h: Math.max(0, Math.round(h)) });
 
-export const MOTION_STAGE = Object.freeze({ top: 70, helloH: 118, gap: 90, trimH: 140, openApart: 430, trimGap: 14, factsH: 44, railW: 232, slimRailW: 56, railX: 22, edge: 81, stepsW: 250, playH: 34, actsH: 38 });
+export const MOTION_STAGE = Object.freeze({ top: 70, helloH: 118, gap: 90, trimH: 140, openApart: 430, trimGap: 14, factsH: 44, railW: 104, railX: 22, edge: 81, stepsW: 250, playH: 34, actsH: 38 });
 
 /**
  * width, height: the workbench box. aspects: { ref, base, result, prepared } as width / height.
- * takes: whether the takes rail stands on the left; it is a slim column of pictures while preparing and its full width at the result.
+ * takes: whether the takes rail stands on the left.
  * hasRef / hasBase: which inputs are chosen (a place still open is a pool of light of one narrow shape; no stretch is reserved without a reference).
  * single: the result is shown alone. steps: how it was made is open beside it.
  */
@@ -24,7 +24,7 @@ export function motionStageLayout({ width=0, height=0, step = 'empty', aspects =
   // A place still open (no input yet) is a pool of light, not a frame: both stand the same narrow shape.
   const OPEN = 0.8, arRef = !hasRef ? OPEN : aspects.ref > 0 ? aspects.ref : 16 / 9, arBase = !hasBase ? OPEN : aspects.base > 0 ? aspects.base : 2 / 3;
   // The menu, the rail and the opened steps take room at the sides; the stage stays centred on the composer, so both sides keep the larger margin.
-  const railRoom = takes ? railLeft + (step === 'result' ? S.railW : S.slimRailW) + 20 : S.edge;
+  const railRoom = takes ? railLeft + S.railW + 20 : S.edge;
   if (step === 'result') {
     const arRes = aspects.result > 0 ? aspects.result : arBase, arPrep = aspects.prepared > 0 ? aspects.prepared : arRes;
     const side = Math.max(railRoom, steps ? S.stepsW + 44 : 0), avail = Math.max(240, W - side * 2), gap = single ? 0 : 28;

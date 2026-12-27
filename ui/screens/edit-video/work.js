@@ -23,7 +23,7 @@ export class VideoWork {
   history=createVideoEditHistory();
   output=new VideoOutput(this);
   scope=new AbortController();
-  listing=false;inTrash=false;listError='';crop=false;trash=[];works=[];recent=[];stamps=[];peaks=[];previewStart=0;previewDuration=4;
+  listing=false;inTrash=false;listError='';crop=false;trashed=[];works=[];recent=[];stamps=[];peaks=[];previewStart=0;previewDuration=4;
   panel='source';color='brightness';error='';maker={};loading=true;
   constructor(view,ctx){
     this.view=view;this.ctx=ctx;
@@ -46,7 +46,7 @@ export class VideoWork {
   get closed(){return this.scope.signal.aborted}
   owns(token){return !this.closed&&this.owner===token}
   paint=()=>{if(!this.closed)this.view.requestUpdate()};
-  fail=error=>{if(!this.closed&&error.name!=='AbortError'){this.error=error.message||label('error');if(this.view.root.querySelector('#find-work[open]'))this.listError=this.error;this.paint()}return false};
+  fail=error=>{if(!this.closed&&error.name!=='AbortError'){this.error=error.message||label('error');this.paint()}return false};
   async run(action){
     const owner=this.owner;
     try{return await action()}catch(e){if(this.owns(owner))this.fail(e);return false}
@@ -65,7 +65,7 @@ export class VideoWork {
       const work=params.get('work'),asset=params.get('asset'),linked=linkedWork(window);
       const resume=linked?this.works.find(row=>row.id===linked)?.id:restore&&this.opened.at(-1);
       const ok=valid(work)?await this.action('choose',work):valid(asset)?await this.import(asset):
-        resume?await this.action('activate',resume):false;
+        resume?await this.action('choose',resume):false;
       if(ok&&!this.closed&&(work||asset)&&location.hash===hash)consumeWorkLink(window,['work','asset'],valid(work)?work:'');
       if(!this.closed&&!this.work.sourceId)this.loadRecent();
     }catch(e){this.loading=false;this.fail(e)}
@@ -237,25 +237,26 @@ export class VideoWork {
     }catch(e){if(this.owns(owner))this.fail(e)}
     finally{this.importing=null;this.paint()}
   }
-  tabs(){
-    return this.opened.map(id=>id===this.work.id?this.work:this.works.find(w=>w.id===id)||
-      (this.drafts[id]?.transient?{id,name:this.drafts[id].name}:null)).filter(Boolean).map(row);
-  }
   current(){return row(this.work)}
   getActiveId(){return this.work.id}
-  list(q){return (this.inTrash?this.trash:this.works).filter(w=>w.name.toLowerCase().includes(q.trim().toLowerCase())).map(row)}
-  get savedLabel(){return this.work.transient&&!this.pending&&!this.dirty?'':label(this.pending?'saving':this.dirty?'unsaved':'savedState')}
+  list(q){return (this.inTrash?this.trashed:this.works).filter(w=>w.name.toLowerCase().includes(q.trim().toLowerCase())).map(row)}
+  isMade({id}){return id!==this.work.id||!!this.work.sourceId}
+  bringBack(id){return this.action('restore',id)}
+  /** A video shows its first scene in the list.
+      @returns {import('../../data/composer-works.ts').Known|undefined} */
+  known(id){
+    const source=[this.work,...this.works,...this.trashed].find(w=>w?.id===id)?.source;
+    return source?.url?{count:1,faces:[{id:source.id,media:'video',url:source.url,thumb:source.posterUrl}]}:undefined;
+  }
   get hideTools(){return !this.work.sourceId}
   getSaveStatus(){return {phase:'',message:'',canRetry:false}}
   tools(){
     return html`<button ?disabled=${this.locked} @click=${e=>{e.currentTarget.closest('[popover]').hidePopover();this.view.pick()}}>${label('replaceSource')}</button>`;
   }
-  get browser(){
+  get trash(){
     return {
-      title:label(this.inTrash?'trash':'saved'),trash:this.inTrash,error:this.listError,
-      switchLabel:label(this.inTrash?'activeWorks':'trash'),
+      open:this.inTrash,error:this.listError,label:label(this.inTrash?'activeWorks':'trash'),
       toggle:()=>this.readList(!this.inTrash),
-      close:()=>{this.listRead?.abort();this.listing=false;this.inTrash=false;this.listError=''},
       actions:id=>['restore','purge'].map(op=>html`<button ?disabled=${this.blocked()}
         @click=${()=>this.action(op,id).catch(this.fail)}>${label(op==='restore'?'restore':'deletePermanently')}</button>`)
     };
@@ -267,7 +268,7 @@ export class VideoWork {
     try{
       const rows=await this.api.list(trash,signal);
       if(signal.aborted||this.closed)return false;
-      if(trash)this.trash=rows;
+      if(trash)this.trashed=rows;
       else this.works=rows;
       this.inTrash=trash;
       return true;
@@ -276,11 +277,15 @@ export class VideoWork {
       return false;
     }finally{if(!signal.aborted){this.listing=false;this.paint()}}
   }
-  async rename(name){
+  async rename(name,id=this.work.id){
     name=name.trim();
     if(!name||this.locked)return false;
     this.mutating=true;
     try{
+      if(id!==this.work.id){
+        const {work}=await this.api.update(this.works.find(w=>w.id===id),{name});
+        this.works=this.works.map(item=>item.id===id?work:item);return true;
+      }
       if(this.work.transient){this.work.name=name;this.dirty=true;this.store();return this.flush()}
       if(!await this.flush())return false;
       const {work}=await this.api.update(this.work,{name});
@@ -292,36 +297,28 @@ export class VideoWork {
   async action(command,id){
     if(this.blocked())return false;
     if(command==='open')return this.readList(false);
-    const closing=command==='close'&&id===this.work?.id;
-    if(command==='close'&&!closing&&this.drafts[id]?.transient)return this.fail(Error(label('savingFailed')));
     this.listError='';
     this.mutating=true;this.paint();
     try{
       if(command!=='reload'&&!await this.flush())return false;
       if(this.closed)return false;
       if(command==='new'){this.blank();this.loadRecent();return true}
-      if(command==='close'){
-        if(closing)id=this.work.id;
-        this.opened=this.opened.filter(key=>key!==id);
-        if(id===this.work.id){this.blank();this.loadRecent()}else this.store();
-        return true;
-      }
       if(!valid(id))return false;
       if(['delete','restore','purge'].includes(command)){
         const op=command==='delete'?'trash':command;
-        const work=id===this.work.id?this.work:(op==='trash'?this.works:this.trash).find(item=>item.id===id);
+        const work=id===this.work.id?this.work:(op==='trash'?this.works:this.trashed).find(item=>item.id===id);
         if(!work)return false;
         if(op==='purge'&&!await this.view.ask(work.name+' — '+label('deleteWorkHelp'),label('deletePermanently'),true))return false;
         if(this.closed)return false;
-        await this.api.request('/works/'+id+'/'+op,{expectedRevision:work.revision});
+        const {work:moved}=await this.api.request('/works/'+id+'/'+op,{expectedRevision:work.revision});
         if(this.closed)return false;
         if(op!=='restore'){
           this.opened=this.opened.filter(key=>key!==id);delete this.drafts[id];delete this.jobs[id];
           if(id===this.work.id){this.blank();this.loadRecent()}
         }
         this.store();
-        if(op==='trash')this.works=this.works.filter(item=>item.id!==id);
-        else this.trash=this.trash.filter(item=>item.id!==id);
+        this.trashed=this.trashed.filter(item=>item.id!==id);
+        if(op==='trash'){this.works=this.works.filter(item=>item.id!==id);this.trashed.unshift(moved)}
         if(op==='restore')await this.readList(false);
         return true;
       }

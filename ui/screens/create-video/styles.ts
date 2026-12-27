@@ -123,8 +123,7 @@ export const videoStyles=css`
   .near button:is(:hover,:focus-visible) img{filter:none;translate:0 -3px}
   /* Settings: the length comes first and is slid the most. */
   .parameters .length .slider{width:170px}
-  .results{display:flex;flex-direction:column;gap:2px;position:absolute;left:calc(var(--work-inset) - var(--stage-offset,0px));top:70px;max-width:14%;max-height:calc(100% - 84px);overflow:auto;font-size:var(--font-size-12);scrollbar-width:thin}
-  .results>.rail-result:not(.rail-title~*){width:104px}
+  .work-strip {left:calc(var(--work-inset) - var(--stage-offset,0px))}
   dialog a{color:var(--create-mint)}
   .lora-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:var(--font-size-12)}
   dialog label{display:inline-flex;align-items:center;gap:7px;max-width:100%;margin:6px}

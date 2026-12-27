@@ -213,7 +213,7 @@ export class ImageFix{
   }
   private step(id:string){
     const {s}=this;if(s.busy)return;
-    this.empty();s.peek=undefined;s.work.selectedId=id;s.work.file=0;this.host.save();
+    this.empty();s.work.selectedId=id;s.work.file=0;this.host.save();
   }
   /** Back to the words a new picture is made from, and from them to this picture again. */
   write(on:boolean){this.empty();if(on)this.fix.writing=true;else delete this.fix.writing;this.host.save()}

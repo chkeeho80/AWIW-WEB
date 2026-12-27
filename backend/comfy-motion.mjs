@@ -759,7 +759,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const stop = async (environmentId, id) => { await ready; const job = find(environmentId, id); running.get(job.id)?.abort(); return view(job); };
   const file = async (environmentId, id) => { await ready; const job = find(environmentId, id); if (!job.result) throw fail(404, 'This video is not ready.'); return fs.readFile(path.join(work, `${job.id}.result.mp4`)); };
   // Motion models stay loaded between takes; the shared memory owner lets them go once nothing has used ComfyUI for a while.
-  return { busy: environmentId => jobs.some(row => running.has(row.id) && (!environmentId || row.environmentId === environmentId)), catalog, start, get, stop, file, handle, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
+  return { busy: environmentId => jobs.some(row => running.has(row.id) && (!environmentId || row.environmentId === environmentId)), catalog, start, get, stop, file, handle,
+    resultAssets: ids => { const wanted = new Set(ids); return Object.fromEntries(jobs.flatMap(job => wanted.has(job.id) && job.result?.assetId ? [[job.id, job.result.assetId]] : [])); }, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
     async close() { closed = true; for (const controller of running.values()) controller.abort(); await saving; } };
 }

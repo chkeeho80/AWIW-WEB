@@ -98,20 +98,14 @@ export const motionStyles=css`
   @keyframes bead {from {translate:-100% 0} to {translate:240% 0}}
   @keyframes pass {from {translate:-100% 0} to {translate:100% 0}}
 
-  .rail {position:absolute;left:var(--work-inset);top:70px;bottom:8px;width:60px;overflow:auto;scrollbar-width:thin}
-  .rail[data-full] {width:232px}
-  .take-title {display:flex;align-items:baseline;gap:8px;margin:0 0 8px 6px}
-  .take-title b {flex:none}
-  .take-title span {font-size:var(--font-size-11)}
-  .rail:not([data-full]) .take-title {visibility:hidden;overflow:hidden;white-space:nowrap}
-  @media(hover:hover){.rail article:not(:hover,:focus-within) [data-remove-take] {opacity:0}}
-  .rail article {position:relative}
-  .rail article [aria-pressed=true] {background:color-mix(in srgb,var(--color-accent) 10%,transparent);outline:1px solid var(--color-accent);outline-offset:-1px}
-  [data-take] {display:flex;width:100%;align-items:center;gap:10px;text-align:start;margin-block:2px;overflow:hidden;padding:7px;border-radius:var(--radius-12)}
-  .rail article :is(img,em) {display:grid;place-items:center;flex:none;width:40px;height:40px;object-fit:cover;border-radius:var(--radius-8);overflow:hidden;font-size:var(--font-size-11)}
-  .rail article button:hover {background:var(--create-line)}
-  [data-remove-take] {position:absolute;right:1px;top:2px;width:21px;height:21px;border-radius:var(--radius-pill);background:var(--create-panel)}
-  .rail:not([data-full]) [data-take] span {display:none}
+
+  .work-strip article {position:relative;flex:none}
+  @media(hover:hover){.work-strip article:not(:hover,:focus-within) [data-remove-take] {opacity:0}}
+  .work-strip :is(img,video) {display:block}
+  [data-take] {display:grid;place-items:center;width:100%;aspect-ratio:1;overflow:hidden;border-radius:var(--radius-10);background:var(--create-surface);font-size:var(--font-size-12)}
+  [data-take][aria-pressed=true] {outline:2px solid var(--color-accent);outline-offset:-2px}
+  [data-take] img {width:100%;height:100%;object-fit:cover}
+  [data-remove-take] {position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:var(--radius-pill);background:var(--create-panel)}
 
   /* The result: its line to play it by, and what to do with it in words. */
   .transport {display:flex;align-items:center;gap:16px;height:34px;color:var(--create-muted);white-space:nowrap;font-variant-numeric:tabular-nums}

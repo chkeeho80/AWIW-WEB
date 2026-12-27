@@ -3,13 +3,13 @@ import {keyed} from 'lit/directives/keyed.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {workText} from '../../../shared/creation-text.js';
 import {activeMotion} from '../../../shared/motion-project.js';
-import {describeSavedWork} from '../../../shared/composer-work-summary.js';
+import {workSentence} from '../../../shared/composer-work-summary.js';
 import {motionText as tr} from '../../../shared/locales/composer-motion.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
 import '../../parts/create/comfy-off.ts';
-import {Recent,railStyles} from '../../parts/create/recent.ts';
+import {railStyles} from '../../parts/create/recent.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck} from '../../parts/create/settings-deck.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
@@ -29,8 +29,7 @@ import {MotionStage} from './player.ts';
 
 class CreateMotion extends LitElement{
   static styles=[base,controls,createStyles,settingsRowStyles,workStyles,railStyles,restStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,motionStyles];
-  private recentRail=new Recent(()=>this.requestUpdate());
-  private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('motion',row));
+  private menu=new WorkMenu(()=>this.requestUpdate(),{kind:'motion',sentence:row=>workSentence('motion',row)});
   private deck!:SettingsDeck;
   private stage!:MotionStage;
   private rest=new ComposerRest(()=>this.requestUpdate());
@@ -59,7 +58,7 @@ class CreateMotion extends LitElement{
     await s.start(this.root,restoreCurrent);await this.updateComplete;
   }
   disconnectedCallback(){
-    this.find?.reset();this.stage?.clear();this.session?.dispose();super.disconnectedCallback();
+    this.find?.reset();this.stage?.clear();this.menu.leave();this.session?.dispose();super.disconnectedCallback();
   }
   protected willUpdate(){
     // The settings and the ways in unfold in the same place: what was opened last stays.
@@ -125,11 +124,11 @@ class CreateMotion extends LitElement{
     const p=s.project,v=s.state,step=p.stepNow(),swap=p.swapOn(),job=v.job,result=step==='result'&&job;
     return html`<main>
       ${job?.status==='done'?html`<div class="wash" aria-hidden="true">${keyed(job.id,html`<img src=${p.route('jobs/'+job.id+'/thumb')} alt="">`)}</div>`:nothing}
-      ${this.menu.view(s.works,true,false,'motion')}
+      ${this.menu.view(s.works,false,s.state.takes.filter(take=>take.status==='done').length)}
       <div class="viewport" @click=${this.fold}>
         <div class="bench" data-cmw data-step=${step} data-view=${v.view} ?data-away=${!!v.picker} ?inert=${!!v.picker}>
           <div class="scene" data-cmw-scene aria-hidden="true"><i data-beam="ref"></i><i data-beam="base"></i><i class="cmw-floor"></i></div>
-          ${takes(s,this.recentRail)}
+          ${takes(s,this.menu)}
           <header class="hello" data-cmw-box="hello" ?inert=${step!=='empty'}><h2>${tr(swap?'helloTitleSwap':'helloTitle')}</h2><p>${tr(swap?'helloHelpSwap':'helloHelp')}</p></header>
           ${this.inputFrame('ref')}${this.inputFrame('base')}
           <canvas class="light" data-cmw-light aria-hidden="true"></canvas>

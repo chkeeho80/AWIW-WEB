@@ -536,17 +536,6 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     draft.canonicalId=row.assetId;draft.references.front={...row,approved:true};
     cs.viewStep=2;cs.reviewRole='';persist();paint();
   }
-  function closeTab(id){
-    const index=cs.collection.openIds.indexOf(id);
-    if(index<0||busy())return;
-    const active=cs.collection.activeId===id, transient=transientIds.delete(id);
-    cs.collection.openIds.splice(index,1);
-    if(active)cs.collection.activeId=cs.collection.openIds[Math.min(index,cs.collection.openIds.length-1)]||'';
-    if(transient)cs.collection.items=cs.collection.items.filter(row=>row.id!==id);
-    cs.selectedAsset=current()?.canonicalId||'';
-    if(active)clearReviewState();
-    return {active,transient};
-  }
   async function batch(roles,resume=false,retry=false){
     if(!referenceIdentityReady())return;
     if(!resume&&!retry&&!roles.length)throw new Error(ex('batchChoose'));
@@ -554,5 +543,5 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     const result=retry?cs.referenceQueue.retryFailed():cs.referenceQueue.start(resume?{...input,resume:true}:{...input,roles});paintBatchStatus();
     await result;if(visible())paint();
   }
-  return {cs,savedWorks,withFace,chooseFace,chooseAsset,closeTab,batch,tr,ex,api,store,setReferenceDefault,faceSimilarity,tryScores,scoresPending,transientIds,liveItems,current,transientCapacityBlocked,currentView,showCharacter,openWork,effectiveEnvironment,nativeBusy,busy,pending,canonical,referenceIdentityReady,recipe,named,sync,generation,loraModel,receiveEditedAsset,editImage,lifecycle,persist,facePresentation,syncFaceSimilarity,triesFor,thumbUrl,cutUrl,loadTryScores,stepProgress,freshFace,viewedStep,displayRow,loadUsedIn,studioMaking,studioScore,roomReview,refresh,addDraft,runCandidates,ROOM_NEEDED,AUTO_ROLES,NO_FACE,backNotes,autoReferences,submitReference,poll,importFile,adoptTry,schedule,notifyJobWaiters};
+  return {cs,savedWorks,withFace,chooseFace,chooseAsset,batch,tr,ex,api,store,setReferenceDefault,faceSimilarity,tryScores,scoresPending,transientIds,liveItems,current,transientCapacityBlocked,currentView,showCharacter,openWork,effectiveEnvironment,nativeBusy,busy,pending,canonical,referenceIdentityReady,recipe,named,sync,generation,loraModel,receiveEditedAsset,editImage,lifecycle,persist,facePresentation,syncFaceSimilarity,triesFor,thumbUrl,cutUrl,loadTryScores,stepProgress,freshFace,viewedStep,displayRow,loadUsedIn,studioMaking,studioScore,roomReview,refresh,addDraft,runCandidates,ROOM_NEEDED,AUTO_ROLES,NO_FACE,backNotes,autoReferences,submitReference,poll,importFile,adoptTry,schedule,notifyJobWaiters};
 }

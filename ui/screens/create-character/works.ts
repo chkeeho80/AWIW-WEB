@@ -15,11 +15,17 @@ export class Characters{
   private root:ShadowRoot;
   constructor(s:CharacterSession,root:ShadowRoot){
     this.s=s;this.root=root;
-    this.menu=new WorkMenu(s.redraw,work=>{
-      const d=s.live.find(r=>r.id===work.id);
-      return {metadata:d?s.p.tr(d.canonicalId?'identitySelected':'draft'):'',summary:d?.candidatePrompt||d?.candidateRecipeId||''}
+    this.menu=new WorkMenu(s.redraw,{
+      fresh:()=>koEn('새 사람','New person'),
+      sentence:work=>{const d=this.find(work.id);return d?.name||d?.candidatePrompt||''},
+      known:work=>{
+        const d=this.find(work.id),rows=d?[this.face(d),...d.candidates].filter((row,i,all)=>row?.assetId&&all.findIndex(one=>one?.assetId===row.assetId)===i):[];
+        return {count:rows.length,faces:rows.slice(0,6).map(row=>({id:row!.assetId,media:'image',url:s.p.thumbUrl(row)}))};
+      }
     });
   }
+  private find=(id:string)=>this.s.live.find(d=>d.id===id);
+  private face=(d:Draft)=>this.s.p.displayRow(d)||d.references.portrait||d.candidates.find(row=>row.assetId===d.canonicalId);
   private async download(pack:boolean){
     const file=await this.s.export(pack);if(!file)return;
     const link=document.createElement('a');
@@ -34,27 +40,30 @@ export class Characters{
   }
   /** The people already chosen, beside the stage; all of them are in the list at the top. */
   rail(box:Box){
-    const s=this.s,{p,draft:now}=s,face=(d:Draft)=>p.displayRow(d)||d.references.portrait||d.candidates.find(row=>row.assetId===d.canonicalId);
+    const s=this.s,{p,draft:now}=s;
     const people=(p.savedWorks() as Draft[]).filter(d=>d.canonicalId).slice(0,5);
     return html`<nav class="people" aria-label=${koEn('캐릭터','Characters')} ?data-away=${!!box.open}>
-      <button data-new-person aria-pressed=${!now.canonicalId} ?disabled=${s.blocked} @click=${()=>{if(!p.transientIds.has(now.id))void s.run(()=>p.addDraft())}}><span>+</span>${koEn('새 사람','New')}</button>
+      <button data-new-person aria-pressed=${!now.canonicalId} ?disabled=${s.blocked} @click=${()=>{if(!p.transientIds.has(now.id))void this.menu.fresh()}}><span>+</span>${koEn('새 사람','New')}</button>
       ${people.map(d=>html`<button data-person=${d.id} aria-pressed=${d.id===now.id} title=${p.named(d)} ?disabled=${s.blocked} @click=${()=>s.run(()=>s.activate(d.id))}>
-        <span><img src=${p.thumbUrl(face(d))} alt=""></span><b>${p.named(d)}</b></button>`)}</nav>`;
+        <span><img src=${p.thumbUrl(this.face(d))} alt=""></span><b>${p.named(d)}</b></button>`)}
+      ${this.menu.allButton()}</nav>`;
   }
+  leave(){this.menu.leave()}
   view(){
     const s=this.s,{cs,p,draft:d}=s;
-    const tab=(id:string)=>s.live.find(r=>r.id===id);
     const action=(fn:()=>unknown)=>(e:Event)=>{
       (e.currentTarget as Element).closest<HTMLElement>('[popover]')?.hidePopover();void s.run(fn);
     };
     const quick=(title:string,path:string,disabled:boolean,fn:()=>unknown)=>html`<button aria-label=${title} title=${title} ?disabled=${disabled} @click=${action(fn)}>
       <svg style="flex:none" height="16" width="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d=${path}/></svg></button>`;
     return html`${this.menu.view({
-      tabs:()=>cs.collection.openIds.flatMap(id=>{const item=tab(id);return item?[row(item)]:[]}),
-      list:q=>p.savedWorks(q).map(row),
+      list:q=>p.savedWorks(q).map(row),bringBack:id=>s.run(()=>p.lifecycle('restore',id,s.trash.find(item=>item.id===id)?.lifecycleVersion)),
+      isMade:({id})=>{const one=this.find(id);return !!one&&(!!one.canonicalId||!!this.face(one)||one.candidates.length>0||one.saveKind==='manual')},
       current:()=>d?row(d):undefined,getActiveId:()=>d?.id||'',blocked:()=>s.blocked,
       getSaveStatus:()=>({phase:cs.sharedStatus.phase==='saved'&&!d?.saveKind?'':cs.sharedStatus.phase,message:cs.storageError||p.sync.getStatus().cacheWarning,canRetry:!!cs.storageError}),listing:false,
-      fail:s.fail,rename:async title=>{if(!d||s.blocked)return false;d.name=title.trim();await s.manual();s.redraw();return true},
+      fail:s.fail,rename:async (title,id=d?.id)=>{
+        const one=id&&this.find(id);if(!one||s.blocked||!title.trim())return false;
+        one.name=title.trim();await s.manual(one.id);s.redraw();return true},
       shortcuts:()=>html`${quick(p.tr('saveCharacter'),'M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6',s.blocked||!d,()=>s.manual())}
         ${quick(p.tr('importCharacter'),'M10 13V3M6 7l4-4 4 4M3 12v5h14v-5',s.blocked,()=>this.root.querySelector<HTMLInputElement>('#import-person')?.click())}
         ${quick(p.ex('exportSettings'),'M10 3v10M6 9l4 4 4-4M3 12v5h14v-5',!d||s.blocked,()=>this.download(false))}
@@ -64,17 +73,16 @@ export class Characters{
         if(cmd==='retry')return s.retry();
         if(cmd==='open')return s.reload();
         if(s.blocked)return false;
-        const target=tab(id);
+        const target=this.find(id);
         switch(cmd){
           case 'new':return p.addDraft();
-          case 'choose':case 'activate':return s.activate(id);
+          case 'choose':return s.activate(id);
           case 'save':return s.manual();
-          case 'close':return s.close(id);
           case 'delete':if(target)await p.lifecycle('trash',id,target.lifecycleVersion);break;
         }
         return true;
       }
-    },true,false,'character')}
+    },false,`${d?.candidates.length} ${d?.canonicalId}`)}
     <input hidden id="import-person" type="file" accept=".json,.awiw-character-pack" @change=${(e:Event)=>{
       const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';
       if(file&&!s.blocked)void s.run(()=>p.importFile(file))

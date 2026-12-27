@@ -2,8 +2,7 @@ import {bindCreationWork,linkedWork,consumeWorkLink,updateLinkedWork} from './ac
 import {imageWorkSupportsWorkspace} from './image-workspace-kind.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted, COMPOSER_WORK_LIMIT } from './composer-work-merge.js';
 import {workText,isDefaultWorkTitle} from './creation-text.js';
-import {composerRecentItems} from './creation-recent.js';
-import {autoWorkTitle,savedWorkMatches} from './composer-work-summary.js';
+import {autoWorkTitle,isMadeWork,savedWorkMatches} from './composer-work-summary.js';
 const copy=value=>JSON.parse(JSON.stringify(value));
 // What counts as a change to a work. The machine's environment profile is refreshed on its own and an empty list or
 // object is the same as a missing one, so neither alone rewrites a work that was only opened.
@@ -55,8 +54,8 @@ export async function mountCreationScreen(session,root,restoreCurrent,signal){
   if(!signal.aborted&&!session.hasCurrent())await session.createWork();
 }
 
-/** @param {{kind:string,controls:object,storage:Storage|null,store:object,paint?:Function,connect?:Function,disconnect?:Function,getSnapshot:Function,applySnapshot:Function,createSnapshot:Function,hasLegacyWork?:boolean,legacyWorkId?:string,legacyTitle?:string,duplicateSnapshot?:Function,isBusy?:Function,isTitleBusy?:Function,toast?:Function,onChange?:Function,onLastClose?:Function,acceptsWork?:Function,deferEmptyWork?:boolean,hasAuthoredContent?:Function,saveSettingsOnlyDraft?:boolean}} options */
-export function createCreationSession({controls,paint=()=>{},connect=()=>{},disconnect=()=>{},kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,isTitleBusy=isBusy,toast=()=>{},onChange=()=>{},onLastClose,acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,saveSettingsOnlyDraft=true}) {
+/** @param {{kind:string,controls:object,storage:Storage|null,store:object,paint?:Function,connect?:Function,disconnect?:Function,getSnapshot:Function,applySnapshot:Function,createSnapshot:Function,hasLegacyWork?:boolean,legacyWorkId?:string,legacyTitle?:string,duplicateSnapshot?:Function,isBusy?:Function,isTitleBusy?:Function,toast?:Function,onChange?:Function,acceptsWork?:Function,deferEmptyWork?:boolean,hasAuthoredContent?:Function,saveSettingsOnlyDraft?:boolean}} options */
+export function createCreationSession({controls,paint=()=>{},connect=()=>{},disconnect=()=>{},kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,isTitleBusy=isBusy,toast=()=>{},onChange=()=>{},acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,saveSettingsOnlyDraft=true}) {
   const key='awiw.composer.works.'+kind+'.v1';
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
@@ -305,10 +304,10 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     catch(cause){state.activeId=previous;state.openIds=previousOpen;home=previousHome;draftActive=previousDraftActive;appliedWorkId=previousApplied;const prior=current();if(prior&&!home)await installSnapshot(prior);writeCache();throw cause;}
     finally{finish();notify();}
   }
-  async function add(snapshot,title){
+  async function add(snapshot,title,kept=false){
     if(blocked()){toast(workText('busy'));return false;}
     makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=COMPOSER_WORK_LIMIT){toast(workText(state.openIds.length>=16?'limit':'countLimit',{count:COMPOSER_WORK_LIMIT}));return false;}
-    capture();const item={id:id(),title:title.slice(0,160),snapshot:copy(snapshot),updatedAt:now(),saveKind:'auto'};
+    capture();const item={id:id(),title:title.slice(0,160),snapshot:copy(snapshot),updatedAt:now(),saveKind:'auto',...(kept?{kept}:{})};
     state.items.push(item);try{if(!await select(item.id)){state.items=state.items.filter(row=>row.id!==item.id);return false;}changed();return true;}
     catch(cause){state.items=state.items.filter(row=>row.id!==item.id);writeCache();notify();throw cause;}
   }
@@ -347,7 +346,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     if(saved&&own===lifecycle&&element&&element===root){toast(workText('saved'),{kind:'success'});return true;}
     return false;
   }
-  async function save(){capture();if(!loaded)await mount(root);if(!home&&!promoteDraft())throw new Error(serverError);const target=!home&&current();if(target){manualRequests.set(target.id,{snapshot:copy(target.snapshot),savedAt:now()});dirty=true;writeCache();}return confirmSave();}
+  async function save(){capture();if(!loaded)await mount(root);if(!home&&!promoteDraft())throw new Error(serverError);const target=!home&&current();if(target){target.kept=true;manualRequests.set(target.id,{snapshot:copy(target.snapshot),savedAt:now()});dirty=true;writeCache();}return confirmSave();}
   async function recover(){
     capture();
     if(!store)return confirmSave();
@@ -383,10 +382,11 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     state.openIds=state.openIds.filter(key=>key!==workId);if(state.activeId===workId)state.activeId='';manualRequests.delete(workId);changed();
     const own=lifecycle;if(await flush()&&own===lifecycle&&root)toast(workText('deleted'));
   }
-  async function rename(value){
-    if(titleBlocked()||!current()||!value.trim())return false;
-    if(!promoteDraft())throw new Error(serverError);
-    current().title=value.trim().slice(0,160);current().updatedAt=now();changed({work:true});return flush();
+  async function rename(value,workId=current()?.id){
+    if(titleBlocked()||!workId||!value.trim())return false;
+    if(workId===current()?.id&&!promoteDraft())throw new Error(serverError);
+    const target=state.items.find(item=>item.id===workId&&!composerWorkIsDeleted(item));if(!target)return false;
+    target.title=value.trim().slice(0,160);target.kept=true;target.updatedAt=now();changed({work:true});return flush();
   }
   async function action(name,workId){
     if(name==='dismiss'){if(!error()){recoveredIds=[];writeCache();}paint();return;}
@@ -396,29 +396,14 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     if(blocked()){toast(workText('busy'));return;}
     if(name==='delete')return removeWork(workId);
     if(name==='new')return createWork();
-    if(name==='duplicate'){if(home||!current())return;return add(await duplicateSnapshot(copy(current().snapshot)),workText('copy',{title:current().title}));}
-    if(name==='activate'||name==='choose')return select(workId);
-    if(name==='close'){
-      if(draftWork?.id===workId){capture();if(draftWork){if(draftNeedsRecovery){toast(serverError,{kind:'error'});return;}const wasActive=draftActive;draftWork=null;draftActive=false;if(wasActive){const next=state.openIds.find(key=>key===state.activeId&&accepts(state.items.find(item=>item.id===key)))||state.openIds.find(key=>accepts(state.items.find(item=>item.id===key)));if(next)await select(next);else{home=true;appliedWorkId='';}}if(!current()&&onLastClose)await onLastClose();notify();return;}}
-      capture();const index=state.openIds.indexOf(workId);if(index<0)return;
-      const remaining=state.openIds.filter(key=>key!==workId);
-      if(workId===state.activeId){if(remaining.length){const matching=remaining.filter(key=>accepts(state.items.find(item=>item.id===key))),next=matching[Math.min(index,matching.length-1)];if(home||!next){state.activeId=next||remaining[0];if(!next){home=true;appliedWorkId='';}}else if(!await select(next))return;}else state.activeId='';}
-      state.openIds=state.openIds.filter(key=>key!==workId);
-      // Closing a saved tab is durable even if its replacement editor cannot load.
-      try{if(!current()&&onLastClose)await onLastClose();}finally{changed();}
-    }
+    if(name==='duplicate'){if(home||!current())return;return add(await duplicateSnapshot(copy(current().snapshot)),workText('copy',{title:current().title}),true);}
+    if(name==='choose')return select(workId);
   }
   function showHome(){if(applying)return false;capture();home=true;explicitOpenPending=false;notify();return true;}
-  function tabs(){
-    // An untouched new work is not listed until something is made in it; only its name stands on the pill.
-    // A changed draft that could not be kept yet stays listed so it is not lost.
-    const tabs=state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(accepts);if(draftWork&&accepts(draftWork)&&draftNeedsRecovery)tabs.push(draftWork);
-    return tabs;
-  }
   function list(search){
     const query=search.trim().toLocaleLowerCase(),visible=state.items.filter(item=>!composerWorkIsDeleted(item)&&accepts(item)&&savedWorkMatches(kind,item,query)).sort((a,b)=>(b.savedAt||b.updatedAt).localeCompare(a.savedAt||a.updatedAt));
     return visible;
   }
   function fail(cause){serverError=cause.message;notify();toast(cause.message,{kind:"error"});}
-  return {kind,action,rename,list,tabs,current,blocked,titleBlocked,transitioning,fail,get waiting(){return loading||applying;},get listing(){return Boolean(pickerRefreshPromise);},mount,unmount,capture,fillDefaults,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,showHome,isHome:()=>home,isTransient:()=>draftActive,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home||!current()?'':current().id,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getRecentItems:()=>copy(composerRecentItems(state.items.filter(accepts))),getState:()=>copy(state)};
+  return {kind,action,rename,list,isMade:isMadeWork,current,blocked,titleBlocked,transitioning,fail,get waiting(){return loading||applying;},get listing(){return Boolean(pickerRefreshPromise);},mount,unmount,capture,fillDefaults,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,showHome,isHome:()=>home,isTransient:()=>draftActive,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home||!current()?'':current().id,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getState:()=>copy(state)};
 }

@@ -101,6 +101,9 @@
   --blend-first: #8fb0e8; --blend-second: #e8b08f; --blend-third: #a9c9a0;
   --font-size-blend-share: 34px;
   --create-warning: #ffbb68;
+  --wall-light: radial-gradient(46% 58% at 26% 34%, rgb(120 58 78 / .34), transparent 74%), radial-gradient(46% 60% at 78% 36%, rgb(34 98 92 / .32), transparent 74%);
+  --wall-sound: radial-gradient(90% 100% at 20% 0, color-mix(in srgb, currentColor 26%, var(--create-panel)), var(--create-surface));
+  --wall-sheet: radial-gradient(70% 70% at 26% 20%, #8c4358, transparent), radial-gradient(70% 70% at 90% 48%, #2f7768, transparent), radial-gradient(80% 70% at 70% 100%, #43598f, transparent), #17171c;
   --create-sheet: linear-gradient(160deg,#1d1b21,#141619);
   --shadow-create-sheet: 0 44px 100px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .07);
   --shadow-create-dock: 0 24px 70px rgb(0 0 0 / .45);
@@ -123,6 +126,9 @@
   --layer-film-words: 2;
   --layer-create-settings: 2;
   --layer-create-toolbar: 3;
+  --layer-work-wall:5;
+  --layer-work-bar:6;
+  --layer-work-undo:7;
 
   /* Accent: one lime for every screen. */
   --color-accent: #D4F25A;

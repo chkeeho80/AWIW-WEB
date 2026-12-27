@@ -40,7 +40,7 @@ export class ImageBlend{
   clear(){this.wide=false;this.cells.clear();this.field.near=null}
   stop(){this.cells.clear();this.field.stop()}
   private step(change:()=>void){this.from=this.host.root().querySelector(ART)?.getBoundingClientRect();change();this.host.save()}
-  private show(){this.step(()=>{this.s.peek=undefined;this.wide=true;this.field.near=this.held;this.host.opened()})}
+  private show(){this.step(()=>{this.wide=true;this.field.near=this.held;this.host.opened()})}
   /** The sheet comes back to the middle; the ratio stays chosen. */
   shut(){if(this.open)this.step(()=>{this.wide=false;this.field.near=null;this.cells.stop()})}
   private single(){this.step(()=>{delete this.s.draft.blend;delete this.s.draft.fromCell;this.clear()})}

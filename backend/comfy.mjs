@@ -1333,6 +1333,10 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
       return promptIds.map(id=>found.get(id)||null);},
+    // The same for the list of saved works: finished jobs with their saved files and when they finished.
+    finishedOutputs:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
+      for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,{finishedAt:job.finishedAt,files:(job.files||[]).filter(file=>file?.type==='output'&&typeof file.filename==='string')});
+      return promptIds.map(id=>found.get(id)||null);},
     attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
       for (const job of stoppedAtStart) if (job.promptId) void manager.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:'interrupted'}).catch(()=>{}); },
     validateExecutionBinding,

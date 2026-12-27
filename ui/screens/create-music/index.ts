@@ -22,13 +22,12 @@ import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {workText} from '../../../shared/creation-text.js';
-import {describeSavedWork} from '../../../shared/composer-work-summary.js';
+import {workSentence} from '../../../shared/composer-work-summary.js';
 import {musicText as tr,musicClock,musicSongTitle,musicWhen,musicSections,musicNowLine,musicFile} from '../../../shared/music-authoring.js';
 import {mountMusicLyricsEditor} from '../../../shared/music-lyrics-editor.js';
 import {musicRecipeName} from '../../../shared/music-engine-drafts.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {preparingWords,sentWords} from '../../parts/create/sent-words.ts';
-import {workForResult} from '../../data/creation-jobs.ts';
 import {MusicSession,storageKey,type MusicContext,type MusicWork,type Incoming} from '../../data/create-music.ts';
 import {musicSettings,chips} from './settings.ts';
 import {notebook} from './notebook.ts';
@@ -67,7 +66,7 @@ const busy=(job?:Rail)=>!!job&&['queued','pending','running'].includes(job.statu
 class CreateMusic extends AudioCreationScreen<MusicSession> {
   protected readonly storageKey=storageKey;
   static styles=[base,controls,createStyles,settingsRowStyles,workStyles,waveStyles,railStyles,restStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,musicStylesheet];
-  private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('music',row));
+  protected readonly menu=new WorkMenu(()=>this.requestUpdate(),{kind:'music',sentence:row=>workSentence('music',row)});
   private editor?:ReturnType<typeof mountMusicLyricsEditor>;
   private models=new ModelPicker(()=>this.requestUpdate());
   private result?:ReturnType<typeof audioWaveform>;
@@ -84,7 +83,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   private playing=false;
   private playingAudio?:HTMLAudioElement;
   private get lyrics(){return this.root.querySelector<HTMLTextAreaElement>('[data-cm-field=lyrics]')!}
-  private get job(){return this.s.peek||this.s.selected}
+  private get job(){return this.s.selected}
   async start(ctx:MusicContext,restoreCurrent=false){
     const initial:Partial<MusicWork>=this.startAudio(ctx.storage);
     const paint=()=>this.requestUpdate(),s=this.s=new MusicSession(ctx,initial,paint,this.save);
@@ -99,11 +98,10 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       hasAuthoredContent:(v:MusicWork)=>!!(v.draft?.lyrics?.trim()||v.materials?.theme?.trim()||v.materials?.keyphrase?.trim()||v.generationUncertain||v.writingAi?.uncertain||v.jobIds?.length||v.draft?.sourceAssetId||v.writingAi?.runIds?.length),
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:MusicWork)=>s.duplicate(v),
       applySnapshot:(v:MusicWork)=>{
-        this.clear();this.toStage();this.plan.clear();this.words.open=false;this.recentRail.fold();this.deck.open=false;this.rest.settle(this.root);
+        this.clear();this.toStage();this.plan.clear();this.words.open=false;this.deck.open=false;this.rest.settle(this.root);
         s.install(v);if(this.started)return this.refresh();
       },
-      isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.writing.busy||s.loading&&s.work.jobIds.length>0),
-      onLastClose:()=>this.session.createWork({transient:true})};
+      isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.writing.busy||s.loading&&s.work.jobIds.length>0)};
     this.session=createCreationSession(opts);
     this.root.addEventListener('play',e=>this.play(e),{capture:true,signal:this.lifetime.signal});
     this.root.addEventListener('keydown',event=>{
@@ -112,7 +110,6 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       if(this.words.close())return;
       if(this.deck.open)this.deck.close();
       else if(this.writing||this.shelf||this.planning){this.toStage();this.requestUpdate()}
-      else if(s.peek)void s.inspect('');
     },{signal:this.lifetime.signal});
     await mountCreationScreen(this.session,this.root,restoreCurrent,this.lifetime.signal);
     if(!this.isConnected)return;
@@ -229,8 +226,6 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
         `:html`<p role="status">${jobStatus(job)}</p>
         ${Number.isFinite(job.progress?.percent)?html`<progress max="100" value=${job.progress!.percent}></progress>`:nothing}`}
       ${job.error||registration?.status==='failed'?html`<p role="alert">${job.error||tr('assetNotLinked',{error:registration?.error||''})}</p>`:nothing}
-      ${s.peek?html`<div class="actions"><button @click=${()=>s.inspect('')}>${st('peekClose')}</button>
-        ${d?html`<button @click=${()=>this.openAsset({settings:d})}>${st('peekTake')}</button>`:nothing}</div>`:nothing}
       ${d?html`<details><summary>${tr('recordSettings')}</summary>
         <p>${tr('recordSettingsHelp')}</p>
         <dl>
@@ -252,7 +247,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const act=(name:string,label:string,run:()=>unknown)=>html`<button title=${label} aria-label=${label} ?disabled=${s.busy} @click=${run}>${stageIcon(name)}</button>`;
     return html`<aside class="beside-take">
       <button title=${k('음악 자산 열기','Open music in the Library')} aria-label=${k('음악 자산 열기','Open music in the Library')} @click=${()=>s.ctx.navigate?.('assets','music')}>${stageIcon('folder-open')}</button>
-      ${!job||s.peek?nothing:html`<hr>
+      ${!job?nothing:html`<hr>
         ${f?html`<a title=${tr('download')} aria-label=${tr('download')} download=${f.filename} href=${f.url}>${stageIcon('download')}</a>
           ${act('folder',tr('showAsset'),()=>s.asset().catch(s.fail))}
           ${d?.recipeId==='ace-step-1.5'?act('pencil',tr('editAudio'),()=>s.asset(true).then(()=>{if(this.isConnected&&s.editing)return this.deck.show('repaint')}).catch(s.fail)):nothing}`:nothing}
@@ -262,14 +257,6 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     </aside>`;
   }
 
-  private async recent(id:string){
-    if(this.session.blocked())return;
-    const s=this.s;
-    const owner=workForResult(this.session.list(''),id,s.work.environmentId);
-    if(!owner)return s.inspect(id);
-    if(!await this.session.openWork(owner.id)||!this.isConnected||this.session.getActiveId()!==owner.id)return;
-    this.toStage();await s.choose(id);
-  }
   private async locate(field:string){
     if(!field)return this.refresh();
     if(field==='lyrics')return this.notebook(true);
@@ -280,16 +267,13 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   }
   private history(){
     const s=this.s;
-    const row=(item:Rail,other=false)=>{
-      const name=other?musicSongTitle(item.settings)||item.name||tr('record'):st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId);
-      return {id:item.promptId,title:name,name,detail:musicFile(item)?recorded(item,other):tr(item.status),pressed:this.job?.promptId===item.promptId,disabled:other&&s.busy,
-        open:()=>{this.pause();this.toStage();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)},
+    const row=(item:Rail)=>{
+      const name=st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId);
+      return {id:item.promptId,title:name,name,detail:musicFile(item)?recorded(item):tr(item.status),pressed:this.job?.promptId===item.promptId,disabled:false,
+        open:()=>{this.pause();this.toStage();void s.choose(item.promptId).catch(s.fail)},
         art:html`<i class="mark" ?data-busy=${busy(item)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</i>`};
     };
-    return html`<aside class="rail" aria-label=${tr('history')}>
-      ${s.jobs.length?html`<p class="rail-title">${tr('history')}</p>`:nothing}${s.jobs.map(item=>railResult(row(item)))}
-      ${this.recentRail.view(s.others.map(item=>row(item,true)))}
-    </aside>`;
+    return html`<aside class="work-strip" aria-label=${tr('history')}>${this.menu.strip(this.session,s.jobs.map(item=>railResult(row(item))),true)}</aside>`;
   }
   private async pick(){
     const s=this.s;
@@ -308,7 +292,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   }
   private stage(){
     const s=this.s,job=this.job,listing=this.shelf||!s.work.materials.theme.trim()&&!s.draft.lyrics.trim();
-    const making=!this.planning&&!s.peek&&(s.sending||busy(job)),label=musicRecipeName((this.planning?undefined:job?.settings?.recipeId)||s.draft.recipeId);
+    const making=!this.planning&&(s.sending||busy(job)),label=musicRecipeName((this.planning?undefined:job?.settings?.recipeId)||s.draft.recipeId);
     if(!making&&job&&!this.planning)return html`<div class="album" data-take>${keyed(job.promptId,this.player(job))}</div>`;
     // A work with takes says nothing until they are read. It is not an empty one.
     if(!making&&!this.planning&&s.loading&&s.work.jobIds.length)return nothing;
@@ -349,7 +333,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const s=this.s;if(!s||!this.session)return nothing;
     if(!this.started)return html`<p role="status">${k('음악 작업을 불러오는 중…','Loading music work…')}</p>`;
     return html`<main data-tint=${!this.writing&&this.plan.tint||s.work.sound.preset}>
-      ${this.menu.view(this.session,true,false,'music')}
+      ${this.menu.view(this.session,false,s.jobs.filter(job=>musicFile(job)).length)}
       <section class="studio" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${this.fold}>
         ${this.writing?nothing:html`${this.stage()}${this.history()}${this.actions(this.job)}`}
         ${notebook(s,this.writing,name=>this.section(name))}

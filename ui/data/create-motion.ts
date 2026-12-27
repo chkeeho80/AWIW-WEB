@@ -51,8 +51,7 @@ export class MotionSession{
       paint:this.update,onChange:this.update,...workGestures(ctx,p.snapshot),hasLegacyWork:false,deferEmptyWork:true,
       saveSettingsOnlyDraft:false,hasAuthoredContent:authoredMotion,isBusy:()=>this.locked,
       getSnapshot:p.snapshot,createSnapshot:blankMotion,
-      applySnapshot:(item:MotionWork)=>{reset();return p.applySnapshot(item)},
-      onLastClose:()=>this.works.createWork()};
+      applySnapshot:(item:MotionWork)=>{reset();return p.applySnapshot(item)}};
     this.works=createCreationSession(opts);
   }
   async start(root:ShadowRoot,restore=false){

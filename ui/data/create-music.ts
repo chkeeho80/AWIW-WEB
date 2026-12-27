@@ -2,7 +2,6 @@ import type {ChooseAsset,CreationContext} from './creation-context.ts';
 import {appRequest} from '../../shared/app-request.js';
 import {composerHint} from '../../shared/composer-hints.js';
 import {creationJobs,requestRefused} from './creation-jobs.ts';
-import {libraryHasResult} from '../../shared/create-library-check.js';
 import {goesInEnglish} from '../../shared/spoken-lines.js';
 import {composerJobEnvironment,rememberComposerJobEnvironment,restoreComposerJobEnvironments} from '../../shared/composer-job-environments.js';
 import {composerEnvironmentBinding,composerExecutionRequest,newComposerEnvironment,retainComposerEnvironment} from '../../shared/composer-execution-environment.js';
@@ -67,7 +66,7 @@ export class MusicSession{
   writing:MusicWriting;
   repaint:()=>void;
   save:(edit?:boolean)=>void;
-  jobs:Job[]=[];others:Job[]=[];peek?:Job;
+  jobs:Job[]=[];
   environments:Env[]=[];builtin?:unknown;
   recipes:Recipe[]=[];output?:{root?:string;browseable?:boolean;maxSubfolderLength?:number};
   /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
@@ -76,7 +75,7 @@ export class MusicSession{
   error='';historyError='';sourceError='';storageError=false;
   source?:Audio;
   private lifetime=new AbortController();
-  private query=0;private sourceRead=0;private history=0;private inspection=0;
+  private query=0;private sourceRead=0;private history=0;
   private timer?:number;
   constructor(ctx:MusicContext,initial:Partial<MusicWork>,repaint:()=>void,save:(edit?:boolean)=>void){
     this.work=restoreSong(initial);this.ctx=ctx;this.writing=new MusicWriting(this);this.repaint=repaint;this.save=save;
@@ -90,7 +89,7 @@ export class MusicSession{
   get running(){return this.jobs.find(active)}
   get executing(){return this.sending||this.canceling||this.releasing||this.sourceLoading||!!this.running}
   get busy(){return this.executing||this.work.generationUncertain}
-  get canGenerate(){return !(this.loading||this.busy||this.writing.executing||this.reason||this.peek||this.signal.aborted)}
+  get canGenerate(){return !(this.loading||this.busy||this.writing.executing||this.reason||this.signal.aborted)}
   get formats(){return (this.recipe?.formats||[]).filter(x=>['flac','mp3','wav'].includes(x))}
   get estimate(){
     const params={...this.draft,bpm:this.ace?this.draft.bpm:undefined,limits:this.recipe?.limits?.maxDuration};
@@ -137,14 +136,14 @@ export class MusicSession{
   install(value:MusicWork){
     this.dispose();this.lifetime=new AbortController();
     this.work=restoreSong(value);this.writing=new MusicWriting(this);
-    this.jobs=[];this.others=[];this.peek=undefined;this.recipes=[];this.source=undefined;
+    this.jobs=[];this.recipes=[];this.source=undefined;
     this.written='';
     this.asked=this.sourceLoading=this.sending=this.loading=this.canceling=this.releasing=false;
     this.error=this.historyError=this.sourceError='';this.output=undefined;
     this.repaint();
   }
   dispose(){
-    clearTimeout(this.timer);this.query++;this.history++;this.inspection++;this.sourceRead++;
+    clearTimeout(this.timer);this.query++;this.history++;this.sourceRead++;
     this.lifetime.abort();
   }
   fail=(e:unknown)=>{if(!this.signal.aborted&&(e as Error).name!=='AbortError'){this.error=error(e);this.repaint()}};
@@ -249,7 +248,7 @@ export class MusicSession{
       w.environmentId=value.environmentId;w.executionBinding=composerEnvironmentBinding(this.environments,w.environmentId);
     }
     w.draft=d;w.durationAuto=w.random=false;w.aceTempoAuto=w.aceLanguageAuto=!this.ace;
-    this.source=undefined;this.peek=undefined;w.sound=restoreMusicSound(undefined,d.style) as Sound;
+    this.source=undefined;w.sound=restoreMusicSound(undefined,d.style) as Sound;
     this.change();return true;
   }
   private request(path:string,body?:object){
@@ -285,11 +284,11 @@ export class MusicSession{
         if(this.writing.active||this.writing.record.uncertain)void this.writing.refresh();
         if(!this.loading&&!this.sending){
           if(!this.recipes.length)return this.refresh();
-          if(this.work.jobIds.length||this.others.length||this.work.generationUncertain)return this.poll();
+          if(this.work.jobIds.length||this.work.generationUncertain)return this.poll();
         }
       }
       this.schedule();
-    },this.ctx.pollMs??(this.running||this.writing.active?1800:this.jobs.length||this.others.length?2000:6000));
+    },this.ctx.pollMs??(this.running||this.writing.active?1800:this.jobs.length?2000:6000));
   }
   async refresh(){
     if(this.loading)return false;
@@ -321,25 +320,17 @@ export class MusicSession{
     if(data.connectionError||job.promptId!==id)throw Error(tr('historyError'));
     return job as Job;
   }
-  async inspect(id:string){
-    const token=++this.inspection;
-    this.peek=undefined;
-    if(!id||this.busy||!this.others.some(j=>j.promptId===id)){this.repaint();return}
-    const job=await this.detail(id,this.work.environmentId),file=musicFile(job);
-    if(!file||!await libraryHasResult(this.ctx.fetcher,file,job.finishedAt))return;
-    if(token===this.inspection&&!this.busy){this.peek=job;this.repaint()}
-  }
   async choose(id:string){
     if(!this.work.jobIds.includes(id))return;
-    this.inspection++;this.peek=undefined;this.work.selectedJobId=id;this.save();await this.poll();
+    this.work.selectedJobId=id;this.save();await this.poll();
   }
   async poll(){
     const w=this.work,token=++this.history,current=()=>token===this.history;
     if(!w.environmentId)return false;
     try{
-      const page=await creationJobs<Job>(w,(env,own)=>this.request(base(env)+'/music/jobs'+own),j=>!!musicFile(j),tr('historyError'),current);
+      const page=await creationJobs<Job>(w,(env,own)=>this.request(base(env)+'/music/jobs'+own),tr('historyError'),current);
       if(!page||!current())return false;
-      const {list,deleted,others}=page;
+      const {list,deleted}=page;
       const ids=new Set([w.selectedJobId,...this.jobs.filter(active).map(x=>x.promptId)]);
       for(const id of ids){
         if(!id||deleted.has(id))continue;
@@ -361,12 +352,6 @@ export class MusicSession{
       if(deleted.size)w.jobIds=w.jobIds.filter(id=>!deleted.has(id));
       this.jobs=w.jobIds.slice().reverse().flatMap(id=>list.get(id)??[]);
       if(!this.selected)w.selectedJobId=this.jobs[0]?.promptId||'';
-      if(!this.running){
-        const live=await Promise.all(others.map(x=>libraryHasResult(this.ctx.fetcher,musicFile(x),x.finishedAt)));
-        if(!current())return false;
-        this.others=others.filter((_,i)=>live[i]);
-        if(this.peek&&!this.others.some(j=>j.promptId===this.peek?.promptId))this.peek=undefined;
-      }
       this.historyError='';
       if(before!==w.selectedJobId||deleted.size)this.save();
       return true;
@@ -398,7 +383,7 @@ export class MusicSession{
       rememberComposerJobEnvironment(w,id,env);
       if(!w.jobIds.includes(id))w.jobIds.push(id);
       this.jobs=[value.job||{promptId:id,status:'queued'},...this.jobs.filter(j=>j.promptId!==id)];
-      w.selectedJobId=id;this.inspection++;this.peek=undefined;this.save(true);
+      w.selectedJobId=id;this.save(true);
       await this.poll();
     }catch(e){
       if(w!==this.work||this.signal.aborted)return;
@@ -420,11 +405,11 @@ export class MusicSession{
   }
   async asset(edit=false){
     const job=this.selected,file=musicFile(job);
-    if(!job||!file||this.busy||this.peek||this.writing.busy)return;
+    if(!job||!file||this.busy||this.writing.busy)return;
     const env=this.owner(job.promptId),work=this.work;
     const {assetId}=await this.request(base(env)+'/music/jobs/'+encodeURIComponent(job.promptId)+'/asset',{fileIndex:job.files!.indexOf(file)});
     if(!assetId)throw Error(tr('assetUnavailable'));
-    if(this.signal.aborted||work!==this.work||this.selected?.promptId!==job.promptId||this.peek)return;
+    if(this.signal.aborted||work!==this.work||this.selected?.promptId!==job.promptId)return;
     if(edit&&job.settings?.recipeId==='ace-step-1.5'){
       if(this.reuse({settings:{...job.settings,taskType:'repaint',sourceAssetId:assetId,sourceRevision:''}}))await this.resolve(assetId,true);
     }else this.ctx.navigate?.('assets','music?asset='+encodeURIComponent(assetId));

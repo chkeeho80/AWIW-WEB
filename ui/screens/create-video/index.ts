@@ -3,15 +3,15 @@ import {LitElement,html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {styleMap} from 'lit/directives/style-map.js';
 import {keyed} from 'lit/directives/keyed.js';
-import {getLocale,koEn as k,t} from '../../../shared/i18n.js';
+import {koEn as k,t} from '../../../shared/i18n.js';
 import {preparingWords,sentWords} from '../../parts/create/sent-words.ts';
 import '../../../shared/locales/composer-video-model-notice.js';
-import {describeSavedWork} from '../../../shared/composer-work-summary.js';
+import {workSentence} from '../../../shared/composer-work-summary.js';
 import {safeVideoMediaUrl} from '../../../shared/video-media.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles,stageIcon,tiltStage} from '../../parts/create/stage.ts';
-import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
+import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
@@ -24,7 +24,7 @@ import {fitDials,wordDialStyles} from '../../parts/create/word-dial.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import {VideoIdeas} from '../../data/video-ideas.ts';
-import {VideoSession,authoredVideo,videoText as tr,type Clip,type Incoming,type Take,type VideoContext,type VideoWork} from '../../data/create-video.ts';
+import {VideoSession,authoredVideo,videoText as tr,type Clip,type Incoming,type VideoContext,type VideoWork} from '../../data/create-video.ts';
 import {generationProgress,jobLabel} from '../../parts/create/generation-progress.ts';
 import {VideoSettings} from './settings.ts';
 import {VideoMedia} from './media.ts';
@@ -34,22 +34,10 @@ import {trayStyles} from '../../parts/create/tray.ts';
 import {videoStyles} from './styles.ts';
 
 const note=(key:string)=>t('videoModelNotice.'+key);
-/** A result of another work is named by the opening of its request. Requests with reference tags keep the model name. */
-function said(c:Clip,job?:Take){
-  const text=String(job?.settings?.prompt||'').replace(/\s+/g,' ').trim();
-  return text&&!/<[^>]+>/.test(text)?text.split(/(?<=[.!?。])\s/)[0].slice(0,90):(c.name||'').replace(/^AWIW\s*·\s*/,'');
-}
-function made(job?:Take){
-  const time=Date.parse(job?.finishedAt||job?.createdAt||'');if(!Number.isFinite(time))return '';
-  const day=new Date().setHours(0,0,0,0),locale=getLocale()==='ko'?'ko-KR':'en-US';
-  if(time>=day)return new Date(time).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  return time>=day-86400000?st('yesterday'):new Date(time).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
-}
 class CreateVideo extends LitElement {
   static styles=[base,controls,createStyles,workStyles,settingsRowStyles,railStyles,resultActionStyles,restStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,videoStyles];
-  private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
-  private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('video',row));
+  private menu=new WorkMenu(()=>this.requestUpdate(),{kind:'video',sentence:row=>workSentence('video',row)});
   private settings=new VideoSettings(()=>this.requestUpdate());
   private deck!:SettingsDeck;
   private view!:VideoMedia;
@@ -81,8 +69,7 @@ class CreateVideo extends LitElement {
       hasLegacyWork:false,deferEmptyWork:true,saveSettingsOnlyDraft:false,hasAuthoredContent:authoredVideo,
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:VideoWork)=>s.duplicate(v),
       applySnapshot:(v:VideoWork)=>{s.install(v);if(this.started)return s.refresh()},
-      isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.loading&&s.work.jobIds.length>0),
-      onLastClose:()=>this.session.createWork({transient:true})};
+      isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.loading&&s.work.jobIds.length>0)};
     this.session=createCreationSession(options);
     this.deck=new SettingsDeck(this.root,async()=>{if(this.deck.open)this.words.close();update();await this.updateComplete});
     this.view=new VideoMedia(s,update,this.root);this.ideas=new VideoIdeas(s,update);
@@ -107,11 +94,11 @@ class CreateVideo extends LitElement {
   }
   disconnectedCallback(){
     this.settings.clear();this.ideas?.stop();this.view?.stop();
-    this.lifetime.abort();this.session?.unmount();this.started=false;this.s?.dispose();super.disconnectedCallback();
+    this.lifetime.abort();this.menu.leave();this.session?.unmount();this.started=false;this.s?.dispose();super.disconnectedCallback();
   }
   protected willUpdate(){
     if(this.seen!==this.s?.work){
-      this.seen=this.s.work;this.recentRail.fold();this.rest.settle(this.root);
+      this.seen=this.s.work;this.rest.settle(this.root);
       this.ideas.clear();this.view.stop();this.settings.clear();this.words.clear();this.deck.open=false;
     }
   }
@@ -191,15 +178,10 @@ class CreateVideo extends LitElement {
       <small>${k('자르기, 소리 넣기, 자막, 업스케일','Trim, add sound, captions, upscale')}</small></button>`;
   }
   private results(){
-    const s=this.s,list=s.candidates,others=s.others,chosen=s.selected?.id;
-    if(!list.length&&!others.length)return nothing;
+    const s=this.s,list=s.candidates,chosen=s.selected?.id;
     const film=(c:Clip)=>html`<video src=${safeVideoMediaUrl(c.sourceInfo?.url)+'#t=0.01'} muted playsinline preload="metadata" aria-hidden="true"></video>`;
-    return html`<aside class="results">
-      ${list.map(c=>{const j=s.jobFor(c);return railResult({id:c.id,title:j?.error||c.name,pressed:c.id===chosen,open:()=>this.view.select(c),
-        ...safeVideoMediaUrl(c.sourceInfo?.url)?{art:film(c)}:{name:j?jobLabel(j.status,tr):c.name}})})}
-      ${this.recentRail.view(others.map(c=>{const job=s.jobFor(c),name=said(c,job);return {id:c.id,title:name,name,detail:made(job),pressed:c.id===chosen,
-        open:()=>this.view.select(c),art:film(c)}}))}
-    </aside>`;
+    return html`<aside class="work-strip">${this.menu.strip(this.session,list.map(c=>{const j=s.jobFor(c);return railResult({id:c.id,title:j?.error||c.name,pressed:c.id===chosen,open:()=>this.view.select(c),
+        ...safeVideoMediaUrl(c.sourceInfo?.url)?{art:film(c)}:{name:j?jobLabel(j.status,tr):c.name}})}))}    </aside>`;
   }
   private fold(){if(this.deck.open)this.deck.close();this.words.close()}
   private generate(){
@@ -238,7 +220,7 @@ class CreateVideo extends LitElement {
   }
   render(){
     const s=this.s;if(!s)return nothing;
-    return html`<main>${this.menu.view(this.session,true,false,'video')}${this.stage()}${this.dock()}
+    return html`<main>${this.menu.view(this.session,false,s.candidates.filter(c=>c.sourceInfo).length)}${this.stage()}${this.dock()}
       <awiw-comfy-off .engine=${s.execution} .launcher=${s.ctx.launcher}></awiw-comfy-off>
       ${this.view.dialogs()}${this.settings.presetDialog(s)}
       <dialog data-notice @cancel=${()=>s.consent(false)}>

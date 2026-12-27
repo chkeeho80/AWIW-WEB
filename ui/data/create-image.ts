@@ -1,5 +1,4 @@
 import {creationJobs,requestRefused} from './creation-jobs.ts';
-import {libraryHasResult} from '../../shared/create-library-check.js';
 import {goesInEnglish} from '../../shared/spoken-lines.js';
 import { appRequest } from '../../shared/app-request.js';
 import { composerExecutionRequest, newComposerEnvironment, retainComposerEnvironment } from '../../shared/composer-execution-environment.js';
@@ -75,10 +74,7 @@ export class ImageSession {
   builtin?:unknown;
   choices?:Record<string,MaterialChoice[]>;
   jobs:Job[]=[];
-  others:Job[]=[];
-  peek?:Job;
   private historyReady=false;
-  private inspection=0;
   error='';
   loading=false;
   /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
@@ -132,7 +128,7 @@ export class ImageSession {
     this.dispose();
     this.controller=new AbortController();
     this.work=restore(value);
-    this.jobs=[];this.others=[];this.peek=undefined;this.historyReady=false;this.catalog=undefined; this.error=''; this.loading=this.asked=false;
+    this.jobs=[];this.historyReady=false;this.catalog=undefined; this.error=''; this.loading=this.asked=false;
   }
   dispose(){clearTimeout(this.timer);this.controller.abort();this.query++;this.history++}
   private request(url:string,body?:unknown){
@@ -185,7 +181,7 @@ export class ImageSession {
       retainComposerEnvironment(target,{busy:!!this.running||this.canceling||work.imageUncertain});
       const bind=()=>{work.environmentId=target.environmentId;work.executionBinding=target.executionBinding};
       if(previous)bind();else this.fillDefaults(bind);
-      if(previous!==work.environmentId){this.others=[];this.peek=undefined;this.historyReady=false}
+      if(previous!==work.environmentId){this.historyReady=false}
       if(!work.environmentId){this.catalog=undefined;return false}
       if(!previous||!work.jobIds.length||previous!==work.environmentId)this.historyReady=await this.poll();
       if(seq!==this.query)return false;
@@ -216,9 +212,9 @@ export class ImageSession {
     const current=()=>seq===this.history;
     try{
       const page=await creationJobs<Job>(work,(env,own)=>this.request(path(env)+'/image/jobs'+own),
-        job=>imageOutputFiles(job).length>0,imageText('historyError'),current);
+        imageText('historyError'),current);
       if(!page||!current())return false;
-      const {list,deleted,others}=page;
+      const {list,deleted}=page;
       // Edits aren't included in the generation list. Reconcile submitted jobs even during list lag.
       const detailIds=new Set<string>([work.selectedId,...Object.keys(work.fix.steps).filter(id=>!list.has(id)),...work.remixStage.refs.filter((id:string)=>!list.has(id)),
         ...this.jobs.filter(job=>imageActive(job)&&!list.has(job.promptId)).map(job=>job.promptId)]);
@@ -245,14 +241,6 @@ export class ImageSession {
       if(this.selected?.status==='complete'&&work.file&&!imageOutputFiles(this.selected)[work.file]){
         work.file=0;this.notify(true);
       }
-      // The Library can delete an output while Comfy still serves its cached bytes.
-      if(!this.running){
-        const checks=others.map(job=>libraryHasResult(this.fetcher,imageOutputFiles(job)[0],job.finishedAt));
-        const alive=await Promise.all(checks);
-        if(!current())return false;
-        this.others=others.filter((_,i)=>alive[i]);
-        if(this.peek&&!this.others.some(job=>job.promptId===this.peek?.promptId))this.peek=undefined;
-      }
       if(this.error===this.historyError)this.error='';
       this.historyError='';
       return true;
@@ -263,15 +251,6 @@ export class ImageSession {
         this.notify(false);
       }
     }
-  }
-  async inspect(id:string){
-    const {work}=this;
-    if(this.busy||!this.others.some(j=>j.promptId===id))return;
-    const own=++this.inspection;
-    const value=await this.request(path(work.environmentId)+'/image/jobs/'+encodeURIComponent(id));
-    const job=value.job||value,file=imageOutputFiles(job)[0];
-    if(value.connectionError||job.promptId!==id||job.outputsDeleted||!file||!await libraryHasResult(this.fetcher,file,job.finishedAt))return;
-    if(this.work===work&&!this.busy&&own===this.inspection&&this.others.some(row=>row.promptId===id)){this.peek=job;this.notify(false)}
   }
   async recover(){
     if(!this.work.imageUncertain||this.dispatching||this.loading)return;
@@ -305,9 +284,9 @@ export class ImageSession {
   }
   /** Changes the picture on the stage as said. The change is remembered before its picture is there. */
   async change(body:object,step:Step){
-    if(this.submissionBlocked||this.loading||this.peek)return;
+    if(this.submissionBlocked||this.loading)return;
     const {work,signal}=this;
-    this.inspection++;this.dispatching=true;this.error='';this.notify(false);
+    this.dispatching=true;this.error='';this.notify(false);
     try{
       const id=await this.submit(body);
       work.fix.steps[id]=step;work.fix.tip=id;
@@ -355,10 +334,9 @@ export class ImageSession {
   },sameSeed=false,other?:UsedSettings){
     // Only an explicit, ordinary generation can be queued behind an accepted job.
     const serial=!!(admit||round);
-    if(this.submissionBlocked||(serial&&this.running)||this.loading||this.peek||(!round?.reference&&!this.ready)||!validate())return;
+    if(this.submissionBlocked||(serial&&this.running)||this.loading||(!round?.reference&&!this.ready)||!validate())return;
     const {work,signal}=this;
     const target=work.environmentId,binding=JSON.stringify(work.executionBinding);
-    this.inspection++;
     this.dispatching=true;this.notify(false);
     try{
       const ready=await this.refresh();

@@ -221,7 +221,7 @@ export class EarlierPictures{
   }
   /** One picture on the left and two on the right, in the room the sheet or the result leaves. A wide result steps back a little. */
   private place(main:HTMLElement,layer:HTMLElement){
-    const stage=main.querySelector<HTMLElement>('.stage')!,object=stage.querySelector<HTMLElement>('.paper-wrap,.result-frame'),rail=stage.querySelector<HTMLElement>('.history')!;
+    const stage=main.querySelector<HTMLElement>('.stage')!,object=stage.querySelector<HTMLElement>('.paper-wrap,.result-frame'),rail=stage.querySelector<HTMLElement>('.work-strip')!;
     const W=main.offsetWidth,top=66,bottom=main.querySelector<HTMLElement>('.dock')!.offsetTop-14,star=this.star(main),count=layer.querySelector<HTMLElement>('.earlier-count')!;
     const middle=stage.offsetLeft+(object?object.offsetLeft+object.offsetWidth/2:stage.offsetWidth/2),reach=(object?.offsetWidth??0)/2;
     const left=stage.offsetLeft+rail.offsetLeft+rail.offsetWidth+16,right=W-Math.max(star.x>W/2?W-star.x+star.r:0,24)-12,tools=62;

@@ -29,7 +29,7 @@ export const stageStyles=css`
   .ideas button:hover {color:var(--create-paper);border-color:var(--create-muted)}
   .notice {padding:0 28px 14px;font-size:var(--font-size-12);line-height:1.51;color:var(--create-dim)}
   [role=alert] {color:var(--create-warning)}
-  .history {position:absolute;top:70px;bottom:10px;left:calc(var(--work-inset) - min(172px,10vw));display:flex;flex-direction:column;gap:2px;width:min(11cqw,104px);overflow:auto;scrollbar-width:thin}
+  .stage>.work-strip {left:calc(var(--work-inset) - min(172px,10vw))}
   .wash {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(78px);opacity:.28;pointer-events:none}
   .result-frame {max-width:86%;max-height:calc(100% - 100px)}
   .tiles img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--radius-8)}

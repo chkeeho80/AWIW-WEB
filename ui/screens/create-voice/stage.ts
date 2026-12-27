@@ -109,8 +109,8 @@ export class VoiceStage{
     const note=!job?k('원본','Original'):active(job)?'':job.status!=='complete'?error||phase(job):
       apart&&heard[0].id===lane.id?k('낮은 톤','Lower'):apart&&heard.at(-1)!.id===lane.id?k('높은 톤','Higher'):'';
     const words=!job||job.status!=='complete'?nothing:html`<span class="does">
-      ${!s.peek?html`<button type="button" data-save ?disabled=${s.saving} @click=${()=>hasSavedResult(job)?show(job):s.saveResult(job)}
-        title=${hasSavedResult(job)?tr('showAsset'):''}>${hasSavedResult(job)?tr('saved'):k('저장','Save')}</button>`:nothing}
+      <button type="button" data-save ?disabled=${s.saving} @click=${()=>hasSavedResult(job)?show(job):s.saveResult(job)}
+        title=${hasSavedResult(job)?tr('showAsset'):''}>${hasSavedResult(job)?tr('saved'):k('저장','Save')}</button>
       ${!s.work.reference&&!job.referenceSource?html`<button type="button" class="use" ?disabled=${s.uploading||s.submitting} @click=${()=>keep(job)}>${k('이 목소리로 계속','Go on with this voice')}</button>`:nothing}
       ${this.more(s,job,lane)}</span>`;
     const height=min(118,452/rows);
@@ -142,18 +142,11 @@ export class VoiceStage{
   }
   /** Under the ribbon: what can be heard or done next. */
   private under(s:VoiceSession,runs:VoiceRun[],plan:{url:string;text:string}){
-    const {hearing}=this.host,back=()=>{hearing.stop();s.toPlan()},peek=s.peek;
+    const {hearing}=this.host,back=()=>{hearing.stop();s.toPlan()};
     if(!runs.length)return html`<div class="hearit">${plan.url?html`<button type="button" data-hear @click=${()=>hearing.toggle('plan',plan.url,plan.text)}>
         ${stageIcon(hearing.playing==='plan'?'pause':'play')}${hearing.playing==='plan'?k('멈추기','Stop'):s.work.reference?k('이 목소리 듣기','Listen to this voice'):k('이런 느낌이에요, 들어 보기','It sounds like this. Listen')}</button>`:
         s.work.reference?nothing:html`<span>${k('만들면 이 말투로 네 사람이 말해 봐요','Four people will say it this way')}</span>`}
       ${s.work.reference?nothing:html`<button type="button" data-mix ?disabled=${s.submitting} @click=${()=>{hearing.stop();s.mix()}}>${k('마음대로 섞기','Surprise me')}</button>`}</div>`;
-    if(peek){
-      const v=peek.settings||{},who=peek.referenceSource?.name;
-      const how=v.directionWords||v.direction||v.instruction||(v.referenceSourceId?k('처음 말투 그대로','Just as recorded'):`${(v.voice||'').replaceAll('_',' ').replace(/\b[a-z]/g,c=>c.toUpperCase())} · ${resultModel(peek)}`);
-      return html`<div class="after"><span title=${how}>${who?html`<b>${who}</b> `:nothing}${how}</span>
-        <button type="button" data-peek="use" @click=${()=>{hearing.stop();s.reuse(peek)}}>${k('이 설정으로 새로 만들기','Start again from these settings')}</button>
-        <button type="button" data-peek="back" @click=${back}>${k('쓰던 대사로 돌아가기','Back to my line')}</button></div>`;
-    }
     const done=runs.filter(job=>!active(job)).length,now=runs.find(job=>job.status==='running')||runs.find(active);
     if(now)return html`<div class="after" role="status"><b>${now.phase&&now.phase!=='generating'||now.status==='queued'?phase(now):k(`${done+1}번째 목소리가 말하는 중`,`Voice ${done+1} is speaking`)}</b>
       <span>${s.work.reference?k('같은 목소리로 여러 번 말해 봐요','The same voice says it more than once'):k('같은 대사를 여러 사람이 말해 봐요','Different people say the same line')}</span></div>`;
@@ -170,7 +163,7 @@ export class VoiceStage{
     if(hearing.playing==='plan'?runs.length||!plan.url:runs.length&&!this.lanes.some(lane=>lane.id===hearing.playing))queueMicrotask(hearing.stop);
     const rows=max(this.lanes.length,3);
     return html`<div class="stage" data-state=${runs.length?'voices':'plan'} ?data-some=${this.lanes.some(lane=>lane.id===hearing.playing)}><canvas aria-hidden="true"></canvas>
-      <div class="spoken" title=${hearing.playing?vs('subsEstimate'):nothing} @click=${()=>{if(!s.peek)this.host.write()}}><div class="say"></div>
+      <div class="spoken" title=${hearing.playing?vs('subsEstimate'):nothing} @click=${()=>this.host.write()}><div class="say"></div>
         <nav class="parts">${this.parts.length>1?this.parts.map((_,i)=>html`<button type="button" aria-current=${i===this.part}
           aria-label=${k(`${i+1}번째 부분`,`Part ${i+1}`)} @click=${(e:Event)=>{e.stopPropagation();this.part=i;this.host.repaint()}}></button>`):nothing}</nav></div>
       ${runs.length||held?nothing:this.riders(s)}
@@ -186,7 +179,7 @@ export class VoiceStage{
   private wake(s:VoiceSession){if(!this.frame)this.frame=requestAnimationFrame(now=>this.tick(s,now))}
   private letters(s:VoiceSession){
     const say=this.host.find().querySelector<HTMLElement>('.say');if(!say)return;
-    const text=(this.host.hearing.text||s.peek?.settings?.text||s.draft.text).trim();
+    const text=(this.host.hearing.text||s.draft.text).trim();
     this.parts=voiceParts(text);this.part=min(this.part,max(0,this.parts.length-1));
     const words=this.parts[this.part]||'',key=text+'\n'+this.part;
     this.before=plain(this.parts.slice(0,this.part).join(''));
@@ -205,7 +198,6 @@ export class VoiceStage{
   /** The direction the letters and the light are drawn with; nothing when only the recording says how. */
   private near(s:VoiceSession):Dial|null{
     const d=s.draft,own=d.direction.trim();
-    if(s.peek)return dialOf(s.peek.settings?.direction||'',!!s.peek.referenceSource) as Dial|null;
     if(s.work.reference&&d.asRecorded&&!own)return null;
     return own?d.english?.look?{...d.dial,...d.english.look}:null:d.dial;
   }

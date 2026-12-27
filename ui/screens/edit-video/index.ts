@@ -26,7 +26,7 @@ class EditVideo extends LitElement {
   w!:VideoWork;
   stage=new Stage(this);
   sound=new AddedSound(this);
-  private menu=new WorkMenu(()=>this.requestUpdate(),r=>({metadata:'',summary:'summary' in r?String(r.summary):''}));
+  private menu=new WorkMenu(()=>this.requestUpdate(),{sentence:row=>row.title,known:row=>this.w!.known(row.id)});
   private picker?:ReturnType<typeof createImageEditSourcePicker>;
   private purpose='';
   get root(){return this.shadowRoot!}
@@ -52,7 +52,7 @@ class EditVideo extends LitElement {
     await this.updateComplete;
   }
   disconnectedCallback(){
-    this.picker?.unmount();this.w?.close();this.stage.stop();super.disconnectedCallback();
+    this.picker?.unmount();this.menu.leave();this.w?.close();this.stage.stop();super.disconnectedCallback();
   }
   updated(){if(this.w)this.stage.sync()}
   async ask(text:string,label=tr('확인','Confirm'),danger=false){
@@ -208,11 +208,11 @@ class EditVideo extends LitElement {
       e.preventDefault();const file=e.dataTransfer?.files[0];
       if(file?.type.startsWith('audio/')&&w.work?.sourceId){this.choose('audio');await this.sound.take(file);return}
       if(file&&w.work&&await this.allowReplace())await w.import(file)}}>
-      ${w.work?html`${this.menu.view(w,true,false,'edit-video')}
+      ${w.work?html`${this.menu.view(w)}
         ${w.work.sourceId?html`${this.stage.picture()}${this.box()}`:this.landing()}`:w.loading?html`<div class="message" role="status">${tr('불러오는 중','Loading')}</div>`:nothing}
       ${this.notices()}
       <div class="assets"></div>
-      <dialog class="confirm work-dialog" @cancel=${(event:Event)=>{
+      <dialog class="confirm" @cancel=${(event:Event)=>{
         event.preventDefault();
         (event.currentTarget as Element).dispatchEvent(new Event('awiw-close',{bubbles:true,composed:true}));
       }}><awiw-question></awiw-question></dialog>

@@ -37,12 +37,13 @@ export function normalizeComposerWorks(value) {
     if(!object(item.snapshot))throw fail(400,'Invalid work snapshot.');
     if(typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt)))throw fail(400,'Invalid work date.');
     if(item.saveKind!==undefined&&!['auto','manual'].includes(item.saveKind))throw fail(400,'Invalid work save kind.');
+    // kept: the person named, saved or copied it, so it stands in the list of works before anything was made in it.
     // autoTitle: the name the app gave from the work's content. It only counts while it still equals the title.
     if(item.autoTitle!==undefined&&(typeof item.autoTitle!=='string'||item.autoTitle.length>160))throw fail(400,'Invalid automatic work name.');
     for(const key of ['savedAt','deletedAt','restoredAt'])if(item[key]!==undefined&&!timestamp(item[key]))throw fail(400,'Invalid work '+key+'.');
     if(item.deletedAt&&item.restoredAt&&Date.parse(item.deletedAt)<=Date.parse(item.restoredAt))throw fail(400,'Invalid work deletion date.');
     return {id:item.id,title:item.title.trim(),snapshot:structuredClone(item.snapshot),updatedAt:item.updatedAt,
-      ...(item.saveKind?{saveKind:item.saveKind}:{}),...(item.autoTitle&&item.autoTitle===item.title.trim()?{autoTitle:item.autoTitle}:{}),...Object.fromEntries(['savedAt','deletedAt','restoredAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]))};
+      ...(item.saveKind?{saveKind:item.saveKind}:{}),...(item.kept===true?{kept:true}:{}),...(item.autoTitle&&item.autoTitle===item.title.trim()?{autoTitle:item.autoTitle}:{}),...Object.fromEntries(['savedAt','deletedAt','restoredAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]))};
   });
   if(items.filter(item=>!item.deletedAt).length>COMPOSER_WORK_LIMIT)throw fail(400,`One kind keeps at most ${COMPOSER_WORK_LIMIT} works outside the trash. Delete some before adding more.`);
   const openIds=[...new Set(value.openIds)];
@@ -92,7 +93,7 @@ function preserveWorkLifecycle(incoming,previous){
 }
 
 // videoProject: a saved video work as Reminique reads it, with its takes looked up in the ComfyUI jobs.
-export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{},onWorkDeleted=()=>{},videoProject=()=>null}) {
+export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{},onWorkDeleted=()=>{},videoProject=()=>null,faces=()=>({})}) {
   if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
@@ -341,6 +342,12 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
           return { data: { revision: saved.revision, workId: body.workId, committed: true, otherWorkAndSettingsPreserved: true } };
         }
         throw fail(405, 'Use the exact Music writing context read or patch method.');
+      }
+      // What each saved work is known by in the list: its newest results that are still kept.
+      const shown=route.match(/^\/api\/composer\/works\/(image|music|voice|motion|video)\/faces$/);
+      if(shown){
+        if(method!=='GET')throw fail(405,'Method not allowed.');
+        return {status:200,data:{faces:await faces(shown[1],collections[shown[1]]?.state.items||[])}};
       }
       const match=route.match(/^\/api\/composer\/works\/(image|music|voice|motion|video)$/);
       if(!match)return null;

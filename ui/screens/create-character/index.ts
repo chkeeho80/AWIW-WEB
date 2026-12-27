@@ -71,7 +71,7 @@ class CreateCharacter extends LitElement{
     await s.run(()=>s.start(options.characterId,options.restoreCurrent));
     await this.updateComplete;
   }
-  disconnectedCallback(){cancelAnimationFrame(this.frame);this.words.let();this.events.abort();this.picker.close();super.disconnectedCallback()}
+  disconnectedCallback(){cancelAnimationFrame(this.frame);this.library?.leave();this.words.let();this.events.abort();this.picker.close();super.disconnectedCallback()}
   private get mode():'who'|'pick'|'room'{
     const {cs,draft:d,step}=this.session;
     return d.canonicalId?'room':cs.candidateRun||d.candidates.length&&step!==0?'pick':'who';

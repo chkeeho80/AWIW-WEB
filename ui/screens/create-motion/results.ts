@@ -4,41 +4,28 @@ import {activeMotion} from '../../../shared/motion-project.js';
 import {clock,timeText,motionSteps} from '../../../shared/motion-authoring.js';
 import {motionFrames,FPS} from '../../../shared/motion-time.js';
 import {stageText} from '../../parts/create/settings-deck.ts';
-import type {Recent} from '../../parts/create/recent.ts';
+import type {WorkMenu} from '../../parts/create/work-menu.ts';
 import type {MotionSession,Take} from '../../data/create-motion.ts';
 
-const stamp=(value:string,detail=false)=>new Date(value).toLocaleString(lang()==='ko'?'ko-KR':'en-US',
-  {month:'numeric',day:'numeric',...detail?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{}});
+const stamp=(value:string)=>new Date(value).toLocaleString(lang()==='ko'?'ko-KR':'en-US',
+  {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const elapsed=(job:Take)=>job.startedAt&&job.finishedAt?clock((Date.parse(job.finishedAt)-Date.parse(job.startedAt))/1000):'';
-type Earlier={id:string;title:string;updatedAt:string;createdAt:string;snapshot?:{jobId:string}};
-export function takes(s:MotionSession,recent:Recent){
+export function takes(s:MotionSession,menu:WorkMenu){
   const {state,project:p,works}=s;
-  if(!state.takes.length){
-    const others:Earlier[]=state.env?works.getRecentItems().filter((item:Earlier)=>item.id!==works.getActiveId()&&item.snapshot?.jobId):[];
-    if(!others.length)return nothing;
-    return html`<aside class="rail">
-      ${recent.view(others.map(item=>({id:item.id,title:tr('othersOpen',{title:item.title,date:stamp(item.updatedAt||item.createdAt)}),open:()=>works.action('choose',item.id),
-        art:html`<img loading="lazy" alt="" src=${p.route('jobs/'+encodeURIComponent(item.snapshot!.jobId!)+'/thumb')}>`})))}
-    </aside>`;
-  }
-  return html`<aside class="rail" ?data-full=${p.stepNow()==='result'}>
-    <small class="take-title"><b>${tr('takes')}</b><span>${tr('takesHint',{n:state.takes.length})}</span></small>
-    ${state.takes.map((job,i)=>{
+  return html`<aside class="work-strip">${menu.strip(works,html`${state.takes.map((job,i)=>{
       const name=stageText('take',{number:state.takes.length-i}),swap=job.engine==='swap';
       const seconds=job.result?.seconds??(swap?job.seconds:Math.round(motionFrames(job.seconds)/FPS*10)/10);
       const mode=tr(swap?'h3Short':job.quality==='quality'?'qualityShort':'fastShort');
       return html`<article>
-        <button data-take=${job.id} aria-pressed=${state.job===job} title=${job.error||name+' · '+seconds+tr('sec')}
+        <button data-take=${job.id} aria-pressed=${state.job===job} title=${job.error||[name,tr('takeLine',{s:seconds,mode}),stamp(job.createdAt),elapsed(job)].filter(Boolean).join(' · ')}
           @click=${()=>{p.selectTake(job);s.changed()}}>
           ${job.status==='done'?html`<img loading="lazy" src=${p.route('jobs/'+job.id+'/thumb')} alt=${name}>`:
             html`<em>${tr(activeMotion(job)?'takeRunning':job.status==='stopped'?'takeStopped':'takeFailed')}</em>`}
-          <span><b>${name} · ${tr('takeLine',{s:seconds,mode})}</b><small>${stamp(job.createdAt,true)} ${elapsed(job)}</small></span>
         </button>
         ${p.stepNow()==='result'&&!activeMotion(job)?html`<button data-remove-take=${job.id} title=${tr('removeTake')} aria-label=${tr('removeTake')}
           @click=${()=>p.removeTake(job.id)}>×</button>`:nothing}
       </article>`;
-    })}
-  </aside>`;
+    })}`)}</aside>`;
 }
 export function actions(s:MotionSession,job:Take){
   const done=job.status==='done',v=s.state;

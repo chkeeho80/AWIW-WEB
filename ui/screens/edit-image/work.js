@@ -23,7 +23,7 @@ export class ImageWork{
       deferEmptyWork:true,saveSettingsOnlyDraft:false,hasLegacyWork:authoredEdit(this.work)||!!this.work.editor.basic.source,
       hasAuthoredContent:authoredEdit,createSnapshot:emptyEdit,getSnapshot:()=>editSnapshot(this.work,this.session?.current()?.snapshot),duplicateSnapshot:duplicateEdit,
       applySnapshot:w=>this.install(w),isBusy:()=>this.busy||this.loading,
-      onLastClose:()=>this.session.createWork(),paint:()=>view.requestUpdate()
+      paint:()=>view.requestUpdate()
     });
   }
   get e(){return this.work.editor}

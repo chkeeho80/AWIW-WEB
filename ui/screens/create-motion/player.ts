@@ -25,7 +25,7 @@ export class MotionStage{
   private place=()=>{
     const bench=this.area;if(!bench)return;
     const p=this.s.project,v=this.s.state,step=p.stepNow();
-    const rail=bench.querySelector<HTMLElement>('.rail');
+    const rail=bench.querySelector<HTMLElement>('.work-strip');
     const boxes=motionStageLayout({width:bench.clientWidth,height:bench.clientHeight,step,aspects:p.aspects(),
       takes:!!rail,railLeft:rail?.offsetLeft,single:v.view==='single',steps:v.showSteps,hasRef:!!v.ref,hasBase:!!v.base});
     for(const el of bench.querySelectorAll<HTMLElement>('[data-cmw-box]')){

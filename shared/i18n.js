@@ -3,7 +3,8 @@ const messages = { en: Object.create(null), ko: Object.create(null) };
 let locale = 'en';
 let chosen = false;
 try {
-  const saved = globalThis.localStorage?.getItem(STORAGE_KEY);
+  // Only a page remembers the language; a server that reads this file has no storage of its own.
+  const saved = globalThis.document && globalThis.localStorage?.getItem(STORAGE_KEY);
   if (saved === 'en' || saved === 'ko') { locale = saved; chosen = true; }
 } catch { /* Storage may be unavailable; English remains the default. */ }
 

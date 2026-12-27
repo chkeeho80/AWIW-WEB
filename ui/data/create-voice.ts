@@ -60,15 +60,13 @@ export class VoiceSession {
   private timer?:number;
   private polling=false;
   private mutations=0;
-  private checking=new Map<string,Promise<boolean>>();
-  private recent:VoiceRun[]=[];
   /** The person's own direction that is being put into English right now. */
   asking='';
   catalog?:Catalog;
   /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
   asked=false;
   loading=false;uploading=false;settingUp=false;submitting=false;saving=false;cancelling=false;importing=false;
-  jobs:VoiceRun[]=[];others:VoiceRun[]=[];peek?:VoiceRun;
+  jobs:VoiceRun[]=[];
   error='';historyError='';storageError=false;
   constructor(ctx:VoiceContext,value:unknown,paint:()=>void,save:(edit?:boolean)=>void){
     this.ctx=ctx;this.work=voiceWork(value) as VoiceWork;
@@ -104,7 +102,6 @@ export class VoiceSession {
   get installing(){return this.settingUp||this.setupState?.status==='running'}
   /** Speech made here, one entry for the takes that were made together. */
   get batches(){return VoiceSession.together(this.jobs.filter(job=>job.kind==='tts'))}
-  get otherBatches(){return VoiceSession.together(this.others)}
   private static together(rows:VoiceRun[]){
     const sets=new Map<string,VoiceRun[]>();
     for(const row of rows){const key=row.batchId||row.id,set=sets.get(key);if(set)set.push(row);else sets.set(key,[row])}
@@ -113,14 +110,14 @@ export class VoiceSession {
   /** The takes on the stage. */
   get lanes(){
     const shown=this.playingJob;if(!shown||!this.tts)return [];
-    return (this.peek?this.otherBatches:this.batches).find(set=>set.some(job=>job.id===shown.id))||[shown];
+    return this.batches.find(set=>set.some(job=>job.id===shown.id))||[shown];
   }
   get running(){return this.jobs.find(active)}
   get selected(){return this.jobs.find(x=>x.id===this.work.selectedJobId)}
   get playingJob(){
     const job=this.selected;
     if(!this.tts&&job?.source&&!this.matchesSource(job))return;
-    return this.peek||(job?.kind===this.work.mode?job:undefined);
+    return job?.kind===this.work.mode?job:undefined;
   }
   get recording(){return this.ending||['requesting','recording','processing'].includes(this.micState.status)}
   get casting(){
@@ -208,7 +205,7 @@ export class VoiceSession {
   mix(){Object.assign(this.draft,{dial:mixedDial(),start:-1,direction:''});this.clearStage();this.change()}
   /** Back from the voices to the line and who says it. */
   toPlan(){this.clearStage();this.save(true)}
-  private clearStage(){this.peek=undefined;this.work.selectedJobId='';this.work.resultName=''}
+  private clearStage(){this.work.selectedJobId='';this.work.resultName=''}
   direct(words:string,authored=false){
     const d=this.draft;d.direction=words;d.directionAuthored=authored&&!!words.trim();d.start=-1;
     if(words.trim())d.asRecorded=false;else if(this.work.reference)d.asRecorded=true;
@@ -283,8 +280,8 @@ export class VoiceSession {
   mode(value:Mode){
     if(this.busy)return;
     this.ctx.workControls.invalidate();
-    this.work.mode=value;this.peek=undefined;this.change();
-    if(this.character)void this.characters();else void this.otherTakes();
+    this.work.mode=value;this.change();
+    if(this.character)void this.characters();
   }
   way(value:string){
     if(this.busy)return;
@@ -331,37 +328,14 @@ export class VoiceSession {
   }
   select(job:VoiceRun){
     if(this.busy)return;
-    this.peek=undefined;this.work.mode=job.kind;this.work.resultName='';
+    this.work.mode=job.kind;this.work.resultName='';
     if(job.kind==='stt')this.work.source=restoreSource(job.source)||this.work.source;
-    this.accept(job,true);this.save();void this.otherTakes();
+    this.accept(job,true);this.save();
   }
   editTranscript(text:string,edited=true){
     const w=this.work,job=this.playingJob;w.transcript=text;w.transcriptEdited=edited;
     if(job?.kind==='stt')w.transcripts[job.id]={text,edited};
     this.save(true);
-  }
-  private async available(job:VoiceRun){
-    const url=runAudio(job);
-    if(!url)return false;
-    const known=this.checking.get(url);
-    if(known)return known;
-    const pending=Promise.resolve().then(()=>this.ctx.fetcher(url,{headers:{Range:'bytes=0-0'},signal:this.signal})).then(res=>{
-      void res.body?.cancel();
-      if(!res.ok&&res.status!==404)this.checking.delete(url);
-      return res.ok;
-    }).catch(()=>{this.checking.delete(url);return false});
-    this.checking.set(url,pending);
-    return pending;
-  }
-  // A slow file from another work must not delay the current take, its stop button or the next poll.
-  private async otherTakes(){
-    if(!this.tts||this.character)return;
-    const rows=this.recent;
-    const available=await Promise.all(rows.map(job=>this.available(job)));
-    if(this.signal.aborted||rows!==this.recent)return;
-    this.others=rows.filter((_,i)=>available[i]);
-    if(this.peek&&!this.others.some(x=>x.id===this.peek?.id))this.peek=undefined;
-    this.paint();
   }
   async poll(){
     if(this.polling||this.signal.aborted||this.submitting||this.cancelling||this.saving)return;
@@ -389,16 +363,13 @@ export class VoiceSession {
         if(row?.id===id)this.accept(row);
       }
       this.jobs.sort((a,b)=>w.jobIds.indexOf(a.id)-w.jobIds.indexOf(b.id));
-      this.recent=rows.filter(x=>!w.jobIds.includes(x.id)&&runAudio(x))
-        .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,24);
-      void this.otherTakes();
       this.historyError='';
       if(before!==w.selectedJobId||ids.length!==w.jobIds.length||transcript!==w.transcript)this.save();
     }catch(e){this.historyError=message(e)}
     finally{this.polling=false;this.paint()}
   }
   async generate(){
-    if(this.busy||this.reason||this.peek||this.signal.aborted)return;
+    if(this.busy||this.reason||this.signal.aborted)return;
     if(this.character)return this.cast.generate();
     if(this.tts&&!await this.translate()||this.busy||this.signal.aborted)return;
     this.mutations++;this.submitting=true;this.error='';this.paint();
@@ -424,7 +395,7 @@ export class VoiceSession {
     finally{this.cancelling=false;this.paint()}
   }
   async saveResult(job:VoiceRun){
-    if(this.saving||this.submitting||this.peek||!(this.tts?this.lanes:[this.playingJob]).includes(job)||job.status!=='complete'||hasSavedResult(job))return;
+    if(this.saving||this.submitting||!(this.tts?this.lanes:[this.playingJob]).includes(job)||job.status!=='complete'||hasSavedResult(job))return;
     const w=this.work,name=w.resultName.trim()&&w.resultName.trim()+(this.lanes.length>1?' '+job.take:'');
     if(job.kind==='tts'&&folderInvalid(this.draft.folder||'')){this.error=tr('saveFolderHelp');this.paint();return}
     const body={...(name?{name}:{}),
@@ -448,7 +419,6 @@ export class VoiceSession {
       this.refs.stopReferenceAsr({forget:true});
       w.draft={...restoreVoiceDraft(v) as Draft,sttLanguage:d.sttLanguage,sttModel:d.sttModel,folder:d.folder,takes:d.takes};
       w.reference=restoreReference(job.referenceSource,v);w.referenceTextVersion++;
-      if(this.peek)this.clearStage();
     }else{
       d.sttLanguage=v.language||'Auto';d.sttModel=sttModel(v.modelId);w.source=restoreSource(job.source)||w.source;
     }
@@ -490,7 +460,7 @@ export class VoiceSession {
       if(this.signal.aborted||micToken!==undefined&&micToken!==this.micEpoch)return false;
       const source=await this.readSource(body);
       if(purpose==='reference')w.mode='tts';else{this.replaceSource(source);w.mode='stt'}
-      if(purpose==='reference')held=source;else{this.peek=undefined;this.save(true)}
+      if(purpose==='reference')held=source;else this.save(true)
       return true;
     }catch(e){this.fail(e);return false}
     finally{

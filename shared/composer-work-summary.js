@@ -22,6 +22,15 @@ function contentText(kind,snapshot,{draft,editor,editing}){
   return '';
 }
 
+// A work stands in the list once something was made in it, a picture was brought into it to be changed, or its person kept it
+// on purpose (named, saved or copied it). Anything else is only writing that was left off, and is listed as that.
+export function isMadeWork(work) {
+  const snapshot=work?.snapshot||{},editor=snapshot.editor||{};
+  return Boolean(work?.kept||work?.saveKind==='manual'||snapshot.jobIds?.length||snapshot.fix?.root||editor.source||editor.basic?.source||editor.ai?.source);
+}
+// Writing left off, as the sentence it is.
+export const workSentence=(kind,work)=>describeSavedWork(kind,work).summary||work.title;
+
 // Derive small, read-only descriptions from the saved authoring snapshot. Never
 // use the currently edited draft or load full-size media just to open a picker.
 export function describeSavedWork(kind,value={}) {

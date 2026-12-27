@@ -30,6 +30,7 @@ import { createModelChoices } from './backend/model-choices.mjs';
 import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
 import { createModelNotes } from './backend/model-notes.mjs';
 import { browseDirectories } from './backend/directories.mjs';
+import { createWorkFaces } from './backend/work-faces.mjs';
 import { discoverAssetFolders, inspectAssetFolder, comfyOutputFolder } from './backend/asset-folder-discovery.mjs';
 import { createOnboarding } from './backend/onboarding.mjs';
 import { createFirstPicture } from './backend/first-picture.mjs';
@@ -417,8 +418,19 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   resolveCharacterOutput=createCharacterOutputResolver({characterStudio});
   comfy.setCharacterOutputContextValidator?.(validateCharacterOutput);
   const characterPacks=defer('characterPacks','character-packs','/api/character-studio/pack',featureFactory('characterPacks','./backend/character-pack.mjs','createCharacterPackService',()=>({dataDir:resolve(dataDir),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Character packs'),characterStudio,readImage:(id,options)=>gallery.readImageForEdit(id,options),indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)})),{workspace:false});
+  // Where a ComfyUI saves: the built-in output folder, and the one of any other ComfyUI registered in the Library.
+  const outputRoots=async()=>{
+    const roots=new Map([managedComfyPaths(resolve(appRoot)).outputDirectory].map(root=>[caseKey(resolve(root)),resolve(root)]));
+    for(const source of gallery.listSources({},{count:false})){
+      const own=resolve(source.path),output=await comfyOutputFolder(own)||(await comfyOutputFolder(dirname(own))===own?own:null);
+      if(output)roots.set(caseKey(resolve(output)),resolve(output));
+    }
+    return [...roots.values()];
+  };
+  const workFaces=createWorkFaces({gallery,outputRoots,jobFiles:(environmentId,ids)=>comfy.finishedOutputs(environmentId,ids),motionAssets:ids=>comfy.motion.resultAssets(ids),
+    voiceRun:id=>{try{return voice.get(id);}catch{return null;}}});
   const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({memoryHistory,dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,onCopiesReleased:releaseCopies,
-    videoProject:item=>comfy.videos.workProject(item),onWorkDeleted:(kind,id)=>kind==='video'?comfy.videos.purgeExports(id):undefined})));
+    faces:workFaces,videoProject:item=>comfy.videos.workProject(item),onWorkDeleted:(kind,id)=>kind==='video'?comfy.videos.purgeExports(id):undefined})));
   const voiceModelContexts=async()=>{
     const environments=comfy.listEnvironments().filter(item=>item.root);
     const results=await Promise.allSettled(environments.map(async item=>resolveHubModelPaths(await comfy.getModelHubEnvironment(item.id))));
@@ -807,27 +819,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
         if (mutation && !pathname.startsWith('/api/reminique/') && !pathname.startsWith('/api/app/')) yieldDream?.();
         signal.throwIfAborted();
-        // Create's side lists ask whether other works' results are still in the Library. A result counts only where a
-        // ComfyUI saved it, at exactly its recorded folder and name: the built-in output folder, or the output folder of
-        // another ComfyUI registered in the Library. A copy in a backup folder is not it. A file written after its job
-        // finished (t, in ms) is a newer picture that took the same name, so it is not that job's result either.
-        if(pathname==='/api/gallery/results-present'&&method==='GET'){
-          const asked=url.searchParams.getAll('f').slice(0,48),times=url.searchParams.getAll('t');
-          const roots=new Map([[caseKey(resolve(managedComfyPaths(resolve(appRoot)).outputDirectory)),resolve(managedComfyPaths(resolve(appRoot)).outputDirectory)]]);
-          for(const source of gallery.listSources({},{count:false})){
-            const own=resolve(source.path),output=await comfyOutputFolder(own)||(await comfyOutputFolder(dirname(own))===own?own:null);
-            if(output)roots.set(caseKey(resolve(output)),resolve(output));
-          }
-          const present=[];
-          for(const [index,file] of asked.entries()){
-            const finished=Number(times[index]),candidates=[...roots.values()].map(root=>{const full=resolve(root,String(file));return full.startsWith(root+sep)?full:null;}).filter(Boolean);
-            const found=candidates.length?gallery.assetsAtFiles(candidates):[],full=candidates.find((_,at)=>found[at]);
-            let alive=Boolean(full);
-            if(alive&&Number.isFinite(finished)&&finished>0){try{alive=(await stat(full)).mtimeMs<=finished+5000;}catch{alive=false;}}
-            present.push(alive);
-          }
-          send(request,response,200,{present});return;
-        }
         const workspaceReady=method==='GET'&&/^\/api\/workspaces\/([a-z-]+)\/ready$/.exec(pathname);
         if(workspaceReady){
           const entry=workspaces.get(workspaceReady[1]);
