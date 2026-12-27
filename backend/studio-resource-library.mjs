@@ -1,3 +1,4 @@
+import { isPlainObject as plainObject } from './plain-values.mjs';
 import { filterVersionForBrowsing } from './civitai-content-ratings.mjs';
 import { fail } from './app-error.mjs';
 
@@ -6,7 +7,6 @@ const RECENT_LIMIT = 100, FAVORITE_LIMIT = 1000, PAGE_SIZE = 24;
 const PREFIX = '/api/civitai/studio';
 const json = value => { try { return JSON.parse(value); } catch { return null; } };
 const copy = value => structuredClone(value);
-const plainObject = value => value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const validId = value => {
   if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) throw fail(400, 'Choose a valid model version.');
   return Number(value);

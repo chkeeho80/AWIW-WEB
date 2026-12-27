@@ -2,7 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { openAppDatabase } from './app-database.mjs';
 import { crc32 } from 'node:zlib';
@@ -97,7 +97,7 @@ async function anchoredDirectory(directory) {
   } };
 }
 
-export async function createImagePostprocessingService({ directory, sharedDirectory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, drawSignatures, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
+export async function createImagePostprocessingService({ directory, sharedDirectory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, drawSignatures, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess, processTimeoutMs = 60000 } = {}) {
   const storage = await anchoredDirectory(directory), output = await anchoredDirectory(outputDirectory);
   const db = openAppDatabase(join(storage.path, 'postprocessing.sqlite3'));
   db.exec(`CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,data TEXT NOT NULL);
@@ -105,7 +105,7 @@ export async function createImagePostprocessingService({ directory, sharedDirect
     CREATE TABLE IF NOT EXISTS results(asset_id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS transform_requests(id TEXT PRIMARY KEY,digest TEXT NOT NULL,data TEXT NOT NULL);`);
   const signatures = createSignatureStore({ db, directory: storage.path, check: () => storage.check(), drawCandidates: (...args) => drawSignatures?.(...args), readAsset: readGalleryImage ? id => readGalleryImage(id) : undefined });
-  let closed = false, active = 0, closing; const processes = new Set(), saving = new Set(), idleResolvers = [];
+  let closed = false, active = 0, closing; const stops = new Set(), saving = new Set(), idleResolvers = [];
   const assertOpen = () => { if (closed) throw fail(503, 'Image editing is closed.'); };
   const sourceDto = item => ({ id: item.id, url: `/api/image-postprocessing/sources/${item.id}/file`, name: item.name, width: item.width, height: item.height, originalAssetId: item.originalAssetId, sourceAssetId: item.sourceAssetId, createdAt: item.createdAt, ...(item.previousPostprocessing ? { previousPostprocessing: item.previousPostprocessing } : {}) });
   const getSource = id => { assertOpen(); if (!idPattern.test(String(id))) throw fail(404, 'The editing image is unavailable.'); const row = db.prepare('SELECT data FROM sources WHERE id=?').get(id); if (!row) throw fail(404, 'The editing image is unavailable.'); return { id, ...JSON.parse(row.data) }; };
@@ -164,22 +164,9 @@ export async function createImagePostprocessingService({ directory, sharedDirect
     if (!lutPattern.test(String(id))) throw fail(404, 'The selected LUT is unavailable.');
     const row = db.prepare('SELECT data FROM luts WHERE id=?').get(id); if (!row) throw fail(404, 'The selected LUT is unavailable.'); return { id, ...JSON.parse(row.data) };
   }
-  function runLut(buffer, directory) {
-    assertOpen();
-    return new Promise((resolveJob, reject) => {
-      let child, settled = false, abortError, bytes = 0, stderr = ''; const chunks = [];
-      const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); processes.delete(cancel); error ? reject(error) : resolveJob(value); };
-      const cancel = error => { if (abortError) return; abortError = error; child?.kill('SIGKILL'); };
-      const timer = setTimeout(() => cancel(fail(408, 'LUT processing exceeded its time limit. The original is unchanged.')), processTimeoutMs);
-      try { child = spawnProcess(ffmpegPath, ['-v', 'error', '-nostdin', '-threads', '1', '-filter_threads', '1', '-protocol_whitelist', 'file,pipe', '-f', 'image2pipe', '-c:v', 'png', '-i', 'pipe:0', '-vf', 'format=rgb24,lut3d=file=look.cube:interp=tetrahedral', '-frames:v', '1', '-an', '-threads', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'], { cwd: directory, stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true }); }
-      catch (error) { finish(error); return; }
-      processes.add(cancel); child.stdin.on('error', () => {}); child.stdin.end(buffer);
-      child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > POSTPROCESS_MAX_BYTES) cancel(fail(413, 'The LUT image exceeds 64 MiB.')); else chunks.push(chunk); });
-      child.stderr.on('data', chunk => { if (stderr.length < 2048) stderr += chunk.toString('utf8').slice(0, 2048 - stderr.length); });
-      child.on('error', error => finish(error.code === 'ENOENT' ? fail(503, 'FFmpeg is unavailable. Restore the installed application dependencies.') : error));
-      child.on('close', code => { if (abortError) finish(abortError); else if (code !== 0) finish(fail(422, 'The LUT could not be applied. ' + stderr.trim().slice(-800))); else finish(null, Buffer.concat(chunks)); });
-    });
-  }
+  const runLut = async (buffer, directory) => { assertOpen(); return (await runMedia(ffmpegPath, ['-v', 'error', '-nostdin', '-threads', '1', '-filter_threads', '1', '-protocol_whitelist', 'file,pipe', '-f', 'image2pipe', '-c:v', 'png', '-i', 'pipe:0', '-vf', 'format=rgb24,lut3d=file=look.cube:interp=tetrahedral', '-frames:v', '1', '-an', '-threads', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'],
+    { stops, input: buffer, cwd: directory, limit: POSTPROCESS_MAX_BYTES, said: 2048, timeoutMs: processTimeoutMs, spawnProcess, faults: {
+      stopped: [503, 'Image editing stopped.'], missing: [503, 'FFmpeg is unavailable. Restore the installed application dependencies.'], slow: [408, 'LUT processing exceeded its time limit. The original is unchanged.'], large: [413, 'The LUT image exceeds 64 MiB.'], failed: [422, 'The LUT could not be applied.', 800] } })).output; };
   async function cleanupScratch(scratch) {
     // The only recursive removal target is a newly created single child of
     // this anchored service folder; never remove a path supplied by requests.
@@ -276,6 +263,6 @@ export async function createImagePostprocessingService({ directory, sharedDirect
     if (route === '/api/image-postprocessing/transform-save' && method === 'POST') return { status: 201, data: await transformSave(body) };
     throw fail(404, 'This image editing action is unavailable.');
   }
-  async function close() { if (closing) return closing; closed = true; closing = (async () => { for (const cancel of processes) cancel(fail(503, 'Image editing stopped.')); await Promise.allSettled([...saving, ...(active ? [new Promise(done => idleResolvers.push(done))] : [])]); db.close(); })(); return closing; }
+  async function close() { if (closing) return closing; closed = true; closing = (async () => { for (const stop of stops) stop(); await Promise.allSettled([...saving, ...(active ? [new Promise(done => idleResolvers.push(done))] : [])]); db.close(); })(); return closing; }
   return { signatures, stampAsset, createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, transformPreview, transformSave, handle, close };
 }

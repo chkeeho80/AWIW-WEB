@@ -6,6 +6,7 @@ import { createLoraSource, forModel } from './create-loras.ts';
 import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { selectBoard } from '../../shared/board-selection.js';
+import { CHARACTER_VIEWS } from '../../shared/canvas-direct-person.js';
 import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
@@ -14,8 +15,6 @@ import type { Ask, Board, BoardFile, BoardRow, Card, Facts, Kind, Settings, Shor
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash';
 const enc = encodeURIComponent;
-/** A character's pictures, the first being the one shown. */
-const VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
 const opaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const FILE_TYPES = /^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/;
 export const takesFile = (file: File) => FILE_TYPES.test(file.type);
@@ -421,7 +420,7 @@ export class DirectorBoards {
     const data = await this.request('/api/character-studio/collection'), rows: (Row | null)[] = data.state?.items || data.collection?.state?.items || [];
     return rows.flatMap(row => {
       if (row?.deletedAt || row?.canvasId && row.canvasId !== this.board?.id) return [];
-      const pictures = VIEWS.flatMap(view => { const picture = row?.references?.[view]; return picture?.approved === true && opaque(picture.assetId) ? [{ assetId: picture.assetId, view }] : []; });
+      const pictures = CHARACTER_VIEWS.flatMap(view => { const picture = row?.references?.[view]; return picture?.approved === true && opaque(picture.assetId) ? [{ assetId: picture.assetId, view }] : []; });
       return opaque(row?.id) && pictures.length ? [{ id: row.id, name: row.name || '', pictures, ...(typeof row.wear === 'string' && row.wear ? { wear: row.wear } : {}) }] : [];
     });
   }

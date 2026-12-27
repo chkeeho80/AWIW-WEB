@@ -40,9 +40,9 @@ export const shortStyles = css`
   .busy { pointer-events: none; } .busy .words, .busy .face { opacity: .7; } .busy .pane::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--c, var(--canvas-accent)) 20%, transparent) 50%, transparent 65%) 0 0 / 260% 100%; animation: pass 2.4s linear infinite; animation-delay: calc(var(--i) * 130ms); }
   .two .words { inset: calc(var(--short) * 32) calc(var(--short) * 14) calc(var(--short) * 44); gap: calc(var(--short) * 6); } .two .no { left: calc(var(--short) * 14); top: calc(var(--short) * 10); } .two .sec { left: calc(var(--short) * 14); bottom: calc(var(--short) * 8); font-size: var(--font-size-short-5); }
 
-  .gap { position: absolute; z-index: var(--layer-canvas-marquee); display: grid; place-items: center; }
-  .gap button { width: max(26px, calc(var(--short) * 34)); height: max(26px, calc(var(--short) * 34)); flex: none; padding: 0; border: 0; border-radius: var(--radius-50pct); background: var(--canvas-accent); color: var(--canvas-on-accent); font-size: var(--font-size-short-lead); line-height: 1; cursor: pointer; opacity: 0; transform: scale(.5); transition: opacity .25s, transform .25s var(--ease-short); }
-  .gap:hover button, .gap button:focus-visible { opacity: 1; transform: none; }
+  .gap { position: absolute; z-index: var(--layer-canvas-marquee); display: grid; place-items: center; pointer-events: none; }
+  .gap button { width: max(26px, calc(var(--short) * 34)); height: max(26px, calc(var(--short) * 34)); flex: none; padding: 0; border: 0; border-radius: var(--radius-50pct); background: var(--canvas-accent); color: var(--canvas-on-accent); font-size: var(--font-size-short-lead); line-height: 1; cursor: pointer; pointer-events: auto; opacity: 0; transform: scale(.5); transition: opacity .25s, transform .25s var(--ease-short); }
+  .stage:has(.grip:hover) .gap button { opacity: .4; transform: scale(.75); } .gap button:is(:hover, :focus-visible) { opacity: 1; transform: none; }
 
   .face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-short-small); background: linear-gradient(160deg, color-mix(in srgb, var(--c) 26%, var(--canvas-card)), var(--canvas-card) 80%); box-shadow: var(--shadow-canvas-line), var(--shadow-canvas-float); transition: box-shadow .3s, transform .4s var(--ease-short), opacity .3s; }
   .material:hover .face, .material.lit .face { color: var(--c); box-shadow: var(--shadow-short-lit); transform: translateY(-4px); }

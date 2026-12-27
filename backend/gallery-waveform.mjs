@@ -1,16 +1,11 @@
+import { mediaToolPath as tool } from './media-tools.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { fail } from './app-error.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 
-const require = createRequire(import.meta.url);
-const tool = name => process.env['AWIW_' + name.toUpperCase() + '_PATH'] || (() => {
-  try { const value = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe'); return typeof value === 'string' ? value : value.path; }
-  catch { return name; }
-})();
 export function waveformBins(value = 96) {
   if (value === undefined) return 96;
   if (!['number', 'string'].includes(typeof value) || String(value).trim() === '' || !Number.isInteger(Number(value)) || Number(value) < 32 || Number(value) > 512)
@@ -42,9 +37,9 @@ export function parseWaveformPeaks(text, duration, bins, frameSeconds = duration
 // costs time, not memory: the decoding run is given processTimeoutMs plus 50 ms per second of audio (decoding runs at well
 // over 100x realtime; estimated, not measured here), the 512 MiB copy limit stays.
 export function createGalleryWaveforms({ scratchDir, validateScratch = async () => {}, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'),
-  spawnProcess = spawn, maxPending = 12, maxCache = 128, inputLimit = 512 * 1024 ** 2, durationLimit = 14400, processTimeoutMs = 30000 } = {}) {
+  spawnProcess, maxPending = 12, maxCache = 128, inputLimit = 512 * 1024 ** 2, durationLimit = 14400, processTimeoutMs = 30000 } = {}) {
   let closed = false, running = null;
-  const queue = [], cache = new Map(), cancellations = new Set();
+  const queue = [], cache = new Map(), stops = new Set();
   const stopped = () => fail(503, 'Waveform preparation is stopped.');
   const aborted = () => fail(499, 'Waveform preparation was canceled.');
   const check = signal => { if (closed) throw stopped(); if (signal?.aborted) throw aborted(); };
@@ -61,24 +56,9 @@ export function createGalleryWaveforms({ scratchDir, validateScratch = async () 
       signal?.addEventListener('abort', job.cancel, { once: true }); queue.push(job); pump();
     });
   }
-  function execute(binary, args, signal, limit, timeoutMs = processTimeoutMs) {
-    check(signal);
-    return new Promise((resolve, reject) => {
-      let child, settled = false, problem = null, length = 0; const chunks = [];
-      const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', cancel); cancellations.delete(stop); error ? reject(error) : resolve(value); };
-      const stop = error => { if (problem) return; problem = error; child?.kill('SIGKILL'); };
-      const cancel = () => stop(aborted());
-      const timer = setTimeout(() => stop(fail(408, 'Audio waveform preparation exceeded its time limit.')), timeoutMs);
-      try { child = spawnProcess(binary, args, { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] }); }
-      catch { finish(fail(503, 'The audio decoder is unavailable.')); return; }
-      cancellations.add(stop); signal?.addEventListener('abort', cancel, { once: true }); if (signal?.aborted) cancel();
-      child.stdout.on('data', chunk => { length += chunk.length; if (length > limit) stop(fail(413, 'The waveform measurement exceeds its output limit.')); else chunks.push(chunk); });
-      // Drain diagnostics but never keep arbitrary decoder text or paths.
-      child.stderr.resume();
-      child.on('error', () => finish(fail(503, 'The audio decoder is unavailable.')));
-      child.on('close', code => finish(problem || (code === 0 ? null : fail(422, 'This audio file could not be decoded.')), Buffer.concat(chunks)));
-    });
-  }
+  const execute = async (binary, args, signal, limit, timeoutMs = processTimeoutMs) => { check(signal); return (await runMedia(binary, args, { signal, stops, limit, timeoutMs, spawnProcess, faults: {
+    // What the decoder itself says may hold paths: it is not passed on.
+    stopped: () => closed ? stopped() : aborted(), missing: [503, 'The audio decoder is unavailable.'], slow: [408, 'Audio waveform preparation exceeded its time limit.'], large: [413, 'The waveform measurement exceeds its output limit.'], failed: [422, 'This audio file could not be decoded.'] } })).output; };
   async function read({ handle, size, revision, assertCurrent = async () => {}, bins: requested = 96, signal } = {}) {
     const bins = waveformBins(requested);
     if (!handle || !Number.isSafeInteger(size) || size < 1) throw fail(422, 'Choose a nonempty registered audio file.');
@@ -122,6 +102,6 @@ export function createGalleryWaveforms({ scratchDir, validateScratch = async () 
       } finally { await output?.close(); await fs.unlink(input).catch(() => {}); }
     }, signal);
   }
-  async function close() { closed = true; cache.clear(); for (const job of queue.splice(0)) { job.signal?.removeEventListener('abort', job.cancel); job.reject(stopped()); } for (const cancel of cancellations) cancel(stopped()); await running; }
+  async function close() { closed = true; cache.clear(); for (const job of queue.splice(0)) { job.signal?.removeEventListener('abort', job.cancel); job.reject(stopped()); } for (const stop of stops) stop(); await running; }
   return { read, close };
 }

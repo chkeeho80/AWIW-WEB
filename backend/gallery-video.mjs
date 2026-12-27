@@ -1,14 +1,13 @@
+import { mediaToolPath } from './media-tools.mjs';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {createRequire} from 'node:module';
-import {spawn} from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import {normalizeGeneration} from './gallery-metadata.mjs';
 import {musicSettingsFromGraph,radioSettingsFromGraph} from './gallery-audio.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { isObject as object } from './plain-values.mjs';
 
-const require=createRequire(import.meta.url);
 const failure=(statusCode,message,extra={})=>Object.assign(new Error(message),{statusCode,...extra});
 const VIDEO_INPUT_LIMIT=32*1024*1024*1024;
 const PIXEL_LIMIT=100000000;
@@ -19,10 +18,6 @@ const POSTER_LIMIT=2*TEXT_LIMIT;
 const clean=value=>String(value||'').replaceAll('\0','').slice(0,256);
 const fraction=value=>{const parts=String(value||'').split('/').map(Number),number=parts.length===2?parts[0]/parts[1]:parts[0];return Number.isFinite(number)&&number>0?number:0;};
 
-function defaultTool(name){
-  if(process.env['AWIW_'+name.toUpperCase()+'_PATH'])return process.env['AWIW_'+name.toUpperCase()+'_PATH'];
-  try{const bundled=require(name==='ffprobe'?'@ffprobe-installer/ffprobe':'ffmpeg-static');return typeof bundled==='string'?bundled:bundled.path||name;}catch{return name;}
-}
 
 // VideoHelperSuite uses a JSON comment, while newer Comfy video savers write
 // prompt/workflow tags directly. Other container tags are technical facts, not
@@ -50,9 +45,9 @@ export function videoGenerationTags(probe){
   return result;
 }
 
-export function createGalleryVideoProcessor({scratchDir,validateScratch=async()=>{},ffmpegPath=defaultTool('ffmpeg'),ffprobePath=defaultTool('ffprobe'),spawnProcess=spawn,maxPending=32,inputLimit=VIDEO_INPUT_LIMIT,pixelLimit=PIXEL_LIMIT,processTimeoutMs=120000,copyTimeoutMs=600000}={}){
+export function createGalleryVideoProcessor({scratchDir,validateScratch=async()=>{},ffmpegPath=mediaToolPath('ffmpeg'),ffprobePath=mediaToolPath('ffprobe'),spawnProcess,maxPending=32,inputLimit=VIDEO_INPUT_LIMIT,pixelLimit=PIXEL_LIMIT,processTimeoutMs=120000,copyTimeoutMs=600000}={}){
   let closed=false,running=null,closing=null;
-  const queue=[],processes=new Set();
+  const queue=[],stops=new Set();
   const stopped=()=>failure(503,'Gallery video preparation was stopped.',{reasonCode:'video-stopped'});
   function assertOpen(){if(closed)throw stopped();}
   function pump(){
@@ -64,26 +59,10 @@ export function createGalleryVideoProcessor({scratchDir,validateScratch=async()=
     if(queue.length+(running?1:0)>=maxPending)return Promise.reject(failure(429,'Video preparation is busy. Try again shortly.'));
     return new Promise((resolve,reject)=>{queue.push({work,resolve,reject});pump();});
   }
-  function execute(tool,args,outputLimit){
-    assertOpen();
-    return new Promise((resolve,reject)=>{
-      let child,settled=false,abortError=null,bytes=0,errorBytes=0;const output=[],errors=[];
-      const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);processes.delete(cancel);error?reject(error):resolve(value);};
-      const cancel=error=>{if(abortError)return;abortError=error;child?.kill('SIGKILL');};
-      const timer=setTimeout(()=>cancel(failure(408,'Video preparation exceeded its time limit. The original file is unchanged.',{reasonCode:'video-process-timeout'})),processTimeoutMs);
-      try{child=spawnProcess(tool,args,{stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true});}
-      catch(error){finish(error);return;}
-      processes.add(cancel);
-      child.stdout.on('data',chunk=>{bytes+=chunk.length;if(bytes>outputLimit)cancel(failure(413,'Video preparation output exceeds its cache limit.',{reasonCode:'video-output-limit'}));else output.push(chunk);});
-      child.stderr.on('data',chunk=>{if(errorBytes>=8192)return;const part=chunk.subarray(0,8192-errorBytes);errors.push(part);errorBytes+=part.length;});
-      child.on('error',error=>finish(error.code==='ENOENT'?failure(503,'The video decoder is unavailable. Reinstall AWIW dependencies or configure FFmpeg and FFprobe.',{reasonCode:'video-tool-unavailable'}):error));
-      child.on('close',code=>{
-        if(abortError){finish(abortError);return;}
-        if(code!==0){const detail=Buffer.concat(errors).toString('utf8').trim().slice(-1600);finish(failure(422,'The video could not be decoded.'+(detail?' '+detail:''),{reasonCode:'video-decode-failed'}));return;}
-        finish(null,Buffer.concat(output));
-      });
-    });
-  }
+  const execute=async(tool,args,outputLimit)=>{assertOpen();return(await runMedia(tool,args,{stops,limit:outputLimit,timeoutMs:processTimeoutMs,spawnProcess,faults:{
+    stopped,missing:()=>failure(503,'The video decoder is unavailable. Reinstall AWIW dependencies or configure FFmpeg and FFprobe.',{reasonCode:'video-tool-unavailable'}),
+    slow:()=>failure(408,'Video preparation exceeded its time limit. The original file is unchanged.',{reasonCode:'video-process-timeout'}),large:()=>failure(413,'Video preparation output exceeds its cache limit.',{reasonCode:'video-output-limit'}),
+    failed:text=>failure(422,('The video could not be decoded. '+text.trim().slice(-1600)).trim(),{reasonCode:'video-decode-failed'})}})).output;};
   async function staged({handle,size,assertCurrent=async()=>{}},work){
     assertOpen();
     if(!Number.isSafeInteger(size)||size<1)throw failure(422,'The video is empty or has an invalid size.',{reasonCode:'video-decode-failed'});
@@ -155,7 +134,7 @@ export function createGalleryVideoProcessor({scratchDir,validateScratch=async()=
   function close(){
     if(closing)return closing;closed=true;
     for(const job of queue.splice(0))job.reject(stopped());
-    for(const cancel of processes)cancel(stopped());
+    for(const stop of stops)stop();
     closing=(async()=>{await running;})();return closing;
   }
   return{read,readAudio,thumbnail,close};

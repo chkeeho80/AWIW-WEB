@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import {createRequire} from 'node:module';
 import {normalizeVideoColorTransform} from './comfy-video-color-transform.mjs';
 import { fail as appFail } from './app-error.mjs';
@@ -37,16 +37,10 @@ export function fitVideoColorMatch(source,reference,{strength=1}={}){
     warnings:['This is a measured fixed RGB proposal, not a verified seamless match. Preview the encoded result and inspect skin, sky, clothing and the whole shot.','Use neighboring shots of the same scene and composition. Intentional lighting or different content can make pixel comparisons misleading.']};
 }
 
-function decodedFrame(filename,time,width,height,{ffmpegPath,signal}){
-  return new Promise((resolve,reject)=>{const args=['-hide_banner','-loglevel','error','-nostdin','-protocol_whitelist','file,pipe','-ss',String(time),'-i',filename,'-map','0:v:0','-frames:v','1','-vf',`scale=${width}:${height}:flags=area`,'-f','rawvideo','-pix_fmt','rgb24','pipe:1'];
-    const child=spawn(ffmpegPath,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});let chunks=[],length=0,err='',done=false;
-    const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);error?reject(error):resolve(value);};
-    const abort=()=>{child.kill();finish(Object.assign(new Error('Color matching canceled.'),{name:'AbortError'}));};
-    const timer=setTimeout(()=>{child.kill();finish(fail('The color sample took too long.',504));},30000);
-    child.stdout.on('data',b=>{length+=b.length;if(length>width*height*3){child.kill();finish(fail('Unexpected color sample size.'));}else chunks.push(b);});child.stderr.on('data',b=>{err=(err+b.toString()).slice(-2048);});child.on('error',e=>finish(e));
-    child.on('close',code=>code===0&&length===width*height*3?finish(null,Buffer.concat(chunks)):finish(fail('Could not decode the selected color sample'+(err?' ('+err.slice(-300)+')':''),422)));
-    if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
-  });
+async function decodedFrame(filename,time,width,height,{ffmpegPath,signal}){
+  const args=['-hide_banner','-loglevel','error','-nostdin','-protocol_whitelist','file,pipe','-ss',String(time),'-i',filename,'-map','0:v:0','-frames:v','1','-vf',`scale=${width}:${height}:flags=area`,'-f','rawvideo','-pix_fmt','rgb24','pipe:1'],size=width*height*3;
+  const {output}=await runMedia(ffmpegPath,args,{signal,limit:size,timeoutMs:30000,faults:{slow:[504,'The color sample took too long.'],large:[400,'Unexpected color sample size.'],failed:[422,'Could not decode the selected color sample.',300]}});
+  if(output.length!==size)throw fail('Could not decode the selected color sample.',422);return output;
 }
 
 export async function matchVideoColor(body,{resolveSource,signal,ffmpegPath=require('ffmpeg-static')}={}){

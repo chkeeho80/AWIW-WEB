@@ -1,5 +1,6 @@
 import { choiceNames } from '../shared/model-choice.js';
 import * as z from 'zod/v4';
+import { CHARACTER_VIEWS } from '../shared/canvas-direct-person.js';
 import { MV_RATIOS, SONG_CUTS, SORTS } from '../shared/canvas-mv.js';
 import { CUT, MATERIAL_KINDS, MOST, STORIES } from '../shared/canvas-short.js';
 import { readonlyHints } from './tool-support.mjs';
@@ -15,8 +16,6 @@ const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const root = '/api/canvas/boards', route = boardId => `${root}/${encodeURIComponent(boardId)}`;
 const recover = ' After an uncertain reply, read the canvas with awiw_canvas_board_get before doing anything else: the step may already have been taken. Never repeat a step or a making request blindly.';
-// Every reference view the Character owner keeps (its seven identity views, the two body views, and the old three-quarter ones).
-const VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
 const name = z.union([id, z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/)]);
 // The steps a canvas takes are told in backend/canvas-direct-steps.mjs.
 const part = z.strictObject({ card: name, as: z.string().max(12).optional(), use: z.tuple([z.number().min(0), z.number().min(0)]).optional(), seam: z.enum(['j', 'l']).optional(), mute: z.boolean().optional() });
@@ -36,7 +35,7 @@ const GUIDE = [
 
 // The characters a canvas can hold: those of Character Studio that have approved pictures.
 export const canvasCharacterList = data => (data?.state?.items || []).filter(item => item && typeof item === 'object' && typeof item.id === 'string' && !item.deletedAt).map(item => ({ characterId: item.id, name: item.name || '', ...(item.canvasId ? { canvasId: item.canvasId } : {}),
-  pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && typeof row.assetId === 'string').map(row => ({ assetId: row.assetId, view: row.view })),
+  pictures: CHARACTER_VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && typeof row.assetId === 'string').map(row => ({ assetId: row.assetId, view: row.view })),
   ...(typeof item.voiceId === 'string' && item.voiceId ? { voiceId: item.voiceId } : {}), ...(item.voice?.savedAt ? { ownVoice: true } : {}) })).filter(item => item.pictures.length);
 
 export function createAppCanvasTools(http) {

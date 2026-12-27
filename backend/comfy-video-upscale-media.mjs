@@ -1,10 +1,9 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { mediaToolPath as tool } from './media-tools.mjs';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { VIDEO_UPSCALE_LIMITS, videoUpscaleStreams, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
-import { watchFfmpeg, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 import { fileSignatureMs as stamp } from './file-paths.mjs';
 
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
@@ -16,39 +15,17 @@ const inputOptions = ['-max_alloc', '268435456', '-protocol_whitelist', 'file,pi
 
 // The timeline service owns durable exports and original audio. This hook owns
 // only a bounded silent video pipeline inside that service's private scratch.
-export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess = spawn,
-  processTimeoutMs = 600000, stallTimeoutMs = FFMPEG_STALL_MS, maxScratchBytes = 16 * 1024 ** 3, maxWorkingBytes = VIDEO_UPSCALE_LIMITS.maxWorkingBytes, freeReserveBytes = 256 * 1024 ** 2,
+export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess,
+  processTimeoutMs = 600000, stallTimeoutMs, maxScratchBytes = 16 * 1024 ** 3, maxWorkingBytes = VIDEO_UPSCALE_LIMITS.maxWorkingBytes, freeReserveBytes = 256 * 1024 ** 2,
   readFreeBytes = async directory => { const stat = await fs.statfs(directory); return Number(stat.bavail) * Number(stat.bsize); } } = {}) {
   if (typeof processWindow !== 'function') throw fail(500, 'Video upscaling requires a native window processor.');
   const pending = new Set(); let closed = false, closing;
   const canceled = () => fail(closed ? 503 : 499, closed ? 'Video upscaling is shutting down.' : 'Video upscaling was canceled.');
   const check = signal => { if (closed || signal?.aborted) throw canceled(); };
   // seconds: the length of video an FFmpeg run writes; its time limit grows with it and a stall stops it (ffmpeg-watch.mjs).
-  function execute(binary, args, signal, limit = 2 * 1024 * 1024, seconds = 0) {
-    check(signal);
-    return new Promise((resolve, reject) => {
-      let child, finished = false, failure, size = 0, errorSize = 0;
-      const chunks = [], errors = [];
-      const finish = (error, output) => { if (finished) return; finished = true; watch.clear(); signal.removeEventListener('abort', abort); error ? reject(error) : resolve(output); };
-      const stop = error => { failure ||= error; child?.kill('SIGKILL'); };
-      const abort = () => stop(canceled());
-      const keep = data => { if (errorSize >= 8192 || !data.length) return; const part = data.subarray(0, 8192 - errorSize); errors.push(part); errorSize += part.length; };
-      const watch = watchFfmpeg({ args, seconds, baseMs: processTimeoutMs, stallMs: stallTimeoutMs,
-        onTimeout: () => stop(fail(408, 'Video upscale media processing exceeded its time limit.')), onStall: () => stop(fail(408, 'Video processing stopped making progress for two minutes, so it was stopped.')) });
-      signal.addEventListener('abort', abort, { once: true });
-      try { child = spawnProcess(binary, watch.args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
-      catch (error) { finish(error); return; }
-      child.stdout.on('data', data => { size += data.length; if (size > limit) stop(fail(413, 'Video metadata exceeded its limit.')); else chunks.push(data); });
-      child.stderr.on('data', data => keep(watch.text(data)));
-      child.on('error', error => finish(error.code === 'ENOENT' ? fail(503, 'FFmpeg or FFprobe is unavailable.') : error));
-      child.on('close', code => {
-        keep(watch.flush());
-        if (failure) return finish(failure);
-        if (code !== 0) return finish(fail(422, 'Video upscale media could not be processed. ' + Buffer.concat(errors).toString('utf8').trim().slice(-1200)));
-        finish(null, Buffer.concat(chunks));
-      });
-    });
-  }
+  const execute = async (binary, args, signal, limit = 2 * 1024 * 1024, seconds = 0) => (await runMedia(binary, args, { signal, limit, timeoutMs: processTimeoutMs, stallMs: stallTimeoutMs, seconds, spawnProcess, faults: {
+    stopped: canceled, missing: [503, 'FFmpeg or FFprobe is unavailable.'], slow: [408, 'Video upscale media processing exceeded its time limit.'],
+    still: [408, 'Video processing stopped making progress for two minutes, so it was stopped.'], large: [413, 'Video metadata exceeded its limit.'], failed: [422, 'Video upscale media could not be processed.', 1200] } })).output;
   async function file(filename, signal, maxBytes = 32 * 1024 ** 3, assertCurrent) {
     check(signal);
     if (typeof filename !== 'string' || !path.isAbsolute(filename)) throw fail(409, 'The upscale video is not available as a local file.');

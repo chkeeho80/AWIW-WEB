@@ -1,5 +1,6 @@
 // Cards a person makes by hand on a canvas: what the card shows is what is made. The values are those of the Create screens and go
 // to the same services; nothing is added, changed, chosen or made again that the card does not say.
+import { isObject as plain } from './plain-values.mjs';
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
 import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
@@ -111,7 +112,6 @@ export async function videoBody(plan, source) {
 }
 
 // --- what a canvas keeps for such cards -----------------------------------------------------------------------------------
-const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const text = (value, most) => typeof value === 'string' ? value.slice(0, most) : '';
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 // How softly a mended part runs into the picture around it, in pixels.

@@ -22,9 +22,7 @@ export class CanvasGroups extends DeskPart {
     .folded .name { color: var(--canvas-ink); font-size: var(--font-size-14); }
     .count { margin-right: auto; color: var(--canvas-soft); }
   `];
-  #leaveMoves?: () => void;
-  connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.requestUpdate()); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#leaveMoves?.(); }
+  protected boardMoved() { this.requestUpdate(); }
   rename(id: string) { this.naming = id; void this.updateComplete.then(() => { const field = this.renderRoot.querySelector<HTMLInputElement>('input.name'); field?.focus(); field?.select(); }); }
 
   #name(group: Group) {

@@ -1,12 +1,11 @@
 // A video cut to a song (shared/canvas-mv.js), the parts of it a short does not have: the songs to choose from, the cuts written to
 // the clock of the chosen one, and the cards they become. Choosing faces, making one after another and looking at what was made
 // are a short's own (canvas-short.mjs).
-import { cutTitle, cutWords, materialWords, MATERIAL_SHAPES, usedMaterials } from '../shared/canvas-short.js';
+import { cutTitle, cutWords, materialOps, usedMaterials } from '../shared/canvas-short.js';
 import { FPS, cutFrames, lengthOfSpan, linesIn, SONG_CUT, songSpots, timed } from '../shared/canvas-mv.js';
 import { SONG_STRETCH } from '../shared/canvas-direct.js';
 import { analyzeSong } from './song-analysis.mjs';
-import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
-import { readFile } from 'node:fs/promises';
+import { probeClip, runFfmpeg, soundSamples } from './director-canvas-join.mjs';
 
 const text = (value, most) => typeof value === 'string' ? value.trim().slice(0, most) : '', list = value => Array.isArray(value) ? value : [];
 export const SONGS = 3;
@@ -79,7 +78,7 @@ export const askedSeconds = cut => Math.min(SONG_STRETCH, Math.max(SHORTEST, Mat
 /** The steps that lay a plan out. `dances`: the stretch of the dance video each dance cut follows, by the id of the cut, as a file of the canvas. */
 export function songOps(plan, { there, dances = {} }) {
   const used = usedMaterials(plan), of = id => used.find(row => row.id === id), ref = row => there(row) ? row.card : 'm_' + row.id, spots = songSpots(plan, used);
-  const ops = used.filter(row => !there(row)).map(row => ({ op: 'add', ref: ref(row), title: row.name, ...(row.kind === 'person' ? { kind: 'person', values: { prompt: materialWords(row) } } : { kind: 'image', values: { prompt: materialWords(row), shape: MATERIAL_SHAPES[row.kind] } }) }));
+  const ops = materialOps(used.filter(row => !there(row)));
   const rows = timed(plan.cuts, plan.span);
   for (const [at, { cut, from }] of rows.entries()) {
     const seen = cut.uses.map(of).filter(row => row.kind !== 'dance'), dance = cut.sort === 'dance' && dances[cut.id];
@@ -99,13 +98,13 @@ export function songOps(plan, { there, dances = {} }) {
 export function paceOf(songBpm, danceBpm) { if (!(songBpm > 0 && danceBpm > 0)) return 1; let pace = songBpm / danceBpm; while (pace > 1.42) pace /= 2; while (pace < .71) pace *= 2; return pace > .8 && pace < 1.25 ? Math.round(pace * 1000) / 1000 : 1; }
 /** Cuts the stretches of a dance video its cuts follow, one after another, each from a bar of the dance on. `use`: the frames of it the person chose. `keep` takes a finished file and says its id. */
 export async function danceStretches({ ffmpegPath, input, folder, cuts, bpm, keep, use, signal }) {
-  const { seconds: whole, fps } = await probeClip(ffmpegPath, input, { signal }), [first, seconds] = use ? use.map(frame => Math.min(whole, frame / (fps || FPS))) : [0, whole]; let beat = null;
-  try { const pcm = folder + '/dance.f32'; await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal }); const bytes = await readFile(pcm), found = analyzeSong(new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + Math.floor(bytes.length / 4) * 4)), 11025, { duration: whole }); if (found.downbeats?.length) beat = found; }
+  const { seconds: whole, fps } = await probeClip(ffmpegPath, input, { signal }), [first, seconds] = use ? use.map(frame => Math.min(whole, frame / fps)) : [0, whole]; let beat = null;
+  try { const found = analyzeSong(await soundSamples(ffmpegPath, input, 11025, { signal }), 11025, { duration: whole }); if (found.downbeats?.length) beat = found; }
   catch (error) { signal?.throwIfAborted(); /* (a video without a sound is followed as fast as it is) */ }
   const pace = paceOf(bpm, beat?.bpm), bars = (beat?.downbeats || []).filter(bar => bar >= first && bar < seconds), begin = use ? first : bars[0] ?? 0, made = {}; let at = begin;
   for (const [n, cut] of cuts.entries()) {
     const long = askedSeconds(cut), need = Math.min(seconds - first, long * pace); if (at + need > seconds + .05) at = Math.min(begin, Math.max(first, seconds - need));
-    const out = `${folder}/dance-${n}.mp4`; await runFfmpeg(ffmpegPath, ['-y', '-ss', String(at), '-i', input, '-t', String(need / pace), '-an', '-vf', `setpts=PTS/${pace},fps=${FPS}`, '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', out], { signal });
+    const out = `${folder}/dance-${n}.mp4`; await runFfmpeg(ffmpegPath, ['-ss', String(at), '-i', input, '-t', String(need / pace), '-an', '-vf', `setpts=PTS/${pace},fps=${FPS}`, '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', out], { signal });
     made[cut.id] = await keep(out); const next = at + cutFrames(cut) / FPS * pace; at = bars.reduce((best, bar) => Math.abs(bar - next) < Math.abs(best - next) ? bar : best, next + 99); if (at > seconds) at = next;
   }
   return made;

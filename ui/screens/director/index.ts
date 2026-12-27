@@ -5,10 +5,11 @@ import { keyed } from 'lit/directives/keyed.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Kind } from '../../data/director-types.ts';
 import { base, deepFocus, motionReduced } from '../../parts/base.ts';
-import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
+import { readUiScale } from '../../../shared/ui-rect.js';
 import { libraryPicker } from './bringing.ts';
 import { startingCard, unitOf } from './direct.ts';
 import { DirectCard } from './direct-card.ts';
+import { pointOn } from './hand.ts';
 import { OpenCard } from './open-card.ts';
 import { Desk } from './desk.ts';
 import type { DeskOptions, From } from './desk.ts';
@@ -154,8 +155,7 @@ class DirectorCanvas extends LitElement {
   }
 
   // --- the hands -----------------------------------------------------------
-  #at(event: { clientX: number; clientY: number }): Point { const { left, top } = logicalRect(this), scale = readUiScale(window); return [event.clientX / scale - left, event.clientY / scale - top]; }
-  #toCanvas(event: { clientX: number; clientY: number }) { return this.desk.surface.toCanvas(this.#at(event)); }
+  #toCanvas(event: { clientX: number; clientY: number }) { return this.desk.surface.toCanvas(pointOn(this, event)); }
   /** What a press landed on, looking into the pieces. */
   #under(event: Event) {
     const path = event.composedPath().filter((row): row is HTMLElement => row instanceof Element), find = (what: string) => path.find(row => row.matches(what));
@@ -182,7 +182,7 @@ class DirectorCanvas extends LitElement {
       if (!row || find(`button, ${FIELDS}`)) return desk.paint();
       desk.pick(desk.view.cards(row.nodeIds).map(item => item.id)); this.#drag = moving();
     } else {
-      this.#drag = event.shiftKey ? { kind: 'marquee', start, from: this.#at(event), to: this.#at(event), moved: false } : { kind: 'pan', start, view: { ...desk.surface.view }, moved: false };
+      this.#drag = event.shiftKey ? { kind: 'marquee', start, from: pointOn(this, event), to: pointOn(this, event), moved: false } : { kind: 'pan', start, view: { ...desk.surface.view }, moved: false };
       desk.paint();
     }
   }
@@ -201,7 +201,7 @@ class DirectorCanvas extends LitElement {
     if (drag.kind === 'pan') surface.look(drag.view.x + dx, drag.view.y + dy);
     else {
       if (drag.kind === 'move') for (const card of desk.view.cards(drag.origin.keys())) { const [x, y] = drag.origin.get(card.id)!; card.x = Math.round(x + dx / surface.view.k); card.y = Math.round(y + dy / surface.view.k); }
-      else if (drag.kind === 'wire') { drag.at = this.#toCanvas(event); drag.near = this.#nearest(drag); } else drag.to = this.#at(event);
+      else if (drag.kind === 'wire') { drag.at = this.#toCanvas(event); drag.near = this.#nearest(drag); } else drag.to = pointOn(this, event);
       desk.shift();
     }
   };
@@ -240,7 +240,7 @@ class DirectorCanvas extends LitElement {
   #lit(id: string) { const card = this.desk.view.card(id); return card ? `;--lit:${this.desk.strands.of(this.desk, card).lit}` : ''; }
   /** A press on a card's + asks what to add next to it; a line let go on empty ground asks what to put there. */
   #wired(drag: Drawing & { moved: boolean }, event: PointerEvent) {
-    const { desk } = this, [x, y] = this.#at(event), out = drag.side === 'out', from: From = { id: drag.from, side: drag.side };
+    const { desk } = this, [x, y] = pointOn(this, event), out = drag.side === 'out', from: From = { id: drag.from, side: drag.side };
     if (!drag.moved) return desk.openMenu([x, y], null, from);
     const other = drag.near || (this.renderRoot as ShadowRoot).elementsFromPoint(event.clientX, event.clientY).find(isCard)?.card.id;
     if (!other) return desk.openMenu([x, y], [drag.at[0] - (out ? 0 : WIDTH.image), drag.at[1] - 120], from);
@@ -252,11 +252,11 @@ class DirectorCanvas extends LitElement {
     const { desk } = this, { find, card, wire, group } = this.#under(event);
     if (!desk.board || find(`button, ${FIELDS}`)) return;
     if (group && find('[data-group-name]')) return this.renderRoot.querySelector<CanvasGroups>('awiw-canvas-groups')!.rename(group);
-    if (!card && !wire) desk.openMenu(this.#at(event), this.#toCanvas(event));
+    if (!card && !wire) desk.openMenu(pointOn(this, event), this.#toCanvas(event));
   }
   #wheel = (event: WheelEvent) => {
     if (this.#under(event).find('textarea')) return;
-    event.preventDefault(); this.desk.surface.zoomAt(Math.exp(-event.deltaY * .0015), this.#at(event));
+    event.preventDefault(); this.desk.surface.zoomAt(Math.exp(-event.deltaY * .0015), pointOn(this, event));
   };
   /** Keys that belong to the board. (What is open over it takes its own first.) */
   #keys = (event: KeyboardEvent) => {

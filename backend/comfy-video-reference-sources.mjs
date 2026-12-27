@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { mediaToolPath as tool } from './media-tools.mjs';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { fail } from './app-error.mjs';
 import { writeSharedFile } from './shared-files.mjs';
 export const VIDEO_REFERENCE_MAX_BYTES = 64 * 1024 ** 2;
@@ -14,17 +14,8 @@ const ID = /^video_ref_[a-f0-9-]{36}$/;
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(value);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
-function execute(binary, args) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const chunks = []; let total = 0, diagnostic = '', failure;
-    const timer = setTimeout(() => { failure = fail(504, 'Reference media preparation timed out.'); child.kill(); }, 120000);
-    child.stdout.on('data', chunk => { total += chunk.length; if (total > 1024 * 1024) { failure = fail(413, 'Reference inspection exceeded its result limit.'); child.kill(); } else chunks.push(chunk); });
-    child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk.toString()).slice(-2048); });
-    child.once('error', error => { clearTimeout(timer); reject(error); });
-    child.once('close', code => { clearTimeout(timer); if (failure || code !== 0) reject(failure ?? fail(422, `The reference media could not be decoded (${code}). ${diagnostic.slice(-300)}`)); else resolve(Buffer.concat(chunks)); });
-  });
-}
+const execute = async (binary, args) => (await runMedia(binary, args, { limit: 1024 * 1024, timeoutMs: 120000, faults: {
+  slow: [504, 'Reference media preparation timed out.'], large: [413, 'Reference inspection exceeded its result limit.'], failed: [422, 'The reference media could not be decoded.', 300] } })).output;
 export const isVideoMediaReference = id => typeof id === 'string' && ID.test(id);
 
 // Only copied, verified bytes enter this private store. Original Gallery files

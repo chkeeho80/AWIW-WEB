@@ -1,5 +1,6 @@
 // The steps an AI takes on a canvas whose cards are made by hand: the same cards, values, wires and ticks a person's hand puts there,
 // and what the canvas looks like in words. Taken by the canvas's own AI and by the MCP tools alike.
+import { isObject as plain } from './plain-values.mjs';
 import { chosenTake, cleanUse } from './canvas-direct.mjs';
 import { CARE, changeRole, DIRECT_ROLES, inputKey, kindOf, rolesFor, wireRole } from '../shared/canvas-direct.js';
 import { CAPTIONS } from '../shared/canvas-direct-join.js';
@@ -7,7 +8,7 @@ import { KEYS, METERS, SONG_MODELS, SPEECH, SUNG } from '../shared/canvas-direct
 import { choiceSettings, DIRECT_KINDS, LONG, MOST_LORAS, shapeOf, SHAPES, sizeFor, startingCard } from '../shared/canvas-direct-start.js';
 import { findChoice } from '../shared/model-choice.js';
 
-const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), ID = /^[A-Za-z0-9_-]{1,160}$/, WIDTH = { image: 320, video: 360, audio: 320, character: 300 };
+const ID = /^[A-Za-z0-9_-]{1,160}$/, WIDTH = { image: 320, video: 360, audio: 320, character: 300 };
 const words = most => value => typeof value === 'string' ? value.slice(0, most) : undefined, one = list => value => list.includes(String(value)) ? String(value) : undefined, yes = value => typeof value === 'boolean' ? value : undefined;
 const number = (least, most, round = true) => value => Number.isFinite(value) ? Math.min(most, Math.max(least, round ? Math.round(value) : value)) : undefined;
 const loras = value => Array.isArray(value) ? value.filter(row => typeof row?.name === 'string' && row.name).slice(0, MOST_LORAS).map(row => { const strength = number(-4, 4, false)(row.strength) ?? 1; return { name: row.name, strengthModel: strength, strengthClip: strength }; }) : undefined;

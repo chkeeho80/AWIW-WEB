@@ -1,3 +1,4 @@
+import { sniffMedia } from './civitai-media.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -6,11 +7,7 @@ import { assertUpdatesActive, updateResponse, updateBytes, waitForUpdate } from 
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const MAXIMUM = 16 * 1024 * 1024;
-const mimeOf = bytes => bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'image/png'
-  : bytes[0] === 255 && bytes[1] === 216 ? 'image/jpeg'
-  : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp'
-  : /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6)) ? 'image/gif'
-  : bytes.toString('ascii', 4, 12) === 'ftypavif' ? 'image/avif' : null;
+const mimeOf = bytes => { const mime = sniffMedia(bytes); return mime?.startsWith('image/') ? mime : null; };
 
 export async function createUpdatesMedia({ db, mediaDir, fetchImpl, signal }) {
   const anchor = await fs.lstat(mediaDir, { bigint: true }), cacheRoot = await fs.realpath(mediaDir), tasks = new Map();

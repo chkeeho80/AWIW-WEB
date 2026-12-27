@@ -7,6 +7,7 @@ import { aiName } from '../../data/director-ai.ts';
 import { assetUrl } from '../../data/director-board.ts';
 import type { Ask, Size } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
+import { sends } from './hand.ts';
 import { askStyles, doingOf, etaOf, leaveOf } from './asking.ts';
 import { ICON } from './icons.ts';
 import { deskStyles, Floating, panelStyles } from './part.ts';
@@ -79,7 +80,7 @@ class CanvasTalkBox extends Floating {
   #send = () => this.desk.go(this.desk.talk.send());
   #keys = (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); this.#close(); }
-    else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); this.#send(); }
+    else if (sends(event)) { event.preventDefault(); this.#send(); }
   };
 
   /** What the app itself wrote down of a request: each card as it stands now, and what was not taken. */

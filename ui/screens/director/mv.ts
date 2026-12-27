@@ -4,18 +4,17 @@ import { css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Short, ShortCut, ShortMaterial, Song } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
-import { readUiScale } from '../../../shared/ui-rect.js';
 import { usedMaterials } from '../../../shared/canvas-short.js';
 import { PART, WHOLE_FROM, beatsOf, freeNear, freePoints, lineAt, linesIn, moveEnd, partCut, timed, withoutCut } from '../../../shared/canvas-mv.js';
 import '../../parts/word-menu/word-menu.ts';
-import { LEFT, SORTS, TONE, WIDE, clock, drawWave, howLong, loudIn, loudOf, materialSpots, pageOf, partName, sortOf, sung } from './mv-rules.ts';
+import { LEFT, SORTS, TONE, WIDE, clock, drawWave, howLong, loudIn, loudOf, materialSpots, partName, sortOf, sung } from './mv-rules.ts';
 import type { Sort } from './mv-rules.ts';
 import { deskStyles } from './part.ts';
+import { pageOf, penOn, sizeOf } from './pen.ts';
 import { soundOf } from './reel.ts';
 import type { Heard } from './reel.ts';
 import { PlanPart } from './short-plan.ts';
-import { words } from './short.ts';
-import { weight } from './short-rules.ts';
+import { weight, words } from './short-rules.ts';
 import { shortStyles } from './short-styles.ts';
 import './since.ts';
 
@@ -72,8 +71,7 @@ export class CanvasMv extends PlanPart {
   #leaveSong?: () => void;
   constructor() { super(); this.seen = 0; this.now = ''; }
   connectedCallback() {
-    super.connectedCallback(); this.#leaveSong = this.desk.songs.follow(() => this.#tick()); const { signal } = this.events!;
-    window.addEventListener('pointermove', this.#move, { signal }); window.addEventListener('pointerup', this.#up, { signal }); window.addEventListener('pointercancel', this.#up, { signal });
+    super.connectedCallback(); this.#leaveSong = this.desk.songs.follow(() => this.#tick());
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#leaveSong?.(); this.#hush(); }
   protected get still() { return super.still || Boolean(this.short?.laid); }
@@ -111,27 +109,27 @@ export class CanvasMv extends PlanPart {
   key(event: KeyboardEvent) { const at = event.composedPath()[0]; if (event.key === ' ' && !(at instanceof HTMLElement && (at.isContentEditable || at.matches('button, awiw-word-menu')))) { event.preventDefault(); this.hear(); } else super.key(event); }
 
   // --- the hands -----------------------------------------------------------
-  get #page() { const { surface } = this.desk; return pageOf(surface.width, surface.height); }
+  get #page() { return pageOf(this.desk.surface); }
   /** The second of the song a press is at, of the stretch the page shows. */
   #second(event: PointerEvent) { const { u, ox } = this.#page, { from, to } = this.#view; return from + ((this.pointOf(event)[0] - ox) / u - LEFT) / WIDE * (to - from); }
   #grab(event: PointerEvent, id: string) { if (event.button || this.still) return; event.preventDefault(); event.stopPropagation(); this.#hold = { id, cuts: this.short!.cuts, moved: false }; }
   #slide(event: PointerEvent) { if (event.button || !this.short!.whole) return; this.#sliding = true; this.#lens(event); }
   #lens(event: PointerEvent) { const { u, ox } = this.#page, { span } = this.short!; this.seen = Math.max(span!.from, Math.min(span!.to - PART, ((this.pointOf(event)[0] - ox) / u - LEFT) / WIDE * this.#song!.seconds - PART / 2)); }
-  #move = (event: PointerEvent) => {
-    if (this.#sliding) return event.pointerType === 'mouse' && !event.buttons ? this.#up() : this.#lens(event);
-    const hold = this.#hold; if (!hold) return; if (event.pointerType === 'mouse' && !event.buttons) return this.#up();
-    const at = this.#second(event), beat = (beatsOf(this.#song) as number[]).reduce((best, row) => Math.abs(row - at) < Math.abs(best - at) ? row : best, at + .5), cuts = moveEnd(hold.cuts, hold.id, Math.abs(beat - at) < .5 ? beat : at, this.short!.span!);
+  protected get carrying() { return Boolean(this.#hold || this.#sliding); }
+  protected carry(event: PointerEvent) {
+    if (this.#sliding) return this.#lens(event);
+    const hold = this.#hold!, at = this.#second(event), beat = (beatsOf(this.#song) as number[]).reduce((best, row) => Math.abs(row - at) < Math.abs(best - at) ? row : best, at + .5), cuts = moveEnd(hold.cuts, hold.id, Math.abs(beat - at) < .5 ? beat : at, this.short!.span!);
     if (!hold.moved) { hold.moved = true; this.keep(); }
     this.short!.cuts = cuts; this.requestUpdate();
-  };
-  #up = () => {
+  }
+  protected letGo() {
     if (this.#sliding) { this.#sliding = false; this.requestUpdate(); }
     const hold = this.#hold; if (!hold) return; this.#hold = null; if (!hold.moved) return;
     // (No line is cut through: an end let go inside one goes to the nearest place that leaves it whole.)
     const { short } = this, rows = this.#cuts, at = rows.findIndex(row => row.cut.id === hold.id), [one, next] = [rows[at], rows[at + 1]];
     if (one && next && lineAt(this.#song, one.to)) { const free = freeNear(freePoints(this.#song, short!.span!), one.to, one.from, next.to); short!.cuts = free === undefined ? hold.cuts : moveEnd(short!.cuts, hold.id, free, short!.span!); }
     this.desk.boards.touchPlan(); this.requestUpdate();
-  };
+  }
 
   // --- changing the plan ---------------------------------------------------
   #become(id: string, sort: Sort) {
@@ -152,9 +150,8 @@ export class CanvasMv extends PlanPart {
   // --- what is drawn -------------------------------------------------------
   /** The song: whole along the top, and under the cuts as each of them has it. */
   #draw() {
-    const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('canvas.song'), sharp = Math.min(2, devicePixelRatio * readUiScale(window)), width = Math.round(this.clientWidth * sharp), height = Math.round(this.clientHeight * sharp); if (!canvas || !width || !height) return;
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const pen = canvas.getContext('2d')!, { u, ox, oy } = this.#page, song = this.#song, own = getComputedStyle(this), tone = (name: string) => own.getPropertyValue(name).trim(); pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, width, height);
+    const pen = penOn(this.renderRoot.querySelector<HTMLCanvasElement>('canvas.song'), sizeOf(this)); if (!pen) return;
+    const { u, ox, oy } = this.#page, song = this.#song, own = getComputedStyle(this), tone = (name: string) => own.getPropertyValue(name).trim();
     const whole = song?.wave ? { wave: song.wave, seconds: song.seconds } : this.#heard && { wave: this.#heard.peaks, seconds: this.#heard.seconds }, x = ox + LEFT * u, w = WIDE * u; if (!whole) return;
     const loud = loudOf(whole), strip: [number, number, number, number] = [x, oy + STRIP * u, w, STRIP_HIGH * u], { span } = this.short!; pen.fillStyle = tone('--canvas-soft'); pen.globalAlpha = .42; drawWave(pen, loud, strip, 0, whole.seconds);
     if (!song || !span) return; pen.globalAlpha = 1; pen.save(); pen.beginPath(); pen.rect(x + span.from / whole.seconds * w, strip[1] - 9 * u, (span.to - span.from) / whole.seconds * w, strip[3] + 18 * u); pen.clip(); pen.fillStyle = tone('--canvas-sing'); drawWave(pen, loud, strip, 0, whole.seconds); pen.restore();
@@ -164,21 +161,21 @@ export class CanvasMv extends PlanPart {
     pen.fillStyle = tone('--canvas-white'); pen.globalAlpha = this.#hold ? .75 : .28; for (const bar of song.bars || []) if (bar >= view.from && bar <= view.to) pen.fillRect(at(bar), top + 40 * u, 1.5, 16 * u); pen.globalAlpha = 1;
   }
   #cut(row: Timed, no: number) {
-    const { cut, from, to } = row, { u } = this.#page, view = this.#view, scale = WIDE * u / (view.to - view.from), short = this.short!, sort = sortOf(cut), over = this.pointed, one = (item: ShortCut) => item.id === cut.id, pulling = this.#hold?.id === cut.id, w = (to - from) * scale;
-    const card = short.cards?.[cut.id] ? this.desk.view.card(short.cards[cut.id]) : undefined, shown = card && this.desk.media(card), note = card && short.notes?.[card.id]?.why, busy = this.writing && !short.laid || card && this.desk.view.working(card), known = short.materials.some(item => item.id === over);
+    const { cut, from, to } = row, { u } = this.#page, view = this.#view, scale = WIDE * u / (view.to - view.from), short = this.short!, sort = sortOf(cut), one = (item: ShortCut) => item.id === cut.id, pulling = this.#hold?.id === cut.id, w = (to - from) * scale;
+    const card = short.cards?.[cut.id] ? this.desk.view.card(short.cards[cut.id]) : undefined, shown = card && this.desk.media(card), note = card && short.notes?.[card.id]?.why, busy = this.writing && !short.laid || card && this.desk.view.working(card);
     const bars = this.#song!.bars || [], beats = sort === 'dance' && !shown ? (beatsOf(this.#song) as number[]).filter(at => at >= from - .01 && at < to - .05) : [], sings = linesIn(this.#song, from, to).length > 0;
     const options = [...SORTS.map(id => ({ id, label: sung(id), detail: sung(id + 'More'), disabled: id === 'sing' && !sings, note: id === 'sing' && !sings ? sung('singNone') : id === 'dance' && !short.materials.some(item => item.kind === 'dance') ? sung('danceNone') : '' })), { id: 'part', label: sung('part2'), disabled: to - from < 4.2 }];
-    return html`<div class="cut ${pulling ? 'pulling' : ''} ${this.now === cut.id ? 'now' : ''} ${known && cut.uses.includes(over) ? 'lit' : ''} ${known && !cut.uses.includes(over) ? 'wait' : ''} ${busy ? 'busy' : ''} ${shown ? 'made' : ''}" aria-label="${no + 1} ${sung(sort)}" style="left:${(from - view.from) * scale}px;width:${w}px;top:0;height:100%;--c:var(${TONE[sort]});--what:var(--font-size-short-${w < 190 * u ? 4 : 5});--i:${no}"
-        @pointerenter=${() => { if (!this.#hold) this.pointed = cut.id; }} @pointerleave=${() => { if (!this.#hold) this.pointed = ''; }} @click=${shown ? () => this.desk.open(card.id) : null}>
+    return html`<div class="cut ${pulling ? 'pulling' : ''} ${this.now === cut.id ? 'now' : ''} ${this.litCut(cut)} ${busy ? 'busy' : ''} ${shown ? 'made' : ''}" aria-label="${no + 1} ${sung(sort)}" style="left:${(from - view.from) * scale}px;width:${w}px;top:0;height:100%;--c:var(${TONE[sort]});--what:var(--font-size-short-${w < 190 * u ? 4 : 5});--i:${no}"
+        @pointerenter=${() => this.rest(cut.id)} @pointerleave=${() => this.rest('')} @click=${shown ? () => this.desk.open(card.id) : null}>
       <div class="pane">${shown ? html`<img src=${shown.thumb || shown.url} alt=${cut.what} draggable="false">` : html`<div class="beats">${beats.map(at => html`<i class=${bars.some(bar => Math.abs(bar - at) < .03) ? 'bar' : ''} style="left:${(at - from) / (to - from) * 100}%"></i>`)}</div>${this.field('what', cut.what, sung('what'), (now, text) => { now.cuts.find(one)!.what = text; }, cut.id + 'what')}`}${note ? html`<p class="note">${note}</p>` : ''}</div>
       <div class="kind">${this.still ? sung(sort) : html`<awiw-word-menu .value=${sort} .label=${sung(sort)} .options=${options} @awiw-pick=${(event: CustomEvent<{ value: string }>) => this.#pick(row, event.detail.value)}></awiw-word-menu>`}</div>
       ${this.still ? '' : html`${withoutCut(short.cuts, cut.id) ? html`<button type="button" class="x" aria-label=${words('drop')} title=${words('drop')} @click=${() => this.#drop(cut.id)}>×</button>` : ''}${no < short.cuts.length - 1 ? html`<div class="grip ${pulling && lineAt(this.#song, to) ? 'cutin' : ''}" title=${sung('edge')} @pointerdown=${(event: PointerEvent) => this.#grab(event, cut.id)}></div>` : ''}`}</div>`;
   }
   #material(row: ShortMaterial, place: { x: number; w: number }) {
-    const { desk } = this, { u, ox, oy } = this.#page, short = this.short!, over = short.cuts.find(cut => cut.id === (this.pointed || this.now)), card = desk.view.card(row.card || short.cards?.[row.id] || ''), shown = card && desk.media(card), one = (item: ShortMaterial) => item.id === row.id;
-    return html`<div class="material ${over ? over.uses.includes(row.id) ? 'lit' : 'wait' : ''} ${this.writing && !short.laid || card && desk.view.working(card) ? 'busy' : ''}" data-material=${row.id} style="left:${ox + place.x * u}px;top:${oy + MATERIALS * u}px;width:${place.w * u}px;height:${MATERIAL_HIGH * u}px;--c:${this.tone(row.id)}" @pointerenter=${() => { if (!this.#hold) this.pointed = row.id; }} @pointerleave=${() => { if (!this.#hold) this.pointed = ''; }} @dblclick=${short.laid && card ? () => desk.open(card.id) : null}>
-      <div class="face" title=${row.kind === 'dance' ? sung('danceUse') : nothing} @click=${row.kind === 'dance' && card ? () => desk.open(card.id) : null}>${shown ? html`<img src=${shown.thumb || shown.url} alt="" draggable="false">` : this.field('tell', row.tell, words('tell'), (now, text) => { now.materials.find(one)!.tell = text; }, row.id + 'tell')}</div>
-      ${row.kind === 'dance' && !this.still ? html`<button type="button" class="x" aria-label=${sung('dropDance')} title=${sung('dropDance')} @click=${() => this.#dropDance(row.id)}>×</button>` : ''}${this.field('name', row.name, words('name'), (now, text) => { now.materials.find(one)!.name = text; }, row.id + 'name')}</div>`;
+    const { desk } = this, { u, ox, oy } = this.#page, short = this.short!, over = short.cuts.find(cut => cut.id === (this.pointed || this.now)), card = desk.view.card(row.card || short.cards?.[row.id] || ''), shown = card && desk.media(card);
+    return html`<div class="material ${this.litMaterial(row.id, over)} ${this.writing && !short.laid || card && desk.view.working(card) ? 'busy' : ''}" data-material=${row.id} style="left:${ox + place.x * u}px;top:${oy + MATERIALS * u}px;width:${place.w * u}px;height:${MATERIAL_HIGH * u}px;--c:${this.tone(row.id)}" @pointerenter=${() => this.rest(row.id)} @pointerleave=${() => this.rest('')} @dblclick=${short.laid && card ? () => desk.open(card.id) : null}>
+      <div class="face" title=${row.kind === 'dance' ? sung('danceUse') : nothing} @click=${row.kind === 'dance' && card ? () => desk.open(card.id) : null}>${this.faceOf(row, shown)}</div>
+      ${row.kind === 'dance' && !this.still ? html`<button type="button" class="x" aria-label=${sung('dropDance')} title=${sung('dropDance')} @click=${() => this.#dropDance(row.id)}>×</button>` : ''}${this.nameOf(row)}</div>`;
   }
   #lyrics() {
     const song = this.#song!, view = this.#view, { u, ox, oy } = this.#page, scale = WIDE * u / (view.to - view.from), lines = (song.lines || []).filter(line => line.from >= view.from - .05 && line.from < view.to - .2), held = this.#hold && this.#cuts.find(row => row.cut.id === this.#hold!.id), through = held && lineAt(song, held.to);

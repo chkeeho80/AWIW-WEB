@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import ffmpegPath from 'ffmpeg-static';
@@ -10,22 +10,8 @@ const error = message => Object.assign(new Error(message),{statusCode:502});
 const cancelled = () => Object.assign(new Error('Voice request cancelled.'),{name:'AbortError'});
 const checkSignal = signal => {if(signal?.aborted)throw cancelled();};
 
-function ffmpeg(args,{signal,timeoutMs=120000}={}) {
-  checkSignal(signal);
-  return new Promise((resolve,reject)=>{
-    const child=spawn(ffmpegPath,['-nostdin','-hide_banner','-nostats',...args],{windowsHide:true,stdio:['ignore','ignore','pipe']});
-    let stderr='',stopped=null,settled=false;
-    const stop=reason=>{stopped??=reason;child.kill();};
-    const abort=()=>stop(cancelled());
-    const timer=setTimeout(()=>stop(error('Speech volume processing timed out.')),timeoutMs);
-    signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
-    child.stderr.setEncoding('utf8');
-    child.stderr.on('data',chunk=>{stderr=(stderr+chunk).slice(-65536);});
-    const finish=reason=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);reason?reject(reason):resolve(stderr);};
-    child.on('error',finish);
-    child.on('close',code=>finish(stopped??(code===0?null:error(`Speech volume processing failed: ${stderr.slice(-3000).trim()||`exit ${code}`}`))));
-  });
-}
+const ffmpeg = async (args,{signal,timeoutMs=120000}={}) => (await runMedia(ffmpegPath,['-nostdin','-hide_banner','-nostats',...args],{signal,said:65536,timeoutMs,faults:{
+  stopped:cancelled,slow:[502,'Speech volume processing timed out.'],missing:[502,'Speech volume processing failed.'],failed:[502,'Speech volume processing failed.',3000]}})).text;
 
 // All speech workers write PCM16 WAV. Validate and count exact samples without
 // relying on rounded container durations or loading another AI/audio library.

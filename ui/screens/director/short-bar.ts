@@ -6,7 +6,7 @@ import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { sung } from './mv-rules.ts';
 import type { CanvasMv } from './mv.ts';
-import { words } from './short.ts';
+import { words } from './short-rules.ts';
 import { isBusy } from './talk.ts';
 import { askStyles, leaveOf } from './asking.ts';
 
@@ -38,9 +38,8 @@ class ShortBar extends DeskPart {
   /** What was said before this was opened is not said again; nor what was put away. */
   #since = Date.now();
   #heard = '';
-  #leaveMoves?: () => void;
-  disconnectedCallback() { super.disconnectedCallback(); this.#leaveMoves?.(); }
-  connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.requestUpdate()); void this.desk.ai.load().catch(() => {}); }
+  protected boardMoved() { this.requestUpdate(); }
+  connectedCallback() { super.connectedCallback(); void this.desk.ai.load().catch(() => {}); }
   #say = () => {
     const field = this.renderRoot.querySelector('input')!, said = field.value.trim(), { desk } = this; if (!said) return field.focus();
     field.value = ''; this.#heard = desk.boards.asks.items.at(-1)?.id || '';

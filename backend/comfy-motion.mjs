@@ -7,7 +7,7 @@ import { isObject as plain } from './plain-values.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { createMotionStock } from './comfy-motion-stock.mjs';
 import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
@@ -295,18 +295,8 @@ export function motionWorkflow({ video, image, models, width, height, pieces, fr
 }
 
 // --- media helpers ------------------------------------------------------------------------------------------------
-function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs = 10 * 60000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { windowsHide: true, ...(cwd ? { cwd } : {}), stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
-    const chunks = []; let total = 0, diagnostic = '', failure;
-    const timer = setTimeout(() => { failure = fail(504, 'Preparing the video took too long.'); child.kill(); }, timeoutMs);
-    child.stdout.on('data', chunk => { total += chunk.length; if (total > limit) { failure = fail(413, 'The prepared media was too large.'); child.kill(); } else chunks.push(chunk); });
-    child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk.toString()).slice(-2000); });
-    child.once('error', error => { clearTimeout(timer); reject(error); });
-    child.once('close', code => { clearTimeout(timer); if (failure || code !== 0) reject(failure ?? fail(422, `The video could not be prepared (${code}). ${diagnostic.slice(-400)}`)); else resolve(Buffer.concat(chunks)); });
-    if (input) child.stdin.end(input);
-  });
-}
+const execute = async (binary, args, { input } = {}) => (await runMedia(binary, args, { input, said: 400, timeoutMs: 10 * 60000, faults: {
+  slow: [504, 'Preparing the video took too long.'], large: [413, 'The prepared media was too large.'], failed: [422, 'The video could not be prepared.', 400] } })).output;
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
 export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {

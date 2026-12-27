@@ -12,8 +12,8 @@ const PROGRESS_LINE = /^[a-z_0-9]+=\S*\s*$/;
 
 // args: the FFmpeg arguments; seconds: the length of video the run writes (0 or absent: a short run, base limit only).
 // Returns the arguments to start FFmpeg with, text(data) for its stderr (progress lines removed, each one counts as progress),
-// flush() for what is left at the end, and clear() to stop both timers.
-export function watchFfmpeg({ args, seconds = 0, baseMs, stallMs = FFMPEG_STALL_MS, onTimeout, onStall }) {
+// flush() for what is left at the end, and clear() to stop both timers. onTime: told how many seconds are written so far.
+export function watchFfmpeg({ args, seconds = 0, baseMs, stallMs = FFMPEG_STALL_MS, onTimeout, onStall, onTime }) {
   const watched = Number.isFinite(seconds) && seconds > 0;
   let stall, pending = '';
   const still = () => { clearTimeout(stall); stall = setTimeout(onStall, stallMs); };
@@ -24,7 +24,7 @@ export function watchFfmpeg({ args, seconds = 0, baseMs, stallMs = FFMPEG_STALL_
     text(data) {
       if (!watched) return data;
       pending += data.toString('utf8'); const lines = pending.split('\n'); pending = lines.pop(); let kept = '';
-      for (const line of lines) { if (PROGRESS_LINE.test(line.replace(/\r$/, ''))) still(); else kept += line + '\n'; }
+      for (const line of lines) { if (PROGRESS_LINE.test(line.replace(/\r$/, ''))) { still(); const at = /^out_time_us=(\d+)/.exec(line); if (at) onTime?.(Number(at[1]) / 1e6); } else kept += line + '\n'; }
       if (pending.length > 4096) { kept += pending; pending = ''; }
       return Buffer.from(kept);
     },

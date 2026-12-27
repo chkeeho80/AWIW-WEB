@@ -65,7 +65,9 @@ export function sideBySide(wanted, [left, right]) {
 /** Eight cuts stand in one row, more in two. */
 export const cutRows = cuts => cuts.length > 8 ? [cuts.slice(0, Math.ceil(cuts.length / 2)), cuts.slice(Math.ceil(cuts.length / 2))] : [cuts];
 const CARD = { w: 300, gap: 56, foot: 26 }, WIDE = { person: 190, clothes: 200, place: 340, thing: 200 };
-export const MATERIAL_SHAPES = Object.freeze({ person: '3:4', clothes: '1:1', place: '16:9', thing: '1:1' });
+const MATERIAL_SHAPES = Object.freeze({ person: '3:4', clothes: '1:1', place: '16:9', thing: '1:1' });
+/** The steps that lay a card for each of these materials. */
+export const materialOps = rows => rows.map(row => ({ op: 'add', ref: 'm_' + row.id, title: row.name, ...(row.kind === 'person' ? { kind: 'person', values: { prompt: materialWords(row) } } : { kind: 'image', values: { prompt: materialWords(row), shape: MATERIAL_SHAPES[row.kind] } }) }));
 /** Where the cards of a short stand on the canvas: the cuts in their row or rows, the film at their end, and under them what they are made of. */
 export function shortSpots(plan) {
   const lines = cutRows(plan.cuts), spots = {}, high = Math.round(CARD.w * 16 / 9) + CARD.foot, step = CARD.w + CARD.gap, long = lines[0].length * step, middle = {};

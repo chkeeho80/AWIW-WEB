@@ -3,7 +3,6 @@
 import { css, html, nothing } from 'lit';
 import type { Card } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
-import { readUiScale } from '../../../shared/ui-rect.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { artOf, artStyles } from './add-art.ts';
 import { LINE, LOOKS, meant, placesFor, toward } from './add-places.ts';
@@ -11,6 +10,7 @@ import type { Look, Places } from './add-places.ts';
 import { DIRECT_KINDS, roleFor, rolesOf, say } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { DeskPart, deskStyles } from './part.ts';
+import { along, penOn } from './pen.ts';
 import { bend, into, outOf } from './surface.ts';
 import type { Bend, Point } from './surface.ts';
 import { said, tr } from './words.ts';
@@ -19,7 +19,6 @@ import { said, tr } from './words.ts';
 type Way = { label: string; tell: string; act: () => void };
 type Item = { look: Look; name: string; tell: string; ways: Way[]; act: () => void; words: string };
 const ORDER: DirectKind[] = ['person', 'image', 'video', 'join', 'song', 'voice', 'sound'], ARROW = /^Arrow/;
-const along = ([a, b, c, d]: Bend, t: number): Point => { const u = 1 - t, mix = (n: 0 | 1) => u ** 3 * a[n] + 3 * u * u * t * b[n] + 3 * u * t * t * c[n] + t ** 3 * d[n]; return [mix(0), mix(1)]; };
 
 class CanvasAddMenu extends DeskPart {
   static properties = { hot: { state: true }, way: { state: true }, typed: { state: true } };
@@ -152,10 +151,8 @@ class CanvasAddMenu extends DeskPart {
     return [start, [start[0], half], [end[0], half], end];
   }
   #draw(now: number) {
-    const canvas = this.renderRoot.querySelector('canvas'), { width, height } = this.desk.surface; if (!canvas || !this.desk.menu) return;
-    const sharp = Math.min(2, devicePixelRatio * readUiScale(window)), size = [Math.round(width * sharp), Math.round(height * sharp)], pen = canvas.getContext('2d')!, { k } = this.#places, still = !now;
-    if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, width, height); pen.lineCap = 'round';
+    const pen = this.desk.menu ? penOn(this.renderRoot.querySelector('canvas'), this.desk.surface) : null; if (!pen) return;
+    const { k } = this.#places, still = !now; pen.lineCap = 'round';
     const grown = still ? 1 : 1 - (1 - Math.min(1, (now - this.#born) / 420)) ** 3, rows = this.renderRoot.querySelectorAll('.item');
     const line = (run: Bend, a: number, b: number, parts: number) => { pen.beginPath(); for (let i = 0; i <= parts; i += 1) { const [x, y] = along(run, a + (b - a) * i / parts); if (i) pen.lineTo(x, y); else pen.moveTo(x, y); } pen.stroke(); };
     rows.forEach((row, i) => {

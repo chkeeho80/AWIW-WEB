@@ -2,10 +2,9 @@
 // steam that gathers from below, stands, and drifts up and thins away — and the lines of the song as soft light near the
 // bottom. FFmpeg filters only. Everything FFmpeg reads is named relative to the work folder it runs in (the font is copied
 // there), so no path of this computer has to be written into a filter graph.
-import { spawn } from 'node:child_process';
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fail } from './app-error.mjs';
+import { runFfmpeg } from './director-canvas-join.mjs';
 
 const HAIR = ' ', even = value => Math.max(2, Math.floor(value / 2) * 2), fix = value => Number(value).toFixed(2);
 // Letters set a little apart, with hair spaces (a space between words stays as it is).
@@ -72,10 +71,6 @@ export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '
 export async function layOver({ ffmpegPath, work, input, output, font, captionFont, signal, ...what }) {
   const made = overlayGraph(what); if (!made.any) return false;
   await copyFile(font, join(work, 'font.otf')); if (made.texts.some(row => row.name.startsWith('caption-'))) await copyFile(captionFont || font, join(work, 'caption.otf')); for (const row of made.texts) await writeFile(join(work, row.name), row.text, 'utf8'); await writeFile(join(work, 'graph.txt'), made.graph, 'utf8');
-  await new Promise((resolve, reject) => { const errors = [];
-    const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', input, '-filter_complex_script', 'graph.txt', '-map', made.out, '-map', '0:a?', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', output], { cwd: work, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
-    child.stderr.on('data', chunk => { if (errors.length < 64) errors.push(chunk); });
-    child.on('error', error => reject(error.name === 'AbortError' ? error : fail(503, 'FFmpeg could not start, so the title could not be laid over the video.')));
-    child.on('close', code => code === 0 ? resolve() : reject(fail(422, 'The title or the lines could not be laid over the video. ' + Buffer.concat(errors).toString('utf8').trim().slice(-400)))); });
+  await runFfmpeg(ffmpegPath, ['-i', input, '-filter_complex_script', 'graph.txt', '-map', made.out, '-map', '0:a?', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', output], { cwd: work, signal, failed: 'The title or the lines could not be laid over the video.' });
   return true;
 }

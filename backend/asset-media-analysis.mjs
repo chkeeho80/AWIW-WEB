@@ -4,7 +4,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
 import { waitForJob, voiceRunMoved } from './job-wait.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
@@ -134,7 +134,7 @@ function validRecoveredRecord(record, id) {
 // model, or asks an ASR to judge a generation prompt or musical quality.
 export async function createAssetMediaAnalysis({ directory, resolveAssetFile, resolveAudioFile, readAsset, voice,
   onActivity = () => {}, createMedia, loadSharp = () => import('sharp').then(module => module.default),
-  ffmpegPath, spawnProcess = spawn, clock = () => Date.now(), pollIntervalMs = 500, maxPending = 4, maxRecords = 128,
+  ffmpegPath, spawnProcess, clock = () => Date.now(), pollIntervalMs = 500, maxPending = 4, maxRecords = 128,
   processTimeoutMs = 600000 } = {}) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || ![resolveAssetFile, resolveAudioFile, readAsset].every(value => typeof value === 'function')) throw new TypeError('Media analysis requires private storage and registered media owners.');
   let ancestor = path.parse(path.resolve(directory)).root;
@@ -271,19 +271,10 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
       // file up to it, so a 30-second range near the end of a four-hour recording takes as long as one at its start.
       '-ss', String(record.range.start), '-i', resolved.path, '-t', String(record.range.end - record.range.start), '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '-1',
       '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'];
-    const bytes = await new Promise((resolve, reject) => {
-      checkSignal(signal); let child, settled = false, count = 0; const chunks = [];
-      const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener('abort', abort); error ? reject(error) : resolve(value); };
-      const abort = () => { child?.kill('SIGKILL'); finish(cancelled()); };
-      const timer = setTimeout(() => { child?.kill('SIGKILL'); finish(fail(504, 'media_analysis_timeout', 'Audio extraction exceeded its elapsed time limit.')); }, Math.min(processTimeoutMs, 60000));
-      signal.addEventListener('abort', abort, { once: true });
-      try { child = spawnProcess(binary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
-      catch { finish(unavailable()); return; }
-      child.stdout.on('data', chunk => { count += chunk.length; if (count > MAX_PART_BYTES) { child.kill('SIGKILL'); finish(fail(413, 'media_analysis_part_limit', 'Decoded audio exceeded its bounded output.')); } else chunks.push(chunk); });
-      child.stderr.on('data', () => {});
-      child.on('error', () => finish(unavailable()));
-      child.on('close', code => finish(code === 0 ? null : fail(422, 'media_analysis_audio_invalid', 'The exact registered audio could not be decoded.'), Buffer.concat(chunks)));
-    });
+    checkSignal(signal);
+    const { output: bytes } = await runMedia(binary, args, { signal, limit: MAX_PART_BYTES, timeoutMs: Math.min(processTimeoutMs, 60000), spawnProcess, faults: {
+      stopped: cancelled, missing: unavailable, slow: () => fail(504, 'media_analysis_timeout', 'Audio extraction exceeded its elapsed time limit.'),
+      large: () => fail(413, 'media_analysis_part_limit', 'Decoded audio exceeded its bounded output.'), failed: () => fail(422, 'media_analysis_audio_invalid', 'The exact registered audio could not be decoded.') } });
     await resolved.assertCurrent?.(); await assertSource(record, signal); return bytes;
   }
   function voiceFingerprint(record) { return digest({ method: METHOD, requestId: record.requestId, assetId: record.assetId, sourceRevision: record.sourceRevision,

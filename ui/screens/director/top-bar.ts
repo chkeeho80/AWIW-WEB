@@ -60,9 +60,7 @@ export class CanvasTopBar extends DeskPart {
     super(); this.find = ''; this.bin = false; this.purging = null;
     try { this.sort = localStorage.getItem(SORT_KEY) || 'edited'; } catch { this.sort = 'edited'; }
   }
-  #leaveMoves?: () => void;
-  connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.requestUpdate()); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#leaveMoves?.(); }
+  protected boardMoved() { this.requestUpdate(); }
   willUpdate() { if (!this.desk.boardsOpen) { this.bin = false; this.purging = null; } }
 
   // (The list is read again each time it is opened: a board may have been made somewhere else.)

@@ -9,7 +9,6 @@ export type Sort = 'sing' | 'dance' | 'scene';
 export const SORTS: Sort[] = ['sing', 'dance', 'scene'];
 /** The page is 1920 by 1080; what stands on the song goes from LEFT for WIDE. */
 export const LEFT = 130, WIDE = 1660;
-export const pageOf = (width: number, height: number) => { const u = Math.min(width / 1920, height / 1080); return { u, ox: (width - 1920 * u) / 2, oy: (height - 1080 * u) / 2 }; };
 export const TONE: Record<Sort, string> = { sing: '--canvas-sing', dance: '--canvas-dance', scene: '--canvas-scene' };
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 /** "VERSE 2" in the person's words. */

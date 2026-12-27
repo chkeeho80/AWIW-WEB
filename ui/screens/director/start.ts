@@ -3,13 +3,14 @@
 // an empty board that says where to double-click. The way chosen last is remembered for each board.
 import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
+import { sends } from './hand.ts';
 import { ICON } from './icons.ts';
 import './ai-choice.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { SHORT_LENGTHS } from '../../../shared/canvas-short.js';
 import { MV_RATIOS } from '../../../shared/canvas-mv.js';
 import { sung } from './mv-rules.ts';
-import { words } from './short.ts';
+import { words } from './short-rules.ts';
 import { tr } from './words.ts';
 
 const KEY = 'awiw.canvas.addMode', KEPT = 200;
@@ -75,7 +76,7 @@ class CanvasStart extends DeskPart {
     const field = this.renderRoot.querySelector('textarea')!, { desk } = this;
     if (!field.value.trim()) field.focus(); else desk.go(this.asked ? desk.talk.startShort(field.value.trim(), this.asked, this.asked === 'mv' ? { ratio: this.ratio } : { seconds: this.seconds, ratio: '9:16' }) : desk.talk.askNow(field.value, desk.surface.centre()));
   };
-  #keys = (event: KeyboardEvent) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); this.#send(); } };
+  #keys = (event: KeyboardEvent) => { if (sends(event)) { event.preventDefault(); this.#send(); } };
   #ask(what: 'shorts' | 'mv') { this.asked = this.asked === what ? '' : what; this.renderRoot.querySelector('textarea')!.focus(); }
   /** Cut to a song the person has: what stands in the line tells what is seen. */
   #ownSong = () => { const { desk } = this, text = this.renderRoot.querySelector('textarea')!.value.trim(), { ratio } = this; desk.bringOne('audio', card => desk.takeSong(card, { ...(text ? { text } : {}), ratio })); };

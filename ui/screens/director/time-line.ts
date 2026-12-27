@@ -4,10 +4,10 @@
 import { css, html } from 'lit';
 import type { Card, Shown, Take, Use } from '../../data/director-types.ts';
 import { base, emit } from '../../parts/base.ts';
-import { readUiScale } from '../../../shared/ui-rect.js';
 import { kindOf, SONG_STRETCH, VIDEO_MAKERS, videoLength } from '../../../shared/canvas-direct.js';
 import { REPAINT, SONG_MODELS, SOUND_MODEL } from '../../../shared/canvas-direct-sound.js';
 import { isSound, makerOf, materials, say, useOf } from './direct.ts';
+import { carrySideways, pointOn } from './hand.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import type { Film, Heard } from './reel.ts';
 import { filmOf, frameOf, soundOf } from './reel.ts';
@@ -103,16 +103,13 @@ export class CanvasTimeLine extends DeskPart {
   // --- the hands -----------------------------------------------------------
   toFrame(at: number) { if (this.media) { this.media.pause(); this.media.currentTime = (between(at, 0, this.#total - 1) + .5) / this.#fps; } }
   #drag(event: PointerEvent, move: (dx: number) => void, done?: () => void) {
-    if (event.button) return; event.preventDefault(); event.stopPropagation();
-    const element = event.currentTarget as HTMLElement, x = event.clientX, scale = readUiScale(window); element.setPointerCapture(event.pointerId);
-    const go = (next: PointerEvent) => move((next.clientX - x) / scale), stop = () => { element.removeEventListener('pointermove', go); done?.(); this.held = null; };
-    element.addEventListener('pointermove', go); element.addEventListener('lostpointercapture', stop, { once: true });
+    if (!event.button) carrySideways(event, move, () => { done?.(); this.held = null; });
   }
   #save(use: Use) { const { desk, card } = this, whole = use[0] <= 0 && use[1] >= this.#total, take = desk.board!.shown?.[card.id]; if (take) desk.go(desk.boards.use(card.id, take, whole ? null : use)); else desk.set(card, { use: whole ? undefined : use }); }
   #moved(end: 0 | 1, by: number, from = this.#use): Use { const next: Use = [...from]; next[end] = Math.round(end ? between(from[1] + by, from[0] + LEAST, this.#total) : between(from[0] + by, 0, from[1] - LEAST)); return next; }
   #grip = (event: PointerEvent, end: 0 | 1) => { const from = this.#use, wide = this.offsetWidth / this.#total; let use = from; this.#drag(event, dx => { use = this.#moved(end, dx / wide, from); this.held = { use }; this.toFrame(end ? use[1] - 1 : use[0]); }, () => this.#save(use)); };
   #gripKeys = (event: KeyboardEvent, end: 0 | 1) => { const by = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key]; if (!by) return; event.preventDefault(); event.stopPropagation(); const use = this.#moved(end, by * (event.shiftKey ? 10 : 1)); this.toFrame(end ? use[1] - 1 : use[0]); this.#save(use); };
-  #go = (event: PointerEvent) => { const { left } = this.getBoundingClientRect(), scale = readUiScale(window), to = (x: number) => this.toFrame(Math.floor((x - left) / scale / this.offsetWidth * this.#total)), from = event.clientX; to(from); this.#drag(event, dx => to(from + dx * scale)); };
+  #go = (event: PointerEvent) => { const [from] = pointOn(this, event), to = (x: number) => this.toFrame(Math.floor(x / this.offsetWidth * this.#total)); to(from); this.#drag(event, dx => to(from + dx)); };
   /** The lengths this card's sound can be asked for: from, to, and by how much at a time. */
   get #lengths(): [number, number, number] { const { seconds, by } = kindOf(this.card) === 'song' ? SONG_MODELS.all[(this.take || this.card).settings?.recipeId as 'yue2'] || SONG_MODELS.all.yue2 : SOUND_MODEL; return [seconds[0], seconds[1], by]; }
   #most() { if (this.#heard) return this.#lengths[1]; const { limits } = this, song = materials(this.desk.board!, this.card).some(row => row.role === 'song'); return limits ? Math.min(videoLength(Infinity, limits.frames, limits.fps).seconds, song ? SONG_STRETCH : Infinity) : 15; }

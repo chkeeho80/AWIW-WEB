@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { soundSamples } from './director-canvas-join.mjs';
 
 // How much a sound is like noise (rain, wind, a street) and not like music: the spectral flatness of its frames — the geometric
 // mean of the power over the arithmetic mean, 100 Hz to 7 kHz — taken at the median. Measured on the music a music model made
@@ -13,7 +13,4 @@ export function flatnessOf(samples, rate = 16000) { const N = 1024, lo = Math.ro
     fft(re, im); let logs = 0, sum = 0; for (let k = lo; k < hi; k += 1) { const p = re[k] * re[k] + im[k] * im[k] + 1e-12; logs += Math.log(p); sum += p; } const n = hi - lo; values.push(Math.exp(logs / n) / (sum / n)); }
   if (!values.length) return null; values.sort((a, b) => a - b); return Math.round(values[Math.floor(values.length / 2)] * 1000) / 1000; }
 // The first thirty seconds of a sound file, mono at 16 kHz, measured.
-export function soundFlatness(ffmpegPath, input, signal) { return new Promise((resolve, reject) => {
-  const child = spawn(ffmpegPath, ['-v', 'error', '-t', '30', '-i', input, '-ac', '1', '-ar', '16000', '-f', 's16le', '-'], { signal }), parts = [];
-  child.stdout.on('data', part => parts.push(part)); child.on('error', reject);
-  child.on('close', code => { if (code !== 0) return reject(new Error('The sound could not be read.')); const bytes = Buffer.concat(parts), samples = new Float64Array(Math.floor(bytes.length / 2)); for (let i = 0; i < samples.length; i += 1) samples[i] = bytes.readInt16LE(i * 2) / 32768; resolve(flatnessOf(samples)); }); }); }
+export const soundFlatness = async (ffmpegPath, input, signal) => flatnessOf(await soundSamples(ffmpegPath, input, 16000, { signal, seconds: 30 }));

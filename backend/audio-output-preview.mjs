@@ -1,40 +1,21 @@
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { mediaToolPath as tool } from './media-tools.mjs';
+import { runMedia } from './media-run.mjs';
 import { fail } from './app-error.mjs';
 import { parseWaveformPeaks } from './gallery-waveform.mjs';
 import { parseAudioMeasurement } from './director-audio-measurement.mjs';
 
-const require = createRequire(import.meta.url);
-const tool = name => process.env['AWIW_' + name.toUpperCase() + '_PATH'] || (() => {
-  try { const value = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe'); return typeof value === 'string' ? value : value.path; }
-  catch { return name; }
-})();
 const MAX_BYTES = 2 * 1024 * 1024, MAX_SECONDS = 1800, BINS = 48;
 const SILENCE_DB = -50, SILENCE_SECONDS = 0.5;
 const round = (value, digits = 2) => value === null || value === undefined ? null : Math.round(value * 10 ** digits) / 10 ** digits;
 
-function run(binary, args, signal, spawnProcess) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(fail(499, 'The audio preview was canceled.'));
-    let child, settled = false, length = 0, stdout = '', stderr = '';
-    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); error ? reject(error) : resolve(value); };
-    const stop = error => { child?.kill(); finish(error); };
-    const abort = () => stop(fail(499, 'The audio preview was canceled.'));
-    const timer = setTimeout(() => stop(fail(504, 'The audio preview exceeded its time limit.')), 60000);
-    try { child = spawnProcess(binary, args, { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch { finish(fail(503, 'The audio decoder is unavailable.')); return; }
-    signal?.addEventListener('abort', abort, { once: true });
-    const collect = out => bytes => { length += bytes.length; if (length > MAX_BYTES) return stop(fail(413, 'The audio preview exceeded its bounded output.')); if (out) stdout += bytes; else stderr += bytes; };
-    child.stdout.on('data', collect(true)); child.stderr.on('data', collect(false));
-    child.on('error', () => finish(fail(503, 'The audio decoder is unavailable.')));
-    child.on('close', code => code === 0 ? finish(null, { stdout, stderr }) : finish(fail(422, 'This audio file could not be decoded.')));
-  });
-}
+const run = async (binary, args, signal, spawnProcess) => { const { output, text } = await runMedia(binary, args, { signal, limit: MAX_BYTES, said: MAX_BYTES, timeoutMs: 60000, spawnProcess, faults: {
+  stopped: [499, 'The audio preview was canceled.'], missing: [503, 'The audio decoder is unavailable.'], slow: [504, 'The audio preview exceeded its time limit.'],
+  large: [413, 'The audio preview exceeded its bounded output.'], failed: [422, 'This audio file could not be decoded.'] } }); return { stdout: output.toString('utf8'), stderr: text }; };
 
 // What an AI can know of a finished song without hearing it: its real length, how loud it is over time
 // (48 measured peak levels from start to end), its loudness, and where it is silent for half a second or more.
 // The numbers are measured from the decoded file; they are not a judgement of the music.
-export async function previewAudioFile(filename, { signal, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess = spawn } = {}) {
+export async function previewAudioFile(filename, { signal, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess } = {}) {
   const probe = await run(ffprobePath, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate,channels,duration:format=duration', '-of', 'json', filename], signal, spawnProcess);
   let value; try { value = JSON.parse(probe.stdout); } catch { throw fail(422, 'The audio length could not be read.'); }
   const stream = value.streams?.[0], streamDuration = Number(stream?.duration);

@@ -1,12 +1,12 @@
 // The light from what a cut is made of up into the cut, on the plan of a short. The frames move freely, so where a thread runs is
 // read off the screen each time it is drawn.
 import { motionReduced } from '../../parts/base.ts';
-import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
+import { logicalRect } from '../../../shared/ui-rect.js';
+import { along, pageOf, penOn, sizeOf } from './pen.ts';
 import type { PlanPart } from './short-plan.ts';
 import type { Bend, Point } from './surface.ts';
 
 const PARTS = 14;
-const along = ([a, b, c, d]: Bend, t: number): Point => { const v = 1 - t, at = (n: 0 | 1) => v ** 3 * a[n] + 3 * v * v * t * b[n] + 3 * v * t * t * c[n] + t ** 3 * d[n]; return [at(0), at(1)]; };
 
 /** One light on its way along a thread, its head at `head` (0 to 1), its tail fading behind it; no farther than `most`. */
 export function pulse(pen: CanvasRenderingContext2D, place: (t: number) => Point, head: number, { step, width, alpha, most = 1 }: { step: number; width: number; alpha: number; most?: number }) {
@@ -24,10 +24,8 @@ export class ShortThreads {
   stop() { cancelAnimationFrame(this.#frame); this.#frame = 0; }
   #colour(material: HTMLElement) { const name = /var\((--[\w-]+)\)/.exec(material.style.getPropertyValue('--c'))?.[1] || '--canvas-accent'; if (!this.#colours.has(name)) this.#colours.set(name, getComputedStyle(this.#host).getPropertyValue(name).trim()); return this.#colours.get(name)!; }
   #draw = (now: number) => {
-    this.#frame = 0; const canvas = this.#canvas, host = this.#host, { desk, pointed } = host, cuts = desk.board?.short?.cuts || [], sharp = Math.min(2, devicePixelRatio * readUiScale(window)), width = Math.round(host.clientWidth * sharp), height = Math.round(host.clientHeight * sharp);
-    if (!canvas.isConnected || !width || !height) return;
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const pen = canvas.getContext('2d')!, still = motionReduced(), { left, top } = logicalRect(host), u = Math.min(host.clientWidth / 1920, host.clientHeight / 1080); pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, width, height); pen.lineCap = 'round';
+    this.#frame = 0; const host = this.#host, { desk, pointed } = host, cuts = desk.board?.short?.cuts || [], pen = penOn(this.#canvas, sizeOf(host)); if (!pen) return;
+    const still = motionReduced(), { left, top } = logicalRect(host), { u } = pageOf(sizeOf(host)); pen.lineCap = 'round';
     const find = (what: string, id: string) => host.renderRoot.querySelector<HTMLElement>(`[data-${what}="${id}"]`), boxes = new Map<string, ReturnType<typeof logicalRect>>(), box = (element: HTMLElement, id: string) => { if (!boxes.has(id)) boxes.set(id, logicalRect(element)); return boxes.get(id)!; };
     for (const [at, cut] of host.flying ? [] : cuts.entries()) {
       const frame = find('cut', cut.id); if (!frame) continue; const end = box(frame, cut.id);

@@ -10,18 +10,20 @@ export class DeskPart extends LitElement {
   declare desk: Desk;
   /** False once what it shows is put away: it is about to be taken off the screen, and draws nothing more. */
   protected get live() { return true; }
-  #leave?: () => void;
-  connectedCallback() { super.connectedCallback(); this.#leave = this.desk.follow(() => this.requestUpdate()); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#leave?.(); }
+  /** What it does when the board or its cards move; a piece without it takes no notice. */
+  protected boardMoved?(): void;
+  #leave: (() => void)[] = [];
+  connectedCallback() { super.connectedCallback(); this.#leave = [this.desk.follow(() => this.requestUpdate()), ...(this.boardMoved ? [this.desk.followMoves(() => this.boardMoved!())] : [])]; }
+  disconnectedCallback() { super.disconnectedCallback(); this.#leave.forEach(leave => leave()); }
   protected shouldUpdate() { return this.live; }
 }
 
 /** A piece that floats over the board and follows what it belongs to. Its place depends on its size, so it is set once drawn. */
 export abstract class Floating extends DeskPart {
-  #leaveMoves?: () => void;
   readonly #size = new ResizeObserver(() => this.place());
-  connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.place()); this.#size.observe(this); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#leaveMoves?.(); this.#size.disconnect(); }
+  protected boardMoved() { this.place(); }
+  connectedCallback() { super.connectedCallback(); this.#size.observe(this); }
+  disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); }
   /** Where its top left corner goes on the screen, given its size; null leaves it where it is. */
   protected abstract spot(size: Size): Point | null;
   protected updated() { this.place(); }

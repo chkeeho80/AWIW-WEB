@@ -4,9 +4,9 @@ import { css, html } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Use, Wire } from '../../data/director-types.ts';
 import { base, emit } from '../../parts/base.ts';
-import { readUiScale } from '../../../shared/ui-rect.js';
 import { kindOf } from '../../../shared/canvas-direct.js';
 import { nameOf, say, useOf } from './direct.ts';
+import { carrySideways, pointOn } from './hand.ts';
 import type { Cut, JoinClock, Laid } from './join-clock.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import type { Film } from './reel.ts';
@@ -105,11 +105,8 @@ export class JoinLine extends DeskPart {
   // --- the hands -----------------------------------------------------------
   /** One movement of the hand is one step that can be taken back. */
   #drag(event: PointerEvent, move: (dx: number, x: number) => void, done: (moved: boolean) => void, start = 4) {
-    if (event.button) return; event.preventDefault(); event.stopPropagation();
-    const element = event.currentTarget as HTMLElement, x = event.clientX, scale = readUiScale(window), { left } = this.getBoundingClientRect(); let moved = false; element.setPointerCapture(event.pointerId);
-    const go = (next: PointerEvent) => { const dx = (next.clientX - x) / scale; if (!moved && Math.abs(dx) < start) return; if (!moved) { moved = true; this.desk.dragging = true; this.desk.boards.checkpoint(); } move(dx, (next.clientX - left) / scale); this.clock.told(); };
-    const stop = () => { element.removeEventListener('pointermove', go); this.desk.dragging = false; done(moved); this.held = this.trimming = null; if (moved) { this.desk.boards.touch(); this.desk.paint(); } };
-    element.addEventListener('pointermove', go); element.addEventListener('lostpointercapture', stop, { once: true });
+    if (event.button) return; let moved = false;
+    carrySideways(event, (dx, next) => { if (!moved && Math.abs(dx) < start) return; if (!moved) { moved = true; this.desk.dragging = true; this.desk.boards.checkpoint(); } move(dx, pointOn(this, next)[0]); this.clock.told(); }, () => { this.desk.dragging = false; done(moved); this.held = this.trimming = null; if (moved) { this.desk.boards.touch(); this.desk.paint(); } });
   }
   #trim = (event: PointerEvent, cut: Placed, end: 0 | 1) => {
     const { px } = this.#laid(), { a, b, wire } = cut, { clock } = this; clock.roll(false); clock.sel = cut.card.id;
@@ -126,7 +123,7 @@ export class JoinLine extends DeskPart {
     this.#drag(event, dx => {
       clock.roll(false); this.held = { id, x: from + dx }; const { placed } = this.#laid(), me = placed.find(row => row.card.id === id)!, middle = from + dx + me.wide / 2, rest = placed.filter(row => row !== me), at = rest.filter(row => row.x + row.wide / 2 < middle).length, ids = rest.map(row => row.card.id); ids.splice(at, 0, id);
       if (ids.join() === placed.map(row => row.card.id).join()) return; const { wires } = desk.board!, slots = wires.flatMap((wire, slot) => wire.to === this.card.id && wire.role === 'clip' ? [slot] : []), mine = new Map(slots.map(slot => [wires[slot].from, wires[slot]])); slots.forEach((slot, index) => { wires[slot] = mine.get(ids[index])!; });
-    }, moved => { const now = clock.cuts.find(row => row.card.id === id); if (!now?.ready) return; if (moved) clock.seek(now.at); else { const { T } = this.#laid(), { left } = this.getBoundingClientRect(); clock.seek(T((event.clientX - left) / readUiScale(window))); } }, 6);
+    }, moved => { const now = clock.cuts.find(row => row.card.id === id); if (!now?.ready) return; if (moved) clock.seek(now.at); else clock.seek(this.#laid().T(pointOn(this, event)[0])); }, 6);
   };
   #lay = (event: PointerEvent, sound: Laid, edge?: 0 | 1) => {
     const { clock } = this, { placed, X, T, long } = this.#laid(), span = clock.span(sound, placed), from = X(span.at), { wire } = sound;
@@ -139,9 +136,9 @@ export class JoinLine extends DeskPart {
       const near = edge === 1 ? undefined : placed.filter(row => row.ready).map(row => row.at).find(t => Math.abs(X(t) - X(at)) < 9);
       if (near !== undefined) { if (edge === 0) { seconds += at - near; if (!span.loop) into += near - at; } at = near; }
       const cut = clock.cutAt(at, placed)!; wire.put = { id: cut.card.id, off: Math.max(0, at - cut.at), len: seconds, from: Math.max(0, into) };
-    }, moved => { if (!moved) { const { left } = this.getBoundingClientRect(); clock.seek(T((event.clientX - left) / readUiScale(window))); } });
+    }, moved => { if (!moved) clock.seek(T(pointOn(this, event)[0])); });
   };
-  #scrub = (event: PointerEvent) => { const { T } = this.#laid(), { left } = this.getBoundingClientRect(), scale = readUiScale(window); if (event.button) return; this.clock.seek(T((event.clientX - left) / scale)); };
+  #scrub = (event: PointerEvent) => { if (!event.button) this.clock.seek(this.#laid().T(pointOn(this, event)[0])); };
   #wire(id: string) { return this.desk.board!.wires.find(row => row.to === this.card.id && row.from === id)!; }
   #meets(cut: Cut, seam: typeof SEAMS[number]) {
     const { cuts } = this.clock, before = cuts[cuts.findIndex(row => row.card.id === cut.card.id) - 1]; this.menu = ''; this.desk.edit(() => { const wire = this.#wire(cut.card.id); if (seam === 'cut') delete wire.seam; else wire.seam = seam; });

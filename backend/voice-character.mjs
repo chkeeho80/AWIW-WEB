@@ -187,7 +187,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
           const bytes = await readOutput(env, promptId, index), place = folder(run.id); await mkdir(place, { recursive: true });
           const clip = join(place, `${row.index + 1}.mp4`), voice = join(place, `${row.index + 1}.wav`);
           await writeFile(clip, bytes);
-          try { await runFfmpeg(await ffmpeg(), ['-y', '-i', clip, '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', voice], { signal }); }
+          try { await runFfmpeg(await ffmpeg(), ['-i', clip, '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', voice], { signal }); }
           catch { throw fail(422, 'This video came out without sound.'); }
           Object.assign(row, { status: 'complete', finishedAt: now(), took: Math.round((Date.now() - Date.parse(row.startedAt)) / 1000) });
         } catch (error) {

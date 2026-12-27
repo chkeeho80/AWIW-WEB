@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
@@ -9,33 +9,9 @@ const receipts = new Map();
 const MAX_BYTES = 2 * 1024 * 1024;
 const number = value => { const result = Number(value); return Number.isFinite(result) ? result : null; };
 
-function run(binary, args, signal, spawnProcess = spawn) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(fail(499, 'Audio measurement was canceled.'));
-    let child, length = 0, settled = false, output = '', errorOutput = '';
-    const finish = (error, result) => {
-      if (settled) return;
-      settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort);
-      if (error) reject(error); else resolve(result);
-    };
-    const stop = error => { child?.kill(); finish(error); };
-    const abort = () => stop(fail(499, 'Audio measurement was canceled.'));
-    const timer = setTimeout(() => stop(fail(504, 'Audio measurement exceeded its 30 second elapsed time limit.')), 30000);
-    try { child = spawnProcess(binary, args, { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch { finish(fail(503, 'The existing FFmpeg measurement executable could not start.')); return; }
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) { abort(); return; }
-    const collect = stream => bytes => {
-      length += bytes.length;
-      if (length > MAX_BYTES) { stop(fail(413, 'Audio measurement exceeded its bounded diagnostic output.')); return; }
-      if (stream === 'stdout') output += bytes.toString('utf8'); else errorOutput += bytes.toString('utf8');
-    };
-    child.stdout.on('data', collect('stdout')); child.stderr.on('data', collect('stderr'));
-    child.on('error', () => finish(fail(503, 'The existing FFmpeg measurement executable failed.')));
-    child.on('close', code => code === 0 ? finish(null, { stdout: output, stderr: errorOutput })
-      : finish(fail(422, 'FFmpeg could not decode this exact audio range for signal measurement.')));
-  });
-}
+const run = async (binary, args, signal, spawnProcess) => { const { output, text } = await runMedia(binary, args, { signal, limit: MAX_BYTES, said: MAX_BYTES, timeoutMs: 30000, spawnProcess, faults: {
+  stopped: [499, 'Audio measurement was canceled.'], missing: [503, 'The existing FFmpeg measurement executable could not start.'], slow: [504, 'Audio measurement exceeded its 30 second elapsed time limit.'],
+  large: [413, 'Audio measurement exceeded its bounded diagnostic output.'], failed: [422, 'FFmpeg could not decode this exact audio range for signal measurement.'] } }); return { stdout: output.toString('utf8'), stderr: text }; };
 
 export function parseAudioMeasurement(stderr, { start, sampleRate, sampleStart, sampleEnd, silenceDb = -50, silenceSeconds = 0.1 }) {
   const overall = stderr.slice(stderr.lastIndexOf('Overall'));

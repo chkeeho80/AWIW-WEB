@@ -33,23 +33,16 @@ const soundKey = value => [...String(value || '').normalize('NFC').replace(/[^\p
   if (code < 0 || code > 11171) return [char.toLowerCase()];
   const first = CHO[Math.floor(code / 588)], parts = [first === 'ㅇ' ? '' : first, JUNG[Math.floor(code % 588 / 28)], ...JONG[code % 28]];
   return parts.join('').split('').map(part => SOUND[part] ?? part).filter(Boolean); });
-const editScore = (a, b) => { if (!a.length || !b.length) return 0; let row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
-  return Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)); };
+/** How alike two rows of letters are, 0 to 1: one less the steps it takes to turn one into the other. */
+const likeness = (a, b, same = (one, two) => one === two) => { if (!a.length || !b.length) return 0; let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (same(a[i - 1], b[j - 1]) ? 0 : 1)); row = next; }
+  return Number(Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)).toFixed(3)); };
+const isNumeral = (sign, word) => sign === '#' && NUMERALS.some(([numeral]) => numeral === word), sameKey = (one, two) => one === two || isNumeral(one, two) || isNumeral(two, one);
 function speechMatch(text, heard) {
-  const spelled = speechMatchSpelled(text, heard), said = /[가-힣]/.test(String(text)) ? Number(editScore(soundKey(text), soundKey(heard)).toFixed(3)) : 0;
+  const spelled = likeness(heardKey(text), heardKey(heard), sameKey), said = /[가-힣]/.test(String(text)) ? likeness(soundKey(text), soundKey(heard)) : 0;
   // (Only a close likeness by sound counts: taken apart into sounds, two short different lines share enough to look half alike —
   // "편의점 앞까지만" against "편의점 안 갈 거야" came to 0.63 — so below the strict bar the spelling alone decides.)
   return said >= 0.86 ? Math.max(spelled, said) : spelled;
-}
-function speechMatchSpelled(text, heard) {
-  const a = heardKey(text), b = heardKey(heard); if (!a.length || !b.length) return 0;
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i++) { const next = [i];
-    for (let j = 1; j <= b.length; j++) { const same = a[i - 1] === b[j - 1] || (b[j - 1] === '#' && NUMERALS.some(([word]) => word === a[i - 1])) || (a[i - 1] === '#' && NUMERALS.some(([word]) => word === b[j - 1]));
-      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (same ? 0 : 1)); }
-    row = next; }
-  return Number(Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)).toFixed(3));
 }
 // Short lines are judged leniently: the transcriber often mishears a few murmured syllables.
 const FILM_SPEECH_MATCH = 0.6;
@@ -58,10 +51,10 @@ const speechMatches = (text, heard) => speechMatch(text, heard) >= ([...String(t
 
 // The last moment of a video as a PNG. FFmpeg writes every frame of the last quarter second over the same file,
 // so what is left is the very last one.
-export const lastFrame = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-sseof', '-0.25', '-i', input, '-update', '1', '-frames:v', '60', output], { signal });
+export const lastFrame = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-sseof', '-0.25', '-i', input, '-update', '1', '-frames:v', '60', output], { signal });
 
 // One frame of a video, counted from its first.
-export const frameAt = (ffmpegPath, input, output, at, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vf', `select=eq(n\\,${at})`, '-frames:v', '1', output], { signal });
+export const frameAt = (ffmpegPath, input, output, at, { signal } = {}) => runFfmpeg(ffmpegPath, ['-i', input, '-vf', `select=eq(n\\,${at})`, '-frames:v', '1', output], { signal });
 
 // Six moments of a video in one picture, in reading order (left to right, top to bottom), evenly spread over a span of
 // it: [0, 1] is the whole video, [0, 0.5] its first half, [0.5, 1] its second. Two across for a wide video, three across
@@ -72,11 +65,11 @@ export async function frameStrip(ffmpegPath, input, output, { side = 512, span =
   const moments = Array.from({ length: 6 }, (_, index) => (from + (to - from) * index / 5).toFixed(2));
   const scale = index => `[${index}:v]scale=${wide ? `${side}:-2` : `-2:${side}`},setsar=1[f${index}]`, row = (name, cells) => `${cells.map(index => `[f${index}]`).join('')}hstack=inputs=${cells.length}[${name}]`;
   const grid = wide ? `${row('r0', [0, 1])};${row('r1', [2, 3])};${row('r2', [4, 5])};[r0][r1][r2]vstack=inputs=3[out]` : `${row('r0', [0, 1, 2])};${row('r1', [3, 4, 5])};[r0][r1]vstack=inputs=2[out]`;
-  await runFfmpeg(ffmpegPath, ['-y', ...moments.flatMap(time => ['-ss', time, '-i', input]), '-filter_complex', `${[0, 1, 2, 3, 4, 5].map(scale).join(';')};${grid}`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
+  await runFfmpeg(ffmpegPath, [...moments.flatMap(time => ['-ss', time, '-i', input]), '-filter_complex', `${[0, 1, 2, 3, 4, 5].map(scale).join(';')};${grid}`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
   return { seconds, wide };
 }
 // The sound of a video as the transcriber takes it: one channel, 16 kHz.
-export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', output], { signal });
+export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-i', input, '-vn', '-ac', '1', '-ar', '16000', output], { signal });
 
 // The lines a video card asks to be spoken: what stands in quotes right after a word of speaking.
 // ('He says in Korean: "같이 쓰실래요?"' → ['같이 쓰실래요?']; a quoted sign text is not a line. A sound made with the voice in quotes —

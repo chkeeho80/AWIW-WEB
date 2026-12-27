@@ -1,8 +1,8 @@
 // The lines as they are seen: thin, in the colours of the picture they come from, with light flowing along them from what a card is
 // made of to the card. While a card is being made its lines open into strands; when it is done light runs on to what is made of it.
 import { motionReduced } from '../../parts/base.ts';
-import { readUiScale } from '../../../shared/ui-rect.js';
 import type { Desk } from './desk.ts';
+import { along, sharpness } from './pen.ts';
 import { between, STRANDS } from './strands.ts';
 import type { Bend, Point } from './surface.ts';
 import type { Thread } from './wires.ts';
@@ -12,7 +12,6 @@ type Ground = Pick<Desk, 'board' | 'picked' | 'view'> & { surface: Pick<Desk['su
 /** `open`: 0 a thin line, 1 all its strands. `lag`: how far its middle trails behind cards being moved. */
 type Moving = { open: number; lag: Point; speed: Point; middle: Point; phase: number; pulse?: { at: number; wait: number; back: boolean } };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const along = ([a, b, c, d]: Point[], t: number): Point => { const u = 1 - t, p = u * u * u, q = 3 * u * u * t, r = 3 * u * t * t, s = t * t * t; return [p * a[0] + q * b[0] + r * c[0] + s * d[0], p * a[1] + q * b[1] + r * c[1] + s * d[1]]; };
 const fresh = (): Moving => ({ open: 0, lag: [0, 0], speed: [0, 0], middle: [NaN, NaN], phase: Math.random() });
 
 export class Threads {
@@ -90,7 +89,7 @@ export class Threads {
 
   #draw() {
     this.#stale = false;
-    const { surface } = this.#desk, { x, y, k } = surface.view, sharp = Math.min(2, devicePixelRatio * readUiScale(window)), size = [Math.round(surface.width * sharp), Math.round(surface.height * sharp)];
+    const { surface } = this.#desk, { x, y, k } = surface.view, sharp = sharpness(), size = [Math.round(surface.width * sharp), Math.round(surface.height * sharp)];
     for (const canvas of [this.#under, this.#over]) {
       if (canvas === this.#over && !this.#drawn && !this.#held) continue;
       if (canvas.width !== size[0] || canvas.height !== size[1]) { [canvas.width, canvas.height] = size; canvas.style.width = surface.width + 'px'; canvas.style.height = surface.height + 'px'; }
@@ -111,7 +110,7 @@ export class Threads {
     const { k } = this.#desk.surface.view, px = 1 / k, { open, lag, pulse } = own, [a, b, c, d] = row.run, thin = (1 - open) ** 2;
     const [c1, c2, c3] = row.colours.three, colour = pen.createLinearGradient(a[0], a[1], d[0] + (a[0] === d[0] ? .01 : 0), row.down ? d[1] : a[1]);
     colour.addColorStop(0, c1); colour.addColorStop(.5, c2); colour.addColorStop(1, c3);
-    const run: Point[] = [a, [b[0] + lag[0], b[1] + lag[1]], [c[0] + lag[0], c[1] + lag[1]], d], length = Math.hypot(d[0] - a[0], d[1] - a[1]) * 1.12 + 40;
+    const run: Bend = [a, [b[0] + lag[0], b[1] + lag[1]], [c[0] + lag[0], c[1] + lag[1]], d], length = Math.hypot(d[0] - a[0], d[1] - a[1]) * 1.12 + 40;
     pen.globalCompositeOperation = 'lighter'; pen.strokeStyle = colour;
     if (thin > .01) {
       const trace = () => { pen.beginPath(); pen.moveTo(...run[0]); pen.bezierCurveTo(...run[1], ...run[2], ...run[3]); };
@@ -121,7 +120,7 @@ export class Threads {
         // Seen from far the light is smaller, and drawn in fewer pieces when many lines are in sight.
         const size = px * between(k * 1.6, .45, 1), parts = Math.round(between(length * k / 12, 6, many > 60 ? 12 : 30));
         if (!row.faint) flow(pen, run, (this.#time * between(520 / length, .5, 1.6) * .16 + own.phase) % 1 * 1.5, .5, (row.hot ? 1 : .85) * thin, size, parts);
-        if (pulse && pulse.wait <= 0) flow(pen, pulse.back ? [...run].reverse() : run, pulse.at * 1.4, .4, thin, size * 1.15, parts);
+        if (pulse && pulse.wait <= 0) flow(pen, pulse.back ? [...run].reverse() as Bend : run, pulse.at * 1.4, .4, thin, size * 1.15, parts);
       }
     }
     if (open > .02) this.#strands(pen, row, own, length, px, still);
@@ -154,7 +153,7 @@ export class Threads {
 }
 
 /** Part of a curve in short straight pieces: a long bent stroke is worked out over all the ground it spans, which took five times as long at 4K. */
-function pieces(pen: CanvasRenderingContext2D, run: Point[], from: number, to: number, count: number) {
+function pieces(pen: CanvasRenderingContext2D, run: Bend, from: number, to: number, count: number) {
   if (to <= from) return;
   pen.lineCap = 'butt';
   let last = along(run, from);
@@ -162,7 +161,7 @@ function pieces(pen: CanvasRenderingContext2D, run: Point[], from: number, to: n
 }
 
 /** One light on its way: bright in front, its tail fading. `head` 0..1 is where along the line its front is. */
-function flow(pen: CanvasRenderingContext2D, run: Point[], head: number, tail: number, power: number, size: number, parts: number) {
+function flow(pen: CanvasRenderingContext2D, run: Bend, head: number, tail: number, power: number, size: number, parts: number) {
   pen.lineCap = 'butt';
   for (let piece = 0; piece < parts; piece += 1) {
     const part = piece / parts, from = head - tail + tail * part, to = from + tail / parts * 1.04;

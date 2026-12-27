@@ -1,8 +1,11 @@
 // Where everything of a short's plan stands: every cut as a frame as wide as it is long, and under them what they are made of.
 // Counted in the units of a 1920 by 1080 screen, set in the middle of the room there is.
 import type { Short, ShortCut, ShortMaterial } from '../../data/director-types.ts';
+import { t } from '../../../shared/i18n.js';
+import '../../../shared/locales/canvas-short.js';
 import { CUT, cutRows, sideBySide, usedMaterials } from '../../../shared/canvas-short.js';
 
+export const words = (key: string, values?: Record<string, unknown>): string => t('canvasShort.' + key, values);
 export type Place = { x: number; y: number; w: number; h: number };
 export type PlanLayout = {
   u: number; ox: number; oy: number; two: boolean; perSecond: number;

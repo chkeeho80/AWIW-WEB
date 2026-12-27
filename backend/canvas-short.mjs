@@ -1,7 +1,10 @@
 // A short on a canvas of cards made by hand (shared/canvas-short.js): an AI offers three stories, cuts the chosen one up and, once the person has it as they want
 // it, the English direction on its cards; the canvas lays the cards, makes them one after another and joins the film. It stops
 // only where the person chooses: a story, a face, a place.
-import { choicesOf, choosingStory, CUT, cleanPlan, cleanStories, cutTitle, cutWords, isSong, MATERIAL_SHAPES, materialWords, nextOfShort, planSeconds, SHORT_LENGTHS, shortCards, shortProgress, shortSpots, STORIES, usedMaterials } from '../shared/canvas-short.js';
+import { isObject as plain } from './plain-values.mjs';
+import { fail } from './app-error.mjs';
+import { answerObject } from './canvas-direct-ai.mjs';
+import { choicesOf, choosingStory, CUT, cleanPlan, cleanStories, cutTitle, cutWords, isSong, materialOps, materialWords, nextOfShort, planSeconds, SHORT_LENGTHS, shortCards, shortProgress, shortSpots, STORIES, usedMaterials } from '../shared/canvas-short.js';
 import { cutFrames, fitCuts, settled, songSpan, timed } from '../shared/canvas-mv.js';
 import { cleanSongs, cutsOnSong, planOnSong, sameSong, songCards, songOps, songPlanPrompt, SHORTEST, SONGS, songsPrompt, songWordRules } from './canvas-mv.mjs';
 import { chosenTake } from './canvas-direct.mjs';
@@ -9,10 +12,7 @@ import { spoken } from '../shared/spoken-lines.js';
 import { kindOf, wornIn } from '../shared/canvas-direct.js';
 import { canvasRecipe } from '../shared/canvas-recipes.js';
 
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
-const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), short = (value, most) => typeof value === 'string' ? value.trim().slice(0, most) : '';
-/** The JSON object in an answer; null when there is none. */
-function readJson(raw) { const text = String(raw || ''), start = text.indexOf('{'), end = text.lastIndexOf('}'); if (start < 0 || end <= start) return null; try { const value = JSON.parse(text.slice(start, end + 1)); return plain(value) ? value : null; } catch { return null; } }
+const short = (value, most) => typeof value === 'string' ? value.trim().slice(0, most) : '';
 const PROVIDERS = ['claude', 'codex', 'grok', 'gemini'];
 const FPS = 24;
 
@@ -81,22 +81,30 @@ async function broughtTo(entry, board, kinds, { shown, readPicture }) {
   entry.saw = pictures.length; brought.forEach(row => { const at = pictures.findIndex(picture => picture.label === row.card); if (at >= 0) row.shownAs = `Image ${at + 1}`; });
   return { brought, pictures };
 }
+/** Several to choose from (`key`: stories or songs), or those there are with one changed as the person asks. `bare`: one as the AI is shown it, `told`: as it is remembered once the person wanted others, `same`: whether one stayed as it was. */
+async function writeChoices(entry, { owned, update, consult }, { key, count, bare, told = bare, prompt, pictures, clean, same, nothing, fresh, by }) {
+  const { [key]: held, asked = entry.text, seen = [] } = owned(entry.boardId).short || {}, now = (held || []).map(bare), past = entry.others ? [...seen, ...now.map(told)].slice(-12) : seen, words = prompt({ text: entry.others ? asked : entry.text, asked, now: entry.others || !held ? null : now, seen: past });
+  let answer = null, made = []; for (let tries = 0; tries < 2 && made.length < count; tries += 1) { answer = answerObject(await consult(entry, words, pictures)); made = clean(answer?.[key]); }
+  if (made.length < count) throw fail(502, nothing, 'canvas_short_empty');
+  entry.say = held && !entry.others ? short(answer.say, 600) : '';
+  // (One that stayed as it was keeps what it had: a story its cuts, a song its card.)
+  await update(entry.boardId, next => { next.short = { again: true, ...fresh, ...next.short, by, laid: false, asked, seen: past, [key]: made.map((row, at) => !entry.others && held?.[at] && same(held[at], row) ? held[at] : row) }; });
+}
+/** The cuts an AI writes, asked once more when none came. */
+async function writtenCuts(ask) { const answer = answerObject(await ask()); return answer?.cuts?.length ? answer : answerObject(await ask()); }
+const NO_CUTS = 'The AI did not write any cuts. Ask once more, or ask another AI.';
 /** The same for a video cut to a song: the songs to choose from, or the cuts on the chosen one. */
 async function writeSongPlan(entry, { owned, update, consult, shown, readPicture, songsWritten }) {
   const board = owned(entry.boardId), now = board.short, by = { provider: entry.provider, model: entry.model, reasoning: entry.reasoning }, { brought, pictures } = await broughtTo(entry, board, ['image', 'person', 'video'], { shown, readPicture });
   brought.forEach(row => { if (row.kind === 'video') row.kind = 'dance'; });
   if (!now?.song) {
-    const { songs, asked = entry.text, seen = [] } = now || {}, bare = (songs || []).map(({ card, ...song }) => song), past = entry.others ? [...seen, ...bare.map(({ title, about, style }) => ({ title, about, style }))].slice(-12) : seen;
-    const prompt = songsPrompt({ text: entry.others ? asked : entry.text, asked, now: entry.others || !songs ? null : bare, seen: past, brought });
-    let answer = null, made = []; for (let tries = 0; tries < 2 && made.length < SONGS; tries += 1) { answer = readJson(await consult(entry, prompt, pictures)); made = cleanSongs(answer?.songs); }
-    if (made.length < SONGS) throw fail(502, 'The AI did not write the songs. Ask once more, or ask another AI.', 'canvas_short_empty');
-    entry.say = songs && !entry.others ? short(answer.say, 600) : '';
-    await update(entry.boardId, next => { next.short = { again: true, ...cleanPlan({ kind: 'mv', ratio: entry.options?.ratio }), ...next.short, by, laid: false, asked, seen: past, songs: made.map((row, at) => { const old = songs?.[at]; return !entry.others && old && sameSong(old, row) ? old : row; }) }; });
+    await writeChoices(entry, { owned, update, consult }, { key: 'songs', count: SONGS, bare: ({ card, ...song }) => song, told: ({ title, about, style }) => ({ title, about, style }), prompt: row => songsPrompt({ ...row, brought }), pictures, clean: cleanSongs, same: sameSong,
+      nothing: 'The AI did not write the songs. Ask once more, or ask another AI.', fresh: cleanPlan({ kind: 'mv', ratio: entry.options?.ratio }), by });
     await songsWritten(entry.boardId); return;
   }
   const song = board.songs?.[now.song], name = board.nodes.find(card => card.id === now.song)?.title || '', was = now.cuts.length ? now : null, other = now.whole && now.plans?.part, ask = () => consult(entry, songPlanPrompt({ text: entry.text, plan: was && planOnSong(was), name, song, span: now.span, ratio: now.ratio, brought, whole: !was && other ? planOnSong(other) : null }), pictures);
-  let answer = readJson(await ask()); if (!answer?.cuts?.length) answer = readJson(await ask());
-  const cards = board.nodes.map(card => card.id), plan = cleanPlan({ ...answer, kind: 'mv', ratio: now.ratio }, cards); if (!plan.cuts.length) throw fail(502, 'The AI did not write any cuts. Ask once more, or ask another AI.', 'canvas_short_empty');
+  const answer = await writtenCuts(ask);
+  const cards = board.nodes.map(card => card.id), plan = cleanPlan({ ...answer, kind: 'mv', ratio: now.ratio }, cards); if (!plan.cuts.length) throw fail(502, NO_CUTS, 'canvas_short_empty');
   plan.cuts = fitCuts(plan.cuts, song, now.span, { dance: plan.materials.some(row => row.kind === 'dance') });
   await update(entry.boardId, next => { next.short = { ...next.short, ...plan, title: name || plan.title, by, laid: false }; }); entry.say = was ? short(answer.say, 600) : '';
 }
@@ -107,24 +115,20 @@ export async function writePlan(entry, { owned, update, consult, shown, readPict
   const { brought, pictures } = await broughtTo(entry, board, ['image', 'person'], { shown, readPicture });
   const by = { provider: entry.provider, model: entry.model, reasoning: entry.reasoning }, picked = Number.isInteger(entry.pick) ? board.short?.stories?.[entry.pick] : null;
   if (!was && !picked) {
-    const { stories, asked = entry.text, seen = [] } = board.short || {}, bare = (stories || []).map(({ title, story, end }) => ({ title, story, end })), past = entry.others ? [...seen, ...bare].slice(-12) : seen;
-    const prompt = storiesPrompt({ text: entry.others ? asked : entry.text, asked, now: entry.others || !stories ? null : bare, seen: past, limit: board.short?.limit || limit, brought, characters });
-    let answer = null, made = []; for (let tries = 0; tries < 2 && made.length < STORIES; tries += 1) { answer = readJson(await consult(entry, prompt, pictures)); made = cleanStories(answer?.stories); }
-    if (made.length < STORIES) throw fail(502, 'The AI did not write the stories. Ask once more, or ask another AI.', 'canvas_short_empty');
-    entry.say = stories && !entry.others ? short(answer.say, 600) : '';
-    // (A story that stayed as it was keeps the cuts it had.)
-    await update(entry.boardId, next => { next.short = { again: true, ...cleanPlan({ limit }), ...next.short, by, laid: false, asked, seen: past, stories: made.map((row, at) => { const old = stories?.[at]; return !entry.others && old && old.title === row.title && old.story === row.story && old.end === row.end ? old : row; }) }; });
+    const bare = ({ title, story, end }) => ({ title, story, end });
+    await writeChoices(entry, { owned, update, consult }, { key: 'stories', count: STORIES, bare, prompt: row => storiesPrompt({ ...row, limit, brought, characters }), pictures, clean: cleanStories, same: (old, row) => old.title === row.title && old.story === row.story && old.end === row.end,
+      nothing: 'The AI did not write the stories. Ask once more, or ask another AI.', fresh: cleanPlan({ limit }), by });
     return;
   }
   const text = picked ? board.short.asked || picked.story : entry.text, chosen = picked && { title: picked.title, story: picked.story, end: picked.end };
   const { title, story, materials, cuts } = was || {}, ask = () => consult(entry, planPrompt({ text, chosen, plan: was && { title, story, materials, cuts }, limit, brought, characters }), pictures);
-  let answer = readJson(await ask()); if (!answer?.cuts?.length) answer = readJson(await ask());
-  const cards = brought.map(row => row.card); let plan = cleanPlan({ ...answer, limit }, cards); if (!plan.cuts.length) throw fail(502, 'The AI did not write any cuts. Ask once more, or ask another AI.', 'canvas_short_empty');
+  let answer = await writtenCuts(ask);
+  const cards = brought.map(row => row.card); let plan = cleanPlan({ ...answer, limit }, cards); if (!plan.cuts.length) throw fail(502, NO_CUTS, 'canvas_short_empty');
   const keeps = () => update(entry.boardId, next => { next.short = { ...next.short, ...plan, ...(picked ? { title: picked.title, story: [picked.story, picked.end].filter(Boolean).join(' '), chosen: entry.pick } : {}), by, laid: false }; });
   // (The person sees the cuts at once; what the reading changes is changed before their eyes.)
   await keeps(); if (was) { entry.say = short(answer.say, 600); return; }
   // A new plan is read once with a stranger's eyes and put right. (A change the person asked for is theirs. Without the reading the plan stands as written.)
-  entry.status = 'checking'; const quiet = async (prompt, seen) => { try { return readJson(await consult(entry, prompt, seen)); } catch (error) { entry.controller.signal.throwIfAborted(); return null; } };
+  entry.status = 'checking'; const quiet = async (prompt, seen) => { try { return answerObject(await consult(entry, prompt, seen)); } catch (error) { entry.controller.signal.throwIfAborted(); return null; } };
   const off = ((await quiet(readerPrompt(plan), []))?.off || []).filter(row => plain(row) && short(row.why, 1)).slice(0, 12).map(row => ({ cut: row.cut, why: short(row.why, 300) }));
   if (off.length) { const { title, story, materials, cuts } = plan, mended = await quiet(planPrompt({ text, chosen, plan: { title, story, materials, cuts }, off, limit, brought, characters }), pictures), next = cleanPlan({ ...mended, limit }, cards); if (next.cuts.length) { answer = mended; plan = next; await keeps(); } }
   entry.say = short(answer.say, 600);
@@ -200,14 +204,16 @@ export function createCanvasShorts(on) {
       .finally(() => { flows.delete(id); });
     return flow;
   }
+  /** The AI a plan is written with. */
+  const askedAi = body => ({ provider: PROVIDERS.includes(body.provider) ? body.provider : PROVIDERS[0], ...(short(body.model, 100) ? { model: short(body.model, 100) } : {}), ...(short(body.reasoning, 40) ? { reasoning: short(body.reasoning, 40) } : {}) });
   /** Begins a video cut to a song on an empty canvas. */
-  const beginSong = (id, body) => on.update(id, next => { next.short = { again: true, by: { provider: PROVIDERS.includes(body.provider) ? body.provider : PROVIDERS[0], ...(short(body.model, 100) ? { model: short(body.model, 100) } : {}), ...(short(body.reasoning, 40) ? { reasoning: short(body.reasoning, 40) } : {}) }, ...cleanPlan({ kind: 'mv', ratio: body.ratio }), asked: short(body.text, 4000), laid: false }; });
+  const beginSong = (id, body) => on.update(id, next => { next.short = { again: true, by: askedAi(body), ...cleanPlan({ kind: 'mv', ratio: body.ratio }), asked: short(body.text, 4000), laid: false }; });
   /** The person's own changes to the plan. */
   async function set(id, body) {
     let board = on.owned(id);
     // (Whoever brings a plan of their own — an AI at the app's tools — begins a short with it, on an empty canvas.)
     if (!board.short && (plain(body.plan) || Array.isArray(body.stories))) { if (!board.direct || !board.nodes.every(card => card.characterId || card.assetId || card.fileId)) throw fail(409, 'A preset begins on an empty canvas. Make a new canvas for it.', 'canvas_preset_not_empty');
-      await on.update(id, next => { next.short = { again: true, by: { provider: PROVIDERS.includes(body.provider) ? body.provider : PROVIDERS[0] }, ...cleanPlan({}), laid: false }; }); }
+      await on.update(id, next => { next.short = { again: true, by: askedAi(body), ...cleanPlan({}), laid: false }; }); }
     board = mine(id); if (plain(body.plan) || Array.isArray(body.stories)) { if (board.short.laid) throw fail(409, 'The cards are laid out: change them there.', 'canvas_short_laid'); if (on.writing(id)) throw fail(409, 'The AI is writing the cuts. Wait for it, or stop it.', 'canvas_short_writing'); }
     if (Array.isArray(body.stories)) { const stories = cleanStories(body.stories); if (!stories.length) throw fail(400, 'Give one to three stories, each with a title, a story and its end.'); if (board.short.cuts.length) throw fail(409, 'This short has its cuts already. Go back to its stories first.', 'canvas_short_cut');
       await keep(id, now => { Object.assign(now, { stories }, typeof body.asked === 'string' ? { asked: short(body.asked, 4000) } : {}); }); }
@@ -284,7 +290,7 @@ export function createCanvasShorts(on) {
   /** The cards of a story and the wires between them. */
   function storyOps(plan, there) {
     const used = usedMaterials(plan), spots = shortSpots(plan), ref = row => there(row) ? row.card : 'm_' + row.id, of = uid => used.find(row => row.id === uid), first = {};
-    const ops = used.filter(row => !there(row)).map(row => ({ op: 'add', ref: ref(row), title: row.name, ...(row.kind === 'person' ? { kind: 'person', values: { prompt: materialWords(row) } } : { kind: 'image', values: { prompt: materialWords(row), shape: MATERIAL_SHAPES[row.kind] } }) }));
+    const ops = materialOps(used.filter(row => !there(row)));
     for (const [at, cut] of plan.cuts.entries()) {
       const people = cut.uses.filter(uid => of(uid).kind === 'person'), from = cut.uses.map(uid => ({ card: ref(of(uid)), as: of(uid).kind === 'person' ? 'person' : 'ref' }));
       // Whoever speaks again keeps the voice of the first cut they speak in; with two in the cut nobody can say whose it is.
@@ -295,7 +301,7 @@ export function createCanvasShorts(on) {
     return { ops, spots, ref };
   }
   async function direct(id, made, signal) {
-    const { short, songs } = on.owned(id), answer = readJson(await on.consult(short.by, wordsPrompt({ short, made, lessons: on.lessons(), song: songs?.[short.song] }), [], signal)); signal.throwIfAborted();
+    const { short, songs } = on.owned(id), answer = answerObject(await on.consult(short.by, wordsPrompt({ short, made, lessons: on.lessons(), song: songs?.[short.song] }), [], signal)); signal.throwIfAborted();
     if (!answer) throw fail(502, 'The AI could not write the direction. The cards hold your own words.', 'canvas_short_words');
     const looks = Object.fromEntries(made.filter(row => isLooks(answer.materials?.[row.id])).map(row => [short.cards[row.id], answer.materials[row.id].map(short_)]));
     const written = [...made.map(row => [row, [answer.materials?.[row.id]].flat()[0]]), ...short.cuts.map(cut => [cut, answer.cuts?.[cut.id]])].filter(([, prompt]) => typeof prompt === 'string' && prompt.trim()).map(([row, prompt]) => [row, row.kind === 'clothes' ? clothesAlone(prompt) : prompt]);
@@ -344,7 +350,7 @@ export function createCanvasShorts(on) {
     const seen = (on.owned(id).takes?.[nodeId] || []).map(take => take.settings?.prompt).filter(Boolean).slice(-6), asks = now => { now.choosing = [...new Set([...now.choosing || [], nodeId])]; };
     await keep(id, now => { now.choosing = (now.choosing || []).filter(key => key !== nodeId); delete now.trouble; });
     const flow = begin(id, 'looks', async (flow, signal) => { try {
-      const answer = readJson(await on.consult(short.by, otherLooksPrompt({ short, place, seen }), [], signal)); signal.throwIfAborted(); if (!isLooks(answer?.looks)) throw fail(502, 'The AI could not write other looks of this place.', 'canvas_short_words');
+      const answer = answerObject(await on.consult(short.by, otherLooksPrompt({ short, place, seen }), [], signal)); signal.throwIfAborted(); if (!isLooks(answer?.looks)) throw fail(502, 'The AI could not write other looks of this place.', 'canvas_short_words');
       const looks = answer.looks.map(short_); await keep(id, now => { now.looks = { ...now.looks, [nodeId]: looks }; }); await worded(id, nodeId, looks[0]); flow.step = 'make'; await tries(id, nodeId, 3, signal);
     } finally { await keep(id, asks); } }); flow.nodeId = nodeId;
   }
@@ -378,7 +384,7 @@ export function createCanvasShorts(on) {
     if (!plan.again) return '';
     const person = cut.uses.map(uid => plan.materials.find(row => row.id === uid)).find(row => row?.kind === 'person'), [strip, face] = await Promise.all([on.strip(on.owned(id), nodeId), person ? on.picture(board, plan.cards[person.id]) : null]); if (!strip) { if (free) await keepUse(use); return ''; }
     // (An AI that cannot be asked just now does not hold the film up.)
-    const answer = await on.consult(plan.by, lookPrompt({ what: cut.what, line: lines.join(' '), heard, face: Boolean(face), free, sung: cut.sort === 'sing', language: /[가-힣]/.test(cut.what + plan.title) ? 'Korean' : 'English' }), [strip, face].filter(Boolean), signal).then(readJson, () => null); signal.throwIfAborted();
+    const answer = await on.consult(plan.by, lookPrompt({ what: cut.what, line: lines.join(' '), heard, face: Boolean(face), free, sung: cut.sort === 'sing', language: /[가-힣]/.test(cut.what + plan.title) ? 'Korean' : 'English' }), [strip, face].filter(Boolean), signal).then(answerObject, () => null); signal.throwIfAborted();
     if (free) { const from = Math.max(0, Math.min(long - seconds, Number(answer?.from) || 0)), first = Math.round(from * fps) / fps; await keepUse([first, first + seconds]); }
     return answer?.ok === false ? short(answer.why, 80) || ' ' : '';
   }

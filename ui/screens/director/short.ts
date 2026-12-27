@@ -7,16 +7,13 @@ import { styleMap } from 'lit/directives/style-map.js';
 import type { ShortCut, ShortMaterial } from '../../data/director-types.ts';
 import { base, deepFocus, motionReduced } from '../../parts/base.ts';
 import { cutSeconds, MOST, overLong, planSeconds } from '../../../shared/canvas-short.js';
-import { t } from '../../../shared/i18n.js';
-import '../../../shared/locales/canvas-short.js';
 import { ICON } from './icons.ts';
 import { deskStyles } from './part.ts';
-import { carried, cutAfter, HEADLINE, placed, planLayout } from './short-rules.ts';
+import { carried, cutAfter, HEADLINE, placed, planLayout, words } from './short-rules.ts';
 import type { Place, PlanLayout } from './short-rules.ts';
 import { shortStyles } from './short-styles.ts';
 import { PlanPart } from './short-plan.ts';
 
-export const words = (key: string, values?: Record<string, unknown>): string => t('canvasShort.' + key, values);
 const FLY = 900, STAGGER = 55, ARRIVE = 2600;
 type Hold = { id: string; what: 'edge' | 'frame'; from: [number, number]; seconds: number; perSecond: number; place: Place; moved: boolean; at: [number, number] };
 
@@ -33,8 +30,7 @@ export class CanvasShort extends PlanPart {
   #arrive = false;
   #flew = false;
   connectedCallback() {
-    super.connectedCallback(); this.#arrive = true; setTimeout(() => { this.#arrive = false; }, ARRIVE); const { signal } = this.events!;
-    window.addEventListener('pointermove', this.#move, { signal }); window.addEventListener('pointerup', this.#up, { signal }); window.addEventListener('pointercancel', this.#up, { signal });
+    super.connectedCallback(); this.#arrive = true; setTimeout(() => { this.#arrive = false; }, ARRIVE);
   }
   protected willUpdate() {
     super.willUpdate(); const { surface } = this.desk, short = this.short, hold = this.#hold;
@@ -59,9 +55,9 @@ export class CanvasShort extends PlanPart {
     const from = this.#at(event), what = on.closest('.grip') ? 'edge' : 'frame'; if (what === 'edge') event.preventDefault();
     this.#hold = { id: cut.id, what, from, seconds: cut.seconds, perSecond: this.#layout.perSecond, place: this.#layout.cuts.get(cut.id)!, moved: false, at: from };
   }
-  #move = (event: PointerEvent) => {
-    const hold = this.#hold; if (!hold) return; if (event.pointerType === 'mouse' && !event.buttons) return this.#up();
-    const at = this.#at(event), dx = at[0] - hold.from[0], dy = at[1] - hold.from[1], short = this.short!;
+  protected get carrying() { return Boolean(this.#hold); }
+  protected carry(event: PointerEvent) {
+    const hold = this.#hold!, at = this.#at(event), dx = at[0] - hold.from[0], dy = at[1] - hold.from[1], short = this.short!;
     if (!hold.moved) {
       if (Math.hypot(dx, dy) < (hold.what === 'edge' ? 2 : 7)) return;
       hold.moved = true; this.keep(); this.pointed = ''; deepFocus()?.blur(); getSelection()?.removeAllRanges();
@@ -70,8 +66,8 @@ export class CanvasShort extends PlanPart {
     if (hold.what === 'edge') { const cut = short.cuts.find(row => row.id === hold.id); if (cut) cut.seconds = cutSeconds(hold.seconds + dx / hold.perSecond); }
     else short.cuts = carried(short.cuts, hold.id, [hold.place.x + hold.place.w / 2 + dx, hold.place.y + dy], this.#layout);
     this.requestUpdate();
-  };
-  #up = () => { const hold = this.#hold; if (!hold) return; this.#hold = null; if (hold.moved) this.desk.boards.touchPlan(); this.requestUpdate(); };
+  }
+  protected letGo() { const hold = this.#hold; if (!hold) return; this.#hold = null; if (hold.moved) this.desk.boards.touchPlan(); this.requestUpdate(); }
 
   // --- becoming cards ------------------------------------------------------
   /** Once the cards stand on the board under it, every frame goes to its own. */
@@ -91,11 +87,10 @@ export class CanvasShort extends PlanPart {
 
   // --- what is drawn -------------------------------------------------------
   #cut(cut: ShortCut, at: number) {
-    const place = this.#layout.cuts.get(cut.id)!, short = this.short!, hold = this.#hold, mine = hold?.id === cut.id && hold.moved, over = this.pointed, one = (row: ShortCut) => row.id === cut.id;
+    const place = this.#layout.cuts.get(cut.id)!, short = this.short!, hold = this.#hold, mine = hold?.id === cut.id && hold.moved, one = (row: ShortCut) => row.id === cut.id;
     const scene = cut.uses.find(id => short.materials.find(row => row.id === id)?.kind === 'place') || cut.uses[0], held = mine && hold.what === 'frame' ? { ...place, x: hold.place.x + hold.at[0] - hold.from[0], y: hold.place.y + (hold.at[1] - hold.from[1]) * (this.#layout.two ? 1 : .35) } : place;
-    const known = short.materials.some(row => row.id === over);
-    return html`<div class="cut ${mine ? hold.what === 'edge' ? 'pulling' : 'held' : ''} ${known && cut.uses.includes(over) ? 'lit' : ''} ${known && !cut.uses.includes(over) ? 'wait' : ''} ${this.writing ? 'busy' : ''}" data-cut=${cut.id} aria-label=${words('cut', { n: at + 1 })}
-        style="${placed(this.#layout, held)};--c:${scene ? this.tone(scene) : 'var(--canvas-accent)'};--what:var(--font-size-short-${place.size});--says:var(--font-size-short-${place.size + 1});--i:${at}" @pointerdown=${(event: PointerEvent) => this.#down(event, cut)} @pointerenter=${() => { if (!this.#hold) this.pointed = cut.id; }} @pointerleave=${() => { if (!this.#hold) this.pointed = ''; }}>
+    return html`<div class="cut ${mine ? hold.what === 'edge' ? 'pulling' : 'held' : ''} ${this.litCut(cut)} ${this.writing ? 'busy' : ''}" data-cut=${cut.id} aria-label=${words('cut', { n: at + 1 })}
+        style="${placed(this.#layout, held)};--c:${scene ? this.tone(scene) : 'var(--canvas-accent)'};--what:var(--font-size-short-${place.size});--says:var(--font-size-short-${place.size + 1});--i:${at}" @pointerdown=${(event: PointerEvent) => this.#down(event, cut)} @pointerenter=${() => this.rest(cut.id)} @pointerleave=${() => this.rest('')}>
       <div class="pane"><span class="no">${at + 1}</span><div class="words">${this.field('what', cut.what, words('what'), (now, text) => { now.cuts.find(one)!.what = text; }, cut.id + 'what')}
         ${this.field('line', cut.line, words(cut.line ? 'line' : 'lineNone'), (now, text) => { const row = now.cuts.find(one)!; row.line = text.replace(/["“”]/g, ''); }, cut.id + 'line')}</div>
         <div class="sec">${cut.seconds}<small>${words('second')}</small></div></div>
@@ -103,10 +98,10 @@ export class CanvasShort extends PlanPart {
   }
   #material(row: ShortMaterial) {
     const place = this.#layout.materials.get(row.id); if (!place) return '';
-    const { desk } = this, over = this.short!.cuts.find(cut => cut.id === this.pointed), card = row.card && desk.view.card(row.card), shown = card && desk.media(card), one = (item: ShortMaterial) => item.id === row.id;
-    return html`<div class="material ${over ? over.uses.includes(row.id) ? 'lit' : 'wait' : ''} ${this.writing ? 'busy' : ''}" data-material=${row.id} style="${placed(this.#layout, place)};--c:${this.tone(row.id)}" @pointerenter=${() => { if (!this.#hold) this.pointed = row.id; }} @pointerleave=${() => { if (!this.#hold) this.pointed = ''; }}>
-      <div class="face">${shown ? html`<img src=${shown.thumb || shown.url} alt="" draggable="false">` : this.field('tell', row.tell, words('tell'), (now, text) => { now.materials.find(one)!.tell = text; }, row.id + 'tell')}</div>
-      ${this.field('name', row.name, words('name'), (now, text) => { now.materials.find(one)!.name = text; }, row.id + 'name')}</div>`;
+    const { desk } = this, over = this.short!.cuts.find(cut => cut.id === this.pointed), card = row.card && desk.view.card(row.card), shown = card && desk.media(card);
+    return html`<div class="material ${this.litMaterial(row.id, over)} ${this.writing ? 'busy' : ''}" data-material=${row.id} style="${placed(this.#layout, place)};--c:${this.tone(row.id)}" @pointerenter=${() => this.rest(row.id)} @pointerleave=${() => this.rest('')}>
+      <div class="face">${this.faceOf(row, shown)}</div>
+      ${this.nameOf(row)}</div>`;
   }
   render() {
     const short = this.short!, writing = this.writing, { u, ox, oy, gaps, two } = this.#layout, spot = (x: number, y: number) => styleMap({ left: ox + x * u + 'px', top: oy + y * u + 'px' });

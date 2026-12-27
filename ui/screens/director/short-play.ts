@@ -3,7 +3,7 @@
 import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
 import { DeskPart, deskStyles } from './part.ts';
-import { words } from './short.ts';
+import { words } from './short-rules.ts';
 import { JoinClock } from './join-clock.ts';
 import { hold } from './surface.ts';
 
@@ -19,9 +19,9 @@ export class ShortPlay extends DeskPart {
   #frame = 0;
   /** Where each cut lies in the film. */
   #clock?: JoinClock;
-  #leaveMoves?: () => void;
-  connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.#stand()); this.addEventListener('click', this.#end); this.addEventListener('wheel', this.#end); }
-  disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.#leaveMoves?.(); this.removeEventListener('click', this.#end); this.removeEventListener('wheel', this.#end); }
+  protected boardMoved() { this.#stand(); }
+  connectedCallback() { super.connectedCallback(); this.addEventListener('click', this.#end); this.addEventListener('wheel', this.#end); }
+  disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.removeEventListener('click', this.#end); this.removeEventListener('wheel', this.#end); }
   #end = () => { this.desk.playing = ''; this.desk.paint(); };
   key(event: KeyboardEvent) {
     const video = this.renderRoot.querySelector('video'); if (event.key === 'Escape') this.#end(); else if (event.key === ' ' && video) { event.preventDefault(); if (video.paused) void video.play(); else video.pause(); }

@@ -6,10 +6,11 @@ import { takeShown } from '../../data/director-board.ts';
 import { choicesOf, isSong } from '../../../shared/canvas-short.js';
 import { base } from '../../parts/base.ts';
 import { nameOf } from './direct.ts';
-import { materialSpots, pageOf } from './mv-rules.ts';
+import { materialSpots } from './mv-rules.ts';
+import { pageOf } from './pen.ts';
 import { Floating, deskStyles } from './part.ts';
 import { facesOf } from './person-view.ts';
-import { words } from './short.ts';
+import { words } from './short-rules.ts';
 import { hold } from './surface.ts';
 import type { Point } from './surface.ts';
 
@@ -33,7 +34,7 @@ class ShortChoose extends Floating {
   protected spot([w, h]: Size): Point | null {
     const card = this.#card, { surface } = this.desk; if (!card) return null;
     // (On a song it stands over the material the choice is for, not over its card.)
-    const { short } = this.desk.board!; if (this.desk.planning && isSong(short)) { const { u, ox, oy } = pageOf(surface.width, surface.height), place = materialSpots(short!.materials).get(Object.entries(short!.cards || {}).find(([, id]) => id === card.id)?.[0] || ''); return [hold(ox + (place ? place.x + place.w / 2 : 960) * u - w / 2, MENU, surface.width - w - EDGE), oy + 820 * u - h]; }
+    const { short } = this.desk.board!; if (this.desk.planning && isSong(short)) { const { u, ox, oy } = pageOf(surface), place = materialSpots(short!.materials).get(Object.entries(short!.cards || {}).find(([, id]) => id === card.id)?.[0] || ''); return [hold(ox + (place ? place.x + place.w / 2 : 960) * u - w / 2, MENU, surface.width - w - EDGE), oy + 820 * u - h]; }
     const { k } = surface.view, [x, y] = surface.toScreen(card.x + card.w / 2, card.y), under = y + card.w * this.desk.shape(card) * k, above = y - h - GAP;
     return [hold(x - w / 2, MENU, surface.width - w - EDGE), above >= TOP ? above : hold(under + GAP, TOP, surface.height - h - EDGE)];
   }

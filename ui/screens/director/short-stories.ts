@@ -7,10 +7,10 @@ import { base, motionReduced } from '../../parts/base.ts';
 import { readUiScale } from '../../../shared/ui-rect.js';
 import { STORIES } from '../../../shared/canvas-short.js';
 import { DeskPart, deskStyles } from './part.ts';
-import { HEADLINE } from './short-rules.ts';
+import { pageOf, penOn, sizeOf } from './pen.ts';
+import { HEADLINE, words } from './short-rules.ts';
 import { shortStyles } from './short-styles.ts';
 import { pulse } from './short-threads.ts';
-import { words } from './short.ts';
 import type { Point } from './surface.ts';
 import './since.ts';
 
@@ -47,10 +47,9 @@ export class CanvasStories extends DeskPart {
   #born = 0;
   #phase = '';
   #lit = [1, 1, 1];
-  #leaveMoves?: () => void;
   constructor() { super(); this.pointed = this.picked = -1; }
-  connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.requestUpdate()); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#leaveMoves?.(); cancelAnimationFrame(this.#frame); this.#frame = 0; }
+  protected boardMoved() { this.requestUpdate(); }
+  disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.#frame = 0; }
 
   get #stories(): ShortStory[] { return this.desk.board?.short?.stories || []; }
   get #asking(): Ask | undefined { return this.desk.boards.asks.running[0]; }
@@ -72,10 +71,9 @@ export class CanvasStories extends DeskPart {
   }
 
   #draw = (now: number) => {
-    this.#frame = 0; const canvas = this.renderRoot.querySelector('canvas'), sharp = Math.min(2, devicePixelRatio * readUiScale(window)), width = Math.round(this.clientWidth * sharp), height = Math.round(this.clientHeight * sharp); if (!canvas || !this.isConnected || !width || !height) return;
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const pen = canvas.getContext('2d')!, still = motionReduced(), u = Math.min(this.clientWidth / 1920, this.clientHeight / 1080), ox = (this.clientWidth - 1920 * u) / 2, oy = (this.clientHeight - 1080 * u) / 2, age = still ? 9 : (now - this.#born) / 1000, thick = Math.max(.8, u), own = getComputedStyle(this), chosen = this.#chosen, flat = this.#phase === 'chosen' ? out((age - .25) / 1.3) : 0;
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, width, height); pen.lineCap = 'butt'; pen.globalCompositeOperation = 'lighter';
+    this.#frame = 0; const pen = penOn(this.renderRoot.querySelector('canvas'), sizeOf(this)); if (!pen) return;
+    const still = motionReduced(), { u, ox, oy } = pageOf(sizeOf(this)), age = still ? 9 : (now - this.#born) / 1000, thick = Math.max(.8, u), own = getComputedStyle(this), chosen = this.#chosen, flat = this.#phase === 'chosen' ? out((age - .25) / 1.3) : 0;
+    pen.lineCap = 'butt'; pen.globalCompositeOperation = 'lighter';
     // The threads stand still: only the light moves on them.
     const way = (at: number) => (t: number): Point => { const x = FROM[0] + (END + (RIGHT - END) * flat - FROM[0]) * t, y = FROM[1] + (ROWS[at] - FROM[1]) * soft((x - FROM[0]) / BEND); return [ox + x * u, oy + (y + (OPEN - y) * flat) * u]; };
     for (let at = 0; at < STORIES; at += 1) {

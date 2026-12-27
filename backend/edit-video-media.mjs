@@ -1,12 +1,11 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { mediaToolPath as tool } from './media-tools.mjs';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
 import { videoEditSoundSpan } from '../shared/edit-video-state.js';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { fail } from './app-error.mjs';
-import { FFMPEG_TIME_PER_SECOND_MS, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 
 const fraction = value => { const [a, b = 1] = String(value || '').split('/').map(Number); return a / b; };
 const hex = value => value.replace('#', '0x');
@@ -71,41 +70,14 @@ function soundLevel({ gainDb, fadeIn, fadeOut }, shift, length) {
   return ['asetpts=PTS-STARTPTS', ...(gainDb ? [`volume=${gainDb}dB`] : []), ...(fadeIn || fadeOut ? [`volume='if(isnan(t),0,${up}*${down})':eval=frame`] : [])];
 }
 
-export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess = spawn, processTimeoutMs = 1800000 } = {}) {
-  const processes = new Set();
+export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess, processTimeoutMs = 1800000 } = {}) {
+  const stops = new Set();
   let closed = false;
-  // A run that reports progress (a render of `seconds` of video) may take processTimeoutMs plus time in step with its length
-  // (ffmpeg-watch.mjs), and is stopped once it stops reporting progress for FFMPEG_STALL_MS; a short probe keeps the fixed limit.
-  function execute(binary, args, { signal, limit = 2 * 1024 ** 2, progress, seconds = 0 } = {}) {
-    if (closed || signal?.aborted) return Promise.reject(fail(499, 'Video editing was stopped.'));
-    return new Promise((resolve, reject) => {
-      let child, settled = false, stopped, bytes = 0, errorBytes = 0, tail = '';
-      const output = [], errors = [];
-      const finish = (error, result) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(stall); signal?.removeEventListener('abort', abort); processes.delete(stop); error ? reject(error) : resolve(result); };
-      const stop = error => { if (stopped) return; stopped = error; child?.kill('SIGKILL'); };
-      const abort = () => stop(fail(499, 'Video editing was canceled.'));
-      const timer = setTimeout(() => stop(fail(408, 'Video editing exceeded its processing time limit.')), processTimeoutMs + (progress && seconds > 0 ? seconds * FFMPEG_TIME_PER_SECOND_MS : 0));
-      let stall; const still = () => { if (!progress || settled) return; clearTimeout(stall); stall = setTimeout(() => stop(fail(408, 'Video editing stopped making progress for two minutes, so it was stopped.')), FFMPEG_STALL_MS); };
-      still();
-      signal?.addEventListener('abort', abort, { once: true }); processes.add(stop);
-      try { child = spawnProcess(binary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
-      catch (error) { finish(error); return; }
-      child.stdout.on('data', part => {
-        if (progress) {
-          tail += part.toString('utf8'); const lines = tail.split(/\r?\n/); tail = lines.pop() || '';
-          for (const line of lines) { if (/^[a-z_0-9]+=/.test(line)) still(); const match = /^out_time_us=(\d+)$/.exec(line); if (match) progress(Number(match[1]) / 1000000); }
-          if (tail.length > 8192) tail = '';
-        } else { bytes += part.length; if (bytes > limit) stop(fail(413, 'The media response exceeds its size limit.')); else output.push(part); }
-      });
-      child.stderr.on('data', part => { const next = part.subarray(0, Math.max(0, 12000 - errorBytes)); if (next.length) { errorBytes += next.length; errors.push(next); } });
-      child.on('error', error => finish(error.code === 'ENOENT' ? fail(503, 'The bundled FFmpeg tools are unavailable. Restore AWIW application dependencies.') : error));
-      child.on('close', code => {
-        if (stopped) finish(stopped);
-        else if (code !== 0) finish(fail(422, 'The video could not be processed. ' + Buffer.concat(errors).toString('utf8').trim().slice(-1600)));
-        else finish(null, Buffer.concat(output));
-      });
-    });
-  }
+  // A render of `seconds` of video may take processTimeoutMs plus time in step with its length, and is stopped once it stops
+  // reporting progress (ffmpeg-watch.mjs); a short probe keeps the fixed limit.
+  const execute = async (binary, args, { signal, limit = 2 * 1024 ** 2, progress, seconds = 0 } = {}) => { if (closed) throw fail(499, 'Video editing was stopped.'); return (await runMedia(binary, args, { signal, stops, limit, said: 12000, timeoutMs: processTimeoutMs, seconds, onTime: progress, spawnProcess, faults: {
+    stopped: () => fail(499, closed ? 'Video editing was stopped.' : 'Video editing was canceled.'), missing: [503, 'The bundled FFmpeg tools are unavailable. Restore AWIW application dependencies.'], slow: [408, 'Video editing exceeded its processing time limit.'],
+    still: [408, 'Video editing stopped making progress for two minutes, so it was stopped.'], large: [413, 'The media response exceeds its size limit.'], failed: [422, 'The video could not be processed.', 1600] } })).output; };
   async function probe(filename, signal) {
     const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_aspect_ratio,duration,color_space,color_range,color_transfer,color_primaries,bit_rate,sample_rate,channels,channel_layout:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal });
     let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, 'The imported video metadata could not be decoded.'); }
@@ -256,7 +228,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     // attachments, source paths or generation instructions are inherited.
     if (['bt709', 'bt470bg', 'smpte170m', 'smpte240m', 'bt2020nc'].includes(source.colorSpace)) args.push('-colorspace', source.colorSpace);
     if (['pc', 'tv'].includes(source.colorRange)) args.push('-color_range', source.colorRange);
-    args.push('-map_metadata', '-1', '-progress', 'pipe:1', '-nostats', outputFile);
+    args.push('-map_metadata', '-1', outputFile);
     await execute(ffmpegPath, args, { signal, seconds, progress: time => onProgress(Math.max(0, Math.min(0.99, time / seconds))) });
     return { ...await probe(outputFile, signal), format: settings.output.format, mode, mixedSound, sourceStart: selection.start + offset, ...(signed ? { signature: { tone: signed.tone, brightness: signed.brightness } } : {}) };
   }
@@ -264,12 +236,12 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     const args=['-v','error','-nostdin','-n','-threads','2','-protocol_whitelist','file,pipe','-i',processed.path,'-i',editedFile,'-map','0:v:0','-map','1:a:0?','-c:a','copy','-sn','-dn','-map_metadata','-1','-t',String(processed.duration)];
     if(settings.output.format==='webm')args.push('-c:v','libvpx-vp9','-crf',settings.output.quality==='high'?'20':'30','-b:v','0','-row-mt','1');
     else args.push('-c:v','copy','-movflags','+faststart');
-    args.push('-progress','pipe:1','-nostats',outputFile);
+    args.push(outputFile);
     await execute(ffmpegPath,args,{signal,seconds:processed.duration,progress:time=>onProgress(Math.min(.99,time/processed.duration))});
     const result=await probe(outputFile,signal);
     if(result.width!==processed.width||result.height!==processed.height||Math.abs(result.fps-processed.fps)>.0001||Math.abs(result.duration-processed.duration)>Math.max(.1,1/processed.fps))throw fail(422,'The final upscale must preserve its exact processed size, frame rate and duration.');
     return result;
   }
-  const close = () => { closed = true; for (const stop of processes) stop(fail(499, 'Video editing was stopped.')); };
+  const close = () => { closed = true; for (const stop of stops) stop(); };
   return { probe, probeSound, poster, render, finishUpscale, execute, close, ffmpegPath };
 }

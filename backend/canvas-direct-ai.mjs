@@ -1,11 +1,12 @@
 // The canvas's own AI on a canvas whose cards are made by hand: it is told how such a canvas works and what stands on it, answers
 // with steps and with what to make, looks at what was made when it means to go on, and leaves every value it chose on the cards.
+import { isObject as plain } from './plain-values.mjs';
 import { DIRECT_GUIDE, DIRECT_STEPS } from './canvas-direct-steps.mjs';
 import { BUILDS } from '../shared/canvas-direct-person.js';
 import { kindOf } from '../shared/canvas-direct.js';
 import { choiceNames } from '../shared/model-choice.js';
 
-const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), short = (value, most) => typeof value === 'string' ? value.slice(0, most) : '';
+const short = (value, most) => typeof value === 'string' ? value.slice(0, most) : '';
 // Known before anything is made: what these models do.
 const KNOWN = [
   'Whatever is painted into a first picture stays put in the video: falling snow, rain or dust in a still become dots hanging in the air, and flecks on a coat become a pattern. Keep the air of pictures clear and let the video\'s words bring the falling.',
@@ -25,11 +26,12 @@ const ANSWER = [
   'Change only what was asked. Words the person wrote stay as they are unless they asked for other words or for them to be better. Say it plainly when something asked for cannot be done here.',
 ];
 
+/** The JSON object in an AI's answer; null when there is none. */
+export function answerObject(raw) { const text = String(raw || ''), start = text.indexOf('{'), end = text.lastIndexOf('}'); if (start < 0 || end <= start) return null; try { const value = JSON.parse(text.slice(start, end + 1)); return plain(value) ? value : null; } catch { return null; } }
 /** What the AI wrote, taken apart; an answer that is not the agreed shape is plain talk and changes nothing. */
 export function readDirectAnswer(raw) {
-  const text = String(raw || '').trim(), start = text.indexOf('{'), end = text.lastIndexOf('}'); let value = null;
-  if (start >= 0 && end > start) try { value = JSON.parse(text.slice(start, end + 1)); } catch { /* talk */ }
-  if (!plain(value) || !['say', 'steps', 'look', 'offer', 'make'].some(key => key in value)) return { say: text.slice(0, 4000), steps: [], make: [], look: [], offer: [], watch: false };
+  const text = String(raw || '').trim(), value = answerObject(raw);
+  if (!value || !['say', 'steps', 'look', 'offer', 'make'].some(key => key in value)) return { say: text.slice(0, 4000), steps: [], make: [], look: [], offer: [], watch: false };
   const list = key => Array.isArray(value[key]) ? value[key] : [];
   return { say: short(value.say, 4000).trim(), steps: list('steps').filter(plain).slice(0, 100), make: list('make').map(row => typeof row === 'string' ? { card: row } : row).filter(row => plain(row) && typeof row.card === 'string').slice(0, 40),
     look: list('look').filter(plain).slice(0, 4).map(row => ({ q: short(row.q, 120).trim(), kind: ['image', 'video', 'audio'].includes(row.kind) ? row.kind : 'image' })), offer: list('offer').filter(key => typeof key === 'string').slice(0, 8), watch: value.watch === true };

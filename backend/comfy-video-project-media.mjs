@@ -1,13 +1,12 @@
 import { isObject as plain } from './plain-values.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mediaToolPath as tool } from './media-tools.mjs';
-import { spawn } from 'node:child_process';
+import { runMedia } from './media-run.mjs';
 import sharp from 'sharp';
 import { boundedWebpPreview } from './bounded-image-preview.mjs';
 import { fail } from './app-error.mjs';
-import { watchFfmpeg, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
@@ -57,7 +56,7 @@ function audioReference(value) {
 // The work is CPU-only and serialized. References are resolved by the job
 // service, so neither an HTTP path nor an FFmpeg option can become an input file.
 export async function createComfyVideoProjectMedia({ directory, resolveJobFile, resolveAssetFile, resolveAudioFile, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'),
-  processTimeoutMs = 600000, stallTimeoutMs = FFMPEG_STALL_MS, maxPending = 16, spawnProcess = spawn } = {}) {
+  processTimeoutMs = 600000, stallTimeoutMs, maxPending = 16, spawnProcess } = {}) {
   if (!directory || typeof resolveJobFile !== 'function') throw fail(500, 'Video project media requires private storage and a job-file resolver.');
   await fs.mkdir(directory, { recursive: true });
   if ((await fs.lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project media storage must be a private directory.');
@@ -97,30 +96,12 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     pending.add(job); queue.push(job); pump(); return promise;
   }
   // seconds: the length of video an FFmpeg run writes (an export step); its time limit grows with it and a stall stops it (ffmpeg-watch.mjs).
-  function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false, seconds = 0) {
-    check(signal);
-    return new Promise((resolve, reject) => {
-      let child, finished = false, failure, size = 0, errorSize = 0; const chunks = [], errors = [];
-      const finish = (error, output) => { if (finished) return; finished = true; watch.clear(); signal.removeEventListener('abort', abort); error ? reject(error) : resolve(output); };
-      const stop = error => { if (!failure) failure = error; child?.kill('SIGKILL'); };
-      const abort = () => stop(closed ? stopped() : canceled());
-      const keep = data => { if (errorSize >= 8192 || !data.length) return; const part = data.subarray(0, 8192 - errorSize); errorSize += part.length; errors.push(part); };
-      const watch = watchFfmpeg({ args, seconds, baseMs: processTimeoutMs, stallMs: stallTimeoutMs,
-        onTimeout: () => stop(fail(408, 'Video processing exceeded its time limit.')), onStall: () => stop(fail(408, 'Video processing stopped making progress for two minutes, so it was stopped.')) });
-      signal.addEventListener('abort', abort, { once: true });
-      try { child = spawnProcess(binary, watch.args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
-      catch (error) { finish(error); return; }
-      child.stdout.on('data', data => { size += data.length; if (size > limit) stop(fail(413, 'Video processing output exceeded its limit.')); else chunks.push(data); });
-      child.stderr.on('data', data => keep(watch.text(data)));
-      child.on('error', error => finish(error.code === 'ENOENT' ? fail(503, 'FFmpeg or FFprobe is unavailable. Reinstall AWIW dependencies.') : error));
-      child.on('close', code => {
-        keep(watch.flush());
-        if (failure) { finish(failure); return; }
-        if (code !== 0) { finish(fail(422, 'The video could not be processed. ' + Buffer.concat(errors).toString('utf8').trim().slice(-1200))); return; }
-        if (rejectErrorOutput && errorSize) { finish(fail(422, 'The complete evidence could not be decoded without media errors.')); return; }
-        finish(null, Buffer.concat(chunks));
-      });
-    });
+  async function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false, seconds = 0) {
+    const { output, text } = await runMedia(binary, args, { signal, limit, timeoutMs: processTimeoutMs, stallMs: stallTimeoutMs, seconds, spawnProcess, faults: {
+      stopped: () => closed ? stopped() : canceled(), missing: [503, 'FFmpeg or FFprobe is unavailable. Reinstall AWIW dependencies.'], slow: [408, 'Video processing exceeded its time limit.'],
+      still: [408, 'Video processing stopped making progress for two minutes, so it was stopped.'], large: [413, 'Video processing output exceeded its limit.'], failed: [422, 'The video could not be processed.', 1200] } });
+    if (rejectErrorOutput && text) throw fail(422, 'The complete evidence could not be decoded without media errors.');
+    return output;
   }
   const inputOptions = ['-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi'];
   const audioInputOptions = ['-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'wav,mp3,flac,ogg,mov,aac'];

@@ -10,7 +10,7 @@ import { isSound, materials, modelIn, nameOf, onwards, outOfDate, say, weavesWor
 import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { picturesOf } from './person-view.ts';
-import { words as shortWords } from './short.ts';
+import { words as shortWords } from './short-rules.ts';
 import { tr } from './words.ts';
 import './since.ts';
 import './wave.ts';

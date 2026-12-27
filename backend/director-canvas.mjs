@@ -5,7 +5,6 @@
 // layout never loses a result and a result never moves a card.
 import { isObject as plain } from './plain-values.mjs';
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -152,12 +151,12 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   await convertOldCanvases([boardRoot, trashRoot], join(directory, 'before-one-kind'));
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
+  // Nothing is being made in a canvas just read from the disk: what was waiting or running then is told so.
+  const woken = board => { for (const result of Object.values(board.results || {})) if (['queued', 'running'].includes(result.status)) { result.status = 'failed'; result.error = 'The app was closed while this was being made.'; }
+    if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1; return board; };
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
-      // Nothing is being made when the app starts: what was waiting or running then is told so.
-      for (const result of Object.values(board.results || {})) if (['queued', 'running'].includes(result.status)) { result.status = 'failed'; result.error = 'The app was closed while this was being made.'; }
-      if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1;
-      boards.set(board.id, board); } } catch {} }
+      boards.set(board.id, woken(board)); } } catch {} }
   const owned = id => { const board = ID.test(id || '') && boards.get(id); if (!board) throw fail(404, 'This canvas was not found.'); return board; };
   const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 });
     // (On Windows the rename is refused for an instant while anything else has the board's file open — a backup, a virus scan, a tool
@@ -248,25 +247,28 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // (what was uploaded to it and the videos it joined); what it made stays with the engine's output and in Assets.
   const TRASHED = /^([A-Za-z0-9_-]+)-(\d{10,})\.json$/;
   const trashFile = key => { const name = String(key || '') + '.json', match = TRASHED.exec(name); if (!match || !ID.test(match[1])) throw fail(404, 'This is not in the trash.'); return { name, id: match[1], at: Number(match[2]) }; };
+  const inTrash = async file => { try { return JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); } };
   async function trashed() { let names = []; try { names = await readdir(trashRoot); } catch { return []; } const items = [];
     for (const name of names) { const match = TRASHED.exec(name); if (!match || !ID.test(match[1])) continue;
       try { const board = JSON.parse(await readFile(join(trashRoot, name), 'utf8')); if (!plain(board) || board.id !== match[1]) continue;
         items.push({ key: name.slice(0, -5), id: board.id, name: words(board.name, 120), removedAt: new Date(Number(match[2])).toISOString(), cards: Array.isArray(board.nodes) ? board.nodes.length : 0, files: plain(board.files) ? Object.keys(board.files).length : 0 }); } catch {} }
     return items.sort((one, two) => two.removedAt.localeCompare(one.removedAt)); }
   async function restore(key) { const file = trashFile(key); if (boards.has(file.id)) throw fail(409, 'A canvas with the same identity is in the list already.');
-    let board; try { board = JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); } if (!plain(board) || board.id !== file.id) throw fail(422, 'This canvas could not be read.');
-    for (const result of Object.values(board.results || {})) if (['queued', 'running'].includes(result.status)) { result.status = 'failed'; result.error = 'The app was closed while this was being made.'; }
-    if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1;
-    await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, board); return { restored: board.id, name: board.name }; }
+    const board = await inTrash(file); if (!plain(board) || board.id !== file.id) throw fail(422, 'This canvas could not be read.');
+    await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, woken(board)); return { restored: board.id, name: board.name }; }
   // Deleting a canvas for good takes everything that canvas made: the pictures, videos and sounds of its cards (earlier takes
   // and passed-over takes too) go to the Recycle Bin, and its own folder (the videos it joined, its copies of what was uploaded
   // to it) is removed. Left alone: what was listed in Assets from it, what a character uses (a place, a voice sample), what any
   // other canvas holds or uses, what is used anywhere else in the app — and everything that came from elsewhere (library items
   // and characters brought in are only pointed at). Asked once it only counts; it does it when told so.
-  async function purge(key, confirm) { const file = trashFile(key); let board; try { board = JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); }
-    const twin = boards.has(file.id) || (await trashed()).some(row => row.id === file.id && row.key !== key), held = new Set(Object.values(plain(board.kept) ? board.kept : {})), standing = new Set();
-    for (const other of boards.values()) { for (const assetId of Object.values(other.kept || {})) held.add(assetId);
-      for (const node of other.nodes) { if (node.assetId) held.add(node.assetId); for (const picture of node.pictures || []) if (picture?.assetId) held.add(picture.assetId); } for (const row of madeRows(other)) if (row.promptId) standing.add(row.promptId); }
+  /** What canvases hold: the library items they keep or show, and the runs their results came from (`rows`: which results of a canvas count, all of them unless told). */
+  function heldBy(list, rows = madeRows) { const held = new Set(), standing = new Set();
+    for (const other of list) { for (const assetId of Object.values(other.kept || {})) held.add(assetId);
+      for (const node of other.nodes) for (const assetId of [node.assetId, ...(node.pictures || []).map(picture => picture?.assetId)]) if (assetId) held.add(assetId);
+      for (const row of [...other.nodes.map(node => other.results?.[node.id]), ...rows(other)]) if (row?.promptId) standing.add(row.promptId); }
+    return { held, standing }; }
+  async function purge(key, confirm) { const file = trashFile(key); const board = await inTrash(file);
+    const twin = boards.has(file.id) || (await trashed()).some(row => row.id === file.id && row.key !== key), { held, standing } = heldBy([...boards.values()]); for (const assetId of Object.values(plain(board.kept) ? board.kept : {})) held.add(assetId);
     // (A canvas that is also in the list, or in the trash a second time, keeps what it made: only this copy of it goes.)
     const prompts = twin || !plain(board) ? [] : [...new Set([...madeRows(board).map(result => result?.promptId), ...(Array.isArray(board.made) ? board.made : [])])].filter(promptId => typeof promptId === 'string' && promptId && !standing.has(promptId));
     const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
@@ -346,22 +348,17 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     // found — three such videos, one picked by ear); its sound is taken out and kept.
     if (body?.voice !== undefined) { const node = board.nodes.find(row => row.id === body.voice?.nodeId), item = node && (node.kind === 'audio' && node.mode !== 'music' || node.kind === 'video' && node.mode !== 'join') ? canvasMedia(board, node) : null;
       if (!item) throw fail(400, 'Choose a sound or video card that holds the voice.');
-      let bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item);
-      if (node.kind === 'video' && Buffer.isBuffer(bytes)) { const folder = join(fileRoot, 'voice-' + randomUUID()); await mkdir(folder, { recursive: true });
-        try { ffmpegPath ??= (await import('ffmpeg-static')).default; await writeFile(join(folder, 'clip.mp4'), bytes);
-          await runFfmpeg(ffmpegPath, ['-y', '-i', join(folder, 'clip.mp4'), '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', join(folder, 'voice.wav')]); bytes = await readFile(join(folder, 'voice.wav')); }
-        catch { throw fail(409, 'This video has no sound to keep as a voice.'); } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } } if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(400, 'The voice sample cannot be used.');
+      const bytes = node.kind === 'video' ? (await fromVideo(board, item, 'voice.wav', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-i', input, '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', output])).catch(() => { throw fail(409, 'This video has no sound to keep as a voice.'); })).bytes : await heldBytes(board, item);
+      if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(400, 'The voice sample cannot be used.');
       await mkdir(voiceRoot, { recursive: true }); for (const kind of Object.keys(AUDIO_MIME)) await rm(join(voiceRoot, `${characterId}.${kind}`), { force: true });
       await writeFile(join(voiceRoot, `${characterId}.${AUDIO_EXT(bytes)}`), bytes, { mode: 0o600 }); change.voice = { text: words(body.voice.text, 300).replace(/[\r\n]+/g, ' ').trim() }; }
     if (!Object.keys(change).length) throw fail(400, 'Say what to keep: a voice.');
     return { character: await characterAssets(characterId, change) }; }
   // Tidying up: the earlier takes of its cards and what it tried and passed over go to the Recycle Bin. Asked once it only counts; it does it when told so. What is kept, standing on a card, or used
   // anywhere else in the app is left alone.
-  async function clear(id, body) { const board = owned(id), standing = new Set(), held = new Set(Object.values(board.kept || {}));
+  async function clear(id, body) { const board = owned(id);
     // (Other canvases count too: what stands on any of them, is kept by any of them, or is used on any of them as a library item.)
-    for (const other of boards.values()) { for (const assetId of Object.values(other.kept || {})) held.add(assetId);
-      for (const node of other.nodes) { if (node.assetId) held.add(node.assetId); for (const picture of node.pictures || []) if (picture?.assetId) held.add(picture.assetId); const promptId = other.results[node.id]?.promptId; if (promptId) standing.add(promptId); }
-      for (const row of other.id === board.id ? takesInUse(other).map(({ row }) => row) : Object.values(other.takes || {}).flat().flatMap(take => [take, ...Object.values(take.bodies || {})])) if (row.promptId) standing.add(row.promptId); }
+    const { held, standing } = heldBy([...boards.values()], other => other.id === board.id ? takesInUse(other).map(({ row }) => row) : madeRows(other));
     const prompts = [...new Set([...takesPassed(board).map(({ row }) => row.promptId).filter(Boolean), ...(board.made || [])])].filter(promptId => !standing.has(promptId));
     const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
     for (const assetId of typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
@@ -460,10 +457,12 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // What the other canvases made, found for the canvas AI by a word in a card's name, in the words it was made from or in its canvas's
   // name (an empty word lists the newest). A library item is put on another canvas as it is; a file only a canvas keeps comes as
   // "canvasFile" (canvas id / file id) and is copied onto the canvas that takes it.
+  const newestBoards = () => [...boards.values()].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  const named = (needle, board, node) => !needle || [node.title, node.settings?.prompt, board.name].some(words => String(words || '').toLowerCase().includes(needle));
   async function libraryFind({ q = '', kind = 'image', except = '' } = {}) { const needle = String(q || '').trim().toLowerCase(), rows = [];
-    const order = [...boards.values()].filter(board => board.id !== except).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const order = newestBoards().filter(board => board.id !== except);
     for (const board of order) { for (const { node, item } of libraryCards(board, 'used')) { if (item.kind !== kind) continue;
-        if (needle && ![node.title, node.settings?.prompt, board.name].some(words => String(words || '').toLowerCase().includes(needle))) continue; rows.push({ board, node, item }); } if (rows.length >= 60) break; }
+        if (!named(needle, board, node)) continue; rows.push({ board, node, item }); } if (rows.length >= 60) break; }
     const found = []; for (const { board, node, item } of rows) { if (found.length >= 8) break;
       const assetId = item.assetId || board.kept?.[item.key] || (item.promptId && typeof assetOf === 'function' ? (await assetOf(board.environmentId, item.promptId, item.index).catch(() => null))?.assetId : null);
       const where = ID.test(assetId || '') ? { assetId } : item.fileId ? { canvasFile: board.id + '/' + item.fileId } : null;
@@ -475,10 +474,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // is copied onto the canvas that takes it. With it, the canvases that hold something of that kind (limit 0: only those).
   async function libraryThings({ media = 'image', q = '', canvas = '', offset = 0, limit = 24 } = {}) { if (!['image', 'video', 'audio'].includes(media)) throw fail(400, 'Choose image, video or audio.');
     if (canvas) owned(canvas); const needle = String(q || '').trim().toLowerCase().slice(0, 120), rows = [], canvases = [], start = Math.max(0, Number(offset) || 0), count = String(limit) === '0' ? 0 : Math.max(1, Math.min(60, Number(limit) || 24));
-    const order = [...boards.values()].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const order = newestBoards();
     for (const board of order) { let used = 0;
       for (const { node, item, result } of libraryCards(board, 'used')) { if (item.kind !== media) continue; used += 1;
-        if (canvas && board.id !== canvas || needle && ![node.title, node.settings?.prompt, board.name].some(words => String(words || '').toLowerCase().includes(needle))) continue; rows.push({ board, node, item, result, assetId: item.assetId || '' }); }
+        if (canvas && board.id !== canvas || !named(needle, board, node)) continue; rows.push({ board, node, item, result, assetId: item.assetId || '' }); }
       if (used) canvases.push({ id: board.id, name: board.name || '', used }); }
     if (!count) return { items: [], total: 0, canvases };
     await assetsFor(rows); const usable = rows.filter(row => row.assetId || row.item.fileId), index = await useIndex();
@@ -495,8 +494,8 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // the library's canvas page shows dozens at once, and reading the originals for them was 50 MB for one canvas.
   const thumbsMaking = new Map(); let thumbsRunning = 0; const thumbsWaiting = [];
   const thumbSlot = async work => { if (thumbsRunning >= 3) await new Promise(go => thumbsWaiting.push(go)); thumbsRunning += 1; try { return await work(); } finally { thumbsRunning -= 1; thumbsWaiting.shift()?.(); } };
-  async function makeThumb(source, target, video) { await mkdir(dirname(target), { recursive: true }); ffmpegPath ??= (await import('ffmpeg-static')).default; const temp = target + '.' + randomUUID() + '.jpg';
-    const run = seek => runFfmpeg(ffmpegPath, ['-y', ...(seek ? ['-ss', '0.5'] : []), '-i', source, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4', temp]);
+  async function makeThumb(source, target, video) { await mkdir(dirname(target), { recursive: true }); const temp = target + '.' + randomUUID() + '.jpg';
+    const ffmpeg = await ffmpegAt(), run = seek => runFfmpeg(ffmpeg, [...(seek ? ['-ss', '0.5'] : []), '-i', source, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4', temp]);
     try { try { await run(video); } catch (error) { if (!video) throw error; await run(false); } await stat(temp); await replaceAtomicFile(temp, target); } finally { await rm(temp, { force: true }).catch(() => {}); } }
   async function openThumb(id, fileId) { const board = owned(id), file = board.files?.[fileId]; if (!file) throw fail(404, 'This file was not found.'); if (!/^(?:image|video)\//.test(file.mime || '')) return openFile(id, fileId);
     return keptThumb(board.id, fileId, target => makeThumb(filePath(board, fileId), target, /^video\//.test(file.mime))); }
@@ -516,20 +515,18 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // --- making ---------------------------------------------------------------
   // Moments taken out of a video (its last frame, a strip of three) are kept for a while: the same one is asked for several times in a row.
   const frames = new Map(), kept = (key, make) => { if (!frames.has(key)) { frames.set(key, make().catch(error => { frames.delete(key); throw error; })); if (frames.size > 40) frames.delete(frames.keys().next().value); } return frames.get(key); };
-  async function fromVideo(board, item, name, work) {
-    const folder = join(fileRoot, 'frame-' + randomUUID()); await mkdir(folder, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'clip.mp4'), output = join(folder, name);
-      await writeFile(input, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item)); const more = await work(ffmpegPath, input, output); return { bytes: await readFile(output), ...(more || {}) }; }
-    finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
-  }
+  const stopped = () => fail(499, 'Stopped.', 'canvas_stopped');
+  const ffmpegAt = async () => ffmpegPath ??= (await import('ffmpeg-static')).default;
+  /** Work done in a folder of its own, which goes when it is over: work({ folder, ffmpegPath, put }), where put(item, name) writes one of the canvas's things into it and says where. */
+  async function inFolder(board, work) { const folder = join(fileRoot, 'work-' + randomUUID()); await mkdir(folder, { recursive: true });
+    const put = async (item, name) => { const bytes = await heldBytes(board, item), path = join(folder, typeof name === 'function' ? name(bytes) : name); await writeFile(path, bytes); return path; };
+    try { return await work({ folder, ffmpegPath: await ffmpegAt(), put }); } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
+  const fromVideo = (board, item, name, work) => inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const output = join(folder, name), more = await work(ffmpeg, await put(item, 'clip.mp4'), output); return { bytes: await readFile(output), ...(more || {}) }; });
   // A video's frame rate and frame count, read once for each file.
   const clipFactsSeen = new Map();
   async function factsOf(board, item) {
-    if (!clipFactsSeen.has(item.key)) { const folder = join(fileRoot, 'probe-' + randomUUID()); await mkdir(folder, { recursive: true });
-      try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'clip.mp4'); await writeFile(input, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item)); const info = await probeClip(ffmpegPath, input), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24;
-        clipFactsSeen.set(item.key, { fps: Math.round(fps * 1000) / 1000, frames: Math.max(1, Math.round((info.seconds || 0) * fps)), seconds: Math.round((info.seconds || 0) * 1000) / 1000, ...(info.width && info.height ? { size: [info.width, info.height] } : {}), ...(item.kind === 'audio' ? { loud: await loudness(ffmpegPath, input) } : {}) }); }
-      catch { clipFactsSeen.set(item.key, null); }
-      finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
+    if (!clipFactsSeen.has(item.key)) clipFactsSeen.set(item.key, await inFolder(board, async ({ ffmpegPath: ffmpeg, put }) => { const input = await put(item, 'clip.mp4'), { fps, seconds, width, height } = await probeClip(ffmpeg, input);
+      return { fps: Math.round(fps * 1000) / 1000, frames: Math.max(1, Math.round(seconds * fps)), seconds: Math.round(seconds * 1000) / 1000, ...(width && height ? { size: [width, height] } : {}), ...(item.kind === 'audio' ? { loud: await loudness(ffmpeg, input) } : {}) }; }).catch(() => null));
     return clipFactsSeen.get(item.key); }
   async function clipFacts(id, ids) { const board = owned(id), out = {};
     for (const cardId of (Array.isArray(ids) ? ids : []).filter(value => typeof value === 'string').slice(0, 60)) { const node = board.nodes.find(row => row.id === cardId), item = node && canvasMedia(board, node); if (!['video', 'audio'].includes(item?.kind)) continue;
@@ -539,6 +536,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const stripOf = (board, item, span = [0, 1]) => kept(`strip:${board.environmentId}:${item.key}:${span.join('-')}`, async () => (await fromVideo(board, item, 'strip.jpg', (ffmpeg, input, output) => frameStrip(ffmpeg, input, output, { span }))).bytes);
   const frameOf = (board, item, at) => kept(`frame:${board.environmentId}:${item.key}:${at}`, async () => (await fromVideo(board, item, 'at.png', (ffmpeg, input, output) => frameAt(ffmpeg, input, output, at))).bytes);
   const bytesOf = (board, item) => item.frame ? item.at === undefined ? lastOf(board, item.of) : frameOf(board, item.of, item.at) : item.fileId ? readFile(filePath(board, item.fileId)) : readOutput(board.environmentId, item.promptId, item.index);
+  const heldBytes = async (board, item) => item.assetId ? readAsset(item.assetId) : bytesOf(board, item);
   const mimeOf = (board, item) => item.frame ? 'image/png' : item.fileId ? (board.files[item.fileId] || owned(board.id).files[item.fileId])?.mime || 'image/png' : item.kind === 'audio' ? 'audio/flac' : item.kind === 'video' ? 'video/mp4' : 'image/png';
   const dataUrl = async (board, item) => `data:${mimeOf(board, item)};base64,${(await bytesOf(board, item)).toString('base64')}`;
   // A picture, video or sound is handed to an engine once per run of the app, then reused.
@@ -572,7 +570,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // (A job the engine lost when it stopped — "interrupted" — is over too: waiting on it ran the card to its 45-minute limit.)
   async function wait(read, job, signal, limitMs, stop, moved = jobMoved) {
     if (!jobOver(job) || jobListingFiles(job)) job = await waitForJob({ read, signal, intervalMs: pollMs, timeoutMs: limitMs, sleepFirst: true, progress: moved,
-      done: jobOver, settling: jobListingFiles, settleReads: 30, cancel: stop, stopped: () => fail(499, 'Stopped.', 'canvas_stopped') });
+      done: jobOver, settling: jobListingFiles, settleReads: 30, cancel: stop, stopped });
     const reason = typeof job.error === 'string' ? job.error : typeof job.error?.message === 'string' ? job.error.message : '';
     if (job.status !== 'complete') throw fail(409, reason || (job.status === 'canceled' ? 'Stopped.' : 'The engine could not make this.'), job.status === 'canceled' ? 'canvas_stopped' : undefined);
     return job;
@@ -643,20 +641,18 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   }
   async function measureNow(id, node, item, signal) {
     const board = owned(id), nodeId = node.id;
-    const folder = join(fileRoot, 'song-' + randomUUID()); await mkdir(folder, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), input = join(folder, 'song.' + AUDIO_EXT(bytes)); await writeFile(input, bytes);
+    return inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const input = await put(item, bytes => 'song.' + AUDIO_EXT(bytes));
       // The words of a song from the library are the ones it was made with.
       const lyrics = songText(board, node) || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
       // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
       let sung = null, apart = ''; const listen = isSong(board.short) && !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = join(fileRoot, id, fileId + '.' + UPLOADS[file.mime]); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
       let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
-      const song = await measureSong({ ffmpegPath, input, folder, lyrics, voice: sung, listen, align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
+      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, voice: sung, listen, align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
       if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
-      return owned(id).songs?.[nodeId] || null; }
-    finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
+      return owned(id).songs?.[nodeId] || null; });
   }
   // A transcription run, waited on until it is over; null when, once started, it stood still (no change in its phase or progress) for
   // five minutes — it is then cancelled and late() is called, so the card can say what was not listened to.
@@ -682,37 +678,26 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       const source = await voice.putSource({ name: 'canvas-video-check.wav', dataUrl: 'data:audio/wav;base64,' + bytes.toString('base64') });
       const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lines.length ? lineLanguage(lines.join(' ')) : 'Auto' }, sourceId: source?.id || source?.source?.id }), signal);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? judgeSound({ lines, heard: run.result.text }) : null;
-    } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
+    } catch (error) { if (signal?.aborted) throw stopped(); return null; }
   }
   // How long a made song is, in seconds (null when it cannot be measured: the song is then used as it is).
   async function lengthOfSong(board, item, signal) {
     if (typeof songLength === 'function') return songLength(item);
-    const folder = join(fileRoot, 'length-' + randomUUID()); await mkdir(folder, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'song'); await writeFile(input, await bytesOf(board, item)); const seconds = (await probeClip(ffmpegPath, input, { signal })).seconds; return seconds > 0 ? seconds : null; }
-    catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
+    return inFolder(board, async ({ ffmpegPath: ffmpeg, put }) => (await probeClip(ffmpeg, await put(item, 'song'), { signal })).seconds || null).catch(() => { if (signal?.aborted) throw stopped(); return null; });
   }
   /** How much a sound is like noise and not like music (see soundFlatness); null when it cannot be measured. */
-  async function flatnessOf(board, item, signal) {
-    const work = join(fileRoot, 'sound-' + randomUUID()); await mkdir(work, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const path = join(work, 'sound.flac'); await writeFile(path, await bytesOf(board, item)); return await soundFlatness(ffmpegPath, path, signal); }
-    catch (error) { if (error?.statusCode === 499 || signal.aborted) throw error; return null; } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
-  }
-  const ffmpegRun = (args, signal) => new Promise((resolve, reject) => { const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';
-    const abort = () => child.kill(); signal?.addEventListener('abort', abort, { once: true }); child.stderr.on('data', bytes => { err = (err + bytes).slice(-2000); });
-    child.on('error', reject); child.on('close', code => { signal?.removeEventListener('abort', abort); code === 0 ? resolve() : reject(signal?.aborted ? fail(499, 'Stopped.', 'canvas_stopped') : fail(502, 'A sound or video step failed: ' + err.trim().slice(-300))); }); });
+  const flatnessOf = (board, item, signal) => inFolder(board, async ({ ffmpegPath: ffmpeg, put }) => soundFlatness(ffmpeg, await put(item, 'sound'), signal)).catch(() => { if (signal.aborted) throw stopped(); return null; });
+  /** The voice of a song without its band, written beside it. */
+  async function voiceAlone(ffmpeg, folder, input, signal) { const wav = join(folder, 'band.wav'), output = join(folder, 'voice.wav'); await runFfmpeg(ffmpeg, ['-i', input, '-ac', '2', '-ar', '44100', wav], { signal }); await lipsync.separate({ input: wav, output, signal }); return output; }
   // The song's voice alone, kept with the song card the first time it is needed (or asked for) — for the song the card holds: a new one has its own.
   async function vocalsOf(id, songId, signal) {
     const board = owned(id), song = board.nodes.find(row => row.id === songId), item = canvasMedia(board, song);
     if (song?.vocalsFileId && song.vocalsFor === item.key && board.files[song.vocalsFileId]) return song.vocalsFileId;
     if (!lipsync) throw fail(409, 'Lip sync is not available in this app.');
-    ffmpegPath ??= (await import('ffmpeg-static')).default; const work = join(fileRoot, 'vocals-' + randomUUID()); await mkdir(work, { recursive: true });
-    try { const bytes = await bytesOf(board, item), input = join(work, 'given.' + AUDIO_EXT(bytes)), wav = join(work, 'song.wav'), output = join(work, 'vocals.wav');
-      await writeFile(input, bytes); await ffmpegRun(['-i', input, '-ac', '2', '-ar', '44100', wav], signal);
-      await lipsync.separate({ input: wav, output, signal });
+    return inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const output = await voiceAlone(ffmpeg, folder, await put(item, bytes => 'given.' + AUDIO_EXT(bytes)), signal);
       const kept = await keepFile(id, await readFile(output), 'audio/wav', words((song.title || 'Song') + ' - vocals.wav', 200));
       await update(id, next => { const row = next.nodes.find(item => item.id === songId); if (row) { row.vocalsFileId = kept.fileId; row.vocalsFor = item.key; } next.layoutRevision += 1; });
-      return kept.fileId; }
-    finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
+      return kept.fileId; });
   }
   /** What a card made by hand puts into a video, handed to the video engine: a picture cut to the video's shape when it begins or
    * ends it, a video without its sound and only the stretch that is used, a stretch of a sound. */
@@ -721,11 +706,11 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (item.ownVoice) return ownVoiceFor(board.environmentId, item);
     const facts = await factsOf(board, item), begin = from ?? (use && facts ? use[0] / facts.fps : 0), end = to ?? (use && facts ? use[1] / facts.fps : facts?.seconds);
     // (Of a video only its sound goes in.)
-    if (kind === 'sound' && item.kind === 'video') return once(`voice-of:${board.environmentId}:${item.key}:${begin}:${end}`, async () => { const { bytes } = await fromVideo(board, item, 'voice.wav', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-y', '-ss', String(begin), '-i', input, '-t', String(Math.min((end || begin + 15) - begin, 15)), '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '48000', output]).catch(() => { throw fail(409, 'The video wired in for its voice has no sound.', 'canvas_no_sound'); }));
+    if (kind === 'sound' && item.kind === 'video') return once(`voice-of:${board.environmentId}:${item.key}:${begin}:${end}`, async () => { const { bytes } = await fromVideo(board, item, 'voice.wav', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-ss', String(begin), '-i', input, '-t', String(Math.min((end || begin + 15) - begin, 15)), '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '48000', output]).catch(() => { throw fail(409, 'The video wired in for its voice has no sound.', 'canvas_no_sound'); }));
       return sourceId(await videoSource(board.environmentId, { dataUrl: 'data:audio/wav;base64,' + bytes.toString('base64'), mediaType: 'audio', name: 'Voice of a video.wav' })); });
     // (The engine listens to fifteen seconds of a sound; how a voice sounds is heard well before that.)
     if (kind !== 'video') return stretchFor(board, item, begin, Math.min(end || begin + 15, begin + 15));
-    return once(`moves:${board.environmentId}:${item.key}:${begin}:${end}`, async () => { const { bytes } = await fromVideo(board, item, 'moves.mp4', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-y', '-ss', String(begin), '-i', input, ...(end ? ['-t', String(end - begin)] : []), '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', output]));
+    return once(`moves:${board.environmentId}:${item.key}:${begin}:${end}`, async () => { const { bytes } = await fromVideo(board, item, 'moves.mp4', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-ss', String(begin), '-i', input, ...(end ? ['-t', String(end - begin)] : []), '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', output]));
       return sourceId(await videoSource(board.environmentId, { dataUrl: 'data:video/mp4;base64,' + bytes.toString('base64'), mediaType: 'video', name: 'Canvas movement.mp4' })); });
   }
   /** Makes a planned video: room is made for its model first, as for every video of a canvas. */
@@ -762,7 +747,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     const { signal } = job.controller; let settings = plan.body;
     if (plan.kept) { const kept = (await voice.voices()).find(item => item.id === plan.kept); if (!kept) throw fail(409, 'The voice chosen on this card is no longer kept. Choose another.', 'canvas_voice_gone');
       settings = { ...settings, referenceSourceId: kept.id, ...(settings.direction ? {} : { referenceText: kept.referenceText }) }; }
-    else if (plan.heard) { const item = plan.heard.voice || plan.heard.item, manner = Boolean(settings.direction), source = await once(`heard:${manner ? 'voice:' : ''}${item.key}`, async () => { const bytes = item.ownVoice ? await readFile(item.ownVoice.path) : item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), kind = AUDIO_EXT(bytes);
+    else if (plan.heard) { const item = plan.heard.voice || plan.heard.item, manner = Boolean(settings.direction), source = await once(`heard:${manner ? 'voice:' : ''}${item.key}`, async () => { const bytes = item.ownVoice ? await readFile(item.ownVoice.path) : await heldBytes(board, item), kind = AUDIO_EXT(bytes);
         const id = sourceId(await voice.putSource({ name: 'voice.' + kind, dataUrl: `data:${AUDIO_MIME[kind]};base64,${bytes.toString('base64')}` })); if (manner) return { id };
         const run = plan.heard.said ? null : await transcribed(await voice.submit({ kind: 'stt', settings: { language: 'Auto' }, sourceId: id }), signal), text = plan.heard.said || run?.result?.text;
         if (!text?.trim()) throw fail(409, 'What is said in the voice to sound like could not be heard.'); return { id, text: text.trim() }; });
@@ -774,25 +759,23 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   }
   /** When each line is heard, in seconds; null for one that could not be placed, and none at all where nothing could be timed. */
   async function linesHeard(board, item, lines, song, signal) {
-    if (typeof songLines !== 'function' || !item) return []; const folder = join(fileRoot, 'heard-' + randomUUID()); await mkdir(folder, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const bytes = await bytesOf(board, item), input = join(folder, 'sound.' + AUDIO_EXT(bytes)); await writeFile(input, bytes);
-      if (!song) { const { seconds } = await probeClip(ffmpegPath, input, { signal }), timed = await songLines({ inputPath: input, text: lines.join('\n'), duration: seconds, signal }); return lines.map((_, at) => { const line = timed?.lines?.[at]; return line && line.end > line.start ? [line.start, line.end] : null; }); }
+    if (typeof songLines !== 'function' || !item) return [];
+    try { return await inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const input = await put(item, bytes => 'sound.' + AUDIO_EXT(bytes));
+      if (!song) { const { seconds } = await probeClip(ffmpeg, input, { signal }), timed = await songLines({ inputPath: input, text: lines.join('\n'), duration: seconds, signal }); return lines.map((_, at) => { const line = timed?.lines?.[at]; return line && line.end > line.start ? [line.start, line.end] : null; }); }
       // (The voice alone is timed better than a whole band, where the lip-sync component is there to take it out.)
-      let sung = null; if ((await lipsync?.status().catch(() => null))?.ready) try { const wav = join(folder, 'song.wav'), out = join(folder, 'voice.wav'); await ffmpegRun(['-i', input, '-ac', '2', '-ar', '44100', wav], signal); await lipsync.separate({ input: wav, output: out, signal }); sung = out; } catch (error) { if (signal?.aborted) throw error; }
-      const timed = (await measureSong({ ffmpegPath, input, folder, lyrics: lines.join('\n'), voice: sung, align: songLines, hearAll: songHeard, signal })).lines || []; let from = 0;
-      return lines.map(line => { const at = timed.findIndex((row, index) => index >= from && row.text?.trim() === line); if (at < 0) return null; from = at + 1; return timed[at].about ? null : [timed[at].from, timed[at].to]; }); }
+      let sung = null; if ((await lipsync?.status().catch(() => null))?.ready) try { sung = await voiceAlone(ffmpeg, folder, input, signal); } catch (error) { if (signal?.aborted) throw error; }
+      const timed = (await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics: lines.join('\n'), voice: sung, align: songLines, hearAll: songHeard, signal })).lines || []; let from = 0;
+      return lines.map(line => { const at = timed.findIndex((row, index) => index >= from && row.text?.trim() === line); if (at < 0) return null; from = at + 1; return timed[at].about ? null : [timed[at].from, timed[at].to]; }); }); }
     catch (error) { if (signal?.aborted) throw error; console.warn('AWIW canvas: the lines could not be timed:', error?.message || error); return []; }
-    finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
   }
   /** A film made in a folder of its own and kept as a file of the canvas. */
   async function filmByHand(board, job, make) {
-    const work = join(fileRoot, 'join-' + randomUUID()), { signal } = job.controller; await mkdir(work, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const write = async (item, name) => { signal.throwIfAborted(); const path = join(work, name); await writeFile(path, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item)); return path; };
-      const { path, size, seconds } = await make({ ffmpegPath, work, write, signal, fonts: { title: CANVAS_TITLE_FONT, caption: CANVAS_CAPTION_FONT } }), fileId = randomUUID(), bytes = (await stat(path)).size; if (Object.keys(owned(board.id).files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
+    const { signal } = job.controller;
+    try { return await inFolder(board, async ({ folder: work, ffmpegPath: ffmpeg, put }) => { const write = (item, name) => { signal.throwIfAborted(); return put(item, name); };
+      const { path, size, seconds } = await make({ ffmpegPath: ffmpeg, work, write, signal, fonts: { title: CANVAS_TITLE_FONT, caption: CANVAS_CAPTION_FONT } }), fileId = randomUUID(), bytes = (await stat(path)).size; if (Object.keys(owned(board.id).files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
       await mkdir(join(fileRoot, board.id), { recursive: true }); await rename(path, join(fileRoot, board.id, fileId + '.mp4'));
-      await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((board.nodes.find(node => node.id === job.nodeId)?.title || 'Joined video') + '.mp4', 200), bytes, size }; }); return { fileId, size, seconds }; }
-    catch (error) { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; }
-    finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
+      await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((board.nodes.find(node => node.id === job.nodeId)?.title || 'Joined video') + '.mp4', 200), bytes, size }; }); return { fileId, size, seconds }; }); }
+    catch (error) { throw error?.name === 'AbortError' ? stopped() : error; }
   }
   const direct = createDirectMaking({ doing, inEnglish: createCardEnglish({ ask: ai?.ask }), film: filmByHand, ownVoice: async card => { const file = card.characterId && await ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: musicByHand, speech: speechByHand, linesHeard, owned, update, media: canvasMedia, mark, wait, fileIndex, seed, binding, now: stamp, newId: randomUUID, enlarged: upscaled, making: (id, nodeId) => making(id, nodeId),
     facts: async (board, item) => item.kind === 'image' ? { size: await sizeOf(board, item) || canvasImageSize(await readAsset(item.assetId)) } : await factsOf(board, item) || {},
@@ -816,7 +799,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       // time waits for the engine instead of failing with "start it and try again".
       try { for (let tries = 0; ; tries += 1) { try { await ownFolder(active.boardId); await asCanvas(active.boardId, () => make(active)); break; }
           catch (error) { if (!isEngineOffline(error) || error.engineState === 'failed' || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
-            try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
+            try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw stopped(); } } } }
       catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active);
         if (active.controller.signal.aborted) { if (!backToTake(next, job.nodeId)) delete next.results[job.nodeId]; }
         else if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), ...(error?.memory ? { memory: error.memory } : {}), at: stamp() }; }).catch(() => {}); }
