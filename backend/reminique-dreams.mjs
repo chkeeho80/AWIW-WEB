@@ -8,7 +8,7 @@ import { mentionedTopics } from './reminique-context.mjs';
 import { createDreamVisits } from './reminique-visits.mjs';
 import { createImpressions } from './reminique-impressions.mjs';
 import { createReflections } from './reminique-reflections.mjs';
-import { reconsider,tasteInstruction } from './reminique-interpret.mjs';
+import { recites,reconsider,tasteInstruction } from './reminique-interpret.mjs';
 import { createCuriosity } from './reminique-curiosity.mjs';
 
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -292,7 +292,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets,like
       const previous=model&&await guidance(scope,asset);
       const digest=hash([...refs.map(r=>r.version).sort(),...(previous?[previous.when]:[])]);
       if (db.prepare('SELECT 1 FROM dream_journal WHERE digest=? UNION ALL SELECT 1 FROM dream_suppressed WHERE digest=?').get(digest,digest)) return 'same';
-      const taste=model&&tasteInstruction(likes());
+      const own=likes(),taste=model&&tasteInstruction(own);
       const voice=model&&await continuity.localVoice(await experiences());
       let answer,engine='association';
       if(model) {
@@ -316,7 +316,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets,like
               ...(i===0&&previous?{myNextExperiment:previous.next}:{})})))},
           ],
         });
-        if (!cleanAnswer(answer,ko))return 'failed';
+        if (!cleanAnswer(answer,ko)||Object.values(answer).some(text=>recites(text,own)))return 'failed';
       } else {
         // A transparent, deterministic creative exercise, not a simulated model answer.
         const [a,b]=picked.map(s=>s.label.slice(0,42));

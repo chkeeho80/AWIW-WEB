@@ -459,8 +459,8 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
     radial-gradient(circle at 19px,#ffc794 2px,transparent 3px),linear-gradient(90deg,#92e3fb,#ffc794) center/16px 1px no-repeat;
   filter:drop-shadow(0 0 4px #8cdfffaa)
 }
-.rmc .rmc-sense-links+.rmc-connections-link{display:flex;width:100%}
-.rmc .rmc-connections-link span{font-size:12px;color:#ffc794}
+.rmc .rmc-sense-links+.rmc-connections-link{display:flex;width:100%;white-space:nowrap}
+.rmc .rmc-connections-link span{font-size:12px;color:#ffc794;white-space:normal}
 .rmc .rmc-senses .rmc-link-head{padding:4px 2px 7px;background:linear-gradient(transparent,#0b1329e8 30% 67%,transparent)}
 .rmc .rmc-senses .rmc-link-head h2:focus{outline:none}
 .rmc .rmc-senses .rmc-link-head .rmc-blue{justify-self:end}
