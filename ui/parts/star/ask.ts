@@ -145,7 +145,7 @@ export class AskStar extends LitElement {
     if (now) return this.host.uses(now).map(use => ({ id: use.id, label: use.label, to: use.to, colour: now.colour, run: () => void this.#use(use) }));
     return this.changes.map((change, at) => {
       const words = change.what === 'words', name = change.what === 'lora' ? this.host.short(change.from) : change.what === 'steps' ? koEn('단계', 'Steps') : 'CFG';
-      const label = words ? change.from ? html`<s>${short(change.from)}</s>${short(change.to)}` : html`+ ${short(change.to)}` : html`<s>${short(name)} ${change.was}</s>${change.to}`;
+      const label = words ? change.from ? html`<s>${short(change.from)}</s>${change.to}` : html`+ ${change.to}` : html`<s>${short(name)} ${change.was}</s>${change.to}`;
       return { id: 'change' + at, label, title: words ? change.to : `${name} ${change.to}`, to: words ? 'words' : 'values', colour: this.#tones.look, run: () => this.#change(change), point: on => this.host.point(on ? change : undefined) };
     });
   }
@@ -233,11 +233,12 @@ export class AskStar extends LitElement {
     }
   }
   #offered(boxes: Boxes, thread: (run: Bend, colour: string, how?: object) => void, u: number, star: { x: number; y: number }, edge: number) {
-    const now = this.#now, low = this.renderRoot.querySelector<HTMLElement>('.low')!, offers = this.#offers(), rank = { words: 0, picture: 0, values: 0 }, step = 52, many = { words: 0, picture: 0, values: 0 }; for (const { to } of offers) many[to] += 1;
+    const now = this.#now, low = this.renderRoot.querySelector<HTMLElement>('.low')!, offers = this.#offers(), rank = { words: 0, picture: 0, values: 0 }, step = 52; let above = 0; const many = { words: 0, picture: 0, values: 0 }; for (const { to } of offers) many[to] += 1;
     for (const { id, to, colour } of offers) {
       const pill = this.renderRoot.querySelector<HTMLElement>(`.pill[data-id="${id}"]`), box = boxes[to] || boxes.picture || boxes.words; if (!pill || !box) continue;
       const nth = rank[to]++, half = pill.offsetWidth / 2, beside = Math.max(box.right, to === 'picture' && boxes.words?.right || 0), x = inside(Math.max(this.offsetWidth * .526, Math.min(beside + half + 24, this.offsetWidth * .6), to === 'picture' ? beside + half + 12 : 0), half + 12, (to === 'picture' ? this.#sky.x : low.offsetLeft - low.offsetWidth / 2 - 12) - half), middle = (box.y + box.bottom) / 2;
-      const y = to === 'words' ? box.y - 46 - nth * step : middle + (nth - (many[to] - 1) / 2) * (to === 'picture' ? Math.max(step, 140 * u) : step);
+      const y = to === 'words' ? box.y - 25 - above - pill.offsetHeight / 2 : middle + (nth - (many[to] - 1) / 2) * (to === 'picture' ? Math.max(step, 140 * u) : step);
+      if (to === 'words') above += pill.offsetHeight + 10;
       pill.style.translate = `${x - half}px ${y - pill.offsetHeight / 2}px`;
       const lit = this.#lit === id, how = { strength: lit ? .95 : .5, width: lit ? 2.6 : 1.5 }, at: Point = [x, y];
       const end: Point = to === 'words' ? [mix(box.x, box.right, .4), box.y + 6] : [box.right + 6, to === 'picture' ? inside(y, box.y + 10, box.bottom - 10) : middle];
@@ -304,7 +305,7 @@ export class AskStar extends LitElement {
     .pic { position: absolute; left: 0; top: 0; padding: 0; overflow: hidden; border-radius: var(--radius-18); pointer-events: auto; will-change: transform; }
     .pic[data-held] { box-shadow: var(--star-lift); }
     .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
-    .pill { position: absolute; left: 0; top: 0; z-index: var(--layer-star-held); height: 42px; padding: 0 19px; border: 1px solid color-mix(in srgb, var(--tint) 60%, transparent); border-radius: var(--radius-pill); background: var(--star-pill); font-weight: var(--weight-medium); white-space: nowrap; pointer-events: auto; transition: background var(--duration-fast), color var(--duration-fast); }
+    .pill { position: absolute; left: 0; top: 0; z-index: var(--layer-star-held); width: max-content; max-width: min(400px, 27cqw); min-height: 42px; padding: 8px 19px; border: 1px solid color-mix(in srgb, var(--tint) 60%, transparent); border-radius: var(--radius-24); background: var(--star-pill); font-weight: var(--weight-medium); line-height: 1.4; text-align: left; word-break: keep-all; overflow-wrap: anywhere; pointer-events: auto; transition: background var(--duration-fast), color var(--duration-fast); }
     .pill:is(:hover, :focus-visible):enabled { background: var(--tint); color: var(--star-ground); }
     .pill s { margin-right: 8px; opacity: .55; font-weight: var(--weight-regular); }
     .low { position: absolute; left: 77.1%; top: max(58.5%, 330px); bottom: 24px; width: min(580px, 40cqw); translate: -50% 0; z-index: var(--layer-star-front); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; transition: opacity .35s; }
