@@ -23,6 +23,8 @@ export const changedText = (change: Change, name = '') => change.what === 'words
 
 export abstract class StarHost {
   open = false;
+  /** The work stands aside for the star: over as soon as the star turns back, while it still flies. */
+  aside = false;
   asked?: Asked;
   readonly talk: StarTalk;
   readonly #life = new AbortController();
@@ -32,7 +34,7 @@ export abstract class StarHost {
       if (!this.open && !this.usable()) return;
       event.preventDefault();
       if (this.open) return this.shut();
-      this.asked = (event as CustomEvent<Asked>).detail; this.open = true; this.changed();
+      this.asked = (event as CustomEvent<Asked>).detail; this.open = this.aside = true; this.changed();
     }, { signal: this.#life.signal });
   }
   /** The star may be asked here now. */
@@ -62,7 +64,9 @@ export abstract class StarHost {
   /** True while there was something of the star's to put away. */
   escape() { if (!this.open) return false; this.layer?.escape(); return true; }
   shut() { this.layer?.leave(); }
+  /** The star turns back: the work has its room and the keyboard at once. */
+  turned() { if (!this.aside) return; this.aside = false; this.changed(); const { words } = this.marks(); if (words instanceof HTMLElement) words.focus({ preventScroll: true }); }
   /** The star is back in its corner. */
-  gone() { if (!this.open) return; this.open = false; const { asked } = this; this.asked = undefined; asked?.back(); this.changed(); const { words } = this.marks(); if (words instanceof HTMLElement) words.focus({ preventScroll: true }); }
-  stop() { this.#life.abort(); if (this.open) { this.open = false; this.asked?.back(); } }
+  gone() { if (!this.open) return; this.turned(); this.open = false; const { asked } = this; this.asked = undefined; asked?.back(); this.changed(); }
+  stop() { this.#life.abort(); if (this.open) { this.open = this.aside = false; this.asked?.back(); } }
 }

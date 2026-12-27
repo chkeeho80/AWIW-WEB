@@ -1284,7 +1284,7 @@ awiw-home-sky {
 }
 /* The star, asked (ui/parts/star/ask.ts): its light, and what stands in it. */
 :root {
-  --layer-star: 8; --layer-star-back: 1; --layer-star-light: 2; --layer-star-front: 3; --layer-star-held: 4; --duration-star: .8s; --font-size-star: clamp(18px, 1.2vw, 28px);
+  --layer-star: 8; --layer-star-back: 1; --layer-star-light: 2; --layer-star-front: 3; --layer-star-held: 4; --duration-star: .8s; --duration-star-back: .4s; --font-size-star: clamp(18px, 1.2vw, 28px);
   --star-ink: #f4f1ea; --star-soft: #aeb4c4; --star-off: #6f7484; --star-lit: #c5e6ff; --star-look: #9fd8ff; --star-gold: #ffe0b0; --star-blue: #a9d2ff; --star-violet: #c9b4ff;
   --star-ground: #0b0d14; --star-night: rgb(16 20 38 / .82); --star-pill: rgb(14 17 27 / .92); --star-field: rgb(38 43 60 / .78);
   --star-lift: 0 30px 80px rgb(0 0 0 / .6); --star-ring: 0 0 0 1.5px rgb(159 216 255 / .45), 0 0 44px rgb(110 170 255 / .16);

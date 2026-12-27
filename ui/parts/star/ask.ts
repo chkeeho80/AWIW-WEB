@@ -68,8 +68,8 @@ export class AskStar extends LitElement {
   /** Back to its corner; the screen has its room again. */
   leave = () => {
     if (this.#leaving) return; this.#run?.abort(); this.busy = false; this.host.point(); this.#want = CALM;
-    this.here = false; this.ring = []; this.on = ''; this.changes = []; this.#leaving = performance.now();
-    if (motionReduced()) this.host.gone();
+    this.here = false; this.ring = []; this.on = ''; this.changes = []; this.#leaving = performance.now(); this.toggleAttribute('data-leaving', true);
+    if (motionReduced()) this.host.gone(); else this.host.turned();
   };
   escape() { if (this.on) this.#free(); else this.leave(); }
   async #meet(force = false) { try { await this.host.talk.meet(this.#life.signal, force); } catch { /* Said when something is asked. */ } this.requestUpdate(); }
@@ -164,10 +164,10 @@ export class AskStar extends LitElement {
   // --- the light -------------------------------------------------------------------------
   #tick = (now: number) => {
     this.#frame = requestAnimationFrame(this.#tick); if (!this.hasUpdated || document.hidden) return;
-    const still = motionReduced(), dt = Math.min(250, now - this.#last), u = this.#unit, sky = this.#sky, to = this.#leaving ? this.#home : sky, k = still ? 1 : 1 - Math.exp(-dt / 230), star = this.#star; this.#last = now;
+    const still = motionReduced(), dt = Math.min(250, now - this.#last), u = this.#unit, sky = this.#sky, to = this.#leaving ? this.#home : sky, k = still ? 1 : 1 - Math.exp(-dt / (this.#leaving ? 75 : 230)), star = this.#star; this.#last = now;
     for (const key of ['x', 'y', 'r'] as const) star[key] = mix(star[key], to[key], k);
-    if (this.#leaving && now - this.#leaving > 900) return this.host.gone();
-    this.#reading = still ? Number(!this.#leaving) : mix(this.#reading, this.#leaving ? 0 : 1, 1 - Math.exp(-dt / (this.#leaving ? 120 : 420)));
+    if (this.#leaving && now - this.#leaving > 380) return this.host.gone();
+    this.#reading = still ? Number(!this.#leaving) : mix(this.#reading, this.#leaving ? 0 : 1, 1 - Math.exp(-dt / (this.#leaving ? 60 : 420)));
     this.#grow = this.on ? still ? 1 : Math.min(1, this.#grow + dt / 420) : 0;
     this.#write(now); this.#body(now, u, still);
     const air = this.renderRoot.querySelector<HTMLCanvasElement>('.air')!, pen = air.getContext('2d')!, W = this.offsetWidth, H = this.offsetHeight, k2 = Math.min(devicePixelRatio, 2560 / W);
@@ -333,6 +333,7 @@ export class AskStar extends LitElement {
     .looks button[aria-pressed=false] { color: var(--star-off); text-decoration: line-through; }
     .close { position: absolute; right: 30px; top: 24px; z-index: var(--layer-star-held); padding: 8px 17px; border-radius: var(--radius-pill); background: var(--star-field); font-weight: var(--weight-medium); pointer-events: auto; }
     .close:hover { color: var(--color-accent); }
+    :host([data-leaving]) :is(.sky, .low, .close) { opacity: 0; transition: opacity .2s; animation: none; pointer-events: none; }
     @keyframes star-night { from { opacity: 0; } }
     @keyframes star-pill { from { opacity: 0; scale: .9; } }
     @container style(--motion:full) {

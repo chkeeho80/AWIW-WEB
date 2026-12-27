@@ -476,7 +476,7 @@ class CreateImage extends LitElement {
     const s=this.s,w=s.work;
     const fixing=this.fix.on,keep=html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`;
     const hint=!fixing&&s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
-    return html`<main ?data-asking=${this.star.open} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
+    return html`<main ?data-asking=${this.star.aside} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session,false,s.jobs.filter(job=>imageOutputFiles(job).length||stopped(job)).length)}
       <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a")||this.star.open)return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
         <aside class="work-strip" ?hidden=${this.blend.open}>${this.menu.strip(this.session,s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:job===s.selected,open:()=>{

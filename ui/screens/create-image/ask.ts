@@ -61,7 +61,8 @@ export class ImageStar extends StarHost{
 }
 
 export const askStyles=css`
-  main>:is(.stage,.dock) {transition:translate var(--duration-star) var(--ease-motion),scale var(--duration-star) var(--ease-motion),width var(--duration-star) var(--ease-motion)}
+  main>:is(.stage,.dock) {--room:var(--duration-star-back) var(--ease-motion);transition:translate var(--room),scale var(--room),width var(--room),margin var(--room),transform-origin var(--room)}
+  main[data-asking]>:is(.stage,.dock) {--room:var(--duration-star) var(--ease-motion)}
   main[data-asking]>.stage {translate:-19cqw 0;scale:.84;transform-origin:50% 100%;margin-inline:17cqw}
   main[data-asking]>.dock {translate:-19cqw 0;scale:.84;transform-origin:50% 0;width:min(1060px,56cqw)}
   main[data-asking] :is(.work-bar,.work-strip,.work-undo,.result-actions,.review,.ideas,.fix-hints,.keep,.to-fix,.earlier-back) {opacity:0;pointer-events:none}

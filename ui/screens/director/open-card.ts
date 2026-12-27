@@ -121,9 +121,9 @@ export class OpenCard extends DeskPart {
   /** What stands under the frame, in parts of the screen: a line of time, or a film's cuts. */
   #under() { const card = this.#card, kind = kindOf(card); return kind === 'video' ? 7.4 : kind === 'join' ? joinTall(this.#clock!.sounds.length) + 1.4 : isSound(card) ? kind === 'voice' && !this.desk.media(card) ? 3.4 : 8.6 : 0; }
   /** The room the card has. While the star is asked everything of it is a little smaller and stands to the left. */
-  get #room() { const { width, height } = this; return this.#star.open ? { width: width * .6 / ASIDE, height: height / ASIDE } : { width, height }; }
+  get #room() { const { width, height } = this; return this.#star.aside ? { width: width * .6 / ASIDE, height: height / ASIDE } : { width, height }; }
   #layout() {
-    const { width: W, height: H } = this.#room, card = this.#card, join = kindOf(card) === 'join', u = unitOf(this.width, this.height), edge = SIDE * u / (this.#star.open ? ASIDE : 1), takes = !join && this.#takes.length > 0, r = this.#ratio(), under = this.#under() * u;
+    const { width: W, height: H } = this.#room, card = this.#card, join = kindOf(card) === 'join', u = unitOf(this.width, this.height), edge = SIDE * u / (this.#star.aside ? ASIDE : 1), takes = !join && this.#takes.length > 0, r = this.#ratio(), under = this.#under() * u;
     const rows = join ? [] : materials(this.desk.board!, card), floats = this.#earlier!.rows, least = rows.length ? 24 * u : floats.length ? 22.5 * u : join && this.#takes.length ? 18 * u : 12 * u;
     // (On a narrow screen the frame gives way to what stands on its left, so that what is made from it still has its place.)
     const room = H - (takes ? 15.5 : 7) * u - under, sideW = Math.min(31 * u, W * .32), gap = 3.6 * u, w = Math.min(44 * u, room / r, Math.max(22 * u, W - least - gap - sideW - 12 * u)), h = w * r, all = w + gap + sideW;
@@ -281,7 +281,7 @@ export class OpenCard extends DeskPart {
   render() {
     if (!this.width) return '';
     const { desk } = this, ground = this.#layout(), { u, big, mats, line, under, side, matsEnd } = ground, earlier = this.#earlier!, card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : ground.height - 7 * u, { open } = this.#star;
-    return html`<div class="all ${earlier.hot ? 'busy-with' : ''} ${open ? 'aside' : ''}" style="--wide:${ground.width}px;--high:${ground.height}px;--aside:${ASIDE}" role="dialog" aria-label=${nameOf(desk, card)}>
+    return html`<div class="all ${earlier.hot ? 'busy-with' : ''} ${this.#star.aside ? 'aside' : ''}" style="--wide:${ground.width}px;--high:${ground.height}px;--aside:${ASIDE}" role="dialog" aria-label=${nameOf(desk, card)}>
       <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: Math.min(line.x + Math.max(0, this.#addAt - 8 * u), line.x + line.w - 18 * u), y: line.y - .6 * u } : { x: earlier.rows.length ? SIDE * u : Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
       ${this.#big(big)}<canvas class="threads"></canvas>${earlier.rows.length ? html`<canvas class="threads lights"></canvas>` : ''}
       <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${earlier.view(ground)}${earlier.line(ground)}${this.#uses(Math.min(side.x + side.w + 4 * u, ground.width - 8.4 * u), big.y)}

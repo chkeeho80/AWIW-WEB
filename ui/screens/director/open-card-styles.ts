@@ -41,9 +41,9 @@ export const sideStyles = css`
 
 export const openStyles = css`
   :host { position: absolute; inset: 0; z-index: var(--layer-canvas-large); outline: none; }
-  .all { position: absolute; inset: 0; font-size: var(--font-size-open-small); line-height: 1.5; }
+  .all { position: absolute; inset: 0; transform-origin: 0 0; transition: scale .5s var(--ease-out); font-size: var(--font-size-open-small); line-height: 1.5; }
   .all > * { transition: left .5s var(--ease-out), top .5s var(--ease-out), width .5s var(--ease-out), height .5s var(--ease-out), opacity .2s; }
-  .all.aside { right: auto; bottom: auto; width: var(--wide); height: var(--high); scale: var(--aside); transform-origin: 0 0; }
+  .all.aside { right: auto; bottom: auto; width: var(--wide); height: var(--high); scale: var(--aside); }
   .aside > :is(.uses, .pill, .add, .acts, .takes) { opacity: 0; pointer-events: none; }
   :host([peeking]) .all > :not(.peek) { opacity: 0; pointer-events: none; }
   .threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -129,5 +129,5 @@ export const openStyles = css`
   .shut { right: calc(var(--u) * 1.8); }
   .peek { right: calc(var(--u) * 7.4); }
   :host([peeking]) .peek { background: var(--canvas-accent); color: var(--canvas-on-accent); }
-  @container style(--motion:reduced) { .all *, .all > * { transition: none; } }
+  @container style(--motion:reduced) { .all, .all *, .all > * { transition: none; } }
 `;
