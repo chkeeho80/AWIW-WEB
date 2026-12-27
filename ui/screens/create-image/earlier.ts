@@ -322,6 +322,8 @@ export const earlierStyles=css`
   .how button.earlier-lit {color:var(--syn-color-9df5e4);text-shadow:0 0 18px currentColor}
   .two {display:flex;align-items:center;justify-content:center;gap:clamp(18px,3cqw,44px);width:100%;min-height:0}
   .two .paper {--height:min(50vh,540px,calc(40cqw / var(--aspect)),max(80px,100cqh - 120px))}
+  /* A sheet still waiting is as large as the picture that will take its place. */
+  .two figure .paper {--height:max(80px,min(calc(42cqw / var(--aspect)),100cqh - 190px))}
   .two .copy h3 {overflow-wrap:anywhere}
   .two figure {margin:0;display:grid;gap:14px;justify-items:center;min-width:0;text-align:center}
   .two .made {padding:0;border-radius:var(--radius-8);cursor:zoom-in;transition:scale .4s var(--ease-motion)}
