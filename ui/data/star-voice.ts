@@ -2,10 +2,15 @@
 import { getLocale } from '../../shared/i18n.js';
 import { continuity, memoryData } from './reminique.js';
 
-type Remembered = { picture: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string };
-type Opinion = { prefer: 'left' | 'right'; first: string; then: string; agree: string; differ: string; spot?: string };
+type Remembered = { picture: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string; knows?: number };
+type Opinion = { prefer: 'left' | 'right'; first: string; then: string; agree: string; differ: string; whys: string[]; spot?: string };
 type Greeting = { work: { kind: string; id: string }; picture?: string; first: string; then: string; on: string; later: string; bye: string };
 type Note = { words: string; picture: string };
+/** What it knows of the person. `guess`: it wonders, and `yes` is what says so. */
+export type KnownLine = { n: number; text: string; guess?: true; yes?: string; pictures: string[] };
+export type Season = { id: string; season: 'now' | 'spring' | 'summer' | 'autumn' | 'winter'; last?: true; lines: KnownLine[] };
+/** An answer that is kept: to what it knows (the number of the line), to an idea of its own, or to its favourite of two. */
+type Learned = { about: 'known'; line: number; answer: 'yes' | 'no' | 'work' | 'was' } | { about: 'idea'; line: string; answer: 'taken' | 'passed' } | { about: 'choice'; line: string; answer: 'same' | 'other'; why?: string };
 type Quiet = { quiet: true; why?: string };
 const MOST = 3;
 
@@ -18,6 +23,10 @@ export const remember = (words: string, canvas: string, signal: AbortSignal) => 
 export const compare = (words: string, pictures: [string, string], signal: AbortSignal) => heard<Opinion>(speak({ moment: 'result', words: words.slice(0, 6000), pictures, language: language() }, signal));
 export const greet = (signal: AbortSignal) => heard<Greeting>(speak({ moment: 'hello', language: language() }, signal));
 export const tell = (notes: Note[], signal: AbortSignal) => heard<{ lines: string[] }>(speak({ moment: 'notes', notes, language: language() }, signal));
+/** All it knows, the newest first; or why it says nothing. */
+export async function knows(): Promise<Season[] | 'little' | 'paused' | 'lost'> { try { const said = await speak<{ seasons: Season[] }>({ moment: 'known', language: language() }); return 'seasons' in said ? said.seasons : said.why === 'little' || said.why === 'paused' ? said.why : 'lost'; } catch { return 'lost'; } }
+/** False when it could not be kept. */
+export async function learn(answer: Learned) { try { await speak({ moment: 'learn', language: language(), ...answer }); return true; } catch { return false; } }
 /** Where in a picture (its number, or the picture itself) the thing is, in parts of its width and height. */
 export const find = (picture: string, what: string, signal: AbortSignal) => heard<{ x: number; y: number }>(speak({ moment: 'spot', picture, what }, signal));
 

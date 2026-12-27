@@ -10,7 +10,9 @@ import { base, motionReduced } from '../base.ts';
 import { countText, EARLIER_PAGE, earlierNotes, loadEarlier, madeWhen, turnPage } from '../earlier-works.ts';
 import type { EarlierShown } from '../earlier-works.ts';
 import { pictureStrands } from '../strand-colours.ts';
+import { starFriend } from './friend.ts';
 import type { Done, StarHost, Use } from './host.ts';
+import { aboutMe } from './known.ts';
 
 type Point = [number, number];
 type Bend = [Point, Point, Point, Point];
@@ -82,7 +84,10 @@ export class AskStar extends LitElement {
     const field = this.#field!, question = field.value.trim(); if (!question) return;
     field.value = ''; this.requestUpdate(); void this.#ask(question);
   };
+  /** What it knows of the person is told on its own night. */
+  #about = () => { this.leave(); void starFriend.about(); };
   async #ask(question: string) {
+    if (aboutMe(question)) return this.#about();
     const { host } = this, { talk } = host, { signal } = this.#run = new AbortController(), work = host.work(), canvas = host.canvas();
     if (talk.about(work ? work.kind + '/' + work.id : canvas)) { this.rows = []; this.ring = []; }
     const before = this.rows; this.#free(); this.done = null; this.changes = [];
@@ -266,7 +271,7 @@ export class AskStar extends LitElement {
   #say() {
     const now = this.#now, { rows } = this;
     if (now && !this.#told) { const { name, how } = this.host.named(now), notes = earlierNotes(now); return html`<div class="made"><b>${name}</b>${how}<br>${madeWhen(now.at)}${notes ? html` · ${notes}` : nothing}</div>`; }
-    if (!this.question) return html`<div class="talk"><p>${koEn('이 화면을 같이 보고 있어요. 무엇이든 물어보세요.', 'I am looking at this screen with you. Ask me anything.')}</p></div>`;
+    if (!this.question) return html`<div class="talk"><p>${koEn('이 화면을 같이 보고 있어요. 무엇이든 물어보세요.', 'I am looking at this screen with you. Ask me anything.')}</p><button type="button" class="more" @click=${this.#about}>${koEn('나에 대해 뭘 알아?', 'What do you know about me?')}</button></div>`;
     return html`<div class="talk"><small>${this.question}</small><p aria-hidden="true" class="words"></p><span class="heard" role="status">${this.busy ? '' : this.text}</span>
       ${rows.length > EARLIER_PAGE && !this.busy ? html`<button type="button" class="more" @click=${() => void this.#page(turnPage(rows.length, this.#at, 1))}>${countText(this.#at, Math.min(EARLIER_PAGE, rows.length - this.#at), rows.length)}</button>` : nothing}</div>`;
   }

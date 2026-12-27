@@ -3,11 +3,12 @@ import { creationPolicy } from './reminique-creation-policy.mjs';
 import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { videoEditDirections, videoEvidence, videoExperience } from './reminique-video-experience.mjs';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
-import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
+import { evidenceSources, revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
 import { applyReasons } from './reminique-reasons.mjs';
@@ -26,6 +27,7 @@ import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-dr
 import { intentPairs } from './reminique-scene-pairs.mjs';
 import { earlierSettings, earlierWorks } from './reminique-earlier-works.mjs';
 import { describe, findAsked, madeThen } from './reminique-ask.mjs';
+import { digestOf, promptLead } from './reminique-prompt-index.mjs';
 import { createSpeaker } from './reminique-speak.mjs';
 import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
@@ -286,12 +288,26 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     const tests=await verifiedTests(dataDir);let id;
     for (const {asset} of db.prepare("SELECT DISTINCT asset FROM links WHERE kind='work' AND owner=? ORDER BY at DESC LIMIT 12").all(latest.key)) {
       if (excluded.has(asset)) continue;
-      try {const {signature}=gallery.getDeletionAsset(asset);image(asset);if (!tests.has(receiptKey(signature))) {id=asset;break;}} catch { /* Deleted meanwhile, or not a picture. */ }
+      try {const {signature}=gallery.getDeletionAsset(asset);image(asset);if (!tests.has(revisionKey(asset,signature))) {id=asset;break;}} catch { /* Deleted meanwhile, or not a picture. */ }
     }
     const {kind,title,cards,done,clips}=latest;
     return {work:{kind,id:named.get(latest.key)},...(id?{picture:id}:{}),told:{kind,title,...(cards?{cards,done}:{}),...(clips?{clips}:{}),...(kind==='image'?{hasResult:!!id}:{})}};
   }
-  const speak=continuity && createSpeaker({db,aiBrain,runtime:dreamHost?.runtime,making:dreamHost?.making,unasked:unaskedScope,asked:askedScope,lastWork,
+  // The words the person made pictures with, each once with its newest picture. Checked outputs of tests are nobody's taste.
+  async function readWords(signal) {
+    const tests=await verifiedTests(dataDir),found=new Map();
+    for (const page of gallery.reminiqueWordsWritten({excluded})) {
+      for (const {id,signature,modified,words:raw} of page) {
+        const words=promptLead(raw),key=digestOf(words),at=Date.parse(modified);
+        if (key && !tests.has(revisionKey(id,signature)) && !(found.get(key)?.at>=at)) found.set(key,{id,at,words});
+      }
+      await yieldTurn();
+      signal?.throwIfAborted();
+    }
+    return [...found.values()];
+  }
+  const speak=continuity && createSpeaker({db,aiBrain,runtime:dreamHost?.runtime,making:dreamHost?.making,unasked:unaskedScope,asked:askedScope,lastWork,readWords,
+    showable:async()=>{const tests=await verifiedTests(dataDir);return id=>{try {image(id);return !excluded.has(id) && !tests.has(revisionKey(id,gallery.getDeletionAsset(id).signature));} catch {return false;}};},
     near:async({canvas='',...search})=>{
       const tests=await verifiedTests(dataDir);
       return earlierWorks({...search,assets,canvas,readUsed:()=>gallery.reminiqueUsedSettings(excluded,tests,{canvas})});

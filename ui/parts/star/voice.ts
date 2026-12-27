@@ -8,9 +8,13 @@ import { base, motionReduced } from '../base.ts';
 type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
 export type Taken = { from: DOMRect; shape: number[]; back: () => void };
-export type Answer = { label: string; run: () => void; lively?: boolean };
+export type Answer = { label: string; run: () => void; lively?: boolean; plain?: boolean };
+/** The words in [ ] can be pointed at and pressed; each is told by the number of its line. */
+type Keys = { look: (line: number) => void; leave: () => void; press: (line: number) => void };
+/** The times it can tell of, the oldest first, as places on one path of light. */
+type Times = { names: string[]; on: number; go: (at: number) => void };
 /** A picture it brings: `at` a place in it. */
-export type Shown = { src: string; box: Box; state: '' | 'on' | 'dim' | 'away'; at: (x: number, y: number) => Point };
+export type Shown = { src: string; box: Box; state: '' | 'on' | 'dim' | 'away' | 'far' | 'near' | 'off'; at: (x: number, y: number) => Point };
 /** Where the star stands, how large, and how wide it speaks. */
 export type Seat = Point & { r: number; w: number };
 type Mote = { a: Point; b: Point; bow: number; from: number; ms: number; gold: boolean; size: number };
@@ -18,6 +22,8 @@ type Link = { a: Point; b: Point; under?: Box; from: number };
 type Pair = { at: Point; from: Point; gold: boolean; turn: number; alone: boolean; since: number };
 const WIDE = 1080, HIGH = 660, LETTER = 46, STOP = 190, BREATH = 620;
 const MOODS = { calm: [0, 0, 0, 0, 0, 0, 0], seeking: [.8, .35, 0, 0, .3, 0, .35], looking: [.9, 0, 0, .4, 0, 0, 0], sure: [.2, 0, .3, 0, .4, .8, .3], warm: [.1, 0, 0, 0, .5, 0, .75], glad: [0, 0, 0, 0, .9, 0, .9], still: [0, 0, 0, .7, 0, 0, .3] };
+// (The edge of a picture that is only thought of is soft; a shadow root cannot declare that it moves.)
+try { CSS.registerProperty({ name: '--star-edge', syntax: '<percentage>', inherits: false, initialValue: '145%' }); } catch { /* Declared before. */ }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3, scatter = (n: number) => (Math.random() - .5) * n;
 
 /** The parts of a line; the one in [ ] is what it is about. */
@@ -25,16 +31,19 @@ const parts = (line: string) => line.split(/(\[[^\]]+\])/).filter(Boolean).map(p
 const plain = (line: string) => line.replace(/[[\]]/g, '');
 
 export class StarVoice extends LitElement {
-  static properties = { lines: { state: true }, answers: { state: true }, hush: { state: true }, pictures: { state: true }, seat: { state: true }, night: { state: true } };
+  static properties = { lines: { state: true }, answers: { state: true }, hush: { state: true }, pictures: { state: true }, seat: { state: true }, night: { state: true }, keys: { state: true }, looked: { state: true }, times: { state: true } };
   declare lines: string[]; declare answers: Answer[]; declare hush: Answer | null; declare pictures: Shown[]; declare seat: Seat;
-  /** The greeting has the whole screen to itself. */
-  declare night: boolean;
+  /** The greeting has the whole screen to itself; what it knows of the person stands on it, and it takes the presses. */
+  declare night: '' | 'greet' | 'known';
+  declare keys: Keys | null; declare times: Times | null;
+  /** The line whose words are pointed at. */
+  declare looked: number;
   taken!: Taken;
   #star = { x: 0, y: 0, r: .1 }; #home = { x: 0, y: 0, r: .1 }; #to = { x: 0, y: 0, r: .1 }; #speed = 420; #leaving?: () => void;
-  #want = MOODS.calm; #shape = [...MOODS.calm]; #flash = 0; #busy = 0; #energy = 0; #clock = .8; #lean: Point = { x: 0, y: 0 }; #toward: Point = { x: 0, y: 0 };
+  #want = MOODS.calm; #shape = [...MOODS.calm]; #flash = 0; #busy = 0; #energy = 0; #clock = .8; #year = 0; #lean: Point = { x: 0, y: 0 }; #toward: Point = { x: 0, y: 0 };
   #frame = 0; #last = 0; #drawn = 0; #scale = 0; #draw?: ReturnType<typeof nebula>; #motes: Mote[] = []; #links: Link[] = []; #pairs: Pair[] = []; #life = new AbortController();
   #tone = { look: '', gold: '', accent: '' };
-  constructor() { super(); this.lines = []; this.answers = []; this.hush = null; this.pictures = []; this.night = false; this.seat = { x: 0, y: 0, r: .5, w: 440 }; }
+  constructor() { super(); this.lines = []; this.answers = []; this.hush = null; this.pictures = []; this.night = ''; this.keys = this.times = null; this.looked = -1; this.seat = { x: 0, y: 0, r: .5, w: 440 }; }
   get unit() { return Math.min(this.offsetWidth / 1920, this.offsetHeight / 1080) || 1; }
   /** The layer is drawn in the page's own measure, which a large screen enlarges. */
   onLayer(box: DOMRect): Box { const page = this.getBoundingClientRect(), z = page.width / this.offsetWidth || 1; return { x: (box.x - page.x) / z, y: (box.y - page.y) / z, w: box.width / z, h: box.height / z }; }
@@ -69,9 +78,28 @@ export class StarVoice extends LitElement {
     }
     this.#busy = 0; await wait(420, signal); return !signal.aborted;
   }
+  /** The same light, quicker: a whole paragraph settles in about two seconds. */
+  async pour(lines: string[], signal: AbortSignal, ms = 1900) {
+    this.quietly(); this.lines = lines; await this.updateComplete; const letters = this.#letters; this.#flash = .8;
+    if (motionReduced()) { for (const letter of letters) letter.classList.add('in'); return !signal.aborted; }
+    this.#busy = .8;
+    for (const [at, letter] of letters.entries()) setTimeout(() => {
+      if (signal.aborted) return; const box = this.onLayer(letter.getBoundingClientRect());
+      this.spark(this.#star, { x: box.x + box.w / 2, y: box.y + box.h / 2, w: box.w, h: box.h * .5 }, 2, 480); setTimeout(() => letter.classList.add('in'), 420);
+    }, at / letters.length * ms);
+    await wait(ms + 500, signal); this.#busy = 0; return !signal.aborted;
+  }
+  /** The words of a line fall apart. */
+  async fall(line: number, signal: AbortSignal) {
+    this.#links = []; for (const letter of this.#key(line)) { const { x, y } = this.onLayer(letter.getBoundingClientRect()); this.spark({ x, y }, { x: x + scatter(160), y: y + 230 * this.unit, w: 90, h: 60 }, 14, 1300); letter.classList.remove('in'); }
+    if (!motionReduced()) await wait(700, signal);
+  }
+  /** Its light comes back from the words: they were right. */
+  gladly(line: number) { const box = this.#key(line)[0]?.getBoundingClientRect(); if (box) { const { x, y, h } = this.onLayer(box); this.spark({ x, y: y + h / 2 }, { ...this.#star, w: 50, h: 30 }, 70, 800); } this.#flash = 1; }
+  #key(line: number) { return this.#letters.filter(letter => letter.closest<HTMLElement>('.key')?.dataset.line === String(line)); }
   /** What was said goes back into the star. */
   quietly() {
-    this.answers = []; this.hush = null; this.#links = []; this.#busy = 0; if (!this.lines.length) return;
+    this.answers = []; this.hush = null; this.keys = null; this.looked = -1; this.#links = []; this.#busy = 0; if (!this.lines.length) return;
     if (!motionReduced()) for (const letter of this.#letters) if (letter.classList.contains('in')) { const { x, y, h } = this.onLayer(letter.getBoundingClientRect()); this.spark({ x, y: y + h / 2 }, { ...this.#star, w: 60, h: 40 }, 2, 520); }
     this.lines = [];
   }
@@ -80,25 +108,29 @@ export class StarVoice extends LitElement {
     for (let at = 0; at < count; at += 1) this.#motes.push({ a: { x: a.x + scatter(40), y: a.y + scatter(26) }, b: { x: b.x + scatter(b.w || 8), y: b.y + scatter(b.h || 8) }, bow: scatter(130), from: now + at * 18, ms: ms * (.8 + Math.random() * .4), gold: Math.random() < .2, size: .8 + Math.random() * 1.5 });
   }
   /** Dust from the end of the line with the key in it (so that it crosses no word) to the place that is meant. */
-  link(b: Point, under?: Box) {
-    const letters = this.#letters, key = letters.filter(letter => letter.closest('.key')).at(-1) || letters.at(-1); if (!key) return;
+  link(b: Point, under?: Box, line?: number) {
+    const letters = this.#letters, key = (line === undefined ? letters.filter(letter => letter.closest('.key')) : this.#key(line)).at(-1) || letters.at(-1); if (!key) return;
     const own = this.onLayer(key.getBoundingClientRect()), row = letters.map(letter => this.onLayer(letter.getBoundingClientRect())).filter(box => Math.abs(box.y - own.y) < own.h / 2), left = Math.min(...row.map(box => box.x)), right = Math.max(...row.map(box => box.x + box.w));
     this.#links.push({ a: { x: b.x < left ? left - 12 : right + 12, y: own.y + own.h / 2 }, b, under, from: performance.now() });
   }
-  async bring(src: string, box: Box, signal: AbortSignal) {
+  /** The words of one line are meant, and the rest stands back; -1: none. */
+  look(line: number) { this.looked = line; this.#links = []; }
+  async bring(src: string, box: Box, signal: AbortSignal, state: 'on' | 'far' = 'on') {
     const image = new Image(); image.src = src; try { await image.decode(); } catch { return; } if (signal.aborted) return;
     const ratio = image.naturalWidth / image.naturalHeight, w = Math.min(box.w, box.h * ratio), h = w / ratio, own = { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
     const shown: Shown = { src, box: own, state: '', at: (x, y) => ({ x: own.x + own.w * x, y: own.y + own.h * y }) };
-    this.pictures = [...this.pictures, shown]; await this.updateComplete; this.spark(this.#star, { ...shown.at(.5, .5), w: w * .9, h: h * .9 }, 90, 900);
-    requestAnimationFrame(() => { if (shown.state === '') this.turn(shown, 'on'); }); return shown;
+    this.pictures = [...this.pictures, shown]; await this.updateComplete; this.spark(this.#star, { ...shown.at(.5, .5), w: w * .9, h: h * .9 }, state === 'on' ? 90 : 40, 900);
+    requestAnimationFrame(() => { if (shown.state === '') this.turn(shown, state); }); return shown;
   }
   turn(shown: Shown, state: Shown['state']) { shown.state = state; this.requestUpdate(); }
+  /** Those that were shown go. */
+  clear() { const gone = this.pictures; gone.forEach(shown => { shown.state = 'away'; }); this.requestUpdate(); setTimeout(() => { this.pictures = this.pictures.filter(shown => !gone.includes(shown)); }, motionReduced() ? 0 : 500); }
   /** Two lights go round what both liked, or each round its own. */
   agree(at: Point[]) { const now = performance.now(), together = at.length === 1; this.#pairs = [0, 1].map(who => ({ at: at[who] || at[0], from: who ? { x: this.seat.x, y: this.offsetHeight } : { ...this.#star }, gold: who === 1, turn: together ? who * Math.PI : 0, alone: !together, since: now })); }
   reply(answers: Answer[], hush: Answer | null) { this.answers = answers; this.hush = hush; }
   /** Back to its corner. `fast`: the person went on with something. */
   leave(fast = false) {
-    this.quietly(); this.night = false; this.pictures.forEach(shown => { shown.state = 'away'; }); this.#pairs = []; this.mood('calm'); this.requestUpdate();
+    this.quietly(); this.night = ''; this.times = null; this.pictures.forEach(shown => { shown.state = 'away'; }); this.#pairs = []; this.mood('calm'); this.requestUpdate();
     if (motionReduced()) return Promise.resolve();
     this.go(this.#home, fast ? 110 : 420); return new Promise<void>(done => { this.#leaving = done; setTimeout(done, fast ? 420 : 1500); });
   }
@@ -114,6 +146,7 @@ export class StarVoice extends LitElement {
     if (air.width !== Math.round(W * fine) || air.height !== Math.round(H * fine)) { air.width = Math.round(W * fine); air.height = Math.round(H * fine); }
     pen.setTransform(fine, 0, 0, fine, 0, 0); pen.clearRect(0, 0, W, H); pen.globalCompositeOperation = 'lighter';
     for (const link of this.#links) this.#stream(pen, link, now, u, still);
+    if (this.times) this.#path(pen, this.times, now, u, still);
     pen.fillStyle = this.#tone.look; this.#motes = this.#motes.filter(mote => now < mote.from + mote.ms);
     for (const mote of this.#motes) {
       const t = (now - mote.from) / mote.ms; if (t < 0) continue;
@@ -127,6 +160,17 @@ export class StarVoice extends LitElement {
     }
     pen.globalAlpha = 1;
   };
+  /** The time gone by is a path of light, and the star's own light stands where it is told of. */
+  #path(pen: CanvasRenderingContext2D, { names, on }: Times, now: number, u: number, still: boolean) {
+    const W = this.offsetWidth, to = this.#time(on, names.length), wide = 400 * u, y = (x: number) => this.offsetHeight - (114 + Math.cos((x - W / 2) / wide * Math.PI / 2) * 16) * u;
+    this.#year = this.#year && !still ? this.#year + (to - this.#year) * .06 : to;
+    for (let at = 0; at < 260; at += 1) {
+      const x = W / 2 - wide + 2 * wide * ((at * .618034 % 1 + (still ? 0 : now / 90_000)) % 1), rim = Math.min(1, (wide - Math.abs(x - W / 2)) / (90 * u)), near = Math.exp(-(((x - this.#year) / (70 * u)) ** 2));
+      this.#dot(pen, x, y(x) + Math.sin(at * 7.3 + (still ? 0 : now / 1100)) * 3 * u, (.7 + 1.1 * (at * .53 % 1) ** 2) * u, rim * (.16 + .7 * near), at % 7 ? this.#tone.look : this.#tone.gold);
+    }
+    this.#glow(pen, { x: this.#year, y: y(this.#year) }, 26 * u, .9, this.#tone.look);
+  }
+  #time(at: number, count: number) { return this.offsetWidth / 2 + (at - (count - 1) / 2) * 200 * this.unit; }
   #dot(pen: CanvasRenderingContext2D, x: number, y: number, r: number, light: number, tone: string) { pen.globalAlpha = Math.max(0, light); pen.fillStyle = tone; pen.beginPath(); pen.arc(x, y, Math.max(.2, r), 0, 7); pen.fill(); }
   #glow(pen: CanvasRenderingContext2D, { x, y }: Point, r: number, light: number, tone: string) { const shade = pen.createRadialGradient(x, y, 0, x, y, r); shade.addColorStop(0, tone); shade.addColorStop(1, 'transparent'); pen.globalAlpha = Math.max(0, Math.min(1, light)); pen.fillStyle = shade; pen.fillRect(x - r, y - r, 2 * r, 2 * r); }
   #stream(pen: CanvasRenderingContext2D, { a, b, under, from }: Link, now: number, u: number, still: boolean) {
@@ -150,28 +194,35 @@ export class StarVoice extends LitElement {
     this.#draw!(this.#clock, this.#energy, still ? 0 : this.#lean.x, still ? 0 : this.#lean.y, star.r < .4, 0, this.#shape, this.#flash);
   }
   render() {
-    const { seat } = this, u = this.unit;
-    return html`<div class="night" ?data-all=${this.night} ?data-on=${this.lines.length > 0} style="--x:${seat.x}px;--y:${seat.y + 200 * u}px"></div>
-      ${this.pictures.map(({ src, box, state }) => html`<img class="pic" data-state=${state} src=${src} alt="" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">`)}
+    const { seat, keys, times } = this, u = this.unit;
+    const key = (words: unknown, text: string, line: number) => html`<span class="key" data-line=${line} ?data-look=${this.looked === line} role=${keys ? 'button' : nothing} tabindex=${keys ? 0 : nothing} aria-label=${keys ? text : nothing} @pointerenter=${() => this.keys?.look(line)} @pointerleave=${() => this.keys?.leave()} @focus=${() => this.keys?.look(line)} @blur=${() => this.keys?.leave()} @click=${() => this.keys?.press(line)} @keydown=${(event: KeyboardEvent) => { if (this.keys && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); this.keys.press(line); } }}>${words}</span>`;
+    return html`<div class="night" data-all=${this.night || nothing} ?data-on=${this.lines.length > 0} style="--x:${seat.x}px;--y:${seat.y + 200 * u}px"></div>
+      ${this.pictures.map(({ src, box, state }) => html`<img class="pic" ?data-soft=${this.night === 'known'} data-state=${state} src=${src} alt="" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">`)}
       <canvas class="star" aria-hidden="true"></canvas><canvas class="air" aria-hidden="true"></canvas>
-      <div class="low" style="left:${seat.x}px;top:${seat.y + 300 * seat.r * u}px;width:${seat.w}px">
-        ${keyed(this.lines, this.lines.length ? html`<div class="said" aria-hidden="true">${this.lines.map(line => html`<p>${parts(line).map(part => { const words = part.text.split(/( )/).map(word => html`<i>${[...word].map(letter => html`<u>${letter}</u>`)}</i>`); return part.key ? html`<span class="key">${words}</span>` : words; })}</p>`)}</div>` : nothing)}
+      <div class="low" ?data-known=${this.night === 'known'} style="left:${seat.x}px;top:${seat.y + 300 * seat.r * u}px;width:${seat.w}px">
+        ${keyed(this.lines, this.lines.length ? html`<div class="said" ?data-look=${this.looked >= 0} aria-hidden=${keys ? nothing : 'true'}>${this.lines.map((line, at) => html`<p ?data-maybe=${line.startsWith('?')}>${parts(line.replace(/^\?/, '')).map(part => { const words = part.text.split(/( )/).map(word => html`<i>${[...word].map(letter => html`<u>${letter}</u>`)}</i>`); return part.key ? key(words, part.text, at) : words; })}</p>`)}</div>` : nothing)}
         ${this.answers.length || this.hush ? html`<div class="answers">${this.answers.map(({ label, run }) => html`<button type="button" class="answer" @click=${run}>${label}</button>`)}</div>` : nothing}
-        ${this.hush ? html`<button type="button" class="hush" ?data-lively=${this.hush.lively} @click=${this.hush.run}>${this.hush.label}</button>` : nothing}
-      </div><span class="heard" role="status">${this.lines.map(plain).join(' ')}</span>`;
+        ${this.hush ? html`<button type="button" class="hush" ?data-plain=${this.hush.plain} ?data-lively=${this.hush.lively} @click=${this.hush.run}>${this.hush.label}</button>` : nothing}
+      </div>
+      ${times ? html`<nav>${times.names.map((name, at) => html`<button type="button" class="time" aria-pressed=${at === times.on} style="left:${this.#time(at, times.names.length)}px" @click=${() => times.go(at)}>${name}</button>`)}</nav>` : nothing}<span class="heard" role="status">${this.lines.map(line => plain(line.replace(/^\?/, ''))).join(' ')}</span>`;
   }
   static styles = [base, css`
-    :host { container-type: size; position: fixed; inset: 0; z-index: var(--layer-star-voice); isolation: isolate; overflow: hidden; pointer-events: none; color: var(--star-ink); font-size: var(--font-size-15); }
+    :host { container-type: size; position: fixed; inset: 0; z-index: var(--layer-star-voice); isolation: isolate; overflow: hidden; pointer-events: none; color: var(--star-ink); font-size: var(--font-size-15); outline: 0; }
     canvas { position: absolute; left: 0; top: 0; }
     .air { width: 100%; height: 100%; }
     .star { width: calc(min(100cqw / 1920, 100cqh / 1080) * 1080); height: calc(min(100cqw / 1920, 100cqh / 1080) * 660); mix-blend-mode: screen; will-change: transform; }
     .night { position: absolute; inset: 0; opacity: 0; transition: opacity .7s; background: radial-gradient(min(38cqw, 62cqh) min(34cqw, 54cqh) at var(--x) var(--y), var(--star-hush), transparent); }
     .night[data-on] { opacity: 1; }
     .night[data-all] { opacity: 1; background: radial-gradient(52% 64% at 58% 40%, var(--star-dusk), transparent 74%), var(--star-ground); }
+    .night[data-all=known] { pointer-events: auto; background: radial-gradient(46% 60% at 50% 44%, var(--star-dusk), transparent 76%), var(--star-ground); }
     .pic { position: absolute; border-radius: var(--radius-18); object-fit: cover; box-shadow: var(--star-lift); opacity: 0; scale: .94; filter: blur(14px) brightness(1.5); transition: opacity .9s, filter .8s, scale .9s var(--ease-motion); }
     .pic[data-state=on] { opacity: 1; scale: 1; filter: none; }
     .pic[data-state=dim] { opacity: .38; scale: .97; filter: none; }
     .pic[data-state=away] { opacity: 0; scale: .9; filter: blur(10px); transition-duration: .35s; }
+    .pic[data-soft] { --star-edge: 25%; box-shadow: none; mask-image: radial-gradient(closest-side, var(--color-ink) var(--star-edge), transparent calc(var(--star-edge) + 75%)); transition: opacity .7s, filter .7s, scale .9s var(--ease-motion), --star-edge .7s; }
+    .pic[data-state=far] { opacity: .42; scale: .9; filter: saturate(.7); }
+    .pic[data-state=near] { --star-edge: 145%; opacity: 1; scale: 1.06; filter: none; }
+    .pic[data-state=off] { opacity: .05; scale: .86; filter: blur(3px); }
     .low { position: absolute; translate: -50% 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
     .said { font-size: var(--font-size-star-voice); font-weight: var(--weight-semibold); letter-spacing: -.015em; line-height: 1.6; text-wrap: balance; }
     p { margin: 0; }
@@ -180,17 +231,27 @@ export class StarVoice extends LitElement {
     u { display: inline-block; white-space: pre; text-decoration: none; opacity: 0; color: var(--star-look); text-shadow: 0 0 22px var(--star-look); transition: opacity .34s, color 1.3s, text-shadow 1.3s; }
     u.in { opacity: 1; color: var(--star-ink); text-shadow: 0 0 0 transparent; }
     .key u.in { color: var(--star-lit); text-shadow: 0 0 20px var(--star-look); }
+    [data-known] .said { font-size: var(--font-size-star-known); line-height: 1.55; }
+    [data-known] p + p { margin-top: .5em; }
+    .key[role] { pointer-events: auto; cursor: pointer; border-radius: var(--radius-8); }
+    .key[role] u { transition: opacity .34s, color .35s, text-shadow .35s; }
+    [data-maybe] u.in { color: var(--star-soft); } [data-maybe] .key u.in { color: color-mix(in srgb, var(--star-look) 80%, var(--star-soft)); }
+    [data-look] u.in, [data-look] .key u.in { color: var(--star-off); text-shadow: none; }
+    [data-look] .key[data-look] u.in { color: var(--star-lit); text-shadow: 0 0 26px var(--star-look); }
     button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; border-radius: var(--radius-pill); }
     .answers { margin-top: 26px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; animation: star-answer .45s both; }
-    .answer { min-height: 46px; padding: 0 22px; background: var(--star-answer); font-size: var(--font-size-16); font-weight: var(--weight-semibold); transition: background var(--duration-fast), color var(--duration-fast); }
+    .answer { min-height: 2.85em; padding: 0 1.4em; background: var(--star-answer); font-size: var(--font-size-star-answer); font-weight: var(--weight-semibold); transition: background var(--duration-fast), color var(--duration-fast); }
     .answer:hover { background: var(--star-lit); color: var(--star-ground); }
-    .hush { margin-top: 14px; padding: 7px 15px; display: flex; align-items: center; gap: 9px; color: var(--star-soft); animation: star-answer .45s .1s both; transition: background var(--duration-fast), color var(--duration-fast); }
+    .hush { margin-top: 14px; padding: 7px 15px; display: flex; align-items: center; gap: 9px; color: var(--star-soft); font-size: var(--font-size-star-answer); animation: star-answer .45s .1s both; transition: background var(--duration-fast), color var(--duration-fast); }
     .hush:hover { color: var(--star-ink); background: var(--star-answer); }
     .hush::before { content: ''; width: 14px; height: 14px; background: radial-gradient(circle at 82% 26%, transparent 7px, currentColor 7.5px); border-radius: 50%; rotate: -10deg; }
+    .hush[data-plain]::before { display: none; }
     .hush[data-lively]::before { width: 9px; height: 9px; background: var(--star-look); }
+    .time { position: absolute; bottom: calc(min(100cqw / 1920, 100cqh / 1080) * 44); translate: -50% 0; min-height: 2.5em; padding: 0 1.1em; font-size: var(--font-size-star-answer); font-weight: var(--weight-semibold); color: var(--star-off); transition: color .4s; }
+    .time:hover, .time[aria-pressed=true] { color: var(--star-ink); }
     .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     @keyframes star-answer { from { opacity: 0; } }
-    @container style(--motion: reduced) { .night, .pic, u { transition: none; } .answers, .hush { animation: none; } }
+    @container style(--motion: reduced) { .night, .pic, .pic[data-soft], u, .key[role] u { transition: none; } .answers, .hush { animation: none; } }
   `];
 }
 customElements.define('awiw-star-voice', StarVoice);

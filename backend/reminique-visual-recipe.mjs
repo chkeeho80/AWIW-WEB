@@ -118,6 +118,20 @@ export function picturesMade(db,{from,to,excluded,canvas}) {
     WHERE ${scope.sql} AND i.modified>=? AND i.modified<? ORDER BY i.modified DESC LIMIT 120`).all(...scope.args,new Date(from).toISOString(),new Date(to).toISOString());
 }
 
+// The words of the pictures that were made to be looked at, in pages so that a large library holds nothing up. Folders the app
+// fills by itself (edits, character sheets, what an AI ordered) say nothing of what the person wanted to see.
+const byItself=/(?:^|[\\/])(?:Edits|Image edits|MCP Images|Characters|Director|Canvas|Showcase|ReminiqueTest|mock-test)(?:[\\/]|$)/i;
+export function* wordsWritten(db,{excluded}) {
+  const scope=pairingScope(excluded,{}),page=db.prepare(`SELECT i.rowid AS pos,i.id,i.signature,i.relative_path AS path,i.modified,substr(json_extract(i.metadata,'$.positive'),1,4000) AS words
+    FROM images i JOIN sources s ON s.id=i.source_id JOIN gallery_relation_documents d ON d.image_id=i.id WHERE ${scope.sql} AND json_valid(i.metadata) AND i.rowid>? ORDER BY i.rowid LIMIT 400`);
+  for (let after=-1;;) {
+    const rows=page.all(...scope.args,after);
+    if (!rows.length) return;
+    after=rows.at(-1).pos;
+    yield rows.filter(row=>row.words && !byItself.test(row.path));
+  }
+}
+
 // The model and LoRAs a picture names, with the file here that each one is.
 // A file that only shares the name says so: the person decides by using it.
 export function createUsedReader(options) {

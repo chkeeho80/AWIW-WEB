@@ -9,7 +9,8 @@ export const promptLead=text=>String(text??'').replace(/<[^>]*>/g,' ').replace(/
   .replace(quality,'').replace(/\s+/g,' ').trim().slice(0,400);
 // An edit order describes a change to another picture, not a work.
 const order=/^(?:make the requested change|(?:add|replace) the requested content|edit\b.{0,20}\bselection mask|the same (?:picture|image|scene), changed|change (?:to|the|only)\b)/i;
-const digestOf=lead=>lead.length<12 || order.test(lead)?'':createHash('sha256').update(lead).digest('hex').slice(0,32);
+/** The same for the same words; empty for what is no description of a picture. */
+export const digestOf=lead=>lead.length<12 || order.test(lead)?'':createHash('sha256').update(lead).digest('hex').slice(0,32);
 
 const eligible=` FROM catalog.images i JOIN catalog.sources s ON s.id=i.source_id WHERE ${eligibleImage}`;
 const words="substr(json_extract(i.metadata,'$.positive'),1,4000)";

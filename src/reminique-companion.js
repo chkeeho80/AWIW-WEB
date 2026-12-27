@@ -2,6 +2,7 @@ import { invalidateSuggestions, starPreference as storageKey } from '../shared/i
 import { koEn as L } from '../shared/i18n.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { starFriend } from '../ui/parts/star/friend.ts';
+import { aboutMe } from '../ui/parts/star/known.ts';
 import { observeMotion } from './motion.js';
 import { createLight } from './reminique-light.js';
 import { verdictLabel } from '../shared/reminique-forecast.js';
@@ -75,7 +76,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const light=createLight(shell,isMotionReduced),presence=$('.rmc-presence');
   const sense=document.createElement('button');
   sense.type='button';sense.dataset.observe='';$('[data-dreams]').before(sense);
-  let active=false,asked=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
+  let active=false,asked=false,prior,drag,flight,request,lookup,provider='',providerName='',notice='',unread=false;
   observeMotion(()=>{
     light.syncMotion();
     if (!active && isMotionReduced() && flight?.playState==='running') flight.finish();
@@ -160,7 +161,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     send.disabled=!busy && (!draft.value.trim() || ((!provider || !!lookup) && !localIntent(draft.value,!provider&&!lookup)));
     label(send,busy?L('답변 중단','Stop reply'):L('보내기','Send'));
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
-    $('[data-patterns]').disabled=busy || !!reading;
+    $('[data-patterns]').disabled=busy;
     $('[data-personality]').disabled=$('[data-experience]').disabled=busy;
     $('[data-recall]').disabled=$('[data-saved]').disabled=busy;
     $('[data-dreams]').disabled=busy;
@@ -213,7 +214,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
     $('[data-recheck]').textContent=L('다시 확인','Check again');
-    $('[data-patterns]').textContent=$('[data-flow] span').textContent=L('내 창작 흐름 보기','See my creative patterns');
+    $('[data-patterns]').textContent=$('[data-flow] span').textContent=L('나에 대해 뭘 알아?','What do you know about me?');
     personality.greet();
     draft.placeholder=L('레미니크에게 말 걸기','Talk to Reminique');
     draft.setAttribute('aria-label',draft.placeholder);
@@ -245,7 +246,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       const result=await memoryData.brain(force,lookup.signal);
       provider=result.kind==='paid'?result.provider:result.kind==='local'?'local/'+result.modelId:'';
       providerName=result.kind==='paid'?result.name:provider?L('로컬 AI','Local AI'):'';
-      if (!provider) feedback(L('설정에서 AI를 연결해 주세요. 창작 흐름은 지금 볼 수 있어요.','Connect an AI in Settings. You can view patterns here anytime.'),true);
+      if (!provider) feedback(L('설정에서 AI를 연결해 주세요.','Connect an AI in Settings.'),true);
       else if (history.length && history.at(-1).brain!==provider)
         feedback(L('연결 AI가 바뀌어 이전 대화는 보내지 않아요.','AI changed. Earlier messages will stay here.'));
     } catch {
@@ -253,31 +254,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       feedback(L('AI 연결을 확인할 수 없어요.','Could not check the AI connection.'),true);
     } finally {lookup=null;state();}
   }
-  async function showFlow() {
-    if (reading) return;
-    const button=$('[data-flow]');
-    reading=new AbortController();
-    button.disabled=true;state();
-    try {
-      const data=await memoryData.brief(reading.signal),prefs=data.reference;
-      if (reading.signal.aborted) return;
-      if (data.unavailable) throw new Error();
-      if (!data.recording || !prefs.enabled) {
-        entry('flow',L('창작 흐름 참고가 멈춰 있어. 기억 지도의 창작 흐름에서 다시 켤 수 있어.','References are paused. Resume them in Creative patterns on the memory map.'));
-        return;
-      }
-      const lines=data.items.filter(item=>!item.deferred&&!prefs.excluded.includes(item.topic)).map(({topic,current,stated,steady})=>
-        topicName(topic)+'  ·  '+valueName(current.value)+'  '+(stated?L('직접 말함','Stated'):(steady?L('꾸준히 · ','Consistent · '):'')+current.count+'/'+current.days+L('일',' days')));
-      entry('flow',lines.length?L('지금 참고하는 취향과 창작 흐름','Current preferences and patterns')+'\n'+lines.join('\n'):
-        L('아직 여러 날에 걸쳐 반복된 선택이 없어.','No consistent pattern across several days yet.'));
-    } catch {
-      if(!reading.signal.aborted)entry('flow',L('지금은 기록을 확인할 수 없어. 잠시 후 다시 봐 줘.','Could not check your patterns. Try again shortly.'));
-    } finally {reading=null;button.disabled=false;state();}
-  }
+  // What it knows of the person is told on its own night (ui/parts/star/known.ts).
+  function about() {close();void starFriend.about();}
   async function submit(event) {
     event.preventDefault();
     if (request) { request.abort();return; }
     const message=draft.value.trim();
+    if(aboutMe(message)){draft.value='';grow();about();return;}
     const intent=localIntent(message,!provider&&!lookup);
     if(intent&&!intent.episode)memoryData.endRecall();
     if(intent){draftSources.clear();proposals.clear();}
@@ -490,13 +473,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   };
   $('[data-vanish]').onclick=()=>{pref.hidden=true;save();invalidateSuggestions();close();};
   $('[data-recheck]').onclick=()=>void checkBrain(true);
-  $('[data-flow]').onclick=()=>void showFlow();
-  $('[data-patterns]').onclick=()=>{menu(false);draft.focus();void showFlow();};
+  $('[data-flow]').onclick=$('[data-patterns]').onclick=about;
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
     request?.abort();memoryData.endRecall();
-    reading?.abort();history.length=0;draftSources.clear();proposals.clear();invitation='';log.replaceChildren();
+    history.length=0;draftSources.clear();proposals.clear();invitation='';log.replaceChildren();
     draft.value='';grow();menu(false);state();
     if (provider) feedback();
     draft.focus();
@@ -537,7 +519,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   });
   window.addEventListener('awiw:languagechange',()=>{menu(false);translate();});
   window.addEventListener('pagehide',event=>{
-    if (!event.persisted) {request?.abort();lookup?.abort();reading?.abort();}
+    if (!event.persisted) {request?.abort();lookup?.abort();}
   });
   translate();position();light.move(star);association.sync();
 }
