@@ -2,7 +2,6 @@ import { invalidateSuggestions, starPreference as storageKey } from '../shared/i
 import { koEn as L } from '../shared/i18n.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { starFriend } from '../ui/parts/star/friend.ts';
-import { aboutMe } from '../ui/parts/star/known.ts';
 import { observeMotion } from './motion.js';
 import { createLight } from './reminique-light.js';
 import { verdictLabel } from '../shared/reminique-forecast.js';
@@ -214,7 +213,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
     $('[data-recheck]').textContent=L('다시 확인','Check again');
-    $('[data-patterns]').textContent=$('[data-flow] span').textContent=L('나에 대해 뭘 알아?','What do you know about me?');
+    $('[data-patterns]').textContent=L('넌 뭘 좋아해?','What do you like?');$('[data-flow] span').textContent=L('나에 대해 뭘 알아?','What do you know about me?');
     personality.greet();
     draft.placeholder=L('레미니크에게 말 걸기','Talk to Reminique');
     draft.setAttribute('aria-label',draft.placeholder);
@@ -256,11 +255,14 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   }
   // What it knows of the person is told on its own night (ui/parts/star/known.ts).
   function about() {close();void starFriend.about();}
+  // Its own taste as well (taste.ts).
+  function taste() {close();void starFriend.taste();}
   async function submit(event) {
     event.preventDefault();
     if (request) { request.abort();return; }
     const message=draft.value.trim();
-    if(aboutMe(message)){draft.value='';grow();about();return;}
+    const heard=starFriend.hears(message);
+    if(heard){draft.value='';grow();close();heard();return;}
     const intent=localIntent(message,!provider&&!lookup);
     if(intent&&!intent.episode)memoryData.endRecall();
     if(intent){draftSources.clear();proposals.clear();}
@@ -473,7 +475,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   };
   $('[data-vanish]').onclick=()=>{pref.hidden=true;save();invalidateSuggestions();close();};
   $('[data-recheck]').onclick=()=>void checkBrain(true);
-  $('[data-flow]').onclick=$('[data-patterns]').onclick=about;
+  $('[data-flow]').onclick=about;$('[data-patterns]').onclick=taste;
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}

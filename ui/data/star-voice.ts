@@ -3,6 +3,14 @@ import { getLocale } from '../../shared/i18n.js';
 import { continuity, memoryData } from './reminique.js';
 
 type Remembered = { picture: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string; knows?: number };
+/** It would make one by its own taste: what it would change in the words, and what it says when both are there. */
+export type Wish = { first: string; then: string; mark?: string; changes: { from: string; to: string }[]; why: string; spot?: string; taken: string; kept: string };
+/** For today it takes the other side of everything, or theirs: they choose first, and it has a word for either. */
+export type Way = 'against' | 'with';
+export type Played = { way: Way; prefer: 'left' | 'right'; sides: { left: string; right: string } };
+/** Its own taste, the pictures it has a word for, and those both have said something of. `side`: what it says to take that picture's side. */
+export type Tasted = { id: string; like: boolean; first: string; then: string; side: string; spot?: string };
+export type Taste = { likes: { text: string; pictures: string[] }[]; pictures: Tasted[]; shared: { you: string[]; both: string[]; me: string[] }; way: Way | '' };
 type Opinion = { prefer: 'left' | 'right'; first: string; then: string; agree: string; differ: string; whys: string[]; spot?: string };
 type Greeting = { work: { kind: string; id: string }; picture?: string; first: string; then: string; on: string; later: string; bye: string };
 type Note = { words: string; picture: string };
@@ -19,12 +27,19 @@ const language = () => getLocale() === 'ko' ? 'ko' : 'en';
 /** Nothing to say and not being able to say it are the same to the person: it stays quiet. */
 async function heard<T>(asked: Promise<T | Quiet>): Promise<T | undefined> { try { const said = await asked; return said && !(said as Quiet).quiet ? said as T : undefined; } catch { return undefined; } }
 
-export const remember = (words: string, canvas: string, signal: AbortSignal) => heard<Remembered>(speak({ moment: 'pause', words: words.slice(0, 6000), language: language(), ...(canvas ? { canvas } : {}) }, signal));
-export const compare = (words: string, pictures: [string, string], signal: AbortSignal) => heard<Opinion>(speak({ moment: 'result', words: words.slice(0, 6000), pictures, language: language() }, signal));
+/** `make`: a picture can be made here when they say so. */
+export const remember = (words: string, canvas: string, make: boolean, signal: AbortSignal) => heard<Remembered | Wish>(speak({ moment: 'pause', words: words.slice(0, 6000), language: language(), ...(canvas ? { canvas } : {}), ...(make ? { make } : {}) }, signal));
+export const compare = (words: string, pictures: [string, string], signal: AbortSignal) => heard<Opinion | Played>(speak({ moment: 'result', words: words.slice(0, 6000), pictures, language: language() }, signal));
 export const greet = (signal: AbortSignal) => heard<Greeting>(speak({ moment: 'hello', language: language() }, signal));
 export const tell = (notes: Note[], signal: AbortSignal) => heard<{ lines: string[] }>(speak({ moment: 'notes', notes, language: language() }, signal));
 /** All it knows, the newest first; or why it says nothing. */
 export async function knows(): Promise<Season[] | 'little' | 'paused' | 'lost'> { try { const said = await speak<{ seasons: Season[] }>({ moment: 'known', language: language() }); return 'seasons' in said ? said.seasons : said.why === 'little' || said.why === 'paused' ? said.why : 'lost'; } catch { return 'lost'; } }
+/** What it likes itself; or why it says nothing. */
+export async function tastes(): Promise<Taste | 'little' | 'paused' | 'lost'> { try { const said = await speak<Taste>({ moment: 'taste', language: language() }); return 'likes' in said ? said : said.why === 'little' || said.why === 'paused' ? said.why : 'lost'; } catch { return 'lost'; } }
+/** What they make of a picture; with it, the kind of picture where the two meet or part by now. */
+export const share = (picture: string, yours: boolean) => heard<{ saved: true; meet?: string; part?: string }>(speak({ moment: 'share', picture, yours, language: language() }));
+/** How it is to be for today; '' is itself again. */
+export const be = (way: Way | '') => heard<{ way: Way | '' }>(speak({ moment: 'today', way }));
 /** False when it could not be kept. */
 export async function learn(answer: Learned) { try { await speak({ moment: 'learn', language: language(), ...answer }); return true; } catch { return false; } }
 /** Where in a picture (its number, or the picture itself) the thing is, in parts of its width and height. */

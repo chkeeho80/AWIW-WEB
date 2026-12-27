@@ -89,7 +89,7 @@ class CreateImage extends LitElement {
     save:()=>{this.settings.clear();this.save()},toast:text=>this.context.toast(text),names:files=>this.settings.fileLabels(files),usable:()=>this.usable()&&!this.s.submissionBlocked,
     covered:()=>this.star.open||!!this.star.speaking||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||!!this.photo||this.automatic,
     start:id=>void this.loadPhoto(this.s.photo(id,'picture.png'))});
-  private star=new ImageStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,repaint:()=>this.requestUpdate(),
+  private star=new ImageStar({make:()=>this.s.generate(()=>this.validate()),session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,repaint:()=>this.requestUpdate(),
     usable:()=>this.usable()&&!this.starting&&!this.menu.open&&!this.blend.open&&!this.photo&&!this.earlier.comparing&&!this.automatic,
     // (What it speaks of is the writing and the values the picture is made from, so those are shown.)
     ready:()=>{this.words.close();this.deck.open=false;if(this.fix.on)this.fix.write(true);this.rest.wake()}});

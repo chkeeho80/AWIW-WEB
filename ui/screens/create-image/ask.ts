@@ -4,8 +4,9 @@ import {koEn} from '../../../shared/i18n.js';
 import type {Change} from '../../data/ask-star.ts';
 import type {Earlier} from '../../data/image-assistance.ts';
 import type {ImageSession} from '../../data/create-image.ts';
+import {imageActive} from '../../data/create-image.ts';
 import {imageOutputFiles} from '../../../shared/image-draft.js';
-import {changedText,StarHost,swapped,type Done,type Use} from '../../parts/star/host.ts';
+import {changedText,StarHost,swapped,type Done,type Making,type Use} from '../../parts/star/host.ts';
 import {starFriend} from '../../parts/star/friend.ts';
 import '../../parts/star/ask.ts';
 import type {EarlierPictures} from './earlier.ts';
@@ -14,6 +15,8 @@ type Hooks={
   session:()=>ImageSession;root:()=>ShadowRoot;id:()=>string;save:()=>void;model:()=>string;earlier:()=>EarlierPictures;usable:()=>boolean;
   /** The composer is opened for reading, and whatever lay over the work is put away. */
   ready:()=>void;repaint:()=>void;
+  /** What is written is sent off to be made; the number of the picture on its way. */
+  make:()=>Promise<string|undefined>;
 };
 
 export class ImageStar extends StarHost{
@@ -37,6 +40,19 @@ export class ImageStar extends StarHost{
       work.selectedId=(side==='left'?before:job).promptId;work.file=two&&side==='right'?1:0;this.at.save();void s.poll();
     });
   }
+  private making(id:string):Making{
+    const s=this.at.session(),job=()=>s.jobs.find(row=>row.promptId===id);
+    return {id,ready:async signal=>{
+      while(!signal.aborted&&(!job()||imageActive(job()!)))await new Promise(done=>setTimeout(done,300));
+      return imageOutputFiles(job())[0]?.url;
+    }};
+  }
+  async make(){const id=await this.at.make();return id?this.making(id):undefined}
+  latest(words:string){
+    const s=this.at.session(),job=s.jobs.find(row=>row.status==='complete'&&imageOutputFiles(row).length&&row.settings?.prompt===words&&row.settings.recipeId===s.draft.recipeId);
+    return job&&this.making(job.promptId);
+  }
+  show(id:string){const s=this.at.session();s.work.selectedId=id;s.work.file=0;this.at.save();void s.poll()}
   work(){const id=this.at.id();return id?{kind:'image',id}:undefined}
   words(){return this.at.session().draft.prompt}
   values(){

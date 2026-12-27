@@ -12,6 +12,8 @@ export type Use = { id: string; label: string; to: 'picture' | 'values'; run: ()
 type Marks = { words?: Element | null; picture?: Element | null; values?: Element | null };
 type Asked = { from: DOMRect; shape: number[]; back: () => void };
 
+/** A picture that is on its way, or already there. */
+export type Making = { id: string; ready: (signal: AbortSignal) => Promise<string | undefined> };
 type Words = Extract<Change, { what: 'words' }>;
 /** The words with one change put in, and those written since with only it taken out again. */
 export function swapped(words: string, { from, to }: Words) {
@@ -64,6 +66,12 @@ export abstract class StarHost {
   /** The picture on the screen itself, without what is only drawn for it. */
   picture() { const { picture } = this.marks(); return picture instanceof HTMLImageElement || picture instanceof HTMLVideoElement ? picture : null; }
   seen() { return { words: this.words(), values: this.values(), picture: this.talk.sees('picture') ? smallPicture(this.picture()) : undefined }; }
+  /** Where a picture can be made at a word: sends off what is written now, and `ready` gives its address once it is there. */
+  make?(): Promise<Making | undefined>;
+  /** The newest picture here from just these words. */
+  latest?(words: string): Making | undefined;
+  /** One of them is the picture on the screen. */
+  show?(id: string): void;
   /** Something is being made here. */
   protected get working() { return false; }
   /** It may speak here now. */
