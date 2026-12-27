@@ -8,7 +8,7 @@ import type { Bend, Point } from './surface.ts';
 import type { Thread } from './wires.ts';
 
 /** Where the lines run: the board, or a card opened over it. */
-type Ground = Pick<Desk, 'board' | 'picked' | 'view'> & { surface: Pick<Desk['surface'], 'width' | 'height' | 'view' | 'toCanvas'> };
+type Ground = Pick<Desk, 'board' | 'picked' | 'view'> & Partial<Pick<Desk, 'unjoined'>> & { surface: Pick<Desk['surface'], 'width' | 'height' | 'view' | 'toCanvas'> };
 /** `open`: 0 a thin line, 1 all its strands. `lag`: how far its middle trails behind cards being moved. */
 type Moving = { open: number; lag: Point; speed: Point; middle: Point; phase: number; pulse?: { at: number; wait: number; back: boolean } };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -36,7 +36,7 @@ export class Threads {
     const { board, picked, view } = this.#desk, same = this.#board === board!.id, only = picked.size === 1 ? [...picked][0] : '';
     if (!same) { this.#moving.clear(); this.#making.clear(); this.#picked = only; }
     this.#threads = threads; this.#drawn = drawn; this.#board = board!.id;
-    const now = new Set(threads.map(row => row.id)), wires = new Set(board!.wires.map(wire => wire.id)), joined = threads.filter(row => !this.#wires.has(row.id));
+    const now = new Set(threads.map(row => row.id)), wires = new Set(board!.wires.map(wire => wire.id).filter(id => !this.#desk.unjoined?.has(id))), joined = threads.filter(row => !this.#wires.has(row.id));
     // Only a line just joined opens. Cards that were put away and come back, or many joined at once, bring hundreds: those are simply there.
     const opening = new Set(same && joined.length <= 12 ? joined.map(row => row.id) : []);
     this.#wires = wires;

@@ -45,12 +45,14 @@ export function readySteps(steps, { board, mine, characters, found, refused }) {
     if (op.op === 'add' && op.characterId) { const who = characters.find(row => row.characterId === op.characterId); if (!who) throw refused(index, 'this character is not in the list of characters.'); Object.assign(op, { pictures: who.pictures, name: who.name }); }
     if (op.op === 'add' && op.canvasFile) { if (!found.has(op.canvasFile)) throw refused(index, 'look for this file first ("look"), then use what was found.'); [op.fromCanvas, op.fileId] = op.canvasFile.split('/'); }
     else if (op.op === 'add' && op.assetId) { const item = found.get(op.assetId); if (!item) throw refused(index, 'look for this library item first ("look"), then use what was found.'); if (item.width > 0 && item.height > 0) op.size = [item.width, item.height]; op.title ||= short(item.name, 80); }
-    if (op.op === 'remove' && card && !mine.has(card.id)) risky.push({ op: 'remove', title: titled(card.id) });
-    if (op.op === 'unwire' && cardAt(op.from) && cardAt(op.to) && !planned && !mine.has(op.to)) risky.push({ op: 'unwire', from: titled(op.from), to: titled(op.to) });
+    if (op.op === 'remove' && card && !mine.has(card.id)) risky.push({ op: 'remove', id: card.id, title: titled(card.id) });
+    if (op.op === 'unwire' && cardAt(op.from) && cardAt(op.to) && !planned && !mine.has(op.to)) risky.push({ op: 'unwire', id: op.to, from: titled(op.from), to: titled(op.to) });
     if (op.op === 'set' && card) { if (!changed.some(row => row.id === card.id)) changed.push({ id: card.id, was: Object.fromEntries(keys.map(key => [key, structuredClone(card[key]) ?? null])) });
-      if (!planned && !mine.has(card.id) && ['prompt', 'lyrics'].some(key => op.values?.[key] !== undefined && card.settings?.[key]?.trim())) risky.push({ op: 'set', title: titled(card.id) }); }
+      if (!planned && !mine.has(card.id) && ['prompt', 'lyrics'].some(key => op.values?.[key] !== undefined && card.settings?.[key]?.trim())) risky.push({ op: 'set', id: card.id, title: titled(card.id) }); }
     return op; });
-  return { ops, risky, changed };
+  // What it takes away, or wires between cards already there, is not put back with what it added and changed.
+  const lasting = ops.some(op => ['wire', 'unwire', 'remove'].includes(op.op) && [op.from, op.to, op.id].filter(Boolean).every(cardAt));
+  return { ops, risky, changed, lasting };
 }
 
 export function directPrompt({ outline, cardIds, text, thread, characters, voices = [], models, seen, lessons, log = [], told = [], notDone = [] }) {
@@ -103,6 +105,7 @@ export async function directWork(entry, on) {
         plan = readySteps(answer.steps, { board: on.owned(id), mine, characters, found, refused });
         // What takes something of the person's away waits for their yes; a stop is a no.
         entry.say = answer.say; if (plan.risky.length && !await on.leave(entry, plan.risky)) { entry.controller.abort(); signal.throwIfAborted(); }
+        entry.lasting ||= plan.lasting;
         if (plan.ops.length) done = await on.apply(id, { ops: plan.ops, ...(entry.spot ? { at: entry.spot } : {}) }); break;
       } catch (error) {
         if (error?.code !== 'canvas_step_refused' || again) throw error; const held = more;

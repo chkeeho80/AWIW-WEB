@@ -4,7 +4,7 @@
 
 The **Director** is where pictures, videos and sounds become a film, on a **Canvas**: an endless board of cards you wire together and make one by one.
 
-Each canvas is one film. **New film** starts one; the list of films and the **Trash** are at the top. Making pictures and videos needs ComfyUI running ("Start ComfyUI first") and the models the cards use. Asking the canvas AI needs a signed-in AI CLI (Claude, Codex, Grok or Gemini), the same as [SYNAVIQUE](synavique.en.md).
+Each canvas is one film. **New canvas** starts one; press the name at the top to see all of them and the **Trash**. Making pictures and videos needs ComfyUI running ("Start ComfyUI first") and the models the cards use. Asking the canvas AI needs a signed-in AI CLI (Claude, Codex, Grok or Gemini), the same as [SYNAVIQUE](synavique.en.md).
 
 ## Canvas
 
@@ -38,7 +38,7 @@ The add window has two ways: **Tell the AI** or **Make it yourself**.
 
 ### Ask the AI on the canvas
 
-Select cards and press **AI**, or open it at an empty spot, and say what should happen, for example "keep the framing, make it daytime" or "a rainy alley scene in three pictures". The AI answers with what to put on the canvas, and the canvas does it. Choose which AI, model and depth in the same box. On a new canvas, the start screen asks **What shall we make?**; **Send to the AI** or **Make it yourself**.
+Select cards and press **AI**, or double-click an empty spot, and say what should happen, for example "keep the framing, make it daytime" or "a rainy alley scene in three pictures". A hand with the AI's name then moves over the canvas, puts the cards down and leaves its answer there. Point at its name to stop it. Choose which AI, model and depth in the same box. On a new canvas, the start screen asks **What shall we make?**; **Send to the AI** or **Make it yourself**.
 
 ### Presets
 

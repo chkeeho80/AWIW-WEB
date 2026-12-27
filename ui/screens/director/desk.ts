@@ -12,6 +12,7 @@ import type { DirectKind } from './direct.ts';
 import { isSong } from '../../../shared/canvas-short.js';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
 import { BoardView, WIDTH } from './rules.ts';
+import type { Drawing } from './wires.ts';
 import { SongDeck } from './song-deck.ts';
 import { Strands } from './strands.ts';
 import { Surface } from './surface.ts';
@@ -66,6 +67,9 @@ export class Desk {
   #wanted: { kind: Kind; then: (card: Card) => void } | null = null;
   /** The joining card whose film plays over the cards of its cuts. */
   playing = '';
+  /** Wires an AI has laid that its hand has not drawn yet, and the one it is drawing (ai-hand.ts). */
+  readonly unjoined = new Set<string>();
+  pulling: Drawing | null = null;
   /** A press is moving cards, the board or a wire: what floats waits. */
   dragging = false;
   /** What to bring into view once the cards have been measured. */
@@ -269,8 +273,10 @@ export class Desk {
     if (wire) { this.wire = ''; return this.edit(() => { board.wires = board.wires.filter(row => row.id !== wire); }); }
     if (!gone.size) return;
     this.picked = new Set();
-    this.edit(() => { board.nodes = board.nodes.filter(card => !gone.has(card.id)); board.wires = board.wires.filter(row => !gone.has(row.from) && !gone.has(row.to)); this.#leaveGroups(gone); });
+    this.edit(() => this.drop(gone));
   }
+  /** Cards go, and with them their wires and their places in groups. (Only inside `edit`.) */
+  drop(gone: Set<string>) { const board = this.board!; board.nodes = board.nodes.filter(card => !gone.has(card.id)); board.wires = board.wires.filter(row => !gone.has(row.from) && !gone.has(row.to)); this.#leaveGroups(gone); }
   duplicate() {
     const cards = this.pickedCards, board = this.board!;
     if (!cards.length || this.#full(cards.length)) return;

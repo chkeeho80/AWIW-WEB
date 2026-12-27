@@ -31,7 +31,7 @@ function upward(a: Box, b: Box, slot: number, among: number, fan: number, turn: 
 const pictureOf = (desk: Desk, card: Card, box: Box) => ({ y: box.y, h: box.w * desk.shape(card) });
 
 export function threadsOf(desk: Desk): Thread[] {
-  const { picked, surface, view } = desk, boxes = surface.boxes(), wires = desk.board!.wires.filter(wire => boxes.has(wire.from) && boxes.has(wire.to)), fan = new Map<string, number>(), feeds = new Map<string, string[]>();
+  const { picked, surface, view } = desk, boxes = surface.boxes(), wires = desk.board!.wires.filter(wire => boxes.has(wire.from) && boxes.has(wire.to) && !desk.unjoined.has(wire.id)), fan = new Map<string, number>(), feeds = new Map<string, string[]>();
   for (const wire of wires) { fan.set(wire.from, (fan.get(wire.from) || 0) + 1); const list = feeds.get(wire.to); if (list) list.push(wire.from); else feeds.set(wire.to, [wire.from]); }
   for (const list of feeds.values()) list.sort((a, b) => boxes.get(a)!.y - boxes.get(b)!.y);
   const { short } = desk.board!, planned = new Set(Object.values(short?.cards || {})), goes = new Map<string, string[]>();

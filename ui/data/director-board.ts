@@ -394,7 +394,11 @@ export class DirectorBoards {
     if (!this.models.image && Date.now() - this.#modelsAt > 15000) void this.readModels();
     // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
     const { short, songs, layoutRevision } = this.board!, timed = Boolean(short?.span && short.song && !songs?.[short.song]);
-    if ((timed || Number.isInteger(data.layoutRevision) && data.layoutRevision !== layoutRevision) && !this.unsettled && !this.#options.handsOn()) await this.reread();
+    if ((timed || Number.isInteger(data.layoutRevision) && data.layoutRevision !== layoutRevision) && !this.unsettled && !this.#options.handsOn()) {
+      // (Which cards an AI at work has put there is known before they are seen: its hand draws them, ai-hand.ts.)
+      if (this.asks.running.length) await this.readAsks();
+      if (this.#is(id)) await this.reread();
+    }
   }
 
   /** Whether this window runs an older build than the server hands out now: it knows itself from the build's list of files. */

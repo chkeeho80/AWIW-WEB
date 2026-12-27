@@ -71,7 +71,7 @@ export type Short = {
   kind?: 'mv'; ratio?: '16:9' | '9:16'; songs?: MvSong[]; song?: string; whole?: boolean; span?: { from: number; to: number };
   cards?: Record<string, string>; film?: string; written?: Record<string, string>; choosing?: string[]; notes?: Record<string, { why: string; takeId?: string }>;
 };
-export type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[]; short?: { step: 'songs' | 'measure' | 'words' | 'looks' | 'make' | 'again'; nodeId: string } | null };
+type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[]; short?: { step: 'songs' | 'measure' | 'words' | 'looks' | 'make' | 'again'; nodeId: string } | null };
 export type Board = {
   id: string; name: string; environmentId: string; revision: number; layoutRevision: number;
   short?: Short;
@@ -93,7 +93,9 @@ export type Ask = {
   id: string; at: string; status: string; text: string; say?: string; error?: string; provider?: string; model?: string; reasoning?: string; took?: number;
   cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[]; preset?: string; pick?: number; others?: boolean;
   record?: { cards?: RecordCard[]; notDone?: { title: string; keys: string[] }[] };
-  wants?: { op: string; title?: string; from?: string; to?: string }[];
+  wants?: { op: string; id?: string; title?: string; from?: string; to?: string }[];
+  /** Where on the board it was asked. `lasting`: it took something away or wired cards that were there, which putting back does not undo. */
+  spot?: { x: number; y: number }; lasting?: boolean;
   watching?: string[]; looked?: boolean; found?: number; searched?: string[];
   offer?: { assetId: string; name?: string; kind?: string }[];
 };

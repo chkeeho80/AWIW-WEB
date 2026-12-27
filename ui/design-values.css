@@ -1124,6 +1124,7 @@
   --shadow-canvas-picked: 0 0 0 2px var(--canvas-accent), 0 8px 28px rgb(0 0 0 / .35);
   --shadow-canvas-panel: 0 14px 40px rgb(0 0 0 / .5); --shadow-canvas-float: 0 8px 24px rgb(0 0 0 / .4);
   --shadow-canvas-glow: 0 0 22px var(--canvas-accent);
+  --ai-claude: #F0997A; --ai-codex: #E9EBEE; --ai-grok: #C6E27A; --ai-gemini: #B9A5FF; --canvas-on-hand: #1A100B; --canvas-hand-press: rgb(0 0 0 / .13); --canvas-hand-press-lit: rgb(0 0 0 / .26); --canvas-hover-lit: rgb(255 255 255 / .2); --shadow-hand: 0 10px 30px rgb(0 0 0 / .42); --shadow-hand-arrow: 0 5px 10px rgb(0 0 0 / .5);
   --layer-canvas-1: 1; --layer-canvas-2: 2; --layer-canvas-3: 3; --layer-canvas-marquee: 5; --layer-canvas-tool: 6; --layer-canvas-bar: 7;
   --layer-canvas-top: 8; --layer-canvas-menu: 9; --layer-canvas-window: 10; --layer-canvas-large: 20;
 }
@@ -1285,6 +1286,7 @@ awiw-director-canvas {
 
 /* The canvases beside each other (ui/screens/director/boards.ts), and the line over one (top-bar.ts). */
 awiw-director-canvas {
+  --radius-hand: calc(var(--short) * 6) calc(var(--short) * 19) calc(var(--short) * 19); --radius-hand-left: calc(var(--short) * 19) calc(var(--short) * 6) calc(var(--short) * 19) calc(var(--short) * 19); --font-size-hand: max(13px, calc(var(--short) * 17.5)); --font-size-hand-small: max(12.5px, calc(var(--short) * 15.5));
   --font-size-far-title: max(23px, calc(var(--short) * 32)); --font-size-far-here: max(18px, calc(var(--short) * 24)); --font-size-far-none: max(17px, calc(var(--short) * 22)); --font-size-far-name: max(15px, calc(var(--short) * 20));
   --font-size-far-tool: max(13.5px, calc(var(--short) * 17)); --font-size-far-bare: max(13px, calc(var(--short) * 16)); --font-size-far-small: max(12.5px, calc(var(--short) * 15));
 }

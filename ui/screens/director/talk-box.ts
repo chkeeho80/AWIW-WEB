@@ -4,11 +4,10 @@ import { css, html } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { aiName } from '../../data/director-ai.ts';
-import { assetUrl } from '../../data/director-board.ts';
 import type { Ask, Size } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
 import { sends } from './hand.ts';
-import { askStyles, doingOf, etaOf, leaveOf } from './asking.ts';
+import { askStyles, doingOf, etaOf, leaveOf, offersOf } from './asking.ts';
 import { ICON } from './icons.ts';
 import { deskStyles, Floating, panelStyles } from './part.ts';
 import type { Point } from './surface.ts';
@@ -41,13 +40,6 @@ class CanvasTalkBox extends Floating {
     .found .off { color: var(--canvas-warn-ink); }
     .record { padding: 6px 8px; border-radius: var(--radius-8); background: color-mix(in srgb, var(--canvas-ink) 8%, transparent); }
     .record ul { padding: 0; list-style: none; }
-    .offer { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
-    .offer button { position: relative; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border: 1px solid var(--canvas-line); border-radius: var(--radius-10); background: var(--canvas-black); cursor: pointer; }
-    .offer button:hover, .offer button:focus-visible { border-color: var(--canvas-accent); }
-    .offer img { width: 100%; height: 100%; object-fit: cover; }
-    .offer em { position: absolute; left: 6px; bottom: 6px; padding: 3px 8px; border-radius: var(--radius-8); background: var(--canvas-shade); color: var(--canvas-white); font-size: var(--font-size-11); font-style: normal; }
-    .heard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; padding: 6px; background: var(--canvas-card); color: var(--canvas-soft); font-size: var(--font-size-11); }
-    .heard svg { width: 22px; height: 22px; }
     .form { display: flex; flex-direction: column; gap: 8px; }
     .form textarea { width: 100%; min-height: 56px; max-height: 160px; padding: 8px 10px; resize: none; border: 1px solid var(--canvas-line); border-radius: var(--radius-12); background: transparent; font-size: var(--font-size-14); line-height: 1.55; field-sizing: content; }
     .form .row { flex-wrap: nowrap; }
@@ -98,8 +90,8 @@ class CanvasTalkBox extends Floating {
     const act = (label: string, does: () => void, values?: object) => html`<button type="button" class="btn small" @click=${does}>${tr(label, { ...values })}</button>`;
     return html`${this.#record(item)}${item.status === 'stopped' ? say(tr('aiStopped'), 'soft') : say(item.error || (item.status === 'failed' ? tr('aiFailed') : ''), 'say bad')}
       ${item.looked ? say(tr(item.found ? 'aiLooked' : 'aiLookedNone', { count: item.found, words: (item.searched || []).map(word => `“${word}”`).join(', ') }), 'soft') : ''}
-      ${item.offer?.length ? html`<div class="offer">${item.offer.map(row => html`<button type="button" title=${row.name || ''} @click=${() => desk.go(talk.use(row.assetId))}>${row.kind === 'audio' ? html`<span class="heard">${ICON.audio}<span class="cut">${row.name || tr('audio')}</span></span>` : html`<img src=${assetUrl(row.assetId, 'thumbnail')} alt=${row.name || ''} loading="lazy">`}<em>${tr('aiUse')}</em></button>`)}</div>` : ''}
-      <div class="row">${fresh ? act('aiShow', () => talk.showFresh(item), { count: fresh }) : ''}${item.changed?.some(row => desk.view.card(row.id)) ? act('aiRestore', () => talk.restore(item)) : ''}${item.status === 'done' ? '' : act('aiAgain', again)}<span class="by">${by}</span></div>`;
+      ${offersOf(item, id => desk.go(talk.take(item, id)))}
+      <div class="row">${fresh ? act('aiShow', () => talk.showFresh(item), { count: fresh }) : ''}${talk.canRestore(item) ? act('aiRestore', () => talk.restore(item)) : ''}${item.status === 'done' ? '' : act('aiAgain', again)}<span class="by">${by}</span></div>`;
   }
   #turn(item: Ask) {
     const { desk } = this, busy = isBusy(item);

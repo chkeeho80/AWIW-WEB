@@ -4,6 +4,7 @@ import { css, html, nothing } from 'lit';
 import type { Card } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
+import './ai-choice.ts';
 import { artOf, artStyles } from './add-art.ts';
 import { LINE, LOOKS, meant, placesFor, toward } from './add-places.ts';
 import type { Look, Places } from './add-places.ts';
@@ -35,7 +36,8 @@ class CanvasAddMenu extends DeskPart {
     .line input::placeholder { color: var(--canvas-soft); opacity: 1; }
     .go { flex: none; height: calc(42px * var(--k)); padding: 0 calc(17px * var(--k)); border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--canvas-accent) 12%, transparent); color: var(--canvas-soft); font-size: var(--font-size-add-way); font-weight: var(--weight-bold); white-space: nowrap; cursor: pointer; transition: background .25s, color .25s; }
     .typed .go, .go:hover { background: var(--canvas-accent); color: var(--canvas-on-accent); }
-    .about { position: absolute; left: calc(-330px * var(--k)); top: calc(42px * var(--k)); width: calc(660px * var(--k)); color: var(--canvas-soft); font-size: var(--font-size-add-way); text-align: center; white-space: nowrap; }
+    .about { position: absolute; left: calc(-330px * var(--k)); top: calc(42px * var(--k)); width: calc(660px * var(--k)); color: var(--canvas-soft); font-size: var(--font-size-add-way); display: flex; align-items: center; justify-content: center; gap: 1em; white-space: nowrap; }
+    .about button { padding: 0; border: 0; background: none; color: var(--canvas-ink); font: inherit; font-weight: var(--weight-medium); cursor: pointer; pointer-events: auto; } .about button:hover { color: var(--canvas-accent); } awiw-canvas-ai-choice { pointer-events: auto; }
     .about b { margin-right: .5em; color: var(--canvas-ink); }
 
     .item { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); color: var(--canvas-accent); transition: opacity .3s; animation: out .42s var(--ease-out) backwards; animation-delay: calc(20ms + var(--n) * 22ms); }
@@ -168,14 +170,14 @@ class CanvasAddMenu extends DeskPart {
   render() {
     const { menu, board } = this.desk;
     if (!menu || !board) return '';
-    const { mid, at } = this.#places, items = this.#items, hot = items[this.hot], told = hot && (hot.ways[this.way] || { label: hot.name, tell: hot.tell }), role = Boolean(menu.from);
+    const { mid, at } = this.#places, items = this.#items, hot = items[this.hot], told = hot && (hot.ways[this.way] || { label: hot.name, tell: hot.tell }), role = Boolean(menu.from), typed = Boolean(this.typed.trim());
     return html`<canvas aria-hidden="true"></canvas><div class="all ${this.typed.trim() ? 'typed' : ''}" role="group" aria-label=${tr('addTitle')} style="left:${mid[0]}px;top:${mid[1]}px" @keydown=${this.#keys}>
       ${items.map((item, i) => { const [w, h] = LOOKS[item.look], bring = item.look === 'upload' || item.look === 'library';
         return html`<div class="item ${bring ? 'bring' : ''} ${this.hot === i ? 'on' : ''} ${this.#found.length && !this.#found.includes(i) && this.hot !== i ? 'off' : ''}" data-look=${item.look} style="--x:${at[i][0]};--y:${at[i][1]};--w:${w};--h:${h};--n:${i}" @pointerleave=${this.#leave}>
           <button type="button" class="put" @click=${item.act} @pointerenter=${() => this.#point(i)} @focus=${() => this.#point(i)}><span class="face">${artOf(item.look)}</span><span class="name">${item.name}${role && !bring && item.tell !== item.name ? html`<small>${item.tell}</small>` : ''}</span></button>
           ${item.ways.length ? html`<div class="ways" @pointerenter=${() => this.#point(i, this.way)}>${item.ways.map((way, n) => html`<button type="button" class=${this.hot === i && this.way === n ? 'at' : ''} @click=${way.act} @pointerenter=${() => this.#point(i, n)} @focus=${() => this.#point(i, n)}><span>${way.label}</span></button>`)}</div>` : nothing}</div>`; })}
       ${menu.from ? '' : html`<div class="line" @pointerenter=${this.#leave}><input autocomplete="off" maxlength="4000" aria-label=${tr('startTitle')} placeholder=${tr('startTitle')} .value=${this.typed} @input=${this.#type} @focus=${() => { this.way = -1; }}><button type="button" class="go" @click=${this.#ask}>${tr('addAsk')} ↵</button></div>
-        <p class="about" aria-live="polite">${told ? html`<b>${told.label}</b>${told.tell}` : tr('addIdle')}</p>`}</div>`;
+        <div class="about"><span aria-live="polite">${told ? html`<b>${told.label}</b>${told.tell}` : typed ? '' : tr('addIdle')}</span>${typed ? html`<awiw-canvas-ai-choice .desk=${this.desk}></awiw-canvas-ai-choice>` : !told && this.desk.boards.asks.items.some(row => !row.preset && !row.cardIds.length) ? html`<button type="button" @click=${() => this.desk.talk.open([], menu.at)}>${tr('aiPast')}</button>` : ''}</div>`}</div>`;
   }
 }
 customElements.define('awiw-canvas-add-menu', CanvasAddMenu);
