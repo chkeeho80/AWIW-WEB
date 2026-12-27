@@ -26,7 +26,7 @@ const pauseSystem=[friend[0],
 const pauseSchema=answer({picture:{type:'integer',minimum:0,maximum:6},mark:string(),spot:string(80),first:string(),then:string(),add:string(),answer:string(60)});
 
 const resultSystem=[friend[0],
-  'Two results of the same work have just come out: `left` and `right`, each told by someone who looked at it. `differs` is what sets them apart. `words` is what they were made from. Say which one you like and why.',
+  'Two results of the same work have just come out: `left` and `right`, each told by someone who looked at it. `words` is what they were made from. Say which one you like and why.',
   'prefer: "left" or "right". Choose by what is seen and by your own taste, not by which follows `words` better. If they are nearly the same, or what sets them apart is not worth a word, prefer "none" and leave the rest empty.',
   'first: your choice in a few words. then: the reason, about one thing to be seen in your choice, with [ ] around it, and what you like in the other. spot: that one thing as a short English noun phrase for finding it in the picture ("the cat\'s eyes").',
   'agree: what you say when they like the same one. differ: what you say when they like the other: you give way easily and lightly, and mean it.',
@@ -45,8 +45,9 @@ const notesSystem=[friend[0],
   'lines: one short line for each note, in the same order: what you noticed, or an idea of your own for it. Say what it is about, since it may be a while ago. At most 45 characters each.',friend[1]].join('\n');
 const notesSchema=answer({lines:{type:'array',minItems:1,maxItems:3,items:string()}});
 
-const lookSystem='Two pictures of the same work: LEFT, then RIGHT. For each one plain sentence of what is really there: who or what, where they are, what they do, where they look, the light, and anything malformed. `differs`: the one difference that matters most. `same`: true when a person would hardly see a difference. Say only what is visible.';
-const lookSchema=answer({left:string(),right:string(),differs:string(),same:{type:'boolean'}});
+// One at a time: shown two at once, the small AI on this PC mixes them up and tells both the same way.
+const lookSystem='Tell what is really in this picture, in a few plain words each. style: photograph, painting, drawing, 3D. subject: who or what, their colours, their pose, where they look. place: what is around them, and how much of the picture they take. light: where from, how strong, its colour. flaws: anything malformed or out of place, or an empty string. Say only what is visible.';
+const lookSchema=answer({style:string(),subject:string(),place:string(),light:string(),flaws:string()});
 const spotSchema=answer({found:{type:'boolean'},box_2d:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000}}});
 
 const NATIVE=['','하루','이틀','사흘','나흘','닷새','엿새','이레','여드레','아흐레','열흘','열하루','열이틀','열사흘','열나흘'];
@@ -85,18 +86,22 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   // A result of just now comes from the screen itself, an earlier picture from the library.
   const drawn='data:image/jpeg;base64,';
   const attached=bytes=>({type:'image_url',image_url:{url:drawn+bytes.toString('base64')}});
-  async function look(pictures,question,schema,signal) {
+  async function pixels(id,signal) {
+    const bytes=id.startsWith(drawn)?Buffer.from(id.slice(drawn.length),'base64'):await preview(id,signal);
+    return bytes && (await import('sharp')).default(bytes);
+  }
+  async function look(image,question,schema,signal) {
     const status=await runtime?.status();
     if (!status?.ready || !status.vision?.ready || status.queued || status.activeModelId || await making?.()) return;
-    const {default:sharp}=await import('sharp'),images=[];
-    for (const id of pictures) {
-      const bytes=id.startsWith(drawn)?Buffer.from(id.slice(drawn.length),'base64'):await preview(id,signal);
-      if (!bytes) return;
-      images.push(attached(await sharp(bytes).resize({width:1024,height:1024,fit:'inside'}).jpeg({quality:88}).toBuffer()));
-    }
+    const url=attached(await image.clone().resize({width:1024,height:1024,fit:'inside'}).jpeg({quality:88}).toBuffer());
     signal?.throwIfAborted();
     return runtime.generate({modelId:status.vision.modelId,samplingProfile:'grounded',maxTokens:400,schema,signal,
-      messages:[{role:'user',content:[...images.flatMap((image,at)=>images.length>1?[{type:'text',text:at?'RIGHT':'LEFT'},image]:[image]),{type:'text',text:question}]}]});
+      messages:[{role:'user',content:[url,{type:'text',text:question}]}]});
+  }
+  // Nearly the same when hardly a colour moves, seen small. It is measured, not asked.
+  async function alike(images) {
+    const [a,b]=await Promise.all(images.map(image=>image.clone().resize(16,16,{fit:'fill'}).removeAlpha().toColourspace('srgb').raw().toBuffer()));
+    return a.reduce((sum,value,at)=>sum+Math.abs(value-b[at]),0)/a.length<4;
   }
 
   async function pause({words,language,canvas},signal) {
@@ -117,10 +122,12 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   async function result({words='',pictures,language},signal) {
     const scope=await unasked(signal);
     if (!scope) return quiet('paused');
-    const before=scope(),seen=await look(pictures,lookSystem,lookSchema,signal);
-    if (!seen) return quiet('unseen');
-    if (seen.same) return quiet('same');
-    const {left,right,differs}=seen,data=await write(resultSystem,resultSchema,{words:words.slice(0,2000),left,right,differs},language,signal);
+    const before=scope(),images=[await pixels(pictures[0],signal),await pixels(pictures[1],signal)];
+    if (!images.every(Boolean)) return quiet('unseen');
+    if (await alike(images)) return quiet('same');
+    const left=await look(images[0],lookSystem,lookSchema,signal),right=left && await look(images[1],lookSystem,lookSchema,signal);
+    if (!right) return quiet('unseen');
+    const data=await write(resultSystem,resultSchema,{words:words.slice(0,2000),left,right},language,signal);
     signal?.throwIfAborted();
     if (!data || before!==scope()) return quiet(data?'paused':'no-ai');
     const [first,then,agree,differ]=[data.first,data.then,data.agree,data.differ].map(clean);
@@ -166,7 +173,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   }
   // Where in a picture the thing is that was spoken of, in parts of its width and height.
   async function spot({picture,what},signal) {
-    const seen=await look([picture],`Detect ${JSON.stringify(what)} in this picture. found: false when it is not there. box_2d: [ymin, xmin, ymax, xmax], normalized to 0-1000.`,spotSchema,signal);
+    const image=await pixels(picture,signal),seen=image && await look(image,`Detect ${JSON.stringify(what)} in this picture. found: false when it is not there. box_2d: [ymin, xmin, ymax, xmax], normalized to 0-1000.`,spotSchema,signal);
     if (!seen?.found) return quiet();
     const [top,left,bottom,right]=seen.box_2d;
     // A box around nearly everything points at nothing.
