@@ -50,7 +50,7 @@ class StarFriend {
   async look() { await this.mind.meet(); this.#dim(); }
   #dim() { window.dispatchEvent(new CustomEvent('awiw:star-quiet', { detail: { quiet: this.mind.quiet } })); }
   /** They went on with something: it steps aside at once. */
-  #aside = (event: Event) => { if (event.type === 'blur' && (event.target !== window || this.#scene)) return; this.#asking?.abort(); if (this.#voice && !event.composedPath().includes(this.#voice)) void this.#leave(true); };
+  #aside = (event: Event) => { if (event.type === 'blur' && (event.target !== window || this.#scene)) return; if (this.#making && (event.type === 'blur' || event.type === 'pointerdown')) return; this.#asking?.abort(); if (this.#voice && !event.composedPath().includes(this.#voice)) void this.#leave(true); };
 
   // --- the star comes and goes -------------------------------------------------
   async #out(host: StarHost | null | undefined = [...StarHost.here].find(host => host.free)) {
@@ -62,11 +62,13 @@ class StarFriend {
   }
   /** What the whole night belongs to. */
   #host?: StarHost | null; #scene?: StarKnown | StarTaste;
+  /** Pictures it was told to make are on their way: it waits for them, also when another window is looked at. */
+  #making = false;
   /** What was only tried goes back when it leaves. */
   #undo?: () => void;
   #leave(fast = false) {
     const voice = this.#voice, host = this.#host; if (!voice) return this.#still; clearTimeout(this.#timer);
-    this.#run?.abort(); this.#voice = this.#host = this.#scene = undefined; this.#undo?.(); this.#undo = undefined; this.#wait = Math.max(this.#wait, Date.now() + REST); host?.speak(false);
+    this.#run?.abort(); this.#voice = this.#host = this.#scene = undefined; this.#undo?.(); this.#undo = undefined; this.#making = false; this.#wait = Math.max(this.#wait, Date.now() + REST); host?.speak(false);
     return this.#still = voice.leave(fast).then(() => { voice.remove(); voice.taken.back(); this.#dim(); });
   }
   #seat(voice: StarVoice, room?: Box): Seat {
@@ -138,8 +140,8 @@ class StarFriend {
   /** Theirs is made as well when it is not there yet; then both lie side by side. Until they choose hers, their words come back. */
   async #try(host: StarHost, words: string, said: Wish, area?: HTMLTextAreaElement) {
     const voice = this.#voice!, signal = this.#again(), changed: { undo: () => void }[] = [], undo = () => { for (const done of changed.splice(0).reverse()) done.undo(); this.#seen = host.words().trim(); }; this.#undo = undo;
-    const lost = () => { undo(); void this.#end(koEn('어, 이번엔 안 되네. 글은 돌려놨어.', 'It did not work this time. Your words are back.'), { mood: 'still' }); };
-    if (host.words().trim() !== words) return void this.#leave(); voice.quietly(); voice.mood('sure');
+    const lost = () => { this.#making = false; undo(); void this.#end(koEn('어, 이번엔 안 되네. 글은 돌려놨어.', 'It did not work this time. Your words are back.'), { mood: 'still' }); };
+    if (host.words().trim() !== words) return void this.#leave(); voice.quietly(); voice.mood('sure'); this.#making = true;
     const theirs: Making | undefined = host.latest?.(host.words()) || await host.make?.(); if (signal.aborted) return; if (!theirs) return lost();
     for (const { from, to } of said.changes) {
       const box = area && phraseBox(area, from); if (box) { const { x, y, w, h } = voice.onLayer(box); voice.spark(voice.body, { x: x + w / 2, y: y + h / 2, w, h }, 46, 620); await wait(520, signal); if (signal.aborted) return; }
@@ -147,7 +149,7 @@ class StarFriend {
     }
     this.#seen = host.words().trim(); const hers = await host.make?.(); if (signal.aborted) return; if (!hers) return lost();
     voice.mood('looking'); void voice.say([koEn('?만드는 중이야. 조금만.', '?I am making it. Just a moment.')], signal); const [left, right] = await Promise.all([theirs.ready(signal), hers.ready(signal)]); if (signal.aborted) return; if (!left || !right) return lost();
-    const pair = await this.#side(host, left, right, signal); if (!pair) return; const [a, b] = pair, small = said.spot ? await pictured(right) : undefined, spot = small ? find(small, said.spot!, signal) : undefined; voice.mood('warm');
+    this.#making = false; const pair = await this.#side(host, left, right, signal); if (!pair) return; const [a, b] = pair, small = said.spot ? await pictured(right) : undefined, spot = small ? find(small, said.spot!, signal) : undefined; voice.mood('warm');
     if (!await voice.say([koEn('오른쪽이 내 거.', 'The right one is mine.'), said.why], signal, () => void Promise.resolve(spot).then(at => { if (!signal.aborted && voice.lines.length) voice.link(b.at(at?.x ?? .5, at?.y ?? .5)); }))) return;
     const answer = (mine: boolean) => {
       voice.turn(mine ? b : a, 'on'); voice.turn(mine ? a : b, 'dim'); if (mine) { this.#undo = undefined; voice.gladly(-1); } else undo(); host.show?.((mine ? hers : theirs).id);

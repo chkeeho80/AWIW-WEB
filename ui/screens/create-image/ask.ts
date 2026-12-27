@@ -13,6 +13,8 @@ import type {EarlierPictures} from './earlier.ts';
 
 type Hooks={
   session:()=>ImageSession;root:()=>ShadowRoot;id:()=>string;save:()=>void;model:()=>string;earlier:()=>EarlierPictures;usable:()=>boolean;
+  /** The words can be written, also while a picture is being made. */
+  writable:()=>boolean;
   /** The composer is opened for reading, and whatever lay over the work is put away. */
   ready:()=>void;repaint:()=>void;
   /** What is written is sent off to be made; the number of the picture on its way. */
@@ -75,7 +77,7 @@ export class ImageStar extends StarHost{
   }
   change(change:Change):Done|undefined{
     const s=this.at.session(),{work}=s,{draft}=work,here=()=>this.at.session().work===work,{save}=this.at;
-    if(!this.at.usable()||s.submissionBlocked)return;
+    if(!this.at.writable()||s.submissionBlocked)return;
     if(change.what==='words'){
       const put=swapped(draft.prompt,change);if(!put)return;
       draft.prompt=put.text;save();
