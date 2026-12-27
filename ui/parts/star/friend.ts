@@ -5,7 +5,7 @@
 import { koEn } from '../../../shared/i18n.js';
 import { compare, find, greet, learn, remember, StarMind, tell } from '../../data/star-voice.ts';
 import { smallPicture } from '../../data/ask-star.ts';
-import { thumbnail } from '../../data/reminique.js';
+import { mediaFile, thumbnail } from '../../data/reminique.js';
 import { deepFocus } from '../base.ts';
 import { StarHost } from './host.ts';
 import { StarKnown } from './known.ts';
@@ -88,7 +88,7 @@ class StarFriend {
     const on = await this.#out(); if (!on) return; const { voice, signal } = on, u = voice.unit, W = voice.offsetWidth, H = voice.offsetHeight, wide = said.picture ? .64 : .5;
     voice.night = 'greet'; voice.mood('warm'); voice.sit({ x: W * wide, y: H * .326, r: .74, w: Math.max(620 * u, 330) }, 900); await wait(1300, signal);
     if (!await voice.say([said.first], signal)) return; await wait(500, signal);
-    const picture = said.picture && !signal.aborted ? await voice.bring(thumbnail(said.picture), { x: W * .245, y: H * .23, w: 440 * u, h: 440 * u }, signal) : undefined; if (picture) await wait(700, signal);
+    const picture = said.picture && !signal.aborted ? await voice.bring(thumbnail(said.picture), { x: W * .245, y: H * .23, w: 440 * u, h: 440 * u }, signal) : undefined; if (picture) { void voice.sharpen(picture, mediaFile(said.picture!)); await wait(700, signal); }
     if (!await voice.say([said.then], signal, () => { if (picture) voice.link(picture.at(.5, .5)); })) return;
     this.#reply(voice, signal, [{ label: said.on, run: () => { location.hash = address(said.work); void this.#leave(); } }, { label: said.later, run: () => { if (picture) voice.turn(picture, 'away'); void this.#end(said.bye, { mood: 'warm' }); } }]);
   }
@@ -106,7 +106,7 @@ class StarFriend {
     if (!here()) return; const spot = said.spot ? find(said.picture, said.spot, signal) : undefined, on = await this.#out(host); if (!on) return;
     const { voice, signal: run } = on, seat = () => { const { room } = host.place(); voice.sit(this.#seat(voice, room && voice.onLayer(room))); };
     voice.mood('seeking'); if (host.aside) voice.sit(this.#seat(voice)); else seat(); await wait(620, run); if (host.aside) seat(); const place = host.place(), stage = place.picture && voice.onLayer(place.picture);
-    const picture = stage ? await voice.bring(thumbnail(said.picture), stage, run) : undefined; await wait(350, run);
+    const picture = stage ? await voice.bring(thumbnail(said.picture), stage, run) : undefined; if (picture) void voice.sharpen(picture, mediaFile(said.picture)); await wait(350, run);
     const field = host.marks().words, meant = () => {
       const phrase = said.mark && field instanceof HTMLTextAreaElement ? phraseBox(field, said.mark) : undefined;
       if (phrase) { const box = voice.onLayer(phrase); voice.link({ x: box.x + box.w / 2, y: box.y }, box); }

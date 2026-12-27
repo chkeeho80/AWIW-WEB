@@ -122,6 +122,8 @@ export class StarVoice extends LitElement {
     this.pictures = [...this.pictures, shown]; await this.updateComplete; this.spark(this.#star, { ...shown.at(.5, .5), w: w * .9, h: h * .9 }, state === 'on' ? 90 : 40, 900);
     requestAnimationFrame(() => { if (shown.state === '') this.turn(shown, state); }); return shown;
   }
+  /** The small picture is there at once; the whole one takes its place when it has come. */
+  async sharpen(shown: Shown, src: string) { if (shown.src === src) return; const image = new Image(); image.src = src; try { await image.decode(); shown.src = src; this.requestUpdate(); } catch { /* The small one stays. */ } }
   turn(shown: Shown, state: Shown['state']) { shown.state = state; this.requestUpdate(); }
   /** Those that were shown go. */
   clear() { const gone = this.pictures; gone.forEach(shown => { shown.state = 'away'; }); this.requestUpdate(); setTimeout(() => { this.pictures = this.pictures.filter(shown => !gone.includes(shown)); }, motionReduced() ? 0 : 500); }

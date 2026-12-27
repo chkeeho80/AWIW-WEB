@@ -86,8 +86,10 @@ export function readKnown(data,list,denied=[]) {
     const said=marked(text),rows=on.map(at=>season.all[at-1]).filter(Boolean);
     if (!said || !rows.length || isIntimate(said) || no.has(named(said).replace(/\s/g,''))) return [];
     const terms=rows.map(row=>row.word);
-    // Pictures whose words say most of it, each from another text, none that would better not come up by itself.
-    const pictures=season.texts.filter(({said})=>said.has(terms[0]) || terms.length>1 && terms.some(term=>said.has(term)))
+    // Pictures whose words say most of it, each from another text, none that would better not come up by itself. What is gone is
+    // seen in those of before.
+    const from=season.gone.some(({word})=>word===terms[0])?list.filter(one=>one!==season).flatMap(one=>one.texts):season.texts;
+    const pictures=from.filter(({said})=>said.has(terms[0]) || terms.length>1 && terms.some(term=>said.has(term)))
       .map(({row,said})=>({id:row.id,at:row.at,fits:terms.filter(term=>said.has(term)).length+(said.has(terms[0])?1:0),bare:isIntimate(row.words)}))
       .filter(row=>!row.bare).sort((a,b)=>b.fits-a.fits || b.at-a.at).slice(0,12).map(row=>row.id);
     return [{n:++n,text:said,terms,pictures,...rest}];

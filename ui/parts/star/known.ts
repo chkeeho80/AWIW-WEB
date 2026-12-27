@@ -1,7 +1,7 @@
 // "레미가 아는 너": what the star knows of the person, told by itself on the night. The words in blue are what it means; pointed at, the
 // pictures it has that from come near, and pressed, the person says yes or no to it. Each time of the year is told on its own.
 import { koEn } from '../../../shared/i18n.js';
-import { thumbnail } from '../../data/reminique.js';
+import { mediaFile, thumbnail } from '../../data/reminique.js';
 import { knows, learn } from '../../data/star-voice.ts';
 import type { KnownLine, Season } from '../../data/star-voice.ts';
 import { wait } from './voice.ts';
@@ -55,7 +55,7 @@ export class StarKnown {
   }
   #look(line: number) {
     const { voice } = this, { pictures } = this.#lines[line]; voice.look(line);
-    for (const [id, shown] of this.#shown) { const mine = pictures.includes(id), left = shown.box.x < voice.offsetWidth / 2; voice.turn(shown, mine ? 'near' : 'off'); if (mine) voice.link(shown.at(left ? .92 : .08, .5), undefined, line); }
+    for (const [id, shown] of this.#shown) { const mine = pictures.includes(id), left = shown.box.x < voice.offsetWidth / 2; voice.turn(shown, mine ? 'near' : 'off'); if (mine) void voice.sharpen(shown, mediaFile(id)); if (mine) voice.link(shown.at(left ? .92 : .08, .5), undefined, line); }
   }
   #unlook() { this.voice.look(-1); for (const shown of this.#shown.values()) this.voice.turn(shown, 'far'); this.#bye(); }
   #press(at: number) {
