@@ -796,7 +796,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     const calm=async()=>!closed && !pacing.memoryLow() && enabled() && canRecord() && !await busy?.();
     if (active || !await calm() || active) return;
     while (prompts.follow()) await yieldTurn();
-    const model=encoder.key,rows=prompts.next(model,size);
+    // Four texts take about as long as one picture, which the pace is set for.
+    const model=encoder.key,rows=prompts.next(model,size*4);
     if (!rows.length) return;
     return withWorker(null,async signal=>{
       if (!await encoder.check(signal)) return;
