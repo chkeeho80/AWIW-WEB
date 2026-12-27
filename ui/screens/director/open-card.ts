@@ -62,7 +62,7 @@ export class OpenCard extends DeskPart {
   protected get live() { return Boolean(this.#card); }
   get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
   connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); this.#threads?.stop(); this.#threads = undefined; this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
+  disconnectedCallback() { super.disconnectedCallback(); this.desk.boards.recall?.cancel(); this.#size.disconnect(); this.#threads?.stop(); this.#threads = undefined; this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
   /** What to put in was being chosen as the press began: that goes first, alone. */
   #chose = false;
   /** Where along a film the + that opened the chooser stands. */

@@ -345,7 +345,8 @@ export class Desk {
   }
   // --- cards made by hand --------------------------------------------------
   open(id: string) { this.opened = id; if (id) this.picked = new Set([id]); this.paint(); }
-  setValues(card: Card, values: Partial<Settings>) { this.set(card, { settings: { ...card.settings, ...values } }); }
+  /** The person puts something in a card. (The companion hears it, and may offer what they usually choose: `strip` in open-side.ts.) */
+  setValues(card: Card, values: Partial<Settings>) { this.boards.recall?.chosen(card, values); this.set(card, { settings: { ...card.settings, ...values } }); }
   /** What something is for is changed; where only one can be that, the two change places. */
   setRole(wire: Wire, role: Role) { const { wires, nodes } = this.board!; this.edit(() => changeRole(wires, wire, role, (id: string) => nodes.find(row => row.id === id)!)); }
   /** What a sound brought in is: what it goes into takes it as that, and what cannot lets go of it. */

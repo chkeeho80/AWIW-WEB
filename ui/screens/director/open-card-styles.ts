@@ -24,6 +24,12 @@ export const sideStyles = css`
   .model b { display: block; font-size: var(--font-size-open-model); font-weight: var(--weight-medium); line-height: 1.25; }
   .model:hover b { color: var(--canvas-accent); }
   .why { color: var(--canvas-warm); }
+  /* What the companion offers for a new card (src/reminique-director.js). */
+  [data-dc-reminique] { display: flex; flex-wrap: wrap; align-items: baseline; gap: calc(var(--u) * .3) calc(var(--u) * .9); color: var(--canvas-soft); font-size: var(--font-size-open-text); }
+  [data-dc-reminique] span { color: var(--canvas-ink); }
+  [data-dc-reminique] button { font-weight: var(--weight-medium); }
+  [data-dc-reminique] button:hover { color: var(--canvas-ink); }
+  [data-dc-reminique] select { max-width: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   .why.bad { color: var(--canvas-bad); overflow-wrap: anywhere; user-select: text; }
   .doing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--u); }
   .doing .quiet { align-self: center; }

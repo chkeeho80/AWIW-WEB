@@ -6,7 +6,7 @@ import { localDay } from '../shared/local-day.js';
 import { isDeepStrictEqual } from 'node:util';
 import { isExpression, varyExpression } from '../shared/reminique-expression-fields.js';
 import { randomUUID } from 'node:crypto';
-import { cardSetting, cardValue, standaloneCard } from '../shared/reminique-director-fields.js';
+import { cardChoices, cardSetting, cardValue, standaloneCard } from '../shared/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../shared/composer-video-duration.js';
 import { bindEdit } from './reminique-combinations.mjs';
@@ -66,7 +66,7 @@ export function directControls(surface,item,scene){
   return values;
 }
 
-const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video'?videoProjects(state):surface==='edit'?state?.works||[]:state?.items||[];
+const rows=(surface,state)=>surface==='canvas'?(state?.nodes||[]).map(cardChoices):surface==='video'?videoProjects(state):surface==='edit'?state?.works||[]:state?.items||[];
 
 // Work identities and scene ids are opaque outside this module. A later
 // correction is linked only in the same recording and reference scope.

@@ -9,7 +9,7 @@ import { selectBoard } from '../../shared/board-selection.js';
 import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
-import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Facts, Group, Kind, Short, Shown, Song, Step, Take, Use } from './director-types.ts';
+import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Facts, Group, Kind, Settings, Short, Shown, Song, Step, Take, Use } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash';
@@ -31,7 +31,7 @@ type Op = { op: string; [key: string]: unknown };
 type MotionLook = { loading?: boolean; failed?: boolean; people?: number; badges?: string[] };
 /** Remembers what the person usually chooses for a new card (the companion's own module, handed in by the shell). */
 export type Recall = {
-  fresh(card: Card): void; input(event: Event, card: Card): void; change(event: Event): void; render(...args: unknown[]): void;
+  fresh(card: Card): void; input(event: Event, card: Card): void; change(event: Event): void; chosen(card: Card, values: Partial<Settings>): void; strip(card: Card): Element | undefined; render(...args: unknown[]): void;
   cancel(): void; reset(): void; take(): Record<string, string> | undefined;
 };
 /**
