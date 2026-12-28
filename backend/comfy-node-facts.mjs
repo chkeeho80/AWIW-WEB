@@ -10,9 +10,9 @@ export const ownByScreen = type => SCREEN_NODES.has(type) || UUID.test(type) || 
 const folderOf = path => (path.trim().split(/custom_nodes[\\/]/i).at(-1) || '').split(/[\\/]/)[0];
 const plain = text => text.replace(/\x1b\[[0-9;]*m/g, '').replace(/^\[[^\]\n]*\] \[(?:stdout|stderr|system)\] /gm, '').replace(/^\[(?:INFO|WARNING|ERROR|DEBUG)\] ?/gm, '');
 
-/** The packs of the last start in a run's log: `seen` came up, `failed` says why each one did not, `skipped` were left out on purpose. */
+/** The packs of the last start in a run's log: `seen` came up, `failed` says why each one did not, `skipped` were left out on purpose, `seconds` how long each took. */
 export function readStartup(log) {
-  const lines = plain(log).split(/\r?\n/), failed = {}, seen = [], skipped = [];
+  const lines = plain(log).split(/\r?\n/), failed = {}, seen = [], skipped = [], seconds = {};
   let trace = [], ended = false, tracing = false;
   for (const line of lines) {
     if (/^Traceback \(most recent call last\)/.test(line)) { trace = [line]; tracing = true; continue; }
@@ -27,11 +27,11 @@ export function readStartup(log) {
     if (left) skipped.push(left[1]);
     // ComfyUI can start again inside one run: the names below belong to the newest start only.
     if (/^Import times for custom nodes:/.test(line)) { seen.length = 0; ended = true; }
-    const row = /^\s*[\d.]+ seconds( \(IMPORT FAILED\))?: (.+)$/.exec(line);
-    if (row && ended && /custom_nodes[\\/]/i.test(row[2])) { const name = folderOf(row[2]); if (row[1]) failed[name] ??= { kind: 'other', text: '', trace: '' }; else { seen.push(name); delete failed[name]; } }
+    const row = /^\s*([\d.]+) seconds( \(IMPORT FAILED\))?: (.+)$/.exec(line);
+    if (row && ended && /custom_nodes[\\/]/i.test(row[3])) { const name = folderOf(row[3]); seconds[name] = Number(row[1]); if (row[2]) failed[name] ??= { kind: 'other', text: '', trace: '' }; else { seen.push(name); delete failed[name]; } }
   }
   const suspect = [...trace].reverse().find(line => /File ".*custom_nodes[\\/]/i.test(line));
-  return { ended, seen, failed, skipped, crash: trace.length ? { text: trace.filter(Boolean).at(-1)?.slice(0, 400) || '', pack: suspect ? folderOf(/File "([^"]+)"/.exec(suspect)?.[1] || '') : null } : null };
+  return { ended, seen, failed, skipped, seconds, crash: trace.length ? { text: trace.filter(Boolean).at(-1)?.slice(0, 400) || '', pack: suspect ? folderOf(/File "([^"]+)"/.exec(suspect)?.[1] || '') : null } : null };
 }
 /** An import error in the words that matter: a missing part by name, or the first line as the maker's code said it. */
 export function reasonOf(text) {
@@ -84,29 +84,26 @@ export function overlapsOf(nodes) {
 
 const SOCKET_FREE = new Set(['INT', 'FLOAT', 'BOOLEAN', 'STRING', 'COMBO']);
 const typeOf = value => Array.isArray(value) ? 'COMBO' : String(value ?? '*').slice(0, 60);
-/** One node of ComfyUI's list in the few words the board draws: title, sockets, whether it is retired. */
+/** One node of ComfyUI's list in the few words the board needs: title, what it has to be given and gives, whether it is retired. */
 export function nodeSketch(type, info) {
   const sockets = part => Object.values(info?.input?.[part] || {}).filter(Array.isArray).flatMap(([kind, options]) => { const name = typeOf(kind); return SOCKET_FREE.has(name) && !options?.forceInput || /^COMFY_/.test(name) || options?.socketless ? [] : [name]; });
-  const need = sockets('required');
-  return { type, title: String(info?.display_name || type).slice(0, 120), need, in: [...need, ...sockets('optional')].slice(0, 12), out: (info?.output || []).map(typeOf).slice(0, 12), ...(info?.deprecated ? { old: true } : {}) };
+  return { type, title: String(info?.display_name || type).slice(0, 120), need: sockets('required'), out: (info?.output || []).map(typeOf).slice(0, 12), ...(info?.deprecated ? { old: true } : {}) };
 }
 export const packOf = info => /^custom_nodes\.(.+)$/.exec(info?.python_module || '')?.[1] || null;
 
-const point = value => Array.isArray(value) ? value : [value?.[0], value?.[1]];
-const size = (value, least, most, other) => Number.isFinite(+value) ? Math.round(Math.max(least, Math.min(most, +value))) : other;
-/** The nodes of a saved workflow (ComfyUI's own file or an API prompt), with their places for a small drawing of it. */
+/** The nodes of a saved workflow (ComfyUI's own file or an API prompt), those inside its subgraphs too. */
 export function workflowSketch(value) {
   if (!value || typeof value !== 'object') return null;
   if (!Array.isArray(value.nodes)) {
     const rows = Object.values(value).filter(node => typeof node?.class_type === 'string');
-    return rows.length ? { nodes: rows.slice(0, 2000).map((node, at) => ({ type: node.class_type, x: at % 5 * 260, y: Math.floor(at / 5) * 180, w: 220, h: 130 })) } : null;
+    return rows.length ? { nodes: rows.slice(0, 2000).map(node => ({ type: node.class_type })) } : null;
   }
   const inner = (value.definitions?.subgraphs || []).flatMap(graph => Array.isArray(graph?.nodes) ? graph.nodes : []);
-  const read = (node, drawn) => {
-    const [x, y] = point(node.pos), [w, h] = point(node.size), from = node.properties || {};
+  const read = node => {
+    const from = node.properties || {};
     const hint = [from.cnr_id, from.aux_id].find(value => typeof value === 'string' && value && value !== 'comfy-core');
-    return { type: node.type.slice(0, 200), ...(drawn ? { x: size(x, -1e6, 1e6, 0), y: size(y, -1e6, 1e6, 0), w: size(w, 40, 4000, 200), h: size(h, 20, 4000, 100) } : {}), ...(hint ? { hint: hint.slice(0, 180) } : {}) };
+    return { type: node.type.slice(0, 200), ...(hint ? { hint: hint.slice(0, 180) } : {}) };
   };
   const named = node => typeof node?.type === 'string' && node.type;
-  return { ...(typeof value.id === 'string' ? { key: value.id } : {}), nodes: [...value.nodes.filter(named).map(node => read(node, true)), ...inner.filter(named).map(node => read(node, false))].slice(0, 2000) };
+  return { ...(typeof value.id === 'string' ? { key: value.id } : {}), nodes: [...value.nodes, ...inner].filter(named).map(read).slice(0, 2000) };
 }

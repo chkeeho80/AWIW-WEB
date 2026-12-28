@@ -36,6 +36,7 @@ import { createComfyNodeBoard } from './comfy-node-board.mjs';
 import { createComfyNodeCare } from './comfy-node-care.mjs';
 import { createComfyCoreCare, createComfyCoreHttpHandler } from './comfy-core-care.mjs';
 import { createComfyNodeBoardHttpHandler } from './comfy-node-board-http.mjs';
+import { createComfyNodeWords } from './comfy-node-words.mjs';
 import { createComfyManagedSetup } from './comfy-managed-install.mjs';
 import { discoverManagedComfyModelPaths } from './comfy-managed-model-paths.mjs';
 import { createComfyTerminal } from './comfy-terminal.mjs';
@@ -780,7 +781,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log });
   const coreCare = createComfyCoreCare({ care: nodeCare, management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime });
   const coreHandle = createComfyCoreHttpHandler({ getEnvironment: env, core: coreCare, care: nodeCare });
-  const nodeBoardHandle = createComfyNodeBoardHttpHandler({ getEnvironment: env, board: nodeBoard, care: nodeCare, management: management.operations });
+  const nodeBoardHandle = createComfyNodeBoardHttpHandler({ getEnvironment: env, board: nodeBoard, care: nodeCare, management: management.operations, inKorean: createComfyNodeWords({ dir, ask: askAi, log }) });
   const catalogExternalBusy = id => maintenanceBusy(id) || sharedMutationBusy(id) || runtime.isActive(id) || terminal.isActive(id) || externalEnvironmentBusy(id)
     || Boolean(managedSetup?.isEnvironmentBusy?.(id));
   const environmentBusy = id => Boolean(catalog?.environmentBusy(id)) || catalogExternalBusy(id);

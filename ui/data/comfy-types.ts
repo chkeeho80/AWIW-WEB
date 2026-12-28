@@ -202,18 +202,18 @@ export type HubReview = { reviewId: string; environmentId: string; bundleId: str
 /** GET/POST /api/voice/setup. */
 export type VoiceSetup = { setup?: { id?: string; kind?: string; status?: string; message?: string; error?: string; errorCode?: string; settings?: { modelId?: string } } };
 /** GET …/node-board (comfy-node-board.mjs): every pack with its nodes, the workflows that use them, and what needs a hand. */
-export type BoardNode = { type: string; title: string; in: string[]; out: string[]; old?: boolean; screen?: boolean; flows: string[] };
+type BoardNode = { type: string; title: string; flows: string[] };
 type NodeVersion = { version?: string; revision?: string; at: string | null };
 export type BoardPack = {
   id: string; key: string; name: string; folder: string; about: string; maker: string; version: string; head: string; at: string | null; repository: string;
-  source: string; registryId: string; path: string; state: 'on' | 'off' | 'broken' | 'new'; own: string | null; conflict?: boolean; changed: boolean;
+  source: string; registryId: string; path: string; state: 'on' | 'off' | 'broken' | 'new'; own: string | null; /** How long it took at the last start. */ seconds?: number | null; conflict?: boolean; changed: boolean;
   can: { canEnable?: boolean; canDisable?: boolean; canRemove?: boolean; canUpdate?: boolean; canChooseVersion?: boolean } | undefined; nodes: BoardNode[];
   failure?: { kind: string; part?: string; text: string; trace?: string; parts: string[] | null };
   stop?: { flow: string; type: string; text: string; retry: boolean; since: string | null }; update?: NodeVersion & { notes: string }; back?: NodeVersion;
 };
-export type BoardFlow = { id: string; name: string; at?: string; nodes: [number, number, number, number, string][]; missing: { type: string; hint: string | null }[];
+type BoardFlow = { id: string; name: string; at?: string; missing: { type: string; hint: string | null }[];
   failed?: { type: string; pack: string | null; text: string; at: number; retry: boolean } };
-export type BoardOverlap = { id: string; words: string[]; nodes: { pack: string; type: string }[] };
+type BoardOverlap = { id: string; words: string[]; nodes: { pack: string; type: string }[] };
 export type NodeBoard = {
   packs: BoardPack[]; flows: BoardFlow[]; overlaps: BoardOverlap[]; removed: { jobId: string; name: string; at: string }[]; state: string; owned?: boolean;
   found?: { pack: string | null; within: string[]; alone?: boolean; together?: boolean; flow: string | null } | null;

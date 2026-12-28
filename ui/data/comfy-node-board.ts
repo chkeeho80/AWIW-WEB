@@ -19,4 +19,6 @@ export const searchCause = (environmentId: string, flow?: string) => follow(envi
 export const stopSearch = (environmentId: string) => follow(environmentId, '/search-stop', {});
 export const closeCare = (environmentId: string) => follow(environmentId, '/close', {});
 export const packVersions = (environmentId: string, name: string, signal: AbortSignal): Promise<NodeVersions> => appRequest(`${route(environmentId, '/versions')}?name=${encodeURIComponent(name)}`, { signal });
+/** What the makers wrote, in Korean, by their own text; one that could not be put is left out. */
+export const inKorean = (environmentId: string, texts: string[], signal: AbortSignal): Promise<{ words: Record<string, string> }> => appRequest(route(environmentId, '/words'), { body: { texts }, signal });
 export const lookAtWorkflow = (environmentId: string, workflow: object, signal: AbortSignal): Promise<WorkflowLook> => appRequest(route(environmentId, '/look'), { body: { workflow }, signal });

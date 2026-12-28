@@ -317,16 +317,11 @@
   /* ComfyUI: what came from Git, and what asks for a look. */
   --color-node-git: #8FD3FF;
   --color-attention: #FFC765;
-  /* ComfyUI › Custom nodes: a board of packs. Socket colours are ComfyUI's own, so a card is read as in the canvas. */
-  --color-socket-model: #B39DDB; --color-socket-clip: #FFD500; --color-socket-vae: #FF6E6E; --color-socket-conditioning: #FFA931; --color-socket-latent: #FF9CF9; --color-socket-image: #64B5F6;
-  --color-socket-mask: #81C784; --color-socket-vision: #A8DADC; --color-socket-control: #6EE7B7; --color-socket-audio: #4DD0C8; --color-socket-string: #C9D18B; --color-socket-other: #99A1AE;
-  --color-board: #111215; --color-board-ink: #F1F2F4; --color-board-soft: #A9AFBA; --color-board-faint: #7A808B; --color-board-card: #17191D; --color-board-pill: #22252B; --color-board-idle: rgb(255 255 255 / .05);
-  --color-board-field: #1D1F24; --color-board-field-lit: #282B31; --color-board-flow: #24272D; --color-board-head: #2F333B; --color-board-button: rgb(255 255 255 / .13); --color-board-button-lit: rgb(255 255 255 / .22);
-  --color-board-lead: #ECEEF1; --color-board-lead-ink: #131417; --color-board-step: rgb(0 0 0 / .3);
-  --color-board-bad: #FF8A80; --color-board-bad-card: #5E2020; --color-board-bad-pill: #8A3430; --color-board-new: #8FC7FF; --color-board-same: #C9A7FF; --color-board-ok: #8EE0A6; --color-board-old: #FFB565;
-  --shadow-board-card: 0 0 0 1.5px color-mix(in srgb, var(--t) 60%, transparent); --shadow-board-flow: 0 0 0 1.5px var(--color-board-faint); --shadow-board-same: 0 0 0 2px var(--color-board-same);
-  --shadow-board-node: 0 14px 44px rgb(0 0 0 / .35); --shadow-board-node-bad: 0 0 0 2px var(--color-board-bad), 0 0 60px rgb(255 80 70 / .25); --shadow-board-open: 0 40px 120px rgb(0 0 0 / .6);
-  --font-size-board-say: 25px; --font-size-board-open: 34px; --font-size-board-twin: 30px; --font-size-board-line: 17px; --font-size-board-small: 14.5px; --font-size-board-row: 19px; --radius-board: 15px;
+  /* ComfyUI › Custom nodes: how large what a pack does is written (by its length), the facts under it, and the number of
+     packs left while a cause is looked for. The colour of what is wrong and the easing are the Studio's too. */
+  --font-size-node-say: 50px; --font-size-node-say-mid: 38px; --font-size-node-say-long: 29px; --font-size-node-fact: 17px; --font-size-node-count: 190px;
+  --layer-node-top: 2;
+  --color-board-bad: #FF8A80;
   --ease-board: cubic-bezier(.22, 1, .36, 1);
   /* The light words of a wide search field and a waiting line (old 300). */
   --weight-light: 300;
