@@ -81,7 +81,7 @@ const PAID:Record<string,string>={claude:'Claude',codex:'Codex',grok:'Grok',gemi
 /** Step 4: who helps. A signed-in paid AI answers first, else the small AI on this PC. */
 export async function meetHelper({talk,data,background}:Welcome){
   const brain=await talk.quiet(data.brain(true)),connected=(brain?.connected||[]).map(id=>PAID[id]||id);
-  const {supported=true,ready=false,preparing=false,missingBytes=0}=brain?.local||{},paid=connected.length>0,size={gb:gigabytes(missingBytes)};
+  const {supported=true,ready=false,preparing=false,missingBytes=0}=brain?.local||{},paid=brain?.kind==='paid',size={gb:gigabytes(missingBytes)};
   if(preparing)background.watch('ai');
   const kind=paid?'Paid':ready?'Local':'None';
   await talk.say(tr({Paid:'aiQ',Local:'aiQLocal',None:'aiQNone'}[kind]));

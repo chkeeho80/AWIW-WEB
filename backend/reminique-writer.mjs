@@ -3,6 +3,7 @@ import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { randomUUID } from 'node:crypto';
 import {isWorkspaceRequest} from './reminique-assist.mjs';
+import { BRAIN_ORDER } from './ai-brain.mjs';
 
 // The request object stays on the server. Never take attribution from a
 // client-edited draft or put model settings into the user's experience.
@@ -91,7 +92,7 @@ export function createWriterRouting({open,settings,now,allowPictureSuggestion,wr
     async function select(brain,snapshot) {
       guard();
       const device=brain.local.ready ? brain.local.modelId : '';
-      const paid=mode==='device' ? [] : brain.connected;
+      const paid=mode==='device' ? [] : brain.connected.filter(id=>BRAIN_ORDER.includes(id));
       const ids=[...(device?[device]:[]),...paid,'original'];
       const actors=actorsFor(ids,snapshot);
       if(task)drafts.set(task,actors);

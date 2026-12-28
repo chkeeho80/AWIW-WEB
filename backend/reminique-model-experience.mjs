@@ -12,7 +12,7 @@ import { inputWithdrawn } from './reminique-references.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent, openGradeEdits } from './reminique-expression.mjs';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
-import { BRAIN_ORDER } from './ai-brain.mjs';
+import { PAID_NAMES } from './ai-brain.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { HOME_MEDIA_MODELS } from './home-media.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -33,10 +33,9 @@ import { createCorrectionChoices, setupCorrectionChoices } from './reminique-cor
 import { createWriterRouting, setupWriter, writerModes, writerActor, writerBase, identifiedWriter } from './reminique-writer.mjs';
 
 const grades = ['photoTemperature', 'photoContrast', 'photoSaturation'];
-const names = { claude:'Claude', codex:'Codex', grok:'Grok', gemini:'Gemini' };
 const writerNames = new Map([
   ...LOCAL_AI_CATALOG.models.map(({id,name}) => [id,name]),
-  ...BRAIN_ORDER.map(id => [id,names[id]]),
+  ...Object.entries(PAID_NAMES),
 ]);
 // Keep versions distinct in reports while retaining readable legacy entries.
 const writers={has:key=>writerNames.has(writerBase(key)),get:key=>writerNames.get(writerBase(key))};
@@ -143,8 +142,8 @@ function summarize(rows, blocked, now) {
 }
 
 function writerId(brain,task) {
-  const id=brain.kind === 'local' && !BRAIN_ORDER.includes(brain.modelId) ? brain.modelId :
-    brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
+  const id=brain.kind === 'local' && !Object.hasOwn(PAID_NAMES,brain.modelId) ? brain.modelId :
+    brain.kind === 'paid' && Object.hasOwn(PAID_NAMES,brain.provider) ? brain.provider : null;
   return writerActor(id,task);
 }
 

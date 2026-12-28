@@ -3,9 +3,11 @@ import { referenceFor } from './reminique-assist.mjs';
 import { fail } from './app-error.mjs';
 
 // Picks the AI that answers app features. A paid AI signed in on this PC
-// answers first (Claude, then Codex, then the others); without one, the small
+// answers first, in the order the canvas uses too; without one, the small
 // AI on this PC answers; with neither, features that need AI say so.
-export const BRAIN_ORDER = Object.freeze(['claude', 'codex', 'grok', 'gemini']);
+// (Order and names from the owner's own comparison on one scene. Grok gave no answer to a long request in over ten
+// minutes: it answers only where the person names it.)
+export const BRAIN_ORDER = Object.freeze(['claude', 'gemini', 'codex']);
 export const PAID_NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
 
 // A paid answer is text; the JSON object in it is read and held to the schema.
@@ -41,9 +43,9 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
     let providers = [];
     try { providers = (await providerHealth(force))?.providers || []; } catch { providers = []; }
     const signedIn = new Set(providers.filter(item => item.installed && item.authenticated).map(item => item.id));
-    const connected = BRAIN_ORDER.filter(id => signedIn.has(id));
+    const connected = [...BRAIN_ORDER, ...Object.keys(PAID_NAMES).filter(id => !BRAIN_ORDER.includes(id))].filter(id => signedIn.has(id));
     const onPc = await local();
-    if (connected.length) return { kind: 'paid', provider: connected[0], name: PAID_NAMES[connected[0]], connected, local: onPc };
+    if (BRAIN_ORDER.includes(connected[0])) return { kind: 'paid', provider: connected[0], name: PAID_NAMES[connected[0]], connected, local: onPc };
     if (onPc.ready) return { kind: 'local', modelId: onPc.modelId, name: 'local', connected, local: onPc };
     return { kind: 'none', connected, local: onPc };
   }
