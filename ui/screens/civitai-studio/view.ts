@@ -80,7 +80,7 @@ export function unknownModels(image: DraftImage) {
 }
 export const modelName = (row: DraftResource) => row.name || tr('versionNumbered', { n: row.versionId ?? '—' });
 export const isLora = (row: { type?: string }) => /^(lora|locon|dora|lycoris)$/i.test(row.type || '');
-export const kindOf = (type?: string) => /^checkpoint$/i.test(type || '') ? tr('kindModel') : isLora({ type }) ? 'LoRA' : type || '';
+export const kindOf = (type?: string) => /^(checkpoint|diffusion)$/i.test(type || '') ? tr('kindModel') : isLora({ type }) ? 'LoRA' : type || '';
 /** Every model of a post once, with how many of its pictures carry it. */
 export function modelsOf(images: DraftImage[]) {
   const all = new Map<number, { row: DraftResource; n: number }>();

@@ -11,6 +11,7 @@ import { base } from '../../../parts/base.ts';
 import { controls } from '../../../parts/controls.ts';
 import '../../../parts/dialog/dialog.ts';
 import { tr } from '../text.ts';
+import { cover, keepCover } from '../covers.ts';
 import { carried, kindOf, modelName, modelsOf, modelUrl, safePreview, thumbUrl } from '../view.ts';
 
 type Source = 'all' | 'mine' | 'recent' | 'favorites';
@@ -48,7 +49,8 @@ export class StudioFinder extends LitElement {
     input::-webkit-search-cancel-button { filter: invert(1); opacity: .5; }
     nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; margin: 18px 0; font-size: var(--font-size-16); font-weight: var(--weight-medium); }
     nav button[aria-pressed=true] { color: var(--color-ink); }
-    .in button { color: var(--color-ink-muted); }
+    .in button { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink-muted); }
+    .sd-face { position: relative; display: grid; place-items: center; width: 24px; height: 30px; border-radius: var(--radius-4); overflow: hidden; background: var(--color-line-strong); font-size: var(--font-size-13); } .sd-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .in small { margin-left: 5px; color: var(--color-ink-subtle); font-size: var(--font-size-13); }
     .results { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 40px; align-content: start; height: clamp(260px, 100vh - 540px, 700px); margin-top: 24px; overflow: hidden auto; scrollbar-width: thin; }
     .say, .more, .number, .none { grid-column: 1 / -1; }
@@ -115,6 +117,7 @@ export class StudioFinder extends LitElement {
   private async press(version: Version, known = true) {
     const id = Number(version.id), ids = this.sets[this.set].ids;
     if (this.has(id)) { this.host.takeOut(id, ids); this.requestUpdate(); return; }
+    if ('thumbnailUrl' in version) keepCover(id, version.thumbnailUrl);
     if (!this.host.put(version, ids)) return;
     this.requestUpdate();
     // The app remembers what was chosen lately; a model known by its number alone has nothing to remember.
@@ -155,7 +158,7 @@ export class StudioFinder extends LitElement {
         : html`${this.sets[0]?.ids.length === 1 ? html`<img src=${thumbUrl(this.sets[0].ids[0])} alt="">` : nothing}<span>${this.sets[0]?.name}</span>`}</div>
       <input type="search" autofocus maxlength="512" aria-label=${tr('findOnCivitai')} placeholder=${tr('findHint')} .value=${live(this.query)} @input=${this.write} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) void this.search(this.query); }}>
       <nav aria-label=${tr('whereToLook')}>${SOURCES.map(([source, label]) => html`<button type="button" aria-pressed=${String(this.source === source)} @click=${() => this.place(source)}>${tr(label)}</button>`)}</nav>
-      ${inside.length ? html`<div class="in"><span>${tr('inside')}</span>${inside.map(({ row, n }) => html`<button type="button" aria-label="${tr('takeOff')} ${modelName(row)}" @click=${() => { this.host.takeOut(Number(row.versionId), images.map(image => image.galleryId)); this.requestUpdate(); }}>${modelName(row)}${images.length > 1 ? html`<small>${tr('inSome', { n })}</small>` : nothing} ×</button>`)}</div>` : nothing}
+      ${inside.length ? html`<div class="in"><span>${tr('inside')}</span>${inside.map(({ row, n }) => html`<button type="button" aria-label="${tr('takeOff')} ${modelName(row)}" @click=${() => { this.host.takeOut(Number(row.versionId), images.map(image => image.galleryId)); this.requestUpdate(); }}>${cover(row)}${modelName(row)}${images.length > 1 ? html`<small>${tr('inSome', { n })}</small>` : nothing} ×</button>`)}</div>` : nothing}
       <div class="results" aria-busy=${String(this.busy)}>
         ${this.error ? html`<p class="bad" role="alert">${this.error}</p>` : nothing}
         ${number ? html`<div class="number"><div><b>${tr('versionNumbered', { n: number })}</b><span>${tr('byNumberNote')}</span></div><button type="button" class="pill" aria-pressed=${String(this.has(number))} @click=${() => this.press({ id: number, name: '' }, false)}>${tr(this.has(number) ? 'takeOff' : 'putIn')}</button></div>` : nothing}

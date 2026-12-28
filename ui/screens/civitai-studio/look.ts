@@ -3,6 +3,7 @@
 import { html, nothing } from 'lit';
 import type { Draft, DraftReview } from '../../data/civitai-studio-types.ts';
 import { tr } from './text.ts';
+import { cover } from './covers.ts';
 import { articleStats, bytes, carried, counts, modelName, modelsOf, plain, unknownModels, untitled } from './view.ts';
 
 type LookActions = { back(): void; send(): void; all(): void };
@@ -23,7 +24,7 @@ export function look(d: Draft, r: DraftReview, busy: boolean, going: Going | nul
       ${article ? item(untitled(r.title), plain(r.content || '').slice(0, 140)) : item(counts(images), bytes(size) + (n > 1 ? ' · ' + tr('firstIsCover') : ''))}
       ${article ? item(tr('articleHolds', { n: stats!.characters.toLocaleString(), pictures: r.images.length }), [r.attachments.length ? tr('filesWith', { n: r.attachments.length }) : '', bytes(size)].filter(Boolean).join(' · ')) : item(d.title || tr('withoutTitle'), d.detail)}
       ${article ? item(html`${d.category?.name || html`<i class="is-warn">${tr('noCategory')}</i>`} · ${d.rating}`) : nothing}${r.tags.length ? item(r.tags.map(tag => '#' + tag).join(' ')) : nothing}
-      ${article ? nothing : item(tr('models'), html`${lines(modelsOf(images).map(({ row, n: k }) => modelName(row) + several(k)))}${bare ? html`${bare < n ? html`<br>` : nothing}<i class="is-warn">${n > 1 ? tr('goWithout', { n: bare }) : tr('goesWithout')}</i>` : nothing}`)}
+      ${article ? nothing : item(tr('models'), html`${modelsOf(images).map(({ row, n: k }) => html`<span class="sd-goer">${cover(row)}${modelName(row)}${several(k)}</span>`)}${bare ? html`<i class="is-warn">${n > 1 ? tr('goWithout', { n: bare }) : tr('goesWithout')}</i>` : nothing}`)}
       ${!article && hidden < n ? item(tr('promptAndSettings') + several(n - hidden), n > 1 ? '' : tr('goesAlong')) : nothing}
       <button type="button" class="sd-word" @click=${on.all}>${tr('seeAll')}</button></div>
     <div class="sd-send"><button type="button" class="sd-word" ?disabled=${!!going} ?data-away=${!!going} @click=${on.back}>${tr('notYet')}</button>

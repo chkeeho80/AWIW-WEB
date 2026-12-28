@@ -114,7 +114,12 @@ export const studioStyles = css`
   .sd-model span { flex: none; color: var(--color-ink-muted); font-size: var(--font-size-14); }
   .sd-model > div { min-width: 0; } .sd-model > div span { display: block; overflow-wrap: anywhere; }
   .sd-model.is-warn b { color: var(--color-attention); }
-  .sd-with { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 0 16px; margin-top: 14px; }
+  .sd-with { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 0 16px; margin-top: 12px; }
+  .sd-with.is-apart { grid-template-columns: minmax(0, 1fr) auto; }
+  .sd-acts { display: flex; align-items: center; gap: 14px; } .is-apart > .sd-acts { padding-right: 42px; }
+  .sd .sd-face { position: relative; display: grid; place-items: center; width: 46px; height: 60px; border-radius: var(--radius-6); overflow: hidden; background: var(--color-line-strong); color: var(--color-ink-muted); font-size: var(--font-size-18); font-weight: var(--weight-medium); line-height: 1; }
+  .sd-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .is-off > .sd-face { opacity: .4; }
+  .sd .sd-goer { display: flex; align-items: center; gap: 10px; margin-top: 6px; } .sd .sd-goer .sd-face { flex: none; width: 30px; height: 38px; font-size: var(--font-size-14); }
   .sd-with.is-apart { margin-top: 26px; }
   .sd-with b { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-medium); line-height: 24px; }
   .sd-with span { display: block; color: var(--color-ink-muted); font-size: var(--font-size-14); line-height: 24px; }
@@ -125,7 +130,8 @@ export const studioStyles = css`
   .sd .sd-prompt { field-sizing: content; min-height: 26px; max-height: 156px; font-size: var(--font-size-15); line-height: 1.65; scrollbar-width: none; } .sd .sd-prompt[data-solo] { max-height: 86px; }
   .sd-negative { display: flex; gap: 12px; margin-top: 8px; color: var(--color-studio-faint); font-size: var(--font-size-14); } .sd-negative span { flex: none; }
   .sd-settings { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; color: var(--color-studio-faint); font-size: var(--font-size-14); }
-  .sd-settings label { display: flex; gap: 6px; }
+  .sd-settings label { display: flex; gap: 6px; } .sd-settings b { color: var(--color-ink); font-weight: var(--weight-regular); overflow-wrap: anywhere; }
+  p.sd-prompt { overflow: hidden auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .sd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 16px; }
   .sd-bar { display: flex; align-items: center; gap: 20px; margin-top: 32px; }
   .sd-bar .sd-go { flex: none; }

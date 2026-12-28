@@ -6,6 +6,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { addDraftAttachment, addDraftImages, categoryList, createDraft, draftList, duplicateDraft, exportDraft, importDraft, readDraft, recoverDraft, removeAttachment, removeDraft, reviewDraft, setDraftCover, submitDraft, templateList } from '../../data/civitai-studio.ts';
 import type { Draft, DraftImage, DraftKind, DraftList, DraftReview, DraftRow } from '../../data/civitai-studio-types.ts';
+import { forgetCovers, watchCovers } from './covers.ts';
 import { contentRatings, visitDomain } from '../../data/civitai-settings.ts';
 import { recentMedia, type RecentMedia } from '../../data/library-media.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
@@ -106,13 +107,13 @@ export class CivitaiStudio extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.unwatch = [draftList.subscribe(value => { this.list = value; this.retrying = false; }), visitDomain.subscribe(() => { this.tick++; }),
+    this.unwatch = [draftList.subscribe(value => { this.list = value; this.retrying = false; }), visitDomain.subscribe(() => { this.tick++; }), watchCovers(() => { this.tick++; }),
       // The content ratings chosen in Settings decide which model pictures may be shown: an open search asks again.
       contentRatings.subscribe(({ data }) => {
         const seen = JSON.stringify(data), first = !this.ratingsSeen;
         if (!data || seen === this.ratingsSeen) return;
         this.ratingsSeen = seen;
-        if (!first) this.finder?.ratingsChanged();
+        if (!first) { forgetCovers(); this.finder?.ratingsChanged(); }
       })];
     this.sizeWatch = new ResizeObserver(() => this.measure());
     this.sizeWatch.observe(this);

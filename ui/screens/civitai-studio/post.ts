@@ -5,7 +5,8 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { civitaiVisitUrl } from '../../../shared/civitai-visit-links.js';
 import { visitDomain } from '../../data/civitai-settings.ts';
-import type { Draft, DraftImage } from '../../data/civitai-studio-types.ts';
+import type { Draft, DraftImage, DraftResource } from '../../data/civitai-studio-types.ts';
+import { cover } from './covers.ts';
 import type { DraftWork } from './save.ts';
 import { tr } from './text.ts';
 import { carried, clock, counts, day, hasGone, isLora, kindOf, MODEL_LIMIT, modelName, modelsOf, POST_LIMIT, remoteId, remoteUrl, standing, unknownModels, untitled } from './view.ts';
@@ -55,10 +56,14 @@ export function foot(view: Pick<PostView, 'work' | 'busy'>, on: PostActions, mor
     ${['stopped', 'unsure', 'going'].includes(at) ? nothing : html`<button type="button" class="sd-word" ?disabled=${busy} @click=${on.remove}>${tr(at === 'local' ? 'removeHere' : 'removeOnlyHere')}</button>`}</div>`;
 }
 
+/** One model: its picture, its name, what is told of it, and what can be done with it. */
+const model = (row: DraftResource, told: unknown, acts: unknown = nothing, off = false) => html`<div class="sd-with ${off ? 'is-off' : ''}">${cover(row)}<div><b>${modelName(row)}</b><span>${told}</span></div><div class="sd-acts">${acts}</div></div>`;
+const about = (row: DraftResource) => [kindOf(row.type), row.versionName].filter(Boolean).join(' · ');
+
 /** The models that go with the pictures of a post, once each. */
 function models(images: DraftImage[], remove?: (id: number) => void) {
-  return modelsOf(images).map(({ row, n }) => html`<div class="sd-model"><b>${modelName(row)}</b><span>${images.length < 2 ? '' : n === images.length ? tr('inAll') : tr('inSome', { n })}</span>
-    ${remove ? html`<button type="button" class="sd-off" title=${tr('takeOffAll')} aria-label="${tr('takeOffAll')} · ${modelName(row)}" @click=${() => remove(Number(row.versionId))}>×</button>` : nothing}</div>`);
+  return modelsOf(images).map(({ row, n }) => model(row, [about(row), images.length < 2 ? '' : n === images.length ? tr('inAll') : tr('inSome', { n })].filter(Boolean).join(' · '),
+    remove ? html`<button type="button" class="sd-off" title=${tr('takeOffAll')} aria-label="${tr('takeOffAll')} · ${modelName(row)}" @click=${() => remove(Number(row.versionId))}>×</button>` : nothing));
 }
 
 /** Many pictures: what they carry, together, and the way to the ones that need a look. */
@@ -68,26 +73,27 @@ function whole(view: PostView, on: PostActions) {
     <div class="sd-line"><button type="button" class="sd-more" ?disabled=${locked} @click=${() => on.find(d.images.map(image => image.galleryId))}>+ ${tr('findOnCivitai')}</button></div>
     ${bare.length ? html`<div class="sd-model is-warn"><b>${tr('noModelIn', { n: bare.length })}</b><button type="button" class="sd-pill" @click=${() => on.one(bare[0].galleryId)}>${tr('see')}</button></div>` : nothing}
     ${odd.length ? html`<div class="sd-model is-warn"><b>${tr('unknownIn', { n: odd.length })}</b><button type="button" class="sd-pill" @click=${() => on.one(odd[0].galleryId)}>${tr('see')}</button></div>` : nothing}
-    <div class="sd-with">${toggle(hidden < n, tr('showPrompts'), locked, () => on.hideAll(hidden < n))}<div><b>${tr('promptAndSettings')}</b><span>${!hidden ? tr('allShown') : hidden === n ? tr('allHidden') : tr('someHidden', { n: n - hidden, hidden })}</span></div></div>`;
+    <div class="sd-with is-apart"><div><b>${tr('promptAndSettings')}</b><span>${!hidden ? tr('allShown') : hidden === n ? tr('allHidden') : tr('someHidden', { n: n - hidden, hidden })}</span></div><div class="sd-acts">${toggle(hidden < n, tr('showPrompts'), locked, () => on.hideAll(hidden < n))}</div></div>`;
 }
 
 /** What one picture carries. `solo`: the post holds only this one. */
 function picture(view: PostView, image: DraftImage, solo: boolean, on: PostActions) {
   const d = view.work.draft!, locked = view.work.locked(), read = standing(d) !== 'local' && standing(d) !== 'changed', index = d.images.indexOf(image), unknown = unknownModels(image), rows = image.resources || [], meta = image.meta || {};
   const setting = (key: string) => meta[key] === undefined || meta[key] === null ? '' : String(meta[key]);
-  return html`${solo ? html`<h5>${tr('goesWithPicture')}</h5>` : nothing}
+  return html`${solo ? html`<h5>${tr(read ? 'modelsWent' : 'goesWithPicture')}</h5>` : nothing}
     ${unknown.length ? html`<div class="sd-model is-warn"><div><b>${tr('notOnCivitai')}</b><span>${unknown.join(' · ')}</span></div>${read ? nothing : html`<button type="button" class="sd-pill" ?disabled=${locked} @click=${() => on.find([image.galleryId])}>${tr('findIt')}</button>`}</div>`
       : !rows.length ? html`<div class="sd-model is-warn"><div><b>${tr('noModelWritten')}</b><span>${read ? '' : tr('noModelNote')}</span></div></div>` : nothing}
-    ${rows.map((row, i) => { const goes = row.included !== false, weighed = isLora(row) || row.weight !== null && row.weight !== undefined, name = modelName(row);
-      return html`<div class="sd-with ${goes ? '' : 'is-off'}">${toggle(goes, name, locked, () => on.model(i, 'included', !goes))}<div><b>${name}</b><span>${goes ? html`${[kindOf(row.type), row.versionName].filter(Boolean).join(' · ')}${weighed ? html` · ${tr('strength')} <input class="sd-weight"
-          type="number" step="0.05" .value=${live(row.weight === null || row.weight === undefined ? '' : String(row.weight))} placeholder="—" aria-label="${tr('strength')} ${name}" ?disabled=${locked} @input=${(event: Event) => on.model(i, 'weight', value(event))}>` : nothing}` : tr('notSent')}</span></div>
-        ${read ? nothing : html`<button type="button" class="sd-off" title=${tr('takeOff')} aria-label="${tr('takeOff')} ${name}" ?disabled=${locked} @click=${() => on.removeModel(i)}>×</button>`}</div>`; })}
+    ${rows.map((row, i) => { const goes = row.included !== false, weighed = isLora(row) || row.weight !== null && row.weight !== undefined, name = modelName(row), strength = row.weight === null || row.weight === undefined ? '' : String(row.weight);
+      return model(row, !goes ? tr('notSent') : html`${about(row)}${!weighed || read && !strength ? nothing : html` · ${tr('strength')} ${read ? strength : html`<input class="sd-weight"
+          type="number" step="0.05" .value=${live(strength)} placeholder="—" aria-label="${tr('strength')} ${name}" ?disabled=${locked} @input=${(event: Event) => on.model(i, 'weight', value(event))}>`}`}`,
+        read ? nothing : html`${toggle(goes, name, locked, () => on.model(i, 'included', !goes))}<button type="button" class="sd-off" title=${tr('takeOff')} aria-label="${tr('takeOff')} ${name}" ?disabled=${locked} @click=${() => on.removeModel(i)}>×</button>`, !goes); })}
     ${read ? nothing : html`<div class="sd-line"><button type="button" class="sd-more" ?disabled=${locked || rows.length >= MODEL_LIMIT} @click=${() => on.find([image.galleryId])}>+ ${tr('findOnCivitai')}</button>
       ${solo || !rows.length ? nothing : html`<button type="button" class="sd-word" ?disabled=${locked} @click=${on.sameModels}>${tr('sameModels')}</button>`}</div>`}
-    <div class="sd-with is-apart">${toggle(!image.hideMeta, tr('showPrompts'), locked, on.hide)}<div><b>${tr('promptAndSettings')}</b><span>${image.hideMeta ? tr('hiddenNote') : tr('allShown')}</span></div></div>
-    <div class="sd-made ${image.hideMeta ? 'is-dim' : ''}"><textarea class="sd-prompt" ?data-solo=${solo} maxlength="32768" aria-label=${tr('prompt')} placeholder=${tr('promptHint')} .value=${live(image.positive || '')} ?disabled=${locked} @input=${(event: Event) => on.text('positive', value(event))}></textarea>
+    <div class="sd-with is-apart"><div><b>${tr('promptAndSettings')}</b><span>${image.hideMeta ? tr('hiddenNote') : tr('allShown')}</span></div><div class="sd-acts">${read ? nothing : toggle(!image.hideMeta, tr('showPrompts'), locked, on.hide)}</div></div>
+    ${read ? html`<div class="sd-made ${image.hideMeta ? 'is-dim' : ''}">${image.positive ? html`<p class="sd-prompt" ?data-solo=${solo}>${image.positive}</p>` : nothing}${image.negative ? html`<p class="sd-negative"><span>${tr('negative')}</span>${image.negative}</p>` : nothing}
+      <div class="sd-settings">${SETTINGS.filter(([key]) => setting(key)).map(([key, label]) => html`<span>${label || tr('size')} <b>${setting(key)}</b></span>`)}</div></div>` : html`<div class="sd-made ${image.hideMeta ? 'is-dim' : ''}"><textarea class="sd-prompt" ?data-solo=${solo} maxlength="32768" aria-label=${tr('prompt')} placeholder=${tr('promptHint')} .value=${live(image.positive || '')} ?disabled=${locked} @input=${(event: Event) => on.text('positive', value(event))}></textarea>
       <label class="sd-negative"><span>${tr('negative')}</span><input maxlength="32768" placeholder=${tr('none')} .value=${live(image.negative || '')} ?disabled=${locked} @input=${(event: Event) => on.text('negative', value(event))}></label>
-      <div class="sd-settings">${SETTINGS.map(([key, label]) => { const now = setting(key); return html`<label>${label || tr('size')}<input .value=${live(now)} title=${now} placeholder="—" style="width:${Math.min(22, Math.max(3, now.length + 1))}ch" ?disabled=${locked} @input=${(event: Event) => on.setting(key, value(event))}></label>`; })}</div></div>
+      <div class="sd-settings">${SETTINGS.map(([key, label]) => { const now = setting(key); return html`<label>${label || tr('size')}<input .value=${live(now)} title=${now} placeholder="—" style="width:${Math.min(22, Math.max(3, now.length + 1))}ch" ?disabled=${locked} @input=${(event: Event) => on.setting(key, value(event))}></label>`; })}</div></div>`}
     ${solo ? nothing : html`<div class="sd-foot">${read ? nothing : html`<button type="button" class="sd-word" ?disabled=${locked || !index} @click=${() => on.move(index - 1)}>${tr('earlier')}</button><button type="button" class="sd-word" ?disabled=${locked || index === d.images.length - 1} @click=${() => on.move(index + 1)}>${tr('later')}</button>
       <button type="button" class="sd-word" ?disabled=${locked || !index} @click=${() => on.move(0)}>${tr('asCover')}</button>`}${ofPicture(on, read, locked)}</div>`}`;
 }
@@ -108,7 +114,7 @@ export function beside(view: PostView, on: PostActions) {
   }
   const head = html`<h2>${untitled(d.title)}</h2>`, words = d.detail ? html`<p class="sd-said">${d.detail}</p>` : nothing, tags = d.tags.length ? html`<div class="sd-tags">${d.tags.map(tag => html`<span>#${tag}</span>`)}</div>` : nothing;
   const problem = d.error ? html`<p class="sd-reason">${d.error}</p>` : nothing, with_ = modelsOf(d.images).length ? html`<h5>${tr(at === 'sent' ? 'modelsWent' : 'modelsWith')}</h5>${models(d.images)}` : nothing;
-  if (at === 'sent') return html`${head}<p class="sd-say">${day(d.updatedAt)} · ${counts(d.images)}<br>${tr('sentNote')}</p>${words}${tags}${with_}
+  if (at === 'sent') return html`${head}<p class="sd-say">${day(d.updatedAt)} · ${counts(d.images)}<br>${tr('sentNote')}</p>${words}${tags}${n === 1 ? picture(view, d.images[0], true, on) : with_}
     <div class="sd-bar">${remoteId(d) ? html`<a class="sd-go" href=${remoteUrl(d, domain)} target="_blank" rel="noopener noreferrer">${tr('openOnCivitai')} ↗</a>` : nothing}</div>${foot(view, on)}`;
   if (at === 'unsure') return html`${head}<p class="sd-say">${tr('unsureNote')}</p>${problem}
     ${numberForm(busy, on, 'posts')}${foot(view, on)}`;

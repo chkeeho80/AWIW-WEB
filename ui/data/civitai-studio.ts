@@ -58,5 +58,7 @@ export async function refreshCategories() {
 /** Model versions found on Civitai (source all, or mine: the creator whose name is kept) or among those chosen lately or starred on this PC. */
 export const findModels = (params: { source: string; q: string; cursor?: string }, signal?: AbortSignal): Promise<ModelPage> =>
   appRequest(`${ROOT}/resources?${new URLSearchParams(params as Record<string, string>)}`, { signal });
+/** The pictures the app keeps for these model versions (50 at most); null where there is none or the content ratings hide it. */
+export const resourcePreviews = (ids: number[]): Promise<{ items: { id: number; thumbnailUrl: string | null }[] }> => appRequest(`${ROOT}/resource-previews?${new URLSearchParams({ ids: ids.join(',') })}`);
 export const setResourceSelected = (versionId: number) => appRequest(`${ROOT}/resources/${versionId}/selected`, { body: {} });
 export const setResourceFavorite = (versionId: number, favorite: boolean) => appRequest(`${ROOT}/resources/${versionId}/favorite`, { body: { favorite } });
