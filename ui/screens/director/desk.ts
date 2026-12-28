@@ -262,13 +262,19 @@ export class Desk {
   async makeByHand(card: Card, extra: Record<string, unknown> = {}) { if (!this.view.working(card)) await this.boards.make(card.id, extra); }
   /** A new video that goes on from this moment of a video. Come closer to a part of it, a picture card between them draws that part sharp first. */
   goOn(card: Card, view: View, shape: number) {
-    const [width, height] = videoSize([shape, 1], 1344), shaped = (kind: 'image' | 'video', by = {}) => { const start = startingCard(kind, by); return { ...start, settings: { ...start.settings, width, height } as Settings }; };
-    const out = (from: Card) => ({ id: from.id, side: 'out' as const }), look = (made: Card) => { if (view.at !== undefined || view.box) this.board!.wires.find(wire => wire.from === card.id && wire.to === made.id)!.view = view; };
-    if (!view.box) { const next = this.add('video', this.beside(card, 'out', 'video'), { from: out(card), props: shaped('video') }); if (next) { look(next); this.open(next.id); } return; }
-    if (this.#full(2)) return;
-    const picture = this.add('image', this.beside(card, 'out', 'image'), { from: out(card), props: { ...shaped('image', { prompt: say('closerWords') }), title: say('closerTitle'), care: [] } })!; look(picture);
-    const next = this.add('video', this.surface.freeSpot(...this.beside(picture, 'out', 'video'), WIDTH.video, Math.round(WIDTH.video * height / width) + 26), { from: out(picture), props: shaped('video'), keep: true })!;
-    this.boards.touch(); this.open(next.id); return this.makeByHand(picture);
+    if (this.#full(view.box ? 2 : 1)) return;
+    if (!view.box) { const next = this.#shaped('video', card, shape, view); this.open(next.id); return; }
+    const picture = this.#closer(card, view, shape), next = this.#shaped('video', picture, shape, null, { keep: true }); this.open(next.id); return this.makeByHand(picture);
+  }
+  /** A part of a moment as a picture of its own, drawn sharp. */
+  takePart(card: Card, view: View, shape: number) { if (this.#full()) return; const picture = this.#closer(card, view, shape); this.open(picture.id); return this.makeByHand(picture); }
+  #closer(card: Card, view: View, shape: number) { return this.#shaped('image', card, shape, view, { prompt: say('closerWords'), props: { title: say('closerTitle'), care: [] } }); }
+  /** A card made from another, of this shape from the start, clear of what is there. */
+  #shaped(kind: 'image' | 'video', from: Card, shape: number, view: View | null, { prompt, props, keep }: { prompt?: string; props?: Partial<Card>; keep?: boolean } = {}) {
+    const [width, height] = videoSize([shape, 1], 1344), start = startingCard(kind, { prompt }), w = WIDTH[kind], spot = this.surface.freeSpot(...this.beside(from, 'out', kind), w, Math.round(w * height / width) + 26);
+    const made = this.add(kind, spot, { from: { id: from.id, side: 'out' }, props: { ...start, ...props, settings: { ...start.settings, width, height } as Settings }, keep })!;
+    if (view && (view.at !== undefined || view.box)) { this.board!.wires.find(wire => wire.from === from.id && wire.to === made.id)!.view = view; this.boards.touch(); }
+    return made;
   }
   /** One of its takes put on a card of its own, wired to the same things. */
   async takeOut(card: Card, take: Take) {

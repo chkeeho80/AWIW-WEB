@@ -1,4 +1,5 @@
-// Which part of a video's moment the next one begins on: a frame of any shape, drawn, moved and sized over the picture.
+// A part of a video's moment: a frame drawn, moved and sized over the picture. For the next video it keeps the video's own shape, so the
+// two can be joined; for a picture of its own it takes any shape.
 import { html } from 'lit';
 import { cleanView, LEAST_VIEW } from '../../../shared/canvas-direct.js';
 import type { View } from '../../data/director-types.ts';
@@ -6,11 +7,13 @@ import type { View } from '../../data/director-types.ts';
 type Spot = [number, number];
 /** Left, top, width and height, in parts of the picture. */
 type Part = [number, number, number, number];
-/** How wide or tall a video may be (21:9 and 9:21), and how near its own shape the frame takes hold of it. */
-const WIDEST = 21 / 9, NEAR = .07;
+/** How wide or tall a picture may be that a video can begin on (21:9 and 9:21). */
+const WIDEST = 21 / 9;
 const within = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value)), KEYS: Record<string, Spot> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 export class Framing {
   on = false;
+  /** It takes any shape. */
+  free = false;
   #part: Part = [0, 0, 1, 1];
   /** The picture's own width for its height. */
   #ratio = 1;
@@ -18,20 +21,18 @@ export class Framing {
   #held: { from: Spot; was: Part; draws: [boolean, boolean] | null } | null = null;
   readonly #changed: () => void;
   constructor(changed: () => void) { this.#changed = changed; }
-  start(ratio: number) { this.on = true; this.#ratio = ratio; this.#part = [0, 0, 1, 1]; this.#held = null; this.#changed(); }
+  start(ratio: number, free = false) { this.on = true; this.free = free; this.#ratio = ratio; this.#part = [0, 0, 1, 1]; this.#held = null; this.#changed(); }
   stop() { if (this.on) { this.on = false; this.#changed(); } }
   /** The part it shows; none: all of the picture. */
   get box() { return (cleanView({ box: this.#part }) as View | null)?.box; }
-  /** It has the shape of the video it lies on. */
-  get same() { return Math.abs(this.#part[2] - this.#part[3]) < .002; }
   /** Its width for its height, as it is seen. */
   get shape() { return this.#part[2] / this.#part[3] * this.#ratio; }
   get #whole() { return !this.box; }
   #put([x, y, w, h]: Part) { this.#part = [within(x, 0, 1 - w), within(y, 0, 1 - h), w, h]; this.#changed(); }
-  /** A width and a height a video can have, and the picture's own shape where they come near it (not where one side alone is drawn). */
+  /** The width and height it may have, as far as there is room. */
   #fit(w: number, h: number, room: Spot, [wide, high]: [boolean, boolean]): Spot {
     w = within(w, LEAST_VIEW, room[0]); h = within(h, LEAST_VIEW, room[1]);
-    if (wide && high && Math.abs(Math.log(w / h)) < NEAR) { const side = Math.min(Math.max(w, h), ...room); return [side, side]; }
+    if (!this.free) { const side = Math.min(Math.max(w, h), ...room); return [side, side]; }
     const shape = w / h * this.#ratio;
     if (shape > WIDEST) { if (wide) w = Math.max(LEAST_VIEW, h * WIDEST / this.#ratio); else h = Math.min(room[1], w * this.#ratio / WIDEST); }
     if (shape < 1 / WIDEST) { if (high) h = Math.max(LEAST_VIEW, w * WIDEST * this.#ratio); else w = Math.min(room[0], h / WIDEST / this.#ratio); }
@@ -68,6 +69,6 @@ export class Framing {
   view(label: string) {
     const [x, y, w, h] = this.#part.map(value => value * 100 + '%');
     return html`<div class="framing ${this.#held ? 'held' : ''}" tabindex="0" role="group" aria-label=${label} @pointerdown=${this.#hand} @pointermove=${this.#hand} @pointerup=${this.#hand} @pointercancel=${this.#hand} @wheel=${this.#wheel} @keydown=${this.#keys}>
-      <div class="looks ${this.#whole ? '' : 'part'}" style="left:${x};top:${y};width:${w};height:${h}">${['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br'].map(edge => html`<i class=${edge} data-edge=${edge}></i>`)}</div></div>`;
+      <div class="looks ${this.#whole ? '' : 'part'}" style="left:${x};top:${y};width:${w};height:${h}">${[...(this.free ? ['l', 'r', 't', 'b'] : []), 'tl', 'tr', 'bl', 'br'].map(edge => html`<i class=${edge} data-edge=${edge}></i>`)}</div></div>`;
   }
 }

@@ -127,7 +127,8 @@ export class CanvasTimeLine extends DeskPart {
     event.preventDefault(); this.toFrame(this.#at + by * (event.shiftKey ? 10 : 1) * (this.#heard ? this.#fps : 1));
   };
   play = () => { const { media } = this; if (!media) return; if (media.paused) { const [a, b] = this.#use, at = this.#at; if (at < a || at >= b - 1) media.currentTime = (a + .5) / this.#fps; void media.play().catch(() => {}); } else media.pause(); };
-  #out = async () => {
+  /** The moment on screen, whole, as a picture card. */
+  takeOut = async () => {
     const { desk, card } = this, shown = this.#made!, at = this.#at, time = (at + .5) / this.#fps, name = `${desk.view.titleOf(card)} · ${(at / this.#fps).toFixed(2)}`;
     const file = await desk.boards.addFile(await frameOf(shown, time, name.replace(/[\\/:*?"<>|]+/g, ' ') + '.png')), box = desk.beside(card, 'out', 'image');
     const made = desk.add('image', box, { file }); if (made) desk.set(made, { title: name }); desk.open(card.id); desk.toast(say('frameSaid'));
@@ -157,7 +158,7 @@ export class CanvasTimeLine extends DeskPart {
     }
     return html`<div class="line"><div class="film" style=${this.film ? `background-image:url(${this.film.strip})` : ''} @pointerdown=${this.#go}>${off}<b class="head"></b></div>${grip(0, a)}${grip(1, b)}</div>
       ${this.own ? html`<div class="sound" style="--tone:var(--canvas-soft)"><div><awiw-canvas-wave .shown=${this.#made} .count=${360}></awiw-canvas-wave></div>${off}</div>` : ''}
-      <div class="say"><button type="button" class="play" @click=${this.play}></button><span class="now"></span><span>${say('used')} <b>${say('seconds', { n: seconds(b - a) })}</b> <span class="range">(${seconds(a)}~${seconds(b)})</span></span>${b - a < total ? html`<button type="button" @click=${() => this.#save([0, total])}>${say('useAll')}</button>` : ''}<button type="button" title=${say('frameHint')} @click=${() => this.desk.go(this.#out())}>${say('frameOut')}</button></div>`;
+      <div class="say"><button type="button" class="play" @click=${this.play}></button><span class="now"></span><span>${say('used')} <b>${say('seconds', { n: seconds(b - a) })}</b> <span class="range">(${seconds(a)}~${seconds(b)})</span></span>${b - a < total ? html`<button type="button" @click=${() => this.#save([0, total])}>${say('useAll')}</button>` : ''}<button type="button" title=${say('frameHint')} @click=${() => this.dispatchEvent(new Event('out'))}>${say('frameOut')}</button></div>`;
   }
   #coming() {
     const { desk, card, take } = this, rows = materials(desk.board!, card), settings = take?.settings || card.settings || {}, follow = VIDEO_MAKERS[(take ? take.maker : makerOf(desk, card)) as 'scail-2']?.follow, busy = desk.view.working(card), still = Boolean(busy || take);
