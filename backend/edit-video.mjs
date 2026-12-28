@@ -406,7 +406,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   async function saveJob(jobId, body = {}) {
     strict(body, ['name', 'folder']);
     return track(() => mutate(async () => {
-      const job = getJobRecord(jobId); if (job.saved) { await checkedFile(job.saved.path); return { job: publicJob(job), asset: structuredClone(job.saved) }; }
+      const job = getJobRecord(jobId); if (job.saved) { await savedFile(job); return { job: publicJob(job), asset: structuredClone(job.saved) }; }
       if (job.status !== 'succeeded' || job.mode !== 'export') throw fail(409, 'Finish a full export before saving it to Assets.');
       if (typeof indexVideoAsset !== 'function') throw fail(503, 'The video asset owner is unavailable.');
       const target = body.folder === undefined || body.folder === '' ? output : await anchor(body.folder, false); await target.guard();
@@ -423,7 +423,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
         source: { sourceId: source.id, revision: source.revision, ...(source.assetId ? { assetId: source.assetId, originalRevision: source.originalRevision } : {}) }, settings: structuredClone(job.settings), originalPreserved: true };
       const asset = await indexVideoAsset(filename, { videoGeneration: provenance, outputRoot: target.root, expectedSignature: signature(await fs.stat(filename, { bigint: true })) });
       if (typeof asset?.assetId !== 'string' || asset.assetId.length > 160 || typeof asset.sourceId !== 'string' || asset.sourceId.length > 160) throw fail(500, 'The Gallery returned an invalid edited-video receipt.');
-      job.saved = { assetId: asset.assetId, sourceId: asset.sourceId, path: filename, savedAt: stamp(), name }; await persist();
+      job.saved = { assetId: asset.assetId, sourceId: asset.sourceId, path: filename, savedAt: stamp(), name }; await persist(); await fs.unlink(original).catch(() => {});
       const linked=state.works.find(row=>row.id===job.workId);
       if (linked) rememberEdit(linked,linked,job);
       return { job: publicJob(job), asset: structuredClone(job.saved) };
@@ -431,7 +431,22 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   }
   async function openFile(filename, mime, revision) { const before = await checkedFile(filename), handle = await fs.open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); try { if (signature(await handle.stat({ bigint: true })) !== signature(before)) throw fail(409, 'The editing file changed before opening.'); return { handle, mime, size: Number(before.size), cacheKey: revision || signature(before) }; } catch (error) { await handle.close(); throw error; } }
   async function sourceFile(sourceId, poster = false) { const source = await resolveSource(sourceId); return openFile(poster && source.mediaType === 'video' ? sources.owned(source.id + '.poster.png') : source.path, poster || source.mediaType === 'image' ? 'image/png' : KINDS[source.mediaType][source.extension], source.revision); }
-  async function jobFile(jobId, poster = false) { const job = getJobRecord(jobId); if (job.status !== 'succeeded') throw fail(409, 'Wait for this video render to finish.'); await jobs.guard(); const scratch = await anchor(jobs.owned(job.id), false), filename = scratch.owned(poster ? 'poster.png' : 'result.' + job.settings.output.format); if (!poster) await checkedFile(filename, job.resultSignature); return openFile(filename, poster ? 'image/png' : job.settings.output.format === 'webm' ? 'video/webm' : 'video/mp4'); }
+  // A saved export is kept once: the file in Assets, followed when it was moved there. The render itself is deleted after saving.
+  async function savedFile(job) {
+    const known = await checkedFile(job.saved.path).then(() => true, () => false); if (known) return job.saved.path;
+    const moved = await Promise.resolve(resolveAssetFile?.(job.saved.assetId)).catch(() => null);
+    if (!moved?.path) throw fail(409, 'The saved video is no longer in Assets. Export this work again to watch it here.');
+    job.saved.path = moved.path; await persist(); return moved.path;
+  }
+  const renderFile = async job => (await anchor(jobs.owned(job.id), false)).owned('result.' + job.settings.output.format);
+  /** Exports saved before 2026-12-28 left their render behind: it goes once the saved file is seen to hold the same bytes. */
+  async function dropSavedRenders() {
+    for (const job of state.jobs.filter(item => item.saved)) await mutate(async () => {
+      const render = await renderFile(job); if (!await fs.lstat(render).catch(() => null)) return;
+      if (state.jobs.includes(job) && await hashFile(render) === await hashFile(await savedFile(job))) await fs.unlink(render);
+    }).catch(() => {}); // Without a saved file the render stays.
+  }
+  async function jobFile(jobId, poster = false) { const job = getJobRecord(jobId); if (job.status !== 'succeeded') throw fail(409, 'Wait for this video render to finish.'); await jobs.guard(); const render = await renderFile(job), kept = !poster && await fs.lstat(render).catch(() => null), filename = poster ? path.join(path.dirname(render), 'poster.png') : job.saved && !kept ? await savedFile(job) : render; if (kept || !poster && !job.saved) await checkedFile(filename, job.resultSignature); return openFile(filename, poster ? 'image/png' : job.settings.output.format === 'webm' ? 'video/webm' : 'video/mp4'); }
   async function beforeFile(jobId){const job=getJobRecord(jobId);if(job.status!=='succeeded'||!job.beforeSignature)throw fail(409,'This completed render has no retained pre-upscale comparison.');await jobs.guard();const scratch=await anchor(jobs.owned(job.id),false),filename=scratch.owned('edited.'+job.settings.output.format);await checkedFile(filename,job.beforeSignature);return openFile(filename,job.settings.output.format==='webm'?'video/webm':'video/mp4');}
   async function referenceUsage() {
     const referenced = new Set([...state.works, ...state.jobs.filter(active)].flatMap(item => [item.sourceId, item.settings.watermark.imageSourceId, item.settings.sound?.sourceId]).filter(Boolean));
@@ -479,6 +494,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   }
   const busy = () => pending.size > 0 || state.jobs.some(active);
   async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...matchingControllers]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); works?.close(); })(); return closing; }
+  void dropSavedRenders();
   return { reminiqueWorks(collect) { open(); collect(state); },
     catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,
     trashWork: (workId, body) => changeWork(workId, body, 'trash'), restoreWork: (workId, body) => changeWork(workId, body, 'restore'), purgeWork: (workId, body) => changeWork(workId, body, 'purge'),
