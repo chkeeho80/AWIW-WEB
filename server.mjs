@@ -103,7 +103,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-request-actor.mjs';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './shared/civitai-visit-links.js';
-import { errorLocale, localizedErrorMessage, localizedState } from './backend/error-language.mjs';
+import { errorLocale, localizedCanvas, localizedErrorMessage, localizedState } from './backend/error-language.mjs';
 import { fail as failure } from './backend/app-error.mjs';
 import { caseKey } from './backend/file-paths.mjs';
 
@@ -876,7 +876,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
           else if(Buffer.isBuffer(result.buffer)&&(service===gallery||pathname.startsWith('/api/image-postprocessing/'))){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
-          else send(request,response,result.status||200,await localizedState(result.data??{},errorLocale(request)),service===youtube||service===youtubeAnalytics||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
+          else send(request,response,result.status||200,await (service===directorCanvas?localizedCanvas:localizedState)(result.data??{},errorLocale(request)),service===youtube||service===youtubeAnalytics||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
           return;
         }
         if(pathname==='/api/health'&&['GET','HEAD'].includes(method)){
