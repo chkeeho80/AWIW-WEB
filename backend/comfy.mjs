@@ -32,6 +32,9 @@ import { createComfyObservationWindow } from './comfy-observation-window.mjs';
 import { createComfyPreviewStore, BASE_PREVIEW_MAX_BYTES, validComfyPreviewImage } from './comfy-preview.mjs';
 import { createComfyManagement } from './comfy-management.mjs';
 import { createComfyRuntime } from './comfy-runtime.mjs';
+import { createComfyNodeBoard } from './comfy-node-board.mjs';
+import { createComfyNodeCare } from './comfy-node-care.mjs';
+import { createComfyNodeBoardHttpHandler } from './comfy-node-board-http.mjs';
 import { createComfyManagedSetup } from './comfy-managed-install.mjs';
 import { discoverManagedComfyModelPaths } from './comfy-managed-model-paths.mjs';
 import { createComfyTerminal } from './comfy-terminal.mjs';
@@ -720,7 +723,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     const nodes = await Promise.all(entries.filter(e => !e.name.startsWith('.') && e.name !== '__pycache__').map(async e => ({ name: e.name, directory: e.isDirectory(), disabled: e.name.endsWith('.disabled'), hasRequirements: await stat(join(root, 'custom_nodes', e.name, 'requirements.txt')).then(s => s.isFile()).catch(() => false), hasInstallScript: await stat(join(root, 'custom_nodes', e.name, 'install.py')).then(s => s.isFile()).catch(() => false) })));
     return { root, nodes, available: true, version: await readFile(join(root, 'comfyui_version.py'), 'utf8').then(text => text.match(/__version__\s*=\s*["']([^"']+)/)?.[1] || '').catch(() => '') };
   }
-  let runtime, terminal, nodePackService, catalog, managedSetup, nvidiaVfx;
+  let runtime, terminal, nodePackService, catalog, managedSetup, nvidiaVfx, nodeCare;
   const nodePackBusy = id => Boolean(nodePackService?.busy(id));
   const nvidiaVfxBusy = id => Boolean(nvidiaVfx?.busy(id)), nvidiaRuntimeActions = new Set();
   // The one list of work features run on a ComfyUI (generation, preparing, waiting). Filled in once the features
@@ -761,7 +764,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     getEnvironmentActivity: id => ({ runtime: runtime?.activity(id) || { state: 'stopped', owned: false, pid: null }, consoleBusy: Boolean(terminal?.isBusy(id)), maintenanceBusy: nodePackBusy(id) }),
     inspectUpdateRuntime,
     stopUpdateRuntime: (item, { runId }) => runtime.operations.stopRuntime({ environmentId: item.id, runId, view: 'summary' }) }));
-  const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
+  // A press on the Custom nodes screen holds the environment from its first change until ComfyUI is back; what it starts itself passes.
+  const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || Boolean(nodeCare?.busy(id) && !nodeCare.launching(id)) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
   const managementBusy = (id, includeNvidia = true) => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id, includeNvidia) || sharedMutationBusy(id);
   const runtimeActivity = event => { onActivity(event); const run = event?.kind === 'comfy-runtime' ? event.data : null;
     if (run?.finishedAt && ['failed', 'stopped'].includes(run.state)) { try { executionManager?.forgetObserved?.({ adapterId: 'comfy', environmentId: run.environmentId }); } catch {} }
@@ -772,6 +776,9 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     isEnvironmentBusy: id => catalog?.environmentBusy(id) ? 'model catalog' : maintenanceBusy(id, !nvidiaRuntimeActions.has(id)) ? 'maintenance'
       : sharedMutationBusy(id) ? 'environment change' : terminal?.isBusy(id) ? 'console' : '' }));
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
+  const nodeBoard = createComfyNodeBoard({ dir, management: management.operations, runtime, request, getWorkflows: () => state.workflows, getJobs: () => state.jobs, getChanges: management.changes });
+  nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log });
+  const nodeBoardHandle = createComfyNodeBoardHttpHandler({ getEnvironment: env, board: nodeBoard, care: nodeCare, management: management.operations });
   const catalogExternalBusy = id => maintenanceBusy(id) || sharedMutationBusy(id) || runtime.isActive(id) || terminal.isActive(id) || externalEnvironmentBusy(id)
     || Boolean(managedSetup?.isEnvironmentBusy?.(id));
   const environmentBusy = id => Boolean(catalog?.environmentBusy(id)) || catalogExternalBusy(id);
@@ -1287,6 +1294,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     if (method === 'POST' && /\/review$/.test(path) && body.kind === 'install') {
       throw fail(410, 'This legacy installation command is unavailable. Use Install with AWIW in Launcher or register an existing ComfyUI installation.');
     }
+    const nodes = await nodeBoardHandle({ method, path, query, body }); if (nodes) return nodes;
     const launched = await runtime.handle({ method, path, query, body, signal }); if (launched) return launched;
     const consoleResult = await terminal.handle({ method, path, query, body, signal }); if (consoleResult) return consoleResult;
     const managed = await management.handle({ method, path, query, body, signal }); if (managed) return managed;

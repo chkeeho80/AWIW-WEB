@@ -216,6 +216,30 @@ export type ManagementNode = {
   capabilities?: { canEnable?: boolean; canDisable?: boolean; canRemove?: boolean; canUpdate?: boolean };
 };
 type RegistryIncluded = { display_name?: string; name?: string; comfy_node_name?: string; id?: string };
+/** GET …/node-board (comfy-node-board.mjs): every pack with its nodes, the workflows that use them, and what needs a hand. */
+export type BoardNode = { type: string; title: string; in: string[]; out: string[]; old?: boolean; screen?: boolean; flows: string[] };
+type NodeVersion = { version?: string; revision?: string; at: string | null };
+export type BoardPack = {
+  id: string; key: string; name: string; folder: string; about: string; maker: string; version: string; head: string; at: string | null; repository: string;
+  source: string; registryId: string; path: string; state: 'on' | 'off' | 'broken' | 'new'; own: string | null; conflict?: boolean; changed: boolean;
+  can: { canEnable?: boolean; canDisable?: boolean; canRemove?: boolean; canUpdate?: boolean; canChooseVersion?: boolean } | undefined; nodes: BoardNode[];
+  failure?: { kind: string; part?: string; text: string; trace?: string; parts: string[] | null };
+  stop?: { flow: string; type: string; text: string; since: string | null }; update?: NodeVersion & { notes: string }; back?: NodeVersion;
+};
+export type BoardFlow = { id: string; name?: string; feature?: string; at?: string; nodes: [number, number, number, number, string][]; missing: { type: string; hint: string | null }[];
+  failed?: { type: string; pack: string | null; text: string; at: number; retry: boolean } };
+export type BoardOverlap = { id: string; words: string[]; nodes: { pack: string; type: string }[] };
+export type NodeBoard = {
+  packs: BoardPack[]; flows: BoardFlow[]; overlaps: BoardOverlap[]; removed: { jobId: string; name: string; at: string }[]; state: string; owned?: boolean;
+  found?: { pack: string | null; within: string[]; alone?: boolean; together?: boolean; flow: string | null } | null;
+  crash?: { text: string; pack: string | null } | null; checkedAt?: string | null; listedAt?: string | null;
+};
+/** One press carried through (comfy-node-care.mjs): what is being done now, or how it ended. */
+export type NodeCare = { id: string; action: string; step: string; stage?: string; at?: number; names?: string[]; ids?: string[]; flow?: string | null; left?: string[]; round?: number;
+  stopping?: boolean; startedAt: string; finishedAt: string | null; results: { name: string; id: string; ok: boolean; error?: string }[]; error: string; started?: boolean };
+export type NodeVersions = { via: string; current: string; items: { version: string | null; revision?: string; at: string | null; notes: string }[] };
+/** What a dropped workflow lacks, and the packs that bring it in. */
+export type WorkflowLook = { missing: string[]; packs: { nodeId?: string; repository?: string; name: string; types: string[] }[]; unknown: string[]; off: string[] };
 /** A management job (install, switch, update …) as the jobs list reports it. */
 export type ManagementJob = {
   id: string; kind?: string; name: string; status: string; target?: string; backup?: string | null; purgedAt?: string | null;
@@ -244,9 +268,7 @@ export type SourceReceipt = {
   patchUnavailableReason?: string; canUpdate?: boolean; blockers: { code: string; message?: string }[];
 };
 /** Comfy Registry: a search hit, a package with its versions, one version in detail (comfy-manager-operations.mjs registry). */
-export type RegistryNode = { id: string; name?: string; description?: string; repository?: string; publisher?: string | { id?: string; name?: string } };
-type RegistryVersion = { version: string; status?: string; deprecated?: boolean; changelog?: string; dependencies?: string[] };
-export type RegistryPackage = { node: RegistryNode; versions: RegistryVersion[] };
-export type RegistryVersionDetail = { node?: RegistryNode; version: RegistryVersion; includedNodes?: RegistryIncluded[]; includedNodesUnavailable?: boolean };
+export type RegistryNode = { id: string; name?: string; description?: string; repository?: string; publisher?: string | { id?: string; name?: string }; downloads?: number;
+  latest_version?: { version?: string; createdAt?: string } | null };
 /** GET …/recovery-backups. */
 export type RecoveryBackups = { measuring?: boolean; removing?: boolean } & Record<string, unknown>;

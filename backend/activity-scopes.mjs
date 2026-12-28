@@ -5,7 +5,7 @@ export const ACTIVITY_SCOPES = {
   'folder-scans': {domain:'assets',actions:['scan']},
   'model-files': { domain:'assets', actions:['rename','move','quarantine','restore','model-delete'] },
   'comfy-updates': { domain:'comfy', actions:['core-update','nodes-update','git-update'] },
-  'comfy-nodes': { domain:'comfy', actions:['node-git-install','node-local-install','node-registry-install','node-dependencies','node-enable','node-disable','node-remove','node-restore'] },
+  'comfy-nodes': { domain:'comfy', actions:['node-git-install','node-local-install','node-registry-install','node-version','node-dependencies','node-enable','node-disable','node-remove','node-restore'] },
   'comfy-runtime': { domain:'comfy', actions:['launch'] },
   'comfy-model-downloads': { domain:'comfy', actions:['model-download'] },
   'prompt-ai': { domain:'prompts', actions:['ai'] },

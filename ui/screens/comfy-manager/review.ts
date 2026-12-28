@@ -8,7 +8,7 @@ import type { ManagementOperation, ManagementPlan } from '../../data/comfy-types
 import { base, emit } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import '../../parts/dialog/dialog.ts';
-import { canApply, canStopForUpdate, operationNotice, planEvidence, planTalk, planWarnings, updateVersions, versionParts } from './view.ts';
+import { canApply, canStopForUpdate, operationNotice, planEvidence, updateVersions, versionParts } from './view.ts';
 import { jobName, tr } from './text.ts';
 
 type Leaf = 'custom-nodes' | 'updates';
@@ -45,9 +45,7 @@ export class ComfyReview extends LitElement {
     .notice { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; color: var(--color-attention); }
     .error { margin: 0 0 12px; color: var(--color-attention); }
     h3 { margin: 10px 0 12px; font-size: var(--font-size-28); font-weight: var(--weight-bold); letter-spacing: -.03em; line-height: 1.15; overflow-wrap: anywhere; }
-    :host([plain]) h3 { font-size: var(--font-size-36); }
-    .what { margin: 0 0 18px; font-size: var(--font-size-16); line-height: 1.6; color: var(--color-ink); }
-    .small, code { font-family: var(--font-family-mono); font-size: var(--font-size-13); line-height: 1.6; color: var(--color-ink-subtle); overflow-wrap: anywhere; }
+    .small { font-family: var(--font-family-mono); font-size: var(--font-size-13); line-height: 1.6; color: var(--color-ink-subtle); overflow-wrap: anywhere; }
     .small { margin: 0 0 8px; }
     h4 { margin: 16px 0 6px; font-size: var(--font-size-13); font-weight: var(--weight-medium); letter-spacing: .12em; color: var(--color-ink-subtle); }
     ul { margin: 14px 0; padding: 0 0 0 18px; color: var(--color-ink-muted); }
@@ -62,18 +60,16 @@ export class ComfyReview extends LitElement {
   render() {
     const plan = this.plan;
     if (!plan) return html`<awiw-dialog></awiw-dialog>`;
-    const talk = planTalk(plan), evidence = planEvidence(plan), op = this.operation;
+    const evidence = planEvidence(plan), op = this.operation;
     const ready = canApply(op) || canStopForUpdate(op, plan);
-    const applyLabel = canStopForUpdate(op, plan) ? tr('stopAndUpdate') : talk ? tr(`${talk.key}Go`) : tr('apply');
-    this.toggleAttribute('plain', Boolean(talk));
-    return html`<awiw-dialog open heading=${talk ? '' : tr('review')} close-label=${tr('close')} size=${talk ? 'small' : 'normal'} ?busy=${this.busy}
+    const applyLabel = canStopForUpdate(op, plan) ? tr('stopAndUpdate') : tr('apply');
+    return html`<awiw-dialog open heading=${tr('review')} close-label=${tr('close')}  ?busy=${this.busy}
         @awiw-close=${(event: Event) => { event.stopPropagation(); emit(this, 'review-close', {}); }}>
       <slot></slot>
       ${readiness(op, plan, this.leaf, true, where => emit(this, 'review-go', { where }))}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <h3>${talk ? tr(talk.key, { name: talk.name }) : jobName(plan.description)}</h3>
-      ${talk ? html`<p class="what">${tr(`${talk.key}Help`)}</p>` : html`<p class="small">${tr('target')}: ${plan.destination || plan.target || plan.root}</p>`}
-      ${plan.archiveSha256 ? html`<p class="small">${tr('exactVersion')}: ${plan.version} · ${((plan.archiveBytes ?? 0) / 1024 ** 2).toFixed(1)} MiB</p><code>SHA-256 ${plan.archiveSha256}</code>` : nothing}
+      <h3>${jobName(plan.description)}</h3>
+      <p class="small">${tr('target')}: ${plan.destination || plan.target || plan.root}</p>
       ${plan.targets?.length ? html`<h4>${tr('reviewTargets', { count: plan.targets.length })}</h4>${plan.targets.map(item => {
         const versions = updateVersions(item);
         return html`<details><summary>${item.name} · ${version(item.installedVersion, item.installedRevision)}${versions.moves ? ` → ${version(item.latestVersion, item.latestRevision)}` : ''}</summary><pre>${(item.changed || []).join('\n')}</pre></details>`;
@@ -81,7 +77,7 @@ export class ComfyReview extends LitElement {
       ${evidence.length || plan.dependencies?.length ? html`<details><summary>${tr('dependencies')}</summary>
         ${plan.dependencies?.length ? html`<pre>${plan.dependencies.join('\n')}</pre>` : nothing}
         ${evidence.map(file => html`<strong>${file.path}</strong><pre>${file.text}</pre>`)}</details>` : nothing}
-      <ul>${planWarnings(plan).map(value => html`<li>${value}</li>`)}</ul>
+      <ul>${(plan.warnings ?? []).map(value => html`<li>${value}</li>`)}</ul>
       ${plan.runInstallScript || plan.targets?.some(item => item.runInstallScript) ? html`<p class="warn">${tr('recoveryScope')}</p>` : nothing}
       <details><summary>${tr('commands')}</summary><pre>${(plan.commands || []).map(parts => parts.join(' ')).join('\n')}</pre></details>
       <footer>

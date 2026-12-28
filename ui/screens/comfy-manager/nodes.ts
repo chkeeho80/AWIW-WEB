@@ -1,483 +1,430 @@
-// ComfyUI › Custom nodes (awiw-comfy-nodes): every installed node package as a wall of names. The line before a name
-// switches it on or off; a name opens the node in place (its facts, source changes, actions, history). On the right one
-// field finds what is installed and brings in what is not (Comfy Registry, a Git address, a folder on this PC), with
-// the removed packages that can still be restored and the last operation. Every change goes through the review window
-// and runs as a server job. Rebuilt from src/comfy-manager.js and -layout.js (custom-nodes parts, 2026-12-20).
-import { LitElement, html, nothing } from 'lit';
-import { live as liveValue } from 'lit/directives/live.js';
-import { managementJobsOf, managementOf, apply, cancelJob, nodeChanges, purgeNode, registryPackage, registryVersion, review, searchRegistry } from '../../data/comfy-management.ts';
-import { nodePackOf } from '../../data/comfy-node-pack.ts';
-import type { ManagementJob, ManagementNode, ManagementOperation, ManagementPlan, ManagementReply, RegistryNode, RegistryPackage, RegistryVersionDetail, SourceReceipt } from '../../data/comfy-types.ts';
+// ComfyUI › Custom nodes (awiw-comfy-nodes): the packs one has, drawn as ComfyUI groups with their nodes folded inside,
+// wired to the workflows that use them. What is broken stands first and is put right by one press on its card; the
+// sentences at the top say it in words. A pack opens where it stands; the one field finds in the packs here and installs
+// what is not; a workflow file dropped anywhere shows which nodes it lacks. Rebuilt 2026-12-28 from the wall of names.
+import { LitElement, html, nothing, svg, type TemplateResult } from 'lit';
+import { live } from 'lit/directives/live.js';
+import { repeat } from 'lit/directives/repeat.js';
+import { getLocale } from '../../../shared/i18n.js';
+import { checkUpdates, managementOf, nodeChanges, purgeNode, searchRegistry } from '../../data/comfy-management.ts';
+import { changeNodes, closeCare, lookAtWorkflow, nodeBoardOf, nodeCareOf, packVersions, searchCause, stopSearch } from '../../data/comfy-node-board.ts';
+import type { BoardPack, NodeBoard, NodeCare, NodeVersions, RegistryNode, SourceReceipt, WorkflowLook } from '../../data/comfy-types.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
 import { base } from '../../parts/base.ts';
-import { jobBoard, jobLargeStyles, jobStyles } from './jobs.ts';
-import { managerStyles, nodesStyles } from './styles.ts';
-import { tr } from './text.ts';
-import './env-picker.ts';
-import './review.ts';
-import './source.ts';
 import { nodePackWindow } from '../comfy-workspace/windows/node-pack.ts';
-import type { NodesContext } from './index.ts';
+import { handWorkflow } from '../comfy-workspace/handoff.ts';
+import { nodeBoardStyles, openStyles } from './board-styles.ts';
+import { say } from './board-text.ts';
 import {
-  active, canReview, classifyComfyJobWorkspace, draftSource, FILTERS, filterCounts, type Filter, findKind, includedName, includedOf, isAwiwPack, jobsFinished,
-  lensRow, nodeFlags, nodeHistory, nodeInstallPreview, operationNotice, operationOf, receiptValid, recoverableRemovals, registryPublisher, registryRepository,
-  registryResults, repository, safeLink, seed, sourceHelp, sourceOf, sourceWord, usableVersion, versionParts, visibleJobs, wallNodes,
-} from './view.ts';
+  ago, CORE, type Drawing, drawingOf, EDGE, findMine, findNew, fitDrawing, flowName, HEAD, inOverlap, jo, type Layout, LEFT, needOf, placeBoard, type PlacedFlow, type PlacedPack, registryQuery, ROW, type Say,
+  sentences, shortName, socket, tint, workflowInPng,
+} from './board-view.ts';
+import { openedPack, sameNodes, type Doing } from './pack-open.ts';
+import { findKind, draftSource, receiptValid, registryResults, safeLink } from './view.ts';
+import { WireField, type Line } from './wires.ts';
+import './env-picker.ts';
+import './source.ts';
+import type { NodesContext } from './index.ts';
 
-type Draft = { source: string; name: string; advanced: boolean };
-type Registry = { state: 'idle' | 'searching' | 'failed' | 'complete'; query: string; results: RegistryNode[] };
+type Box = { left: number; top: number; width: number; height: number };
+type Found = { query: string; state: 'searching' | 'failed' | 'complete'; rows: RegistryNode[]; why: string };
+type Dropped = { name: string; workflow: object; drawing: Drawing; look: WorkflowLook | null };
 type Source = { nodeId: string; loading: boolean; receipt: SourceReceipt | null; error: string };
-const fresh = (): Record<'git' | 'local', Draft> => ({ git: { source: '', name: '', advanced: false }, local: { source: '', name: '', advanced: false } });
+const NARROWEST = .8, CHECK_AFTER = 12 * 3_600_000, TOP = 26;
 
 export class ComfyNodes extends LitElement {
   static properties = {
-    context: { attribute: false }, management: { state: true }, jobs: { state: true }, operation: { state: true }, busy: { state: true }, failure: { state: true },
-    filter: { state: true }, search: { state: true }, kind: { state: true }, drafts: { state: true }, opened: { state: true }, registry: { state: true },
-    pkg: { state: true }, version: { state: true }, script: { state: true }, plan: { state: true }, source: { state: true }, purgeAsk: { state: true },
-    picking: { state: true }, view: { state: true }, now: { state: true }, pack: { state: true }, packOpen: { state: true },
+    context: { attribute: false }, board: { state: true }, care: { state: true }, failure: { state: true }, sending: { state: true }, size: { state: true }, talk: { state: true }, hover: { state: true },
+    opened: { state: true }, from: { state: true }, versions: { state: true }, twin: { state: true }, pointing: { state: true }, query: { state: true }, found: { state: true }, dropped: { state: true },
+    sure: { state: true }, removedOpen: { state: true }, checking: { state: true }, source: { state: true }, packOpen: { state: true },
   };
   declare context: NodesContext;
-  declare management: Reading<ManagementReply>;
-  declare jobs: ManagementJob[];
-  /** What the server last said about applying (a review, a jobs read or the snapshot). */
-  declare operation: ManagementOperation | null;
-  declare busy: string;
+  declare board: Reading<NodeBoard>;
+  declare care: NodeCare | null;
   declare failure: string;
-  declare filter: Filter;
-  declare search: string;
-  /** Where a new node comes from once a source is typed or chosen ('' while a name is typed: Registry). */
-  declare kind: '' | 'git' | 'local';
-  declare drafts: Record<'git' | 'local', Draft>;
+  /** The change just pressed, until the server has taken it. */
+  declare sending: string[] | null;
+  /** The board's room in its own units, and how large one unit is drawn. */
+  declare size: { w: number; h: number; k: number };
+  declare talk: number;
+  declare hover: string;
   declare opened: string;
-  declare registry: Registry;
-  declare pkg: RegistryPackage | null;
-  declare version: RegistryVersionDetail | null;
-  declare script: boolean;
-  declare plan: ManagementPlan | null;
+  /** Where the opened pack grows out of (and back into); null once it stands open. */
+  declare from: Box | null;
+  declare versions: NodeVersions | 'reading' | null;
+  declare twin: number | null;
+  declare pointing: boolean;
+  declare query: string;
+  declare found: Found | null;
+  declare dropped: Dropped | null;
+  /** The press that asks once more before it is done ("off:<pack>"). */
+  declare sure: string;
+  declare removedOpen: boolean;
+  declare checking: boolean;
   declare source: Source | null;
-  declare purgeAsk: string;
-  declare picking: boolean;
-  declare view: { selected: string; followed: Set<string>; dismissed: Set<string>; historyClosed: boolean };
-  declare now: number;
-  declare pack: Record<string, unknown> | null;
   declare packOpen: boolean;
 
-  static styles = [base, managerStyles, nodesStyles, jobStyles, jobLargeStyles];
+  static styles = [base, nodeBoardStyles, openStyles];
 
   private leave = new AbortController();
   private stops: (() => void)[] = [];
-  private lensY: number | null = null;
-  private entered = false;
-  private clock = 0;
+  private seen = new ResizeObserver(() => this.measureRoom());
+  private asking: AbortController | null = null;
+  private typing = 0;
+  private asked = false;
+  private pen = document.createElement('canvas').getContext('2d')!;
+  private look: CSSStyleDeclaration | null = null;
+  private wires = new WireField(() => this.renderRoot.querySelector('canvas'), key => this.renderRoot.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`), name => this.color(name), key => key.startsWith('p:') ? 10 : 0, TOP);
 
   constructor() {
     super();
-    this.management = { data: null, error: null }; this.jobs = []; this.operation = null; this.busy = ''; this.failure = '';
-    this.filter = 'all'; this.search = ''; this.kind = ''; this.drafts = fresh(); this.opened = ''; this.registry = { state: 'idle', query: '', results: [] };
-    this.pkg = null; this.version = null; this.script = false; this.plan = null; this.source = null; this.purgeAsk = ''; this.picking = false;
-    this.view = { selected: '', followed: new Set(), dismissed: new Set(), historyClosed: false }; this.now = Date.now(); this.pack = null; this.packOpen = false;
+    this.board = { data: null, error: null }; this.care = null; this.failure = ''; this.sending = null; this.size = { w: 0, h: 0, k: 1 }; this.talk = 80; this.hover = ''; this.opened = ''; this.from = null; this.versions = null; this.twin = null;
+    this.pointing = false; this.query = ''; this.found = null; this.dropped = null; this.sure = ''; this.removedOpen = false; this.checking = false; this.source = null; this.packOpen = false;
   }
-
-  private get environmentId() { return this.context.environment()?.id ?? ''; }
+  private get where() { return this.context.environment()?.id ?? ''; }
+  private get data() { return this.board.data; }
+  private get running() { return Boolean(this.care && !this.care.finishedAt); }
+  private get held() { return this.running || Boolean(this.sending); }
+  private color(name: string) { this.look ??= getComputedStyle(this); return this.look.getPropertyValue(name).trim(); }
 
   connectedCallback() {
     super.connectedCallback();
     if (this.leave.signal.aborted) this.leave = new AbortController();
-    const id = this.environmentId;
+    const id = this.where; if (!id) return;
     this.stops = [
-      managementOf(id).subscribe(value => {
-        this.management = value;
-        if (value.data) { this.operation = value.data.operation ?? this.operation; if (value.data.jobs) this.jobs = value.data.jobs; }
+      nodeBoardOf(id).subscribe(value => { this.board = value; if (value.data) void this.askVersions(value.data); }),
+      nodeCareOf(id).subscribe(({ data }) => {
+        const before = this.care; this.care = data?.care ?? null;
+        if (before && !before.finishedAt && this.care?.finishedAt) { nodeBoardOf(id).nudge(); managementOf(id).nudge(); if (this.dropped) void this.lookAgain(); }
       }),
-      managementJobsOf(id).subscribe(({ data }) => {
-        if (!data) return;
-        const next = data.jobs ?? [];
-        // A job that ended since the last list: the installation is read again once nothing is running.
-        if (jobsFinished(this.jobs, next) && !next.some(active)) managementOf(id).nudge();
-        this.jobs = next; if (data.operation) this.operation = data.operation;
-      }),
-      nodePackOf(id).subscribe(({ data }) => { this.pack = data; }),
     ];
+    nodeBoardOf(id).refresh();
+    this.seen.observe(this);
     document.addEventListener('keydown', this.onKey);
-    this.clock = window.setInterval(() => { if (this.jobs.some(active)) this.now = Date.now(); }, 1000);
+    this.addEventListener('dragover', this.onOver); this.addEventListener('drop', this.onDrop);
   }
-
   disconnectedCallback() {
     super.disconnectedCallback();
     for (const stop of this.stops) stop();
-    this.stops = []; this.leave.abort(); clearInterval(this.clock);
-    document.removeEventListener('keydown', this.onKey);
+    this.stops = []; this.leave.abort(); this.asking?.abort(); clearTimeout(this.typing); this.seen.disconnect(); this.wires.stop();
+    document.removeEventListener('keydown', this.onKey); this.removeEventListener('dragover', this.onOver); this.removeEventListener('drop', this.onDrop);
   }
-
-  /** Escape closes the opened node wherever the focus is, unless a window is open. */
+  private measureRoom() {
+    const w = this.clientWidth, h = this.clientHeight; if (!w || !h) return;
+    const k = Math.max(NARROWEST, Math.min(w / 1920, h / 1080));
+    if (Math.abs(this.size.w - w / k) > .5 || Math.abs(this.size.h - h / k) > .5) this.size = { w: w / k, h: h / k, k };
+  }
   private onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && this.opened && !this.plan && !this.source) { this.opened = ''; }
+    if (event.key !== 'Escape' || this.source || this.packOpen) return;
+    if (this.opened || this.twin !== null) this.shut(); else if (this.query) this.type(''); else if (this.dropped) this.dropped = null;
   };
 
-  private get op() { return operationOf(this.operation, this.plan?.operation, this.management.data?.operation); }
-
-  /** Runs one change or read with the busy line; a late failure after leaving says nothing. */
-  private async run(action: string, work: (signal: AbortSignal) => Promise<void>) {
-    if (this.busy) return;
-    const signal = this.leave.signal;
-    this.busy = action; this.failure = '';
-    try { await work(signal); } catch (error) {
-      if (!signal.aborted && !isAbort(error)) this.failure = failureOf(error).message || tr('error');
-    } finally { if (!signal.aborted) this.busy = ''; }
+  /* ---------- doing ---------- */
+  /** Runs one request; a failure is said at the bottom, and nothing is said after the screen was left. */
+  private async run(work: (signal: AbortSignal) => Promise<unknown>) {
+    const { signal } = this.leave; this.failure = '';
+    try { await work(signal); } catch (error) { if (!signal.aborted && !isAbort(error)) this.failure = failureOf(error).message; }
   }
-
-  private async reviewPlan(body: Record<string, unknown>) {
-    if (!canReview(this.op)) return;
-    await this.run('preparingReview', async signal => {
-      const plan = await review(this.environmentId, { ...body, runInstallScript: this.script });
-      if (signal.aborted) return;
-      this.plan = plan; if (plan.operation) this.operation = plan.operation;
-    });
+  private async change(action: string, items: object[], ids: string[]) {
+    if (this.held) return;
+    this.sending = ids; this.sure = '';
+    await this.run(() => changeNodes(this.where, action, items));
+    this.sending = null;
   }
-
-  private async applyPlan(planId: string, stopRuntime: boolean) {
-    const plan = this.plan, destination = classifyComfyJobWorkspace(plan);
-    await this.run('applying', async signal => {
-      const job = await apply(this.environmentId, planId, stopRuntime);
-      if (signal.aborted) return;
-      if (job?.id) {
-        this.view = { ...this.view, followed: new Set([...this.view.followed, job.id]), historyClosed: false };
-        this.jobs = [...this.jobs.filter(item => item.id !== job.id), job];
-        if (active(job)) this.operation = { ...this.op, canReview: false, canApply: false, blocker: { kind: 'management' } };
-      }
-      this.plan = null;
-      this.context.toast(tr('running'));
-      if (destination === 'updates') this.context.navigate('comfy', 'updates'); else managementOf(this.environmentId).nudge();
-    });
+  /** Turning off or taking out what is in use asks once more on the same button. */
+  private certain(action: 'off' | 'remove', pack: BoardPack) {
+    const key = `${action}:${pack.id}`, flow = pack.nodes.find(node => node.flows.length)?.flows[0];
+    if (!flow || this.sure === key || needOf(pack, this.data!, Date.now()) === 'found') return true;
+    this.sure = key; return false;
   }
-
-  /** Reads the jobs and what blocks applying again now (the answer arrives through the subscription). */
-  private refreshReadiness() { managementJobsOf(this.environmentId).nudge(); }
-
-  private async searchFor(query: string) {
-    this.registry = { state: 'searching', query, results: [] }; this.pkg = null; this.version = null; this.script = false;
-    await this.run('waiting', async signal => {
-      try {
-        const results = registryResults(await searchRegistry(this.environmentId, query, signal));
-        if (!signal.aborted && this.registry.query === query) this.registry = { state: 'complete', query, results };
-      } catch (error) { if (!signal.aborted && this.registry.query === query) this.registry = { ...this.registry, state: 'failed' }; throw error; }
-    });
+  private sureWords(action: 'off' | 'remove', pack: BoardPack) {
+    if (this.sure !== `${action}:${pack.id}`) return say(`do.${action}`);
+    const name = flowName(this.data?.flows.find(item => item.id === pack.nodes.find(node => node.flows.length)?.flows[0]), this.feature), end = action === 'off' ? 'Off' : 'Remove';
+    return say((pack.own ? 'own' : 'used') + end, { feature: name, flow: name, i: jo(name, '이', '가') });
   }
-
-  private async openPackage(id: string) {
-    this.pkg = null; this.version = null; this.script = false;
-    await this.run('waiting', async signal => {
-      const pkg = await registryPackage(this.environmentId, id, signal);
-      if (signal.aborted) return;
-      this.pkg = pkg;
-      const chosen = pkg.versions.find(usableVersion) ?? pkg.versions[0];
-      if (chosen) this.version = await registryVersion(this.environmentId, id, chosen.version, signal);
-    });
+  private feature = (id: string) => say(`feature.${id}`);
+  /** What the button of a pack says while its own change is running. */
+  private step(id: string) {
+    if (this.sending?.includes(id)) return say('step.checking');
+    const { care } = this; if (!this.running || !care?.ids?.includes(id)) return '';
+    return care.step === 'changing' && care.ids[care.at ?? 0] !== id ? say('step.wait') : say(`step.${care.step}`);
   }
-
-  private async pickVersion(version: string) {
-    const id = this.pkg?.node.id;
-    if (!id) return;
-    await this.run('waiting', async signal => { const detail = await registryVersion(this.environmentId, id, version, signal); if (!signal.aborted && this.pkg?.node.id === id) this.version = detail; });
+  private do: Doing = {
+    act: (action, pack) => {
+      if ((action === 'off' || action === 'remove') && !this.certain(action, pack)) return;
+      const back = pack.back && { id: pack.id, ...(pack.back.version ? { version: pack.back.version } : { revision: pack.back.revision }) };
+      if (action === 'back' ? back : true) void this.change(action === 'back' ? 'version' : action, [action === 'back' ? back! : { id: pack.id }], [pack.id]);
+    },
+    version: (pack, item) => { void this.change('version', [{ id: pack.id, ...(item.revision ? { revision: item.revision } : { version: item.version }) }], [pack.id]); },
+    versions: pack => {
+      if (this.versions) { this.versions = null; return; }
+      this.versions = 'reading';
+      void this.run(async signal => { try { const value = await packVersions(this.where, pack.id, signal); if (this.opened === pack.id) this.versions = value; } catch (error) { this.versions = null; throw error; } });
+    },
+    source: pack => { void this.openSource(pack.id); },
+    own: () => { this.packOpen = true; },
+    label: (action, pack) => action === 'off' || action === 'remove' ? this.sureWords(action, pack) : say(`do.${action}`),
+    step: id => this.step(id), held: () => this.held, close: () => this.shut(),
+    flow: id => flowName(this.data?.flows.find(item => item.id === id), this.feature),
+  };
+  private async askVersions(board: NodeBoard) {
+    if (this.asked || !board.packs.length || board.state === 'none') return;
+    this.asked = true;
+    if (board.checkedAt && Date.now() - Date.parse(board.checkedAt) < CHECK_AFTER) return;
+    await this.check(true);
   }
-
+  /** Looks whether newer versions are out; nothing is installed by it. The first look is made by itself and stays quiet when it fails. */
+  private async check(quiet = false) {
+    if (this.checking || this.held) return;
+    this.checking = true;
+    await this.run(async () => { await checkUpdates(this.where); nodeBoardOf(this.where).nudge(); });
+    if (quiet) this.failure = ''; this.checking = false;
+  }
+  private saying(does: string, arg = '') {
+    const { data } = this; if (!data) return;
+    if (does === 'hunt') void this.run(() => searchCause(this.where, arg || undefined));
+    if (does === 'stop') void this.run(() => stopSearch(this.where));
+    if (does === 'close') void this.run(() => closeCare(this.where));
+    if (does === 'launcher') this.context.navigate('comfy', 'launcher');
+    if (does === 'twins') this.twin = 0;
+    if (does === 'updateAll') { const ids = data.packs.filter(pack => needOf(pack, data, Date.now()) === 'update').map(pack => pack.id); void this.change('update', ids.map(id => ({ id })), ids); }
+  }
   private async openSource(nodeId: string) {
-    if (this.plan || this.busy) return;
-    if (!this.nodes.some(node => node.id === nodeId)) { this.context.toast(tr('sourceMissingNode')); return; }
-    const signal = this.leave.signal;
     this.source = { nodeId, loading: true, receipt: null, error: '' };
     try {
-      const receipt = await nodeChanges(this.environmentId, nodeId, signal);
-      if (signal.aborted || this.source?.nodeId !== nodeId) return;
-      if (!receiptValid(receipt, nodeId)) throw new Error(tr('sourceInvalidReceipt'));
-      this.source = { nodeId, loading: false, receipt, error: '' };
-    } catch (error) {
-      if (signal.aborted || isAbort(error) || this.source?.nodeId !== nodeId) return;
-      this.source = { nodeId, loading: false, receipt: null, error: (error as Error).message || tr('sourceReadError') };
-    }
+      const receipt = await nodeChanges(this.where, nodeId, this.leave.signal);
+      this.source = { nodeId, loading: false, receipt: receiptValid(receipt, nodeId) ? receipt : null, error: receiptValid(receipt, nodeId) ? '' : say('retry') };
+    } catch (error) { if (!isAbort(error)) this.source = { nodeId, loading: false, receipt: null, error: failureOf(error).message }; }
   }
 
-  private async browse() {
-    if (this.busy || this.picking) return;
-    this.picking = true;
-    try {
-      const path = await this.context.chooseFolder({ initialPath: this.drafts.local.source || this.management.data?.root || '', title: tr('chooseNodeSource'), signal: this.leave.signal });
-      if (this.leave.signal.aborted || !path) return;
-      this.kind = 'local'; this.drafts = { ...this.drafts, local: { ...this.drafts.local, source: path } }; this.search = path;
-    } finally { if (!this.leave.signal.aborted) this.picking = false; }
+  /* ---------- a pack opened in place ---------- */
+  private boxOf(element: Element | null | undefined): Box | null {
+    const stage = this.renderRoot.querySelector('.stage'); if (!element || !stage) return null;
+    const a = element.getBoundingClientRect(), b = stage.getBoundingClientRect(), k = b.width / this.size.w || 1;
+    return { left: (a.left - b.left) / k, top: (a.top - b.top) / k, width: a.width / k, height: a.height / k };
+  }
+  private open(id: string, event: Event) {
+    if (this.running && this.care?.action === 'search') return;
+    this.from = this.boxOf((event.currentTarget as HTMLElement).closest('.g, .u, .hit')); this.opened = id; this.versions = null; this.sure = '';
+    requestAnimationFrame(() => requestAnimationFrame(() => { this.from = null; }));
+  }
+  private shut() {
+    this.twin = null; this.versions = null; this.sure = '';
+    if (!this.opened) return;
+    const pack = this.data?.packs.find(item => item.id === this.opened), id = this.opened;
+    this.from = this.boxOf(this.renderRoot.querySelector(`[data-key="${CSS.escape('p:' + pack?.key)}"]`)) ?? { left: this.size.w / 2 - 100, top: this.size.h / 2, width: 200, height: 40 };
+    const gone = () => { if (this.opened === id && this.from) { this.opened = ''; this.from = null; } };
+    if (document.documentElement.dataset.motion === 'reduced') gone(); else setTimeout(gone, 280);
   }
 
-  private async purge(jobId: string) {
-    await this.run('purging', async signal => { await purgeNode(this.environmentId, jobId); if (signal.aborted) return; this.purgeAsk = ''; this.context.toast(tr('purgeDone'), { kind: 'success' }); });
+  /* ---------- finding and installing ---------- */
+  private type(text: string) {
+    this.query = text; clearTimeout(this.typing); this.asking?.abort(); this.found = null;
+    const query = text.trim(); if (findKind(query) !== 'name' || registryQuery(query).length < 2) return;
+    this.found = { query, state: 'searching', rows: [], why: '' };
+    this.typing = window.setTimeout(() => void this.ask(query), 350);
+  }
+  private async ask(query: string) {
+    const asking = this.asking = new AbortController();
+    try { const rows = registryResults(await searchRegistry(this.where, registryQuery(query), asking.signal)); if (!asking.signal.aborted) this.found = { query, state: 'complete', rows, why: '' }; }
+    catch (error) { if (!asking.signal.aborted && !isAbort(error)) this.found = { query, state: 'failed', rows: [], why: failureOf(error).message }; }
+  }
+  private async chooseFolder() {
+    const path = await this.context.chooseFolder({ initialPath: '', title: say('folderTitle'), signal: this.leave.signal });
+    if (path && !this.leave.signal.aborted) this.type(path);
   }
 
-  private typed(text: string) {
-    this.search = text;
-    const kind = findKind(text.trim());
-    if (kind === 'git' || kind === 'local') { this.kind = kind; this.drafts = { ...this.drafts, [kind]: { ...this.drafts[kind], source: draftSource(kind, text.trim()) } }; } else this.kind = '';
-    this.renderRoot.querySelector('.rows')?.scrollTo({ top: 0 });
-  }
-
-  private submitInstall(event: Event) {
-    event.preventDefault();
-    if (this.busy || this.picking || !this.kind) return;
-    const kind = this.kind, draft = this.drafts[kind], source = draft.source.trim();
-    const preview = nodeInstallPreview({ ...this.management.data, kind, source, name: draft.name, nodes: this.nodes });
-    if (!preview.valid || preview.collision) { this.failure = tr(preview.collision ? 'installFolderExists' : 'invalidInstallSource'); return; }
-    void this.reviewPlan({ kind: kind === 'git' ? 'node-git-install' : 'node-local-install', [kind === 'git' ? 'repository' : 'source']: source, ...(draft.name.trim() ? { name: draft.name.trim() } : {}) });
-  }
-
-  private get nodes() { return this.management.data?.nodes ?? []; }
-
-  /* ---------- the lens over many names ---------- */
-  private lens() {
-    const list = this.renderRoot.querySelector<HTMLElement>('.rows'), strip = this.renderRoot.querySelector<HTMLElement>('.strip');
-    if (!this.hasAttribute('data-many') || !list || !strip) return;
-    const box = list.getBoundingClientRect(), focus = this.lensY ?? box.top + box.height * .4, zoom = (list as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
-    const top = strip.getBoundingClientRect().top;
-    strip.querySelectorAll<HTMLElement>('.row').forEach((row, index) => {
-      const value = lensRow(top, focus, index, zoom);
-      row.style.transform = value.transform; row.style.opacity = value.opacity; row.style.zIndex = value.z;
+  /* ---------- a dropped workflow ---------- */
+  private onOver = (event: DragEvent) => { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); event.stopPropagation(); } };
+  private onDrop = (event: DragEvent) => { const file = event.dataTransfer?.files[0]; if (!file) return; event.preventDefault(); event.stopPropagation(); void this.take(file); };
+  private async take(file: File) {
+    if (this.twin !== null || this.opened) this.shut();
+    await this.run(async () => {
+      let workflow: unknown = null;
+      if (file.size < 64 * 1024 ** 2) { const bytes = new Uint8Array(await file.arrayBuffer()); try { workflow = workflowInPng(bytes) ?? JSON.parse(new TextDecoder().decode(bytes)); } catch { /* said below */ } }
+      const drawing = drawingOf(workflow); if (!drawing) throw new Error(say('notWorkflow'));
+      this.type(''); this.dropped = { name: file.name.replace(/\.[^.]+$/, '') || say('untitled'), workflow: workflow as object, drawing, look: null };
+      await this.lookAgain();
     });
   }
-
-  protected updated() { this.lens(); }
+  private async lookAgain() {
+    const { dropped } = this; if (!dropped) return;
+    const look = await lookAtWorkflow(this.where, dropped.workflow, this.leave.signal).catch(error => { if (this.dropped === dropped) this.dropped = null; throw error; });
+    if (this.dropped === dropped) this.dropped = { ...dropped, look };
+  }
+  private installAll(packs: WorkflowLook['packs']) {
+    // Registry packs in one go; what only a repository is named for goes the Git way after them.
+    const registry = packs.filter(pack => pack.nodeId), rest = packs.filter(pack => !pack.nodeId);
+    const group = registry.length ? registry : rest; if (!group.length) return;
+    void this.change(registry.length ? 'install' : 'git', group.map(pack => pack.nodeId ? { nodeId: pack.nodeId } : { repository: pack.repository }), group.map(pack => pack.nodeId ?? pack.repository ?? ''));
+  }
+  private openInCanvas() { if (this.dropped) { const where = handWorkflow({ name: this.dropped.name, workflow: this.dropped.workflow, environmentId: this.where }, this.context.toast); if (where) this.context.navigate('comfy', where); } }
 
   /* ---------- drawing ---------- */
-  private flags(node: ManagementNode) {
-    return nodeFlags(node).map(flag => html`<span class=${flag.warning ? 'flag' : ''} title=${tr(flag.help)}>${tr(flag.label)}</span>`);
+  private dots(input: readonly string[], output: readonly string[]) {
+    const side = (list: readonly string[], place: string) => list.slice(0, 3).map((type, at, all) => html`<i class=${place} style=${`top:${15.5 + (at - (all.length - 1) / 2) * 10}px;--c:var(${socket(type)})`}></i>`);
+    return html`${side(input, 'l')}${side(output, 'r')}`;
+  }
+  private foot({ pack, need }: PlacedPack) {
+    const step = this.step(pack.id), failure = pack.failure, part = failure?.parts?.[0]?.split(/[\s<>=!~[;]/)[0] || failure?.part || '';
+    const parts = Boolean(failure?.parts?.length) || failure?.kind === 'missing' && failure.parts === null, flow = this.do.flow(pack.stop?.flow ?? '');
+    const words = need === 'broken' ? failure?.kind === 'missing' || parts ? say('missing', { part, iran: jo(part, '이라는', '라는') }) : failure?.kind === 'mismatch' ? say('mismatch', { part }) : failure?.text || say('brokenOther')
+      : need === 'stop' ? say(pack.stop?.since ? 'stopSince' : 'stop', { flow, i: jo(`‘${flow}’`, '이', '가') }) : need === 'found' ? say('caught') : need === 'back' ? say('updated') : pack.update?.version ? say('newVersion', { version: pack.update.version }) : say('newer');
+    const way = need === 'broken' ? parts ? 'parts' : pack.update ? 'update' : pack.back ? 'back' : 'off' : need === 'stop' ? pack.stop?.since && pack.back ? 'back' : 'hunt' : need === 'found' ? 'off' : need === 'back' ? 'undo' : 'update';
+    const press = () => way === 'hunt' ? this.saying('hunt', pack.stop?.flow) : this.do.act(way === 'undo' ? 'back' : way, pack);
+    const label = way === 'off' ? this.sureWords('off', pack) : say(`do.${way}`), retry = way !== 'hunt' || this.data?.flows.find(item => item.id === pack.stop?.flow)?.failed?.retry;
+    return html`<div class="foot"><span class=${need === 'update' || need === 'back' ? 'was' : ''} title=${failure?.trace || pack.stop?.text || pack.update?.notes || ''}>${words}</span>
+      ${retry ? html`<button type="button" class="bare b ${step ? 'step' : need === 'back' ? '' : 'lead'}" ?disabled=${this.held && !step} @click=${press}>${step || label}</button>` : nothing}</div>`;
+  }
+  private dimmed(key: string, layout: Layout) {
+    if (this.running && this.care?.action === 'search') return key.startsWith('p:') && !this.care.left?.includes(key.slice(2));
+    if (this.pointing) return !this.data?.overlaps[0]?.nodes.some(node => key === 'p:' + node.pack);
+    if (!this.hover || !layout.wires.some(wire => wire.from === this.hover || wire.to === this.hover)) return false;
+    return key !== this.hover && !layout.wires.some(wire => wire.from === this.hover && wire.to === key || wire.to === this.hover && wire.from === key);
+  }
+  private group(place: PlacedPack, layout: Layout) {
+    const { pack } = place, bad = ['broken', 'stop', 'found'].includes(place.need), overlap = this.pointing ? this.data?.overlaps[0] : undefined;
+    return html`<article class="g ${bad ? 'bad' : ''} ${pack.state === 'off' ? 'off' : ''} ${this.dimmed(place.key, layout) ? 'dim' : ''}" data-key=${place.key} style=${`width:${place.w}px;height:${place.h}px;--t:var(${tint(pack)})`}
+        @pointerenter=${() => { this.hover = place.key; }} @pointerleave=${() => { this.hover = ''; }}>
+      <h3><button type="button" class="bare" @click=${(event: Event) => this.open(pack.id, event)}>${shortName(pack)}</button></h3><span class="no">${pack.nodes.length || ''}</span>
+      ${place.rows.map((node, at) => html`<div class="p ${node.flows.length ? '' : 'idle'} ${inOverlap(overlap, pack.key, node.type) ? 'twin' : ''}" style=${`top:${HEAD + at * ROW}px`}><span>${node.title}</span>${this.dots(node.in, node.out)}</div>`)}
+      ${place.rest ? html`<div class="rest" style=${`top:${HEAD + place.rows.length * ROW + 2}px`}>${say(place.rows.length ? 'andMore' : 'andMoreAll', { count: place.rest })}</div>` : nothing}
+      ${place.foot ? this.foot(place) : nothing}</article>`;
+  }
+  /** A workflow as a small drawing of its own nodes, each in the colour of its pack. */
+  private map(place: PlacedFlow) {
+    const { nodes } = place.flow, tints = new Map(this.data!.packs.map(pack => [pack.key, tint(pack)]));
+    if (!nodes.length) return nothing;
+    const x = Math.min(...nodes.map(node => node[0])), y = Math.min(...nodes.map(node => node[1])), w = Math.max(...nodes.map(node => node[0] + node[2])) - x, h = Math.max(...nodes.map(node => node[1] + node[3])) - y;
+    return html`<svg viewBox=${`${x} ${y} ${w} ${h}`} aria-hidden="true">${nodes.map(node => svgRect(node, tints.get(node[4])))}</svg>`;
+  }
+  private flow(place: PlacedFlow, layout: Layout) {
+    const { flow } = place, name = flowName(flow, this.feature), why = flow.failed?.text || flow.missing.map(item => item.type).join(', ');
+    return html`<div class="w ${place.small ? 'small' : ''} ${place.cut ? 'cut' : ''} ${this.dimmed(place.key, layout) ? 'dim' : ''}" data-key=${place.key} style=${`width:${place.w}px;height:${place.h}px`} title=${why || name}
+      @pointerenter=${() => { this.hover = place.key; }} @pointerleave=${() => { this.hover = ''; }}><b>${name}</b><div class="map">${flow.feature ? html`<em data-feature=${flow.feature}></em>` : this.map(place)}</div><i></i></div>`;
+  }
+  private packsBoard(data: NodeBoard, layout: Layout) {
+    const wide = `max-width:${this.size.w - LEFT - EDGE}px`, off = say('do.off');
+    return html`${repeat(layout.packs, place => place.key, place => this.group(place, layout))}
+      ${repeat(layout.flows, place => place.key, place => this.flow(place, layout))}
+      ${layout.idle.length ? html`<div class="lab" style=${`left:${LEFT}px;top:${layout.idleY}px`}>${say('idle', { count: layout.idle.length })}${layout.idleOn.length > 3 ? html`<button type="button" class="bare b" title=${off} ?disabled=${this.held}
+        @click=${() => this.change('off', layout.idleOn.map(pack => ({ id: pack.id })), layout.idleOn.map(pack => pack.id))}>${layout.idleOn.some(pack => this.step(pack.id)) ? say('step.' + (this.care?.step ?? 'checking')) : say('idleOff')}</button>` : nothing}</div>` : nothing}
+      ${repeat(layout.idle, place => place.key, ({ key, pack, w }) => html`<button type="button" class="bare u ${pack.state === 'off' ? 'out' : ''} ${this.dimmed(key, layout) ? 'dim' : ''}" data-key=${key} style=${`width:${w}px;--t:var(${tint(pack)})`}
+        @click=${(event: Event) => this.open(pack.id, event)}>${shortName(pack)}</button>`)}
+      <div class="end" style=${`left:${LEFT}px;top:${layout.removedY}px;${wide}`}>
+        ${data.packs.length ? html`<span>${this.checking ? say('checking') : data.checkedAt ? say('checked', { ago: this.ago(data.checkedAt) }) : ''}${this.checking ? nothing : html`<button type="button" class="bare" ?disabled=${this.held} @click=${() => this.check()}>${say('check')}</button>`}</span>` : nothing}
+        ${data.removed.length ? html`<button type="button" class="bare" aria-expanded=${String(this.removedOpen)} @click=${() => { this.removedOpen = !this.removedOpen; }}>${say('removed', { count: data.removed.length })}</button>` : nothing}
+        ${this.removedOpen ? data.removed.map(row => html`<span class="was-here"><b>${row.name}</b><button type="button" class="bare" ?disabled=${this.held} @click=${() => this.change('restore', [{ jobId: row.jobId, name: row.name }], [row.jobId])}>${this.step(row.jobId) || say('do.restore')}</button>
+          <button type="button" class="bare ${this.sure === row.jobId ? 'sure' : ''}" ?disabled=${this.held} @click=${() => this.purge(row.jobId)}>${say(this.sure === row.jobId ? 'purgeSure' : 'purge')}</button></span>`) : nothing}
+      </div>`;
+  }
+  private purge(jobId: string) {
+    if (this.sure !== jobId) { this.sure = jobId; return; }
+    this.sure = ''; void this.run(async () => { await purgeNode(this.where, jobId); nodeBoardOf(this.where).nudge(); this.context.toast(say('purged'), { kind: 'success' }); });
+  }
+  private ago(value: string | null | undefined) { const words = ago(value, Date.now()); return words ? say(words.key, words.values) : ''; }
+
+  /** ComfyUI nodes drawn whole: its own at work on an empty board, or a dropped workflow with what is missing in red. */
+  private scene(drawing: Drawing, missing: ReadonlySet<string>, room: { x: number; y: number; w: number; h: number }) {
+    const fit = fitDrawing(drawing, room);
+    return drawing.nodes.map((node, at) => {
+      const rows = Array.from({ length: Math.max(node.in.length, node.out.length) }, (_, row) => html`<div class="row">${node.in[row] ? html`<i class="l" style=${`--c:var(${socket(node.in[row])})`}></i>${node.in[row]}` : ' '}${node.out[row] ? html`<span>${node.out[row]}</span><i class="r" style=${`--c:var(${socket(node.out[row])})`}></i>` : nothing}</div>`);
+      return html`<div class="n ${missing.has(node.type) ? 'bad' : ''}" data-key=${`n:${at}`} style=${`width:${node.w * fit.k}px;height:${node.h * fit.k}px`}><div style=${`width:${node.w}px;height:${node.h}px;zoom:${fit.k}`}><h4>${node.title}</h4>${rows}${node.type === 'Save Image' && drawing === CORE ? html`<img alt="" src="/public/media/landscape.jpg" draggable="false">` : nothing}</div></div>`;
+    });
+  }
+  private sceneRoom() { const top = this.dropped ? 40 : this.size.h * .47 - this.top; return { x: LEFT, y: top, w: this.size.w - LEFT - EDGE, h: this.size.h - this.top - top - 50 }; }
+  private get top() { return Math.max(112, this.talk + 32); }
+
+  private talking(lines: Say[][]) {
+    const part = (item: Say) => item.act && !item.act.key ? html`<button type="button" class="bare link ${item.tone}" @click=${() => this.saying(item.act!.does, item.act!.arg)} @pointerenter=${() => { this.pointing = true; }} @pointerleave=${() => { this.pointing = false; }}>${say(item.key, item.values)}</button> `
+      : html`<span class=${item.tone}>${say(item.key, item.values)}</span>${item.act ? html`<button type="button" class="bare b ${item.act.lead ? 'lead' : ''}" ?disabled=${this.held && item.act.does !== 'stop'} @click=${() => this.saying(item.act!.does, item.act!.arg)}>${say(item.act.key, item.act.values)}</button>` : nothing} `;
+    return lines.map(line => html`<p>${line.map(part)}</p>`);
+  }
+  private lacking() {
+    const { look } = this.dropped!; if (!look) return html`<p>${say('looking')}</p>`;
+    const off = look.off.map(id => this.data?.packs.find(pack => pack.id === id)).filter(pack => pack !== undefined), step = this.running || this.sending ? say(`step.${this.care && this.running ? this.care.step : 'checking'}`) : '';
+    const mine = html`<button type="button" class="bare b" @click=${() => { this.dropped = null; }}>${say('toMine')}</button>`;
+    if (!look.missing.length && !off.length) return html`<p>${say('whole')}<button type="button" class="bare b lead" @click=${() => this.openInCanvas()}>${say('open')}</button>${mine}</p>`;
+    return html`<p><span class="bad">${say('lack')}</span></p>
+      ${look.packs.length ? html`<p>${say('lackOnly', { names: look.packs.map(shortName).join(', ') })}<button type="button" class="bare b ${step ? 'step' : 'lead'}" ?disabled=${this.held && !step} title=${say('installRuns')} @click=${() => this.installAll(look.packs)}>${step || say(look.packs.length > 1 ? 'lackAll' : 'lackOne')}</button>${off.length ? nothing : mine}</p>` : nothing}
+      ${off.length ? html`<p>${say('lackOff', { names: off.map(shortName).join(', ') })}<button type="button" class="bare b ${step ? 'step' : 'lead'}" ?disabled=${this.held && !step} @click=${() => this.change('on', off.map(pack => ({ id: pack.id })), off.map(pack => pack.id))}>${step || say('do.on')}</button>${mine}</p>` : nothing}
+      ${look.unknown.length ? html`<p class="soft">${say('lackUnknown', { names: look.unknown.slice(0, 4).join(', ') })}${off.length || look.packs.length ? nothing : mine}</p>` : nothing}`;
   }
 
-  private versionText(version: string | null | undefined, revision: string | null | undefined) {
-    const parts = versionParts(version, revision), words = parts.version || tr('versionNotDeclared');
-    return html`<span title=${words + (parts.hash ? ` · ${tr('revision')}: ${parts.hash}` : '')}>${parts.version ? words : nothing}${parts.short ? html` <span>(${parts.short})</span>` : nothing}</span>`;
-  }
-
-  private origin(node: ManagementNode) {
-    const word = sourceWord(node);
-    return html`<span class="origin">${word.key ? tr(word.key) : word.text}</span>`;
-  }
-
-  private toggle(node: ManagementNode, look: 'pw' | 'sw') {
-    const caps = node.capabilities ?? {}, action = node.disabled ? 'enable' : 'disable';
-    return html`<button type="button" role="switch" class="bare ${look}" aria-checked=${String(!node.disabled)} aria-label=${`${tr(action)} ${node.name}`} title=${tr(action)}
-      ?disabled=${Boolean(this.busy) || !canReview(this.op) || !caps[node.disabled ? 'canEnable' : 'canDisable']}
-      @click=${() => this.reviewPlan({ kind: `node-${action}`, name: node.id })}></button>`;
-  }
-
-  private row(node: ManagementNode, index: number) {
-    const files = nodeFlags(node).some(flag => flag.warning && flag.label !== 'nodeNameConflict');
-    const count = includedOf(node);
-    return html`<div class="row" data-source=${sourceOf(node)} ?data-off=${node.disabled} ?data-review=${files}
-        style=${`--i:${Math.min(index, 16)};--k:${index};--pd:${(2.2 + seed(index, 3) * 1.8).toFixed(2)}s;--dl:-${(seed(index, 2) * 4).toFixed(2)}s`}>
-      ${this.toggle(node, 'pw')}
-      <button type="button" class="name" title=${repository(node)} @click=${() => { this.opened = node.id; }}><strong>${node.name}</strong></button>
-      <span class="meta"><span class="version">${this.versionText(node.version, node.head)}</span>${this.origin(node)}
-        ${count ? html`<span>${tr('included')} ${count.length}</span>` : nothing}
-        ${isAwiwPack(node) ? html`<span class="awiw">${tr('awiwNodes')}</span>` : nothing}
-        ${this.flags(node)}${node.disabled ? html`<span>${tr('disabled')}</span>` : nothing}</span>
-    </div>`;
-  }
-
-  private packCard() {
-    const value = this.pack, state = String(value?.state ?? 'unknown'), known = Boolean(value) && state !== 'unknown';
-    const installed = String(value?.installedVersion ?? ''), bundled = String(value?.bundleVersion ?? '');
-    const ready = known && value?.runtime === 'running' && value?.loaded === true;
-    const label = value?.checking ? 'waiting' : state === 'update-available' ? 'available' : ready ? 'packLoaded' : state === 'missing' ? 'packMissing' : known ? 'packPresent' : 'notChecked';
-    const versions = [installed, bundled && bundled !== installed ? `→ ${bundled}` : ''].filter(Boolean).join(' '), reason = String(value?.reason ?? '');
-    return html`<strong>${tr('awiwNodes')}${versions ? html` <small>${versions}</small>` : nothing}</strong>${reason ? html`<p title=${reason}>${reason}</p>` : nothing}
-      <span class="pill" data-status=${ready ? 'complete' : ''} title=${tr('awiwPackHelp')}>${tr(label)}</span>
-      <button type="button" class="bare act" @click=${() => { this.packOpen = true; }}>${tr('packInspect')}</button>`;
-  }
-
-  private readinessLine() {
-    const notice = operationNotice(this.op, null, 'custom-nodes');
-    if (!notice) return nothing;
-    const words = notice.messageKey ? tr(notice.messageKey) : notice.message;
-    return html`<span>${words}</span>${notice.go ? html`<button type="button" class="bare go" @click=${() => this.context.navigate('comfy', notice.go)}>${tr(notice.go === 'launcher' ? 'goLauncher' : 'goConsole')}</button>` : nothing}`;
-  }
-
-  private detail(node: ManagementNode) {
-    const caps = node.capabilities ?? {}, help = sourceHelp(node), included = includedOf(node), history = nodeHistory(this.jobs, node), link = safeLink(node.remote);
-    const changes = help.files;
-    return html`<div class="one" data-source=${sourceOf(node)} ?data-off=${node.disabled}
-        @click=${(event: Event) => { if (event.target === event.currentTarget) this.opened = ''; }}>
-      <button type="button" class="bare back" @click=${() => { this.opened = ''; }}>← ${tr('nxAll')}</button>
-      <h3 class="title">${node.name}</h3>
-      <div class="switch-line">${this.toggle(node, 'sw')}<b>${tr(node.disabled ? 'nxOff' : 'nxOn')}</b><small>${tr(node.disabled ? 'nodeDisabledHelp' : 'nodeEnabledHelp')}</small></div>
-      <div class="body"><div>
-        <dl class="facts">
-          ${node.remote ? html`<dt>${tr('repository')}</dt><dd>${link ? html`<a href=${link} target="_blank" rel="noopener noreferrer">${repository(node)}</a>` : repository(node)}</dd>` : nothing}
-          ${node.version || node.head || node.branch ? html`<dt>${tr('revision')}</dt><dd>${this.versionText(node.version, node.head)}${node.branch ? ` · ${node.branch}` : ''}</dd>` : nothing}
-          <dt>${tr('source')}</dt><dd>${this.origin(node)}</dd>
-          <dt>${tr('location')}</dt><dd><code>${node.path}</code></dd>
-          ${node.dependencies?.length ? html`<dt>${tr('dependencies')}</dt><dd>${node.dependencies.join(', ')}</dd>` : nothing}
-        </dl>
-        ${node.conflict ? html`<p class="notice">${tr('conflict')}</p>` : nothing}
-        ${node.linked ? html`<p class="notice">${tr('linked')}</p>` : nothing}
-        ${help.show ? html`<section class="source-help ${help.warning ? 'warning' : ''}">${help.help ? html`<p>${tr(help.help)}</p>` : nothing}
-          ${changes.tracked.length || changes.untracked.length ? html`<details class="more"><summary>${tr(changes.tracked.length ? 'localFiles' : 'preservedLocalFiles', { count: changes.tracked.length + changes.untracked.length })}</summary>
-            ${changes.tracked.length ? html`<p>${tr('trackedFiles')}</p><p>${changes.tracked.join('\n')}</p>` : nothing}
-            ${changes.untracked.length ? html`<p>${tr('untrackedFiles')} · ${tr('untrackedPreservationHelp')}</p><p>${changes.untracked.join('\n')}</p>` : nothing}
-            ${node.changesTruncated ? html`<p>${tr('filesTruncated')}</p>` : nothing}</details>` : nothing}
-          <div class="change-actions"><button type="button" class="bare go" @click=${() => this.openSource(node.id)}>${tr('reviewSourceChanges')}</button>${help.detached ? html`<span>${tr('sourceDetachedShort')}</span>` : nothing}</div></section>` : nothing}
-        ${included ? html`<section class="included"><h4>${tr('included')} <small>${included.length}</small></h4><div>${included.map(item => html`<span>${includedName(item)}</span>`)}</div></section>`
-          : node.registryId ? html`<section class="included"><button type="button" class="bare link" @click=${() => { this.opened = ''; void this.openPackage(node.registryId!); }}>${tr('published')}</button></section>` : nothing}
-      </div><div class="does">
-        <h4 class="label">${tr('nxCanDo')}</h4>
-        <div class="actions">
-          ${caps.canUpdate ? html`<button type="button" class="bare" ?disabled=${Boolean(this.busy)} @click=${() => this.reviewPlan({ kind: 'git-update', name: node.id })}>${tr('update')}</button>` : nothing}
-          ${node.dependencies?.includes('requirements.txt') ? html`<button type="button" class="bare" ?disabled=${Boolean(this.busy) || Boolean(node.linked)} @click=${() => this.reviewPlan({ kind: 'node-dependencies', name: node.id })}>${tr('dependencyInstall')}</button>` : nothing}
-          <button type="button" class="bare" ?disabled=${Boolean(this.busy) || !caps.canRemove} @click=${() => this.reviewPlan({ kind: 'node-remove', name: node.id })}>${tr('remove')}</button>
-        </div>
-        <div class="run">${this.readinessLine()}</div>
-        ${isAwiwPack(node) ? html`<div class="own">${this.packCard()}</div>` : nothing}
-        ${history.length ? html`<section class="node-history"><h4 class="label">${tr('history')}</h4>${history.map(job => html`<div><span>${job.name}</span><span class="pill" data-status=${job.status}>${tr(job.status)}</span></div>`)}
-          <a class="go" title=${tr('outputInActivity')} href="#activity/all?domain=comfy&scope=comfy-nodes">${tr('activityHistory')}</a></section>` : nothing}
-      </div></div>
-    </div>`;
-  }
-
-  private registryView() {
-    const pkg = this.pkg;
-    if (pkg) {
-      const node = pkg.node, version = this.version?.version, acceptable = usableVersion(version), link = safeLink(node.repository);
-      return html`<section class="package" aria-label=${tr('detail')}>
-        <div class="package-head"><h3>${node.name || node.id}</h3><button type="button" class="bare" @click=${() => { this.pkg = null; this.version = null; }}>${tr('close')}</button></div>
-        <p class="intro">${node.description || ''}</p>
-        <dl class="package-facts"><dt>${tr('registryPublisher')}</dt><dd>${registryPublisher(node) || '—'}</dd><dt>${tr('registryId')}</dt><dd>${node.id}</dd>
-          <dt>${tr('repository')}</dt><dd>${link ? html`<a href=${link} target="_blank" rel="noopener noreferrer">${registryRepository(node)}</a>` : node.repository || '—'}</dd></dl>
-        <div class="versions"><span>${tr('exactVersion')}</span><div>${pkg.versions.map(item => html`<button type="button" class="bare" aria-pressed=${String(version?.version === item.version)} ?disabled=${Boolean(this.busy)}
-          @click=${() => this.pickVersion(item.version)}>${item.version}${usableVersion(item) ? nothing : html`<small> · ${tr('unavailable')}</small>`}</button>`)}</div></div>
-        ${version ? html`<div class="version-info">${version.changelog ? html`<p>${version.changelog}</p>` : nothing}
-          <p>${tr('dependencies')}: ${(version.dependencies || []).join(', ') || '—'}</p>${acceptable ? nothing : html`<p class="notice">${tr('inactive')}</p>`}
-          <details><summary>${tr('included')} (${this.version?.includedNodes?.length || 0})</summary>${this.version?.includedNodesUnavailable ? html`<p>${tr('detailsUnavailable')}</p>`
-            : html`<ul>${(this.version?.includedNodes || []).map(item => html`<li>${includedName(item)}</li>`)}</ul>`}</details>
-          <label class="check"><input type="checkbox" .checked=${liveValue(this.script)} @change=${(event: Event) => { this.script = (event.target as HTMLInputElement).checked; }}>${tr('script')}</label>
-          <p>${tr('scriptHelp')}</p></div>
-          <div class="package-actions"><span>${tr('exactVersion')}: <strong>${version.version}</strong></span>
-            <button type="button" class="bare lime" ?disabled=${!acceptable || Boolean(this.busy)} @click=${() => this.reviewPlan({ kind: 'node-registry-install', nodeId: node.id, version: version.version })}>${tr('reviewInstall')}</button></div>` : nothing}
-      </section>`;
-    }
-    const registry = this.registry;
-    if (registry.state === 'idle') return nothing;
-    const label = registry.state === 'searching' ? 'registrySearching' : registry.state === 'failed' ? 'registrySearchFailed' : registry.results.length ? 'registryResultCount' : 'registryNoResults';
-    return html`<p class="state" role="status">${tr(label, { query: registry.query, count: registry.results.length })}</p>
-      <div class="packages" aria-label=${tr('registryResults')}>${registry.results.map(item => html`<button type="button" class="bare" ?disabled=${Boolean(this.busy)} @click=${() => this.openPackage(item.id)}>
-        <strong>${item.name || item.id}</strong><small>${[registryPublisher(item), item.id].filter(Boolean).join(' · ')}</small>
-        ${item.repository ? html`<small>${registryRepository(item)}</small>` : nothing}<small>${item.description || ''}</small></button>`)}</div>`;
-  }
-
-  private installForm() {
-    const kind = this.kind as 'git' | 'local', draft = this.drafts[kind], git = kind === 'git';
-    const preview = nodeInstallPreview({ ...this.management.data, kind, source: draft.source, name: draft.name, nodes: this.nodes });
-    const set = (patch: Partial<Draft>) => { this.drafts = { ...this.drafts, [kind]: { ...draft, ...patch } }; };
-    const typedIn = Boolean(this.search.trim());
-    return html`<form @submit=${(event: Event) => this.submitInstall(event)}>
-      ${typedIn ? nothing : html`<div class="input-row"><label class="field"><span>${tr(git ? 'repositoryUrl' : 'sourceFolder')}</span>
-        <input .value=${liveValue(draft.source)} autocomplete="off" spellcheck="false" @input=${(event: Event) => set({ source: (event.target as HTMLInputElement).value })}></label>
-        ${git ? nothing : html`<button type="button" class="bare soft" ?disabled=${this.picking} @click=${() => this.browse()}>${tr('browseSource')}</button>`}</div>`}
-      <details class="more" ?open=${draft.advanced} @toggle=${(event: Event) => set({ advanced: (event.target as HTMLDetailsElement).open })}><summary>${tr('customizeFolderName')}</summary>
-        <label class="field"><span>${tr('optionalFolderName')}</span><input .value=${liveValue(draft.name)} placeholder=${preview.inferred} maxlength="180" autocomplete="off" spellcheck="false"
-          @input=${(event: Event) => set({ name: (event.target as HTMLInputElement).value })}></label><p>${tr('automaticFolderNameHelp')}</p></details>
-      <div class="destination" aria-live="polite"><span>${tr('detectedNodesFolder')}</span><code>${preview.base || '—'}</code><span>${tr('installDestination')}</span>
-        <strong>${preview.path || tr(git ? 'enterRepositoryFirst' : 'chooseSourceFirst')}</strong><p>${tr('installDestinationHelp')}</p>
-        ${preview.collision ? html`<p class="path-error" role="alert">${tr('installFolderExists')}</p>` : draft.name.trim() && !preview.path ? html`<p class="path-error" role="alert">${tr('invalidFolderName')}</p>` : nothing}</div>
-      <button class="bare lime" ?disabled=${Boolean(this.busy) || this.picking || !preview.valid || preview.collision}>${tr('reviewInstall')}</button>
-    </form>`;
-  }
-
-  private bring() {
-    const value = this.search.trim(), typed = findKind(value), kind = typed === 'name' ? '' : typed || this.kind;
-    const find = html`<form @submit=${(event: Event) => { event.preventDefault(); if (typed === 'name' && !this.busy) void this.searchFor(value); }}>
-      <input type="search" class="find" placeholder=${tr('nxPlaceholder')} aria-label=${tr('nxFind')} .value=${liveValue(this.search)} autocomplete="off" spellcheck="false"
-        @input=${(event: Event) => this.typed((event.target as HTMLInputElement).value)}>
-      ${typed === 'name' ? html`<button class="bare lime wide" ?disabled=${Boolean(this.busy)}>${tr('nxFindRegistry', { query: value })}</button>` : nothing}</form>`;
+  private list(data: NodeBoard) {
+    const query = this.query.trim(), kind = findKind(query);
     if (kind === 'git' || kind === 'local') {
-      return html`${find}<p class="kind">${tr(kind === 'git' ? 'nxKindGit' : 'nxKindLocal')}${kind === 'local' && typed ? html` <span class="browse"><button type="button" class="bare link go" ?disabled=${Boolean(this.busy) || this.picking} @click=${() => this.browse()}>${tr('browseSource')}</button></span>` : nothing}</p>${this.installForm()}`;
+      const source = draftSource(kind, query), step = this.step(source);
+      return html`<div class="hit"><b>${source.replace(/\.git$|[\\/]+$/g, '').split(/[\\/]/).at(-1)}</b><p>${say(kind === 'git' ? 'fromGit' : 'fromFolder')} · ${source}</p><span></span><span></span>
+        <button type="button" class="bare b ${step ? 'step' : 'lead'}" ?disabled=${this.held && !step} @click=${() => this.change(kind === 'git' ? 'git' : 'folder', [kind === 'git' ? { repository: source } : { source }], [source])}>${step || say('do.install')}</button></div><p class="tail">${say('installRuns')}</p>`;
     }
-    return html`${find}${typed ? nothing : html`<p class="hint">${tr('nxHint')}</p><div class="browse"><button type="button" class="bare link go" ?disabled=${this.picking} @click=${() => this.browse()}>${tr('browseSource')}</button></div>`}${this.registryView()}`;
+    const mine = findMine(data.packs, query), found = this.found, others = found ? findNew(found.rows, data.packs, query).slice(0, 60) : [];
+    return html`${mine.length ? html`<h5>${say('mine')}</h5>${mine.map(({ pack, nodes }) => { const at = ago(pack.at, Date.now()); return html`<div class="hit"><button type="button" class="bare own" @click=${(event: Event) => this.open(pack.id, event)}>${pack.name}</button><p>${nodes.length ? nodes.join(', ') : pack.about}</p><span></span>
+        <span class=${at?.old ? 'old' : ''}>${at ? say(at.key, at.values) : ''}</span><span class="has">${say('installed')}</span></div>`; })}` : nothing}
+      ${found ? html`<h5 role="status">${found.state === 'searching' ? say('searching') : found.state === 'failed' ? say('searchFailed', { why: found.why }) : others.length ? say('others', { count: others.length }) : mine.length ? '' : say('othersNone')}</h5>` : nothing}
+      ${others.map(row => { const at = ago(row.latest_version?.createdAt, Date.now()), link = safeLink(row.repository), step = this.step(row.id), done = this.care?.finishedAt && this.care.action === 'install' && this.care.ids?.includes(row.id) && this.care.results[this.care.ids.indexOf(row.id)]?.ok;
+        return html`<div class="hit"><b>${link ? html`<a href=${link} target="_blank" rel="noopener noreferrer">${row.name || row.id}</a>` : row.name || row.id}</b><p title=${row.description ?? ''}>${row.description || ''}</p><span>${row.downloads ? say('times', { count: this.many(row.downloads) }) : ''}</span>
+          <span class=${at?.old ? 'old' : ''}>${at ? say(at.key, at.values) : ''}</span>${done ? html`<span class="has">${say('justInstalled')}</span>` : html`<button type="button" class="bare b ${step ? 'step' : ''}" ?disabled=${this.held && !step} title=${say('installRuns')} @click=${() => this.change('install', [{ nodeId: row.id }], [row.id])}>${step || say('do.install')}</button>`}</div>`; })}
+      <p class="tail">${say('elsewhere')} <button type="button" class="bare" @click=${() => this.chooseFolder()}>${say('folder')}</button></p>`;
   }
+  private many(count: number) { return new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(count); }
 
-  private away(jobs: readonly ManagementJob[]) {
-    const removed = recoverableRemovals(jobs), locked = !canReview(this.op);
-    if (!removed.length) return nothing;
-    return html`<section class="away"><h4 class="label">${tr('recoverablePackages', { count: removed.length })}</h4>${removed.map(job => html`<div class="away-row"><span title=${job.name}>${job.name}</span>
-      ${this.purgeAsk === job.id ? html`<em>${tr('purgeWarn')}</em><button type="button" class="bare purge" ?disabled=${locked || Boolean(this.busy)} @click=${() => this.purge(job.id)}>${tr('purgeYes')}</button>
-        <button type="button" class="bare ask" @click=${() => { this.purgeAsk = ''; }}>${tr('cancel')}</button>`
-      : html`<button type="button" class="bare" ?disabled=${locked || Boolean(this.busy)} @click=${() => this.reviewPlan({ kind: 'node-restore', jobId: job.id })}>${tr('restore')}</button>
-        <button type="button" class="bare ask" ?disabled=${locked} @click=${() => { this.purgeAsk = job.id; }}>${tr('purgeNode')}</button>`}</div>`)}</section>`;
+  private lines(layout: Layout | null, scene: Drawing | null, missing: ReadonlySet<string>): Line[] {
+    if (scene) { const { k } = fitDrawing(scene, this.sceneRoom()), y = (row: number) => (40 + 27 * row + 13.5) * k; return scene.links.map(link => ({ from: `n:${link.from}`, to: `n:${link.to}`, fromY: y(link.out), toY: y(link.in), color: this.color(socket(link.type)), cut: missing.has(scene.nodes[link.from].type) || missing.has(scene.nodes[link.to].type), alpha: .95 })); }
+    if (!layout || this.running && this.care?.action === 'search') return [];
+    const flows = new Map(layout.flows.map(place => [place.key, place])), pointed = this.hover && layout.wires.some(wire => wire.from === this.hover || wire.to === this.hover);
+    return layout.wires.flatMap(wire => {
+      const to = flows.get(wire.to); if (!to) return [];
+      const lit = !this.pointing && (wire.from === this.hover || wire.to === this.hover), alpha = (this.pointing ? .05 : pointed ? lit ? 1 : .06 : wire.cut ? .7 : layout.many ? .16 : .55) * (wire.off ? .2 : 1);
+      return [{ from: wire.from, to: wire.to, fromY: wire.at, toY: to.h / 2, color: this.color(wire.cut ? '--color-board-bad' : socket(wire.type)), cut: wire.cut, alpha, lit }];
+    });
   }
-
-  private windows() {
-    const source = this.source, node = source ? this.nodes.find(item => item.id === source.nodeId) : undefined;
-    return html`${this.plan ? html`<awiw-comfy-review .plan=${this.plan} .operation=${this.op} leaf="custom-nodes" ?busy=${Boolean(this.busy)} error=${this.failure}
-        @review-close=${() => { this.plan = null; }} @review-refresh=${() => this.refreshReadiness()}
-        @review-apply=${(event: CustomEvent<{ planId: string; stopRuntime: boolean }>) => this.applyPlan(event.detail.planId, event.detail.stopRuntime)}
-        @review-go=${(event: CustomEvent<{ where: string }>) => { this.plan = null; this.context.navigate('comfy', event.detail.where); }}>${this.board(true)}</awiw-comfy-review>` : nothing}
-      ${source ? html`<awiw-comfy-source .nodeId=${source.nodeId} name=${node?.name ?? source.nodeId} .receipt=${source.receipt} ?loading=${source.loading} error=${source.error}
-        ?present=${Boolean(node)} .canRemove=${Boolean(node?.capabilities?.canRemove)} .operation=${this.op}
-        @source-close=${() => { this.source = null; }} @source-refresh=${() => this.openSource(source.nodeId)}
-        @source-recovery=${() => { this.source = null; void this.reviewPlan({ kind: 'node-remove', name: source.nodeId }); }}
-        @source-update=${() => { this.source = null; void this.reviewPlan({ kind: 'git-update', name: source.nodeId }); }}
-        @review-go=${(event: CustomEvent<{ where: string }>) => { this.source = null; this.context.navigate('comfy', event.detail.where); }}></awiw-comfy-source>` : nothing}
-      ${this.packOpen ? nodePackWindow(this.environmentId, this.context, () => { this.packOpen = false; }) : nothing}`;
-  }
-
-  /** The job board; inside the review window only the live work of the plan's screen. */
-  private board(inReview = false) {
-    const leaf = 'custom-nodes';
-    if (inReview) {
-      const { live } = visibleJobs(this.jobs, classifyComfyJobWorkspace(this.plan) || leaf, this.view);
-      return live.length ? html`<div>${jobBoard({ ...this.boardActions(), jobs: live, leaf })}</div>` : nothing;
-    }
-    return jobBoard({ ...this.boardActions(), jobs: this.jobs, leaf });
-  }
-
-  private boardActions() {
-    return {
-      view: this.view, now: this.now, busy: Boolean(this.busy),
-      close: (id: string) => { this.view = { selected: '', dismissed: new Set([...this.view.dismissed, id]), historyClosed: true, followed: new Set(this.jobs.filter(active).map(job => job.id)) }; },
-      cancel: (id: string) => { void this.run('waiting', async signal => { await cancelJob(this.environmentId, id); if (!signal.aborted) this.refreshReadiness(); }); },
-      pick: (id: string) => { const dismissed = new Set(this.view.dismissed); dismissed.delete(id); this.view = { ...this.view, selected: id, historyClosed: false, dismissed }; },
-    };
+  private layout: Layout | null = null;
+  private drawn: Drawing | null = null;
+  private lacks: ReadonlySet<string> = new Set();
+  protected updated() {
+    const talk = this.renderRoot.querySelector<HTMLElement>('.say')?.offsetHeight ?? 0; if (talk && Math.abs(talk - this.talk) > 2) this.talk = talk;
+    const canvas = this.renderRoot.querySelector('canvas'), scale = Math.min(2, devicePixelRatio) * ((canvas as (HTMLCanvasElement & { currentCSSZoom?: number }) | null)?.currentCSSZoom ?? 1);
+    if (canvas) { const w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } }
+    const places = new Map<string, { x: number; y: number; w: number; h: number }>(), { layout, drawn } = this;
+    if (drawn) { const fit = fitDrawing(drawn, this.sceneRoom()); drawn.nodes.forEach((node, at) => places.set(`n:${at}`, { x: node.x * fit.k + fit.x, y: node.y * fit.k + fit.y, w: node.w * fit.k, h: node.h * fit.k })); }
+    else if (layout) { for (const place of [...layout.packs, ...layout.flows]) places.set(place.key, place); for (const place of layout.idle) places.set(place.key, { ...place, h: 32 }); }
+    this.wires.lines = this.query.trim() ? [] : this.lines(layout, drawn, this.lacks); this.wires.settle(places);
   }
 
   render() {
-    const reading = this.management, data = reading.data, environment = this.context.environment();
-    const top = (filters: unknown = nothing) => html`<header class="top"><b>${tr('customNodeTitle')}</b>${environment ? html`<awiw-comfy-env-picker class="env" .items=${this.context.environments()} .current=${environment} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker>` : nothing}${filters}</header>`;
-    if (!data) {
-      return html`<div class="bg" aria-hidden="true"></div><div class="work"><section class="wall">${reading.error ? html`<div class="wait-error" role="alert">${reading.error.message}</div>` : html`<p class="reading" role="status">${tr('upReading')}</p>`}</section></div>${top()}`;
-    }
-    const all = this.nodes, nodes = wallNodes(all, this.search, this.filter), counts = filterCounts(all);
-    if (this.opened && !all.some(node => node.id === this.opened)) this.opened = '';
-    const opened = all.find(node => node.id === this.opened), many = nodes.length > 12;
-    const longest = Math.max(10, ...nodes.map(node => String(node.name || '').length));
-    this.toggleAttribute('data-open', Boolean(opened)); this.toggleAttribute('data-many', many);
-    this.toggleAttribute('data-enter', !this.entered); this.entered = true;
-    const updateRunning = this.jobs.some(job => active(job) && classifyComfyJobWorkspace(job) === 'updates');
-    return html`<div class="bg" aria-hidden="true"></div>
-      <div class="work" style=${`--n:${nodes.length};--len:${longest}`}>
-        <section class="wall" ?inert=${Boolean(opened)}>
-          <div class="rows" @pointermove=${(event: PointerEvent) => { this.lensY = event.clientY; this.lens(); }} @pointerleave=${() => { this.lensY = null; this.lens(); }} @scroll=${() => this.lens()}>
-            <div class="strip">${nodes.length ? nodes.map((node, index) => this.row(node, index)) : html`<p class="empty">${tr('empty')}</p>`}</div></div>
-        </section>
-        <aside class="side" ?inert=${Boolean(opened)}>
-          <h4 class="label">${tr('nxFind')}</h4>${this.bring()}
-          ${this.away(this.jobs)}
-          <section class="last">${updateRunning ? html`<p class="notice" role="status">${tr('activeUpdateElsewhere')} <button type="button" class="bare link go" @click=${() => this.context.navigate('comfy', 'updates')}>${tr('viewUpdates')}</button></p>` : nothing}
-            ${this.board()}</section>
-          ${all.some(isAwiwPack) ? nothing : html`<footer class="more-line">${this.packCard()}</footer>`}
-        </aside>
-        ${opened ? this.detail(opened) : nothing}
-      </div>
-      ${top(html`<div class="filters">${FILTERS.map(key => html`<button type="button" class="bare" aria-pressed=${String(this.filter === key)} @click=${() => { this.filter = key; }}>${tr(key)} <small>${counts[key]}</small></button>`)}</div>`)}
-      ${this.busy ? html`<p class="working" role="status">${tr(this.busy)}</p>` : nothing}
-      ${this.failure && !this.plan ? html`<p class="failure" role="alert" @click=${() => { this.failure = ''; }}>${this.failure}</p>` : nothing}
-      ${this.windows()}`;
+    const { data } = this, environments = this.context.environments(), environment = this.context.environment(), { w, h, k } = this.size;
+    if (!w) return nothing;
+    const stage = (inside: TemplateResult, classes = '') => html`<div class="stage ${classes}" style=${`width:${w}px;height:${h}px;zoom:${k}`}>${inside}</div>`;
+    if (!data) { this.layout = null; this.drawn = null; return stage(this.board.error ? html`<div class="say"><p><span class="bad">${this.board.error.message}</span><button type="button" class="bare b" @click=${() => nodeBoardOf(this.where).nudge()}>${say('retry')}</button></p></div>` : html`<div class="say"><p class="soft wait" role="status">${say('reading')}</p></div>`); }
+    const { dropped } = this, zero = !dropped && !data.packs.length, room = h - this.top - TOP, now = Date.now(), query = Boolean(this.query.trim());
+    this.pen.font = `600 14.5px ${this.color('font-family') || 'sans-serif'}`;
+    this.layout = placeBoard(data, { width: w, room, now, measure: text => this.pen.measureText(text).width, search: this.running && this.care?.action === 'search' });
+    this.drawn = dropped?.drawing ?? (zero ? CORE : null); this.lacks = new Set(dropped?.look?.missing);
+    const lines = sentences(data, this.care, { now, korean: getLocale() === 'ko', feature: this.feature, counted: count => say('counted', { count }) });
+    const pack = data.packs.find(item => item.id === this.opened), twin = this.twin === null ? undefined : data.overlaps[this.twin % Math.max(1, data.overlaps.length)], away = Boolean(pack && !this.from || twin);
+    const long = !this.drawn && this.layout.height > room + 1 ? 'long' : '';
+    return stage(html`<canvas class=${long} aria-hidden="true" style=${`top:${this.top}px;height:${h - this.top}px`}></canvas>
+      <div class="board ${long}" style=${`top:${this.top}px;height:${h - this.top}px`} ?inert=${away || query} @scroll=${(event: Event) => { this.wires.scroll = (event.currentTarget as HTMLElement).scrollTop - TOP; this.wires.wake(); }}>
+        <div class="world" style=${`height:${this.drawn ? room : this.layout.height}px`}>${this.drawn ? this.scene(this.drawn, this.lacks, this.sceneRoom()) : this.packsBoard(data, this.layout)}</div></div>
+      <div class="say" ?inert=${away} role="status">${query ? nothing : dropped ? this.lacking() : this.talking(lines)}</div>
+      <div class="find ${zero && !query ? 'middle' : ''}" ?inert=${away} style=${zero && !query ? `transform:translate(${-(w / 2 - 340)}px, ${h * .3 - 34}px)` : ''}><input class="q" type="search" spellcheck="false" autocomplete="off" placeholder=${say(zero ? 'findFirst' : 'find')} aria-label=${say('find')} .value=${live(this.query)} @input=${(event: Event) => this.type((event.target as HTMLInputElement).value)}>
+        ${environments.length > 1 && environment ? html`<awiw-comfy-env-picker .items=${environments} .current=${environment} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker>` : nothing}</div>
+      ${query ? html`<div class="list" ?inert=${away}>${this.list(data)}</div>` : nothing}
+      ${dropped || query || data.state === 'none' ? nothing : html`<p class="drop" style=${`top:${zero ? h * .3 + 68 : h - 53}px`}>${say('drop')}<label>${say('pick')}<input type="file" accept=".json,.png,application/json,image/png" @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; if (file) void this.take(file); }}></label></p>`}
+      ${away ? html`<button type="button" class="bare veil" aria-label=${say('close')} @click=${() => this.shut()}></button>` : nothing}
+      ${pack ? openedPack(pack, { width: w, height: h, from: this.from, versions: this.versions, now }, this.do) : nothing}
+      ${twin ? sameNodes(twin, data, this.twin! + 1 < data.overlaps.length || this.twin! > 0, () => { this.twin = (this.twin! + 1) % data.overlaps.length; }, this.do) : nothing}
+      ${this.failure ? html`<p class="wrong" role="alert"><button type="button" class="bare" @click=${() => { this.failure = ''; }}>${this.failure}</button></p>` : nothing}
+      ${this.source ? this.sourceWindow(this.source, data) : nothing}
+      ${this.packOpen ? nodePackWindow(this.where, this.context, () => { this.packOpen = false; }) : nothing}`, `${away ? 'away' : ''} ${twin ? 'deep' : ''} ${query ? 'search' : ''}`);
+  }
+  private sourceWindow(source: Source, data: NodeBoard) {
+    const pack = data.packs.find(item => item.id === source.nodeId), close = () => { this.source = null; };
+    return html`<awiw-comfy-source .nodeId=${source.nodeId} name=${pack?.name ?? source.nodeId} .receipt=${source.receipt} ?loading=${source.loading} error=${source.error} ?present=${Boolean(pack)} .canRemove=${Boolean(pack?.can?.canRemove)} .operation=${{}}
+      @source-close=${close} @source-refresh=${() => this.openSource(source.nodeId)} @source-recovery=${() => { close(); if (pack) void this.change('remove', [{ id: pack.id }], [pack.id]); }}
+      @source-update=${() => { close(); if (pack) this.do.act('update', pack); }} @review-go=${(event: CustomEvent<{ where: string }>) => { close(); this.context.navigate('comfy', event.detail.where); }}></awiw-comfy-source>`;
   }
 }
+const svgRect = ([x, y, w, h]: readonly [number, number, number, number, string], color?: string) => svg`<rect x=${x} y=${y} width=${w} height=${h} rx="16" style=${color ? `fill:var(${color})` : ''}></rect>`;
 customElements.define('awiw-comfy-nodes', ComfyNodes);
-declare global {
-  interface HTMLElementTagNameMap { 'awiw-comfy-nodes': ComfyNodes }
-}

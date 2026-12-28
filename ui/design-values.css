@@ -302,8 +302,6 @@
   --shadow-glow-mark: 0 0 10px currentcolor;
   --shadow-ring-current: inset 0 0 0 1.5px currentcolor;
   --shadow-divider: 0 -1px 0 var(--color-line);
-  /* The custom-nodes switch knob's halo in its source colour (old 0 0 22px, the colour at 65%). */
-  --shadow-glow-wide: 0 0 22px color-mix(in srgb, currentcolor 65%, transparent);
   /* What lies behind a window or a board blurs (old blur 22px, saturate .6). */
   --backdrop-scrim: blur(22px) saturate(.6);
 
@@ -315,17 +313,20 @@
   --duration-breath: 1.8s;
   --ease-out: cubic-bezier(.2, .85, .2, 1);
 
-  /* ComfyUI › Custom nodes (moved from src/studio-comfy-manager.css, 2026-12-20). Where a node came from has its own
-     colour: Git blue, a folder on this PC mint (Comfy Registry is --color-violet); amber asks for a look. Two soft lights
-     lie behind the names. A name on the wall is as large as the page allows, between the two sizes below. */
+  /* ComfyUI: what came from Git, and what asks for a look. */
   --color-node-git: #8FD3FF;
-  --color-node-local: #7FE3CF;
   --color-attention: #FFC765;
-  --color-nodes-light-1: rgb(27 42 58 / .33);
-  --color-nodes-light-2: rgb(42 33 63 / .25);
-  --font-size-wall-min: 26px;
-  --font-size-wall-max: 88px;
-  --font-size-node-title-max: 118px;
+  /* ComfyUI › Custom nodes: a board of packs. Socket colours are ComfyUI's own, so a card is read as in the canvas. */
+  --color-socket-model: #B39DDB; --color-socket-clip: #FFD500; --color-socket-vae: #FF6E6E; --color-socket-conditioning: #FFA931; --color-socket-latent: #FF9CF9; --color-socket-image: #64B5F6;
+  --color-socket-mask: #81C784; --color-socket-vision: #A8DADC; --color-socket-control: #6EE7B7; --color-socket-audio: #4DD0C8; --color-socket-string: #C9D18B; --color-socket-other: #99A1AE;
+  --color-board: #111215; --color-board-ink: #F1F2F4; --color-board-soft: #A9AFBA; --color-board-faint: #7A808B; --color-board-card: #17191D; --color-board-pill: #22252B; --color-board-idle: rgb(255 255 255 / .05);
+  --color-board-field: #1D1F24; --color-board-field-lit: #282B31; --color-board-flow: #24272D; --color-board-head: #2F333B; --color-board-button: rgb(255 255 255 / .13); --color-board-button-lit: rgb(255 255 255 / .22);
+  --color-board-lead: #ECEEF1; --color-board-lead-ink: #131417; --color-board-step: rgb(0 0 0 / .3);
+  --color-board-bad: #FF8A80; --color-board-bad-card: #5E2020; --color-board-bad-pill: #8A3430; --color-board-new: #8FC7FF; --color-board-same: #C9A7FF; --color-board-ok: #8EE0A6; --color-board-old: #FFB565;
+  --shadow-board-card: 0 0 0 1.5px color-mix(in srgb, var(--t) 60%, transparent); --shadow-board-flow: 0 0 0 1.5px var(--color-board-faint); --shadow-board-same: 0 0 0 2px var(--color-board-same);
+  --shadow-board-node: 0 14px 44px rgb(0 0 0 / .35); --shadow-board-node-bad: 0 0 0 2px var(--color-board-bad), 0 0 60px rgb(255 80 70 / .25); --shadow-board-open: 0 40px 120px rgb(0 0 0 / .6);
+  --font-size-board-say: 25px; --font-size-board-open: 34px; --font-size-board-twin: 30px; --font-size-board-line: 17px; --font-size-board-small: 14.5px; --font-size-board-row: 19px; --radius-board: 15px;
+  --ease-board: cubic-bezier(.22, 1, .36, 1);
   /* The light words of a wide search field and a waiting line (old 300). */
   --weight-light: 300;
   /* ComfyUI › Updates: the installed version in big numbers (old 92 px, 72 px at 1700 px wide or less, 54 px at 1400 or less),

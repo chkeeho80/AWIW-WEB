@@ -3,7 +3,7 @@
 // skipped while hidden) and, on the updates screen, the recovery backups (every 2.5 s while they are measured or removed).
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, keyed, readFrom, type Reading, unread } from './live.ts';
-import type { ManagementJob, ManagementJobs, ManagementPlan, ManagementReply, RecoveryBackups, RegistryNode, RegistryPackage, RegistryVersionDetail, SourceReceipt } from './comfy-types.ts';
+import type { ManagementJob, ManagementJobs, ManagementPlan, ManagementReply, RecoveryBackups, RegistryNode, SourceReceipt } from './comfy-types.ts';
 
 const route = (environmentId: string, path: string) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/${path}`;
 type Body = Record<string, unknown>;
@@ -43,10 +43,6 @@ export async function cancelJob(environmentId: string, jobId: string) {
 // The reads below end with the screen (signal): an answer after it left is not wanted.
 export const searchRegistry = (environmentId: string, query: string, signal?: AbortSignal) =>
   post<RegistryNode[] | { nodes?: RegistryNode[]; items?: RegistryNode[] }>(environmentId, 'registry', { query }, signal);
-export const registryPackage = (environmentId: string, nodeId: string, signal?: AbortSignal): Promise<RegistryPackage> =>
-  appRequest(route(environmentId, `registry/${encodeURIComponent(nodeId)}/versions`), { signal });
-export const registryVersion = (environmentId: string, nodeId: string, version: string, signal?: AbortSignal): Promise<RegistryVersionDetail> =>
-  appRequest(route(environmentId, `registry/${encodeURIComponent(nodeId)}/versions/${encodeURIComponent(version)}`), { signal });
 export const nodeChanges = (environmentId: string, nodeId: string, signal?: AbortSignal): Promise<SourceReceipt> =>
   appRequest(route(environmentId, `nodes/${encodeURIComponent(nodeId)}/changes`), { signal });
 export async function pruneBackups(environmentId: string, ids: string[]) {

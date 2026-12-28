@@ -10,6 +10,8 @@ import { readComfyNodeVersion, parseComfyNodeVersion } from './comfy-node-versio
 import { comfyGitDiagnosticDetail } from './comfy-git-inspection.mjs';
 import { installBase, directoryIdentity, assertInstallAvailable, verifyInstallBase, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
+import { projectFacts, projectParts, unmetParts } from './comfy-node-parts.mjs';
+import { moveListedFiles, writeRegistryReceipt } from './comfy-node-files.mjs';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
@@ -27,7 +29,7 @@ async function sourceIdentity(path) {
 const apiId = value => { if (!ID.test(value || '')) throw fail(400, 'Choose a valid Registry package.'); return encodeURIComponent(value); };
 const apiVersion = value => { if (!VERSION.test(value || '')) throw fail(400, 'Choose an exact published package version.'); return encodeURIComponent(value); };
 const officialCore = remote => /^https:\/\/github\.com\/(?:Comfy-Org|comfyanonymous)\/ComfyUI(?:\.git)?\/?$/i.test(remote || '');
-const updateMessages = { local_changes: 'Tracked source changes must be preserved before updating. Unrelated untracked files do not block updates.', not_git: 'This installation has no Git source checkout.', git_metadata_invalid: 'The Git checkout metadata is incomplete or identifies a different repository.', git_unavailable: 'The Git executable could not be found.', git_inspection_failed: 'The Git checkout could not be inspected.', linked_directory: 'Linked package folders cannot be updated here.', detached_head: 'Select a tracked Git branch before updating this node.', non_official_core: 'Stable Core updates require the official ComfyUI repository.', not_tracking_origin: 'This branch does not track origin.', local_ahead: 'The local revision is ahead of the remote revision; no downgrade will be applied.', diverged: 'Local and remote revisions have diverged. Automatic fast-forward updates cannot preserve both histories.', version_unknown: 'The installed or remote version could not be determined.' };
+const updateMessages = { registry_version: 'This package came from the Comfy Registry and is changed by version on Custom nodes.', local_changes: 'Tracked source changes must be preserved before updating. Unrelated untracked files do not block updates.', not_git: 'This installation has no Git source checkout.', git_metadata_invalid: 'The Git checkout metadata is incomplete or identifies a different repository.', git_unavailable: 'The Git executable could not be found.', git_inspection_failed: 'The Git checkout could not be inspected.', linked_directory: 'Linked package folders cannot be updated here.', detached_head: 'Select a tracked Git branch before updating this node.', non_official_core: 'Stable Core updates require the official ComfyUI repository.', not_tracking_origin: 'This branch does not track origin.', local_ahead: 'The local revision is ahead of the remote revision; no downgrade will be applied.', diverged: 'Local and remote revisions have diverged. Automatic fast-forward updates cannot preserve both histories.', version_unknown: 'The installed or remote version could not be determined.' };
 function sourceReason(source, core) {
   if (source?.linked) return 'linked_directory';
   if (!source?.git) return ['git_metadata_invalid', 'git_unavailable', 'git_inspection_failed'].includes(source?.gitInspection?.reasonCode) ? source.gitInspection.reasonCode : 'not_git';
@@ -38,6 +40,7 @@ function sourceReason(source, core) {
 }
 function projectUpdateRow(row, source, core) {
   const stale = Boolean(row.localHead && row.localHead !== source?.head), changes = source?.changes || [], availability = stale ? 'unknown' : row.availability || 'unknown', excluded = sourceReason(source, core);
+  if (row.via === 'registry') { const same = row.installed === source?.version; return { ...row, availability: same ? row.availability : 'unknown', state: row.state === 'failed' ? 'failed' : same ? row.availability : 'unknown', reasonCode: row.reasonCode || 'registry_version', message: row.state === 'failed' ? row.message : updateMessages.registry_version, canReview: false }; }
   const result = { ...row, message: comfyGitDiagnosticDetail(row.message), installed: source?.version || source?.head?.slice(0, 12) || null, installedVersion: source?.version || null, installedRevision: source?.head || null, installedVersionSource: source?.versionSource || null, availability, trackedChanges: source?.trackedChanges || changes.filter(line => !line.startsWith('?? ')), untrackedChanges: source?.untrackedChanges || changes.filter(line => line.startsWith('?? ')), changesTruncated: Boolean(source?.changesTruncated), canReview: false };
   if (source?.gitInspection) result.gitInspection = { ...source.gitInspection, detail: comfyGitDiagnosticDetail(source.gitInspection.detail) };
   else delete result.gitInspection;
@@ -95,7 +98,7 @@ export function inspectRegistryArchive(data) {
   return { files, totalBytes, sha256: digest(data) };
 }
 
-export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, recoveryBaseFor = env => join(env.root, 'awiw-backups'), fetchImpl = fetch, runCommand, append, persist, initialChecks = [], inspectPackages = async python => { const result = await promisify(execFile)(python, ['-I', '-m', 'pip', '--isolated', 'list', '--format=json', '--disable-pip-version-check'], { shell: false, windowsHide: true, timeout: 30000, maxBuffer: 5 * 1024 ** 2 }); return JSON.parse(result.stdout); } }) {
+export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, recoveryBaseFor = env => join(env.root, 'awiw-backups'), fetchImpl = fetch, unmet = unmetParts, runCommand, append, persist, initialChecks = [], inspectPackages = async python => { const result = await promisify(execFile)(python, ['-I', '-m', 'pip', '--isolated', 'list', '--format=json', '--disable-pip-version-check'], { shell: false, windowsHide: true, timeout: 30000, maxBuffer: 5 * 1024 ** 2 }); return JSON.parse(result.stdout); } }) {
   const checks = new Map(initialChecks.filter(record => typeof record?.environmentId === 'string' && typeof record.environmentSnapshot === 'string'
     && Number.isFinite(Date.parse(record.result?.checkedAt)) && Array.isArray(record.result?.rows) && record.result.rows.length <= 513)
     .map(record => [record.environmentId, structuredClone(record)]));
@@ -148,6 +151,22 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     const latest = (await latestRelease({ kept: true })).tag_name.replace(/^v/, '');
     return { installed, latest, available: compare(latest, installed) > 0 };
   }
+  /** When the commit a pack stands at was made (kept per commit). */
+  const commitDates = new Map();
+  async function committedAt(path, head) {
+    const key = `${path}\0${head}`; if (!commitDates.has(key)) commitDates.set(key, await git(path, ['log', '-1', '--format=%cI']).catch(() => null));
+    return commitDates.get(key);
+  }
+  /** Git, or the Registry version this app or ComfyUI-Manager (`.tracking`) put here, and the maker's own words about the pack. */
+  async function installedSource(target, information) {
+    const read = name => readFile(join(target, name), 'utf8').catch(() => '');
+    const project = projectFacts((await read('pyproject.toml')).slice(0, 256 * 1024)), git = information ? information.git : (await repoInfo(target)).git;
+    let receipt = null; try { receipt = JSON.parse(await read('.awiw-registry.json')); } catch { /* Not installed by AWIW. */ }
+    const tracked = (await read('.tracking')).split(/\r?\n/).filter(Boolean);
+    if (!ID.test(receipt?.nodeId || '')) receipt = tracked.length && ID.test(project.id) && VERSION.test(project.version) ? { nodeId: project.id, version: project.version } : null;
+    if (receipt) receipt = { ...receipt, files: Array.isArray(receipt.files) ? receipt.files.filter(file => typeof file === 'string') : tracked, tracking: tracked.length > 0 };
+    return { git, receipt, project: project.id || project.description ? project : null };
+  }
   async function inventory(env) {
     const root = await rootFor(env), base = join(root, 'custom_nodes'), nodes = [];
     for (const prefix of ['', '.disabled/']) {
@@ -160,9 +179,9 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
         const information = e.isDirectory() && !e.isSymbolicLink() ? await repoInfo(target) : { git: false };
         const dependencies = [];
         if (!e.isSymbolicLink() && e.isDirectory()) for (const file of ['requirements.txt', 'pyproject.toml', 'setup.py', 'install.py']) if (await exists(join(target, file))) dependencies.push(file);
-        let receipt = null; if (!e.isSymbolicLink()) try { receipt = JSON.parse(await readFile(join(target, '.awiw-registry.json'), 'utf8')); } catch { /* Unmanaged package. */ }
+        const whole = e.isDirectory() && !e.isSymbolicLink(), { receipt, project } = whole ? await installedSource(target, information) : { receipt: null, project: null };
         const version = e.isDirectory() && !e.isSymbolicLink() ? await readComfyNodeVersion({ root: target, git: information.git ? git : null, head: information.head, receipt }) : { version: null, versionSource: null };
-        nodes.push({ id, name, path: target, disabled, location: prefix ? 'disabled-folder' : disabled ? 'disabled-suffix' : 'active', linked: e.isSymbolicLink(), ...information, sourceKind: receipt ? 'registry' : information.git ? 'git' : 'local', ...version, registryId: receipt?.nodeId || null, dependencies, capabilities: { canEnable: disabled && !e.isSymbolicLink(), canDisable: !disabled && !e.isSymbolicLink(), canRemove: !e.isSymbolicLink(), canUpdate: information.git && !hasTrackedChanges(information) && !e.isSymbolicLink() } });
+        nodes.push({ id, name, path: target, disabled, location: prefix ? 'disabled-folder' : disabled ? 'disabled-suffix' : 'active', linked: e.isSymbolicLink(), ...information, sourceKind: receipt && !information.git ? 'registry' : information.git ? 'git' : 'local', ...version, registryId: receipt?.nodeId || null, project, committedAt: information.git && information.head ? await committedAt(target, information.head) : null, dependencies, capabilities: { canEnable: disabled && !e.isSymbolicLink(), canDisable: !disabled && !e.isSymbolicLink(), canRemove: !e.isSymbolicLink(), canUpdate: information.git && !hasTrackedChanges(information) && !e.isSymbolicLink(), canChooseVersion: !e.isSymbolicLink() && Boolean(information.git ? !hasTrackedChanges(information) && information.branch : receipt) } });
       }
     }
     const duplicates = new Set(nodes.filter((node, i) => nodes.some((other, j) => i !== j && other.name.toLowerCase() === node.name.toLowerCase())).map(node => node.name.toLowerCase()));
@@ -203,7 +222,10 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       while (cursor < data.nodes.length) {
         const node = data.nodes[cursor++], row = { id: node.id, name: node.name, installed: node.version || node.head?.slice(0, 12) || null, localHead: node.head, latestVersion: null, latestRevision: null, availability: 'unknown' };
         try {
-          if (!sourceReason(node, false)) {
+          if (node.registryId && !node.git) {
+            const latest = (await json(`https://api.comfy.org/nodes/${apiId(node.registryId)}`)).latest_version, version = latest?.version;
+            Object.assign(row, { via: 'registry' }, VERSION.test(version || '') && VERSION.test(node.version || '') ? { latest: version, latestVersion: version, latestAt: latest.createdAt || null, notes: String(latest.changelog || '').trim().slice(0, 1200), availability: compare(version, node.version) > 0 ? 'available' : compare(version, node.version) === 0 ? 'current' : 'ahead' } : {});
+          } else if (!sourceReason(node, false)) {
             repositoryUrl(node.remote);
             const branch = await git(node.path, ['rev-parse', '--abbrev-ref', '@{upstream}']).catch(() => '');
             if (!branch.startsWith('origin/')) Object.assign(row, { state: 'excluded', reasonCode: 'not_tracking_origin', message: updateMessages.not_tracking_origin });
@@ -218,6 +240,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
               const ahead = Number(counts[1]), behind = Number(counts[2]);
               const version = await readComfyNodeVersion({ root: node.path, git, revision: commit });
               Object.assign(row, { availability: ahead && behind ? 'diverged' : ahead ? 'ahead' : behind ? 'available' : 'current', latest: version.version || commit.slice(0, 12), latestVersion: version.version, latestRevision: commit, latestVersionSource: version.versionSource, commit, ahead, behind });
+              if (behind) { const log = await git(node.path, ['log', '-12', '--format=%cI%x09%s', `${node.head}..${commit}`]).catch(() => ''); Object.assign(row, { latestAt: log.split('\t')[0] || null, notes: log.split('\n').map(line => line.split('\t').slice(1).join(' ')).filter(line => line && !/^merge\b/i.test(line)).join('\n').slice(0, 1200) }); }
             }
           }
         } catch (error) { Object.assign(row, { state: 'failed', reasonCode: 'check_failed', message: error.message }); }
@@ -239,6 +262,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     if (plan.preservedPackages.length) plan.warnings.push('Preserves installed runtime packages: ' + plan.preservedPackages.map(item => `${item.name} ${item.version}`).join(', ') + '.');
     plan.warnings.push(`Creates a Python recovery copy (${(size.bytes / 1024 ** 3).toFixed(2)} GiB). Reviewed package installation may execute build code. Failed changes restore the previous environment.`);
   }
+  /** The lines of these requirement files (and names) this Python does not meet; null when it could not be asked. */
+  const lackingParts = async (env, plan, texts, names = []) => { const python = await pythonFor(env, plan.root).catch(() => null); return python ? unmet(python, [...names, ...texts.flatMap(text => text.split(/\r?\n/))]) : null; };
   async function targetRequirements(target, commit) {
     const files = (await git(target, ['ls-tree', '-r', '-z', '--name-only', commit])).split('\0').filter(Boolean), requirements = [];
     for (const name of ['requirements.txt', 'manager_requirements.txt']) if (files.includes(name)) requirements.push(name);
@@ -265,12 +290,13 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
         plan.warnings.push('Compares dependencies immediately before and after changes. Existing conflicts remain warnings; new or changed conflicts trigger recovery. An incomplete check stops the operation.');
       }
     };
-    if (['core-update', 'nodes-update', 'git-update'].includes(plan.kind)) {
+    if (plan.kind === 'node-version' && !(await installedSource(await packagePath(plan.root, body.name))).git) return reviewRegistryVersion(env, body, plan, finalizeCommands);
+    if (['core-update', 'nodes-update', 'git-update', 'node-version'].includes(plan.kind)) {
       plan.rootIdentity = await sourceIdentity(plan.root);
       plan.targets = [];
       const core = plan.kind === 'core-update' || plan.kind === 'git-update' && !body.name;
       if (plan.kind === 'nodes-update' && !Array.isArray(body.names)) throw fail(400, 'Select update packages as a list.');
-      const names = core ? [''] : plan.kind === 'git-update' ? [body.name] : [...new Set(body.names || [])];
+      const names = core ? [''] : ['git-update', 'node-version'].includes(plan.kind) ? [body.name] : [...new Set(body.names || [])];
       if (!Array.isArray(names) || !names.length || names.length > 128) throw fail(400, 'Select between 1 and 128 update targets.');
       for (const name of names) {
         const target = name ? await packagePath(plan.root, name) : plan.root, info = await repoInfo(target);
@@ -283,47 +309,88 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
           const release = await json('https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest'); releaseTag = release.tag_name;
           if (release.draft || release.prerelease || !/^v?\d+\.\d+\.\d+$/.test(releaseTag || '')) throw fail(502, 'The official stable release could not be verified.');
           await git(target, ['fetch', '--no-tags', 'origin', 'refs/tags/' + releaseTag], 90000); commit = await git(target, ['rev-parse', 'FETCH_HEAD^{commit}']);
+        } else if (plan.kind === 'node-version') {
+          commit = String(body.revision || ''); if (!/^[a-f0-9]{40}$/.test(commit)) throw fail(400, 'Choose an exact revision of this package.');
+          if (!await git(target, ['cat-file', '-e', commit + '^{commit}']).then(() => true, () => false)) await git(target, ['fetch', '--no-tags', 'origin', commit], 90000);
         } else { const upstream = await git(target, ['rev-parse', '--abbrev-ref', '@{upstream}']); if (!upstream.startsWith('origin/')) throw fail(409, 'This branch does not track origin.'); await git(target, ['fetch', '--no-tags', 'origin', 'refs/heads/' + upstream.slice(7)], 90000); commit = await git(target, ['rev-parse', 'FETCH_HEAD']); }
-        if (commit === info.head) throw fail(409, `${name || 'ComfyUI'} is already up to date.`);
-        await git(target, ['merge-base', '--is-ancestor', info.head, commit]);
+        // Setting a pack to the version it has puts in the Python parts it lacks.
+        if (commit === info.head && plan.kind !== 'node-version') throw fail(409, `${name || 'ComfyUI'} is already up to date.`);
+        if (plan.kind !== 'node-version') await git(target, ['merge-base', '--is-ancestor', info.head, commit]);
         await assertGitUpdatePathsSafe(git, target, info.head, commit);
         const changed = (await git(target, ['diff', '-z', '--name-only', info.head, commit])).split('\0').filter(Boolean), metadata = await targetRequirements(target, commit);
         const runInstallScript = body.runInstallScript === true && metadata.manifests.includes('install.py');
-        const packaging = !metadata.requirements.length && (metadata.manifests.includes('pyproject.toml') || metadata.manifests.includes('setup.py'));
+        let packaging = !metadata.requirements.length && (metadata.manifests.includes('pyproject.toml') || metadata.manifests.includes('setup.py'));
+        // A pack whose parts are all there already changes no Python: nothing to install, and nothing to keep a copy of.
+        if (!core && (metadata.requirements.length || packaging)) {
+          const project = packaging && metadata.manifests.includes('pyproject.toml') ? projectParts(await git(target, ['show', `${commit}:pyproject.toml`]).catch(() => '')) : [];
+          if ((await lackingParts(env, plan, metadata.dependencyFiles.map(file => file.text), project))?.length === 0) { metadata.requirements = []; packaging = false; }
+        }
         const installed = core ? { version: parseComfyNodeVersion('version.py', await git(target, ['show', `${info.head}:comfyui_version.py`]).catch(() => '')), versionSource: 'comfyui_version.py' } : await readComfyNodeVersion({ root: target, git, revision: info.head });
         const latest = core ? { version: releaseTag.replace(/^v/, ''), versionSource: 'official-release' } : await readComfyNodeVersion({ root: target, git, revision: commit });
         plan.targets.push({ id: name || 'core', name: name || 'ComfyUI', path: target, pathIdentity, head: info.head, branch: info.branch, commit, releaseTag, installedVersion: installed.version, latestVersion: latest.version, installedRevision: info.head, latestRevision: commit, installedVersionSource: installed.versionSource, latestVersionSource: latest.versionSource, changed, ...metadata, runInstallScript, packaging });
       }
       plan.requiresEnvironment = plan.targets.some(item => item.requirements.length || item.packaging || item.runInstallScript);
       if (plan.requiresEnvironment) await environment(plan, env);
-      for (const item of plan.targets) { plan.commands.push(['git', 'merge', '--ff-only', '--no-overwrite-ignore', item.commit]); for (const file of item.requirements) plan.commands.push([plan.python, '-m', 'pip', 'install', '-r', join(item.path, file)]); if (item.packaging) plan.commands.push([plan.python, '-m', 'pip', 'install', item.path]); if (item.runInstallScript) plan.commands.push([plan.python, join(item.path, 'install.py')]); if (item.manifests.includes('install.py') && !item.runInstallScript) plan.warnings.push(`${item.name}: install.py is present and will not run unless selected before review.`); }
-      plan.description = core ? `Update ComfyUI to official stable ${plan.targets[0].releaseTag}` : `Update ${plan.targets.length} selected custom-node package(s)`;
+      for (const item of plan.targets) { plan.commands.push(plan.kind === 'node-version' ? ['git', 'reset', '--keep', item.commit] : ['git', 'merge', '--ff-only', '--no-overwrite-ignore', item.commit]); for (const file of item.requirements) plan.commands.push([plan.python, '-m', 'pip', 'install', '-r', join(item.path, file)]); if (item.packaging) plan.commands.push([plan.python, '-m', 'pip', 'install', item.path]); if (item.runInstallScript) plan.commands.push([plan.python, join(item.path, 'install.py')]); if (item.manifests.includes('install.py') && !item.runInstallScript) plan.warnings.push(`${item.name}: install.py is present and will not run unless selected before review.`); }
+      plan.description = core ? `Update ComfyUI to official stable ${plan.targets[0].releaseTag}` : plan.kind === 'node-version' ? `Set ${plan.targets[0].name} to ${plan.targets[0].latestVersion || plan.targets[0].commit.slice(0, 12)}` : `Update ${plan.targets.length} selected custom-node package(s)`;
       plan.warnings.push('Preserves local changes, creates source recovery references, verifies dependencies and restores all changed targets if an operation fails. Models and outputs are preserved.');
       finalizeCommands();
       return true;
     }
     if (plan.kind !== 'node-registry-install') return false;
     plan.rootIdentity = await sourceIdentity(plan.root);
-    const nodeId = body.nodeId; apiId(nodeId); const version = body.version; apiVersion(version);
+    const name = body.name || body.nodeId; if (!ID.test(name) || /\.disabled$/i.test(name)) throw fail(400, 'Choose a valid package folder name without the disabled suffix.');
+    const base = await installBase(plan.root);
+    Object.assign(plan, { name, installBase: base, installBaseProof: await directoryIdentity(base), destination: join(base, name) });
+    await assertInstallAvailable(base, name);
+    await readRegistryVersion(env, body.nodeId, body.version, body, plan);
+    plan.description = `Install ${plan.nodeId} ${plan.version} from the Registry`; finalizeCommands(); return true;
+  }
+  /** One published version: its archive as reviewed, and what it asks of Python beyond what is there. */
+  async function readRegistryVersion(env, nodeId, version, body, plan) {
+    apiId(nodeId); apiVersion(version);
     const detail = await json(`https://api.comfy.org/nodes/${nodeId}/install?version=${version}`);
     if (detail.node_id !== nodeId || detail.version !== version || detail.status !== 'NodeVersionStatusActive' || detail.deprecated === true) throw fail(409, 'The selected Registry version is unavailable, inactive or deprecated.');
     const archive = await download(detail.downloadUrl, 128 * 1024 ** 2), inspected = inspectRegistryArchive(archive);
-    const name = body.name || nodeId; if (!ID.test(name) || /\.disabled$/i.test(name)) throw fail(400, 'Choose a valid package folder name without the disabled suffix.');
-    const base = await installBase(plan.root);
-    Object.assign(plan, { installBase: base, installBaseProof: await directoryIdentity(base), destination: join(base, name) });
-    await assertInstallAvailable(base, name);
-    const dependencies = detail.dependencies || []; if (!Array.isArray(dependencies) || dependencies.length > 1000 || dependencies.some(value => typeof value !== 'string' || !value.trim() || value.length > 4000 || /[\0\r\n]/.test(value) || value.startsWith('-'))) throw fail(502, 'Registry dependency declarations are invalid.');
+    let dependencies = detail.dependencies || []; if (!Array.isArray(dependencies) || dependencies.length > 1000 || dependencies.some(value => typeof value !== 'string' || !value.trim() || value.length > 4000 || /[\0\r\n]/.test(value) || value.startsWith('-'))) throw fail(502, 'Registry dependency declarations are invalid.');
     const manifests = inspected.files.filter(file => ['requirements.txt', 'pyproject.toml', 'setup.py', 'install.py'].includes(file.path)).map(file => file.path);
     const dependencyFiles = await requirementEvidence(manifests.includes('requirements.txt') ? ['requirements.txt'] : [], async name => { const entry = inspected.files.find(file => file.path === name); if (!entry) throw fail(409, `Included requirements file is missing: ${name}`); return entry.data.toString('utf8'); });
-    Object.assign(plan, { nodeId, version, name, archiveUrl: detail.downloadUrl, archiveSha256: inspected.sha256, archiveBytes: archive.length, unpackedBytes: inspected.totalBytes, dependencies, dependencyFiles, manifests, runInstallScript: body.runInstallScript === true && manifests.includes('install.py'), description: `Install ${nodeId} ${version} from the Registry` });
-    plan.requiresEnvironment = dependencies.length > 0 || manifests.some(file => ['requirements.txt', 'pyproject.toml', 'setup.py'].includes(file)) || plan.runInstallScript;
+    const project = manifests.includes('pyproject.toml') && !dependencyFiles.length ? projectParts(inspected.files.find(file => file.path === 'pyproject.toml').data.toString('utf8')) : [];
+    const lacking = await lackingParts(env, plan, dependencyFiles.map(file => file.text), [...dependencies, ...project]), settled = lacking?.length === 0;
+    if (settled) dependencies = [];
+    Object.assign(plan, { nodeId, version, settled, archiveUrl: detail.downloadUrl, archiveSha256: inspected.sha256, archiveBytes: archive.length, unpackedBytes: inspected.totalBytes, archivePaths: inspected.files.map(file => file.path), dependencies, dependencyFiles, manifests, runInstallScript: body.runInstallScript === true && manifests.includes('install.py') });
+    plan.requiresEnvironment = !settled && (dependencies.length > 0 || manifests.some(file => ['requirements.txt', 'pyproject.toml', 'setup.py'].includes(file))) || plan.runInstallScript;
     if (plan.requiresEnvironment) await environment(plan, env);
     if (dependencies.length) plan.commands.push([plan.python, '-m', 'pip', 'install', ...dependencies]);
-    if (manifests.includes('requirements.txt')) plan.commands.push([plan.python, '-m', 'pip', 'install', '-r', 'reviewed package/requirements.txt']);
-    else if (manifests.includes('pyproject.toml') || manifests.includes('setup.py')) plan.commands.push([plan.python, '-m', 'pip', 'install', 'reviewed package']);
+    if (!settled && manifests.includes('requirements.txt')) plan.commands.push([plan.python, '-m', 'pip', 'install', '-r', 'reviewed package/requirements.txt']);
+    else if (!settled && (manifests.includes('pyproject.toml') || manifests.includes('setup.py'))) plan.commands.push([plan.python, '-m', 'pip', 'install', 'reviewed package']);
     if (plan.runInstallScript) plan.commands.push([plan.python, 'reviewed package/install.py']);
     if (manifests.includes('install.py') && !plan.runInstallScript) plan.warnings.push('install.py is present and will not run. Select its execution before review if this package requires it.');
-    plan.warnings.push('Downloads the exact published version again and verifies its reviewed SHA-256 before extracting it.'); finalizeCommands(); return true;
+    plan.warnings.push('Downloads the exact published version again and verifies its reviewed SHA-256 before extracting it.');
+  }
+  /** An installed Registry pack set to another published version, in its own folder: only the files its versions brought are changed. */
+  async function reviewRegistryVersion(env, body, plan, finalizeCommands) {
+    const target = await packagePath(plan.root, body.name), source = await installedSource(target);
+    if (!source.receipt) throw fail(409, 'Only packages from Git or the Comfy Registry can be set to another version.');
+    plan.rootIdentity = await sourceIdentity(plan.root);
+    Object.assign(plan, { name: body.name, target, replace: { path: target, id: body.name, name: body.name, pathIdentity: await sourceIdentity(target), files: source.receipt.files, tracking: source.receipt.tracking }, previousVersion: source.receipt.version });
+    await readRegistryVersion(env, source.receipt.nodeId, body.version, body, plan);
+    plan.description = `Set ${plan.nodeId} from ${plan.previousVersion} to ${plan.version}`; finalizeCommands(); return true;
+  }
+  /** The versions one installed pack can be set to: the Registry's, or the latest commits of its own branch. */
+  async function versions(env, name) {
+    const root = await rootFor(env), target = await packagePath(root, name), info = await repoInfo(target), { receipt } = await installedSource(target, info);
+    if (!info.git) {
+      if (!receipt) throw fail(409, 'Only packages from Git or the Comfy Registry can be set to another version.');
+      const { versions } = await registry(receipt.nodeId);
+      return { via: 'registry', current: receipt.version, items: versions.filter(item => item.status !== 'NodeVersionStatusBanned' && !item.deprecated).slice(0, 30).map(item => ({ version: item.version, at: item.createdAt || null, notes: String(item.changelog || '').trim().slice(0, 400) })) };
+    }
+    if (hasTrackedChanges(info) || !info.branch) throw fail(409, 'Updates require a Git checkout without tracked source changes. Local changes are preserved.');
+    repositoryUrl(info.remote);
+    const shallow = await git(target, ['rev-parse', '--is-shallow-repository']) === 'true', upstream = await git(target, ['rev-parse', '--abbrev-ref', '@{upstream}']).catch(() => '');
+    await git(target, ['fetch', '--tags', ...(shallow ? ['--depth=60'] : []), 'origin', ...(upstream.startsWith('origin/') ? ['refs/heads/' + upstream.slice(7)] : [])], 90000);
+    const rows = (await git(target, ['log', '-30', '--format=%H%x09%cI%x09%D%x09%s', 'FETCH_HEAD'])).split('\n').filter(Boolean).map(line => { const [revision, at, refs, ...title] = line.split('\t'); return { revision, at, version: /tag: ([^,]+)/.exec(refs)?.[1] || null, notes: title.join(' ').slice(0, 400) }; });
+    return { via: 'git', current: info.head, items: rows };
   }
   async function recoverEnvironment(env, plan, job) {
     if (!job.environmentBackup || !job.environmentReady) return;
@@ -384,7 +451,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
           if (hasTrackedChanges(now) || now.head !== item.head || now.branch !== item.branch) throw fail(409, `${item.name} changed after review.`);
           await assertGitUpdatePathsSafe(git, item.path, item.head, item.commit);
           await verifySource(env, plan, item);
-          await git(item.path, ['merge', '--ff-only', '--no-overwrite-ignore', item.commit]); changed.push(item);
+          await git(item.path, plan.kind === 'node-version' ? ['reset', '--keep', item.commit] : ['merge', '--ff-only', '--no-overwrite-ignore', item.commit]); changed.push(item);
           await verifySource(env, plan, item);
           if ((await repoInfo(item.path)).head !== item.commit) throw fail(409, 'Updated source revision could not be verified.');
           for (const file of item.requirements) { await verifySource(env, plan, item); await pip(['-r', join(item.path, file)], item.path); }
@@ -403,17 +470,26 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
         if (plan.requiresEnvironment) await verifyDependencies('before');
         job.stage = 'installing-package'; await persist();
         if (plan.dependencies.length) await pip(plan.dependencies, staging);
-        if (plan.manifests.includes('requirements.txt')) await pip(['-r', join(staging, 'requirements.txt')], staging);
+        if (plan.settled) append(job, 'Every Python part it asks for is already installed.\n');
+        else if (plan.manifests.includes('requirements.txt')) await pip(['-r', join(staging, 'requirements.txt')], staging);
         else if (plan.manifests.includes('pyproject.toml') || plan.manifests.includes('setup.py')) await pip([staging], staging);
         if (plan.runInstallScript) { await verifyRoot(env, plan); await verifyEnvironmentDirectories(plan); environmentMutated = true; await runCommand(job, plan.python, [join(staging, 'install.py')], staging); }
         if (plan.requiresEnvironment) await verifyDependencies('after');
         await verifyRuntime();
-        await writeFile(join(staging, '.awiw-registry.json'), JSON.stringify({ nodeId: plan.nodeId, version: plan.version, sha256: plan.archiveSha256, installedAt: new Date().toISOString(), lifecycleExecuted: plan.runInstallScript }));
-        checkCanceled(); if (await exists(plan.destination)) throw fail(409, 'The destination appeared while installing.');
-        await verifyRoot(env, plan); await verifyInstallBase(plan);
-        await moveRecoveryTree({ sourceRoot: recoveryBase, source: staging, destinationRoot: plan.root, destination: plan.destination,
-          guard: async () => { await verifyRoot(env, plan); if (await directoryIdentity(plan.installBase) !== plan.installBaseProof) throw fail(409, 'The package destination changed during publication.'); } });
-        append(job, `Installed Registry package ${plan.nodeId} ${plan.version}.\n`);
+        await writeRegistryReceipt(staging, plan);
+        checkCanceled();
+        if (plan.replace) {
+          await verifySource(env, plan, plan.replace);
+          job.previousVersion = plan.previousVersion; job.version = plan.version;
+          await moveListedFiles({ from: staging, to: plan.replace.path, keep: join(recoveryRoot, 'previous'), old: plan.replace.files, next: [...plan.archivePaths, '.awiw-registry.json', ...(plan.replace.tracking ? ['.tracking'] : [])] });
+          append(job, `${plan.nodeId}: ${plan.previousVersion} → ${plan.version}\n`);
+        } else {
+          if (await exists(plan.destination)) throw fail(409, 'The destination appeared while installing.');
+          await verifyRoot(env, plan); await verifyInstallBase(plan);
+          await moveRecoveryTree({ sourceRoot: recoveryBase, source: staging, destinationRoot: plan.root, destination: plan.destination,
+            guard: async () => { await verifyRoot(env, plan); if (await directoryIdentity(plan.installBase) !== plan.installBaseProof) throw fail(409, 'The package destination changed during publication.'); } });
+          append(job, `Installed Registry package ${plan.nodeId} ${plan.version}.\n`);
+        }
       }
       if (plan.targets && plan.requiresEnvironment) await verifyDependencies('after');
       if (plan.targets) await verifyRuntime();
@@ -436,5 +512,10 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       throw error;
     }
   }
-  return { inventory, check, release, registry, review, execute, async search(query) { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.'); return json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: '1', limit: '30', search: query.trim(), include_banned: 'false' })); } };
+  /** The Registry package a node class belongs to, or null where the Registry does not know it. */
+  async function ownerOf(type) {
+    if (typeof type !== 'string' || !type || type.length > 200) return null;
+    try { const node = await json(`https://api.comfy.org/comfy-nodes/${encodeURIComponent(type)}/node`); return ID.test(node?.id || '') ? { id: node.id, name: node.name || node.id } : null; } catch { return null; }
+  }
+  return { inventory, check, release, registry, ownerOf, versions, installedSource, review, execute, async search(query) { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.'); return json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: '1', limit: '100', search: query.trim(), include_banned: 'false' })); } };
 }

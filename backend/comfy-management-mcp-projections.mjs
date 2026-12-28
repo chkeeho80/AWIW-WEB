@@ -8,11 +8,11 @@ const registryIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}$/;
 const statuses = new Set(['queued', 'running', 'complete', 'failed', 'canceled', 'interrupted', 'stopped']);
 const kinds = new Set(['launch', 'install', 'node-enable', 'node-disable', 'node-remove', 'node-restore',
   'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update',
-  'nodes-update', 'node-registry-install', 'diagnostic', 'console']);
+  'nodes-update', 'node-version', 'node-registry-install', 'diagnostic', 'console']);
 const updateStates = new Set(['available', 'current', 'ahead', 'diverged', 'unknown', 'excluded', 'failed']);
 const availabilityStates = new Set(['available', 'current', 'ahead', 'diverged', 'unknown']);
 const reasons = new Set(['local_changes', 'not_git', 'git_metadata_invalid', 'git_unavailable', 'git_inspection_failed', 'linked_directory', 'detached_head', 'non_official_core',
-  'not_tracking_origin', 'local_ahead', 'diverged', 'version_unknown', 'update_available', 'up_to_date', 'check_failed']);
+  'not_tracking_origin', 'local_ahead', 'diverged', 'version_unknown', 'update_available', 'up_to_date', 'check_failed', 'registry_version']);
 
 function object(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();

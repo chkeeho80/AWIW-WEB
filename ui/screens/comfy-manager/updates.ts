@@ -195,8 +195,8 @@ export class ComfyUpdates extends LitElement {
   /** The job board; inside the review window only the live work of the plan's screen. */
   private board(inReview = false) {
     const leaf = 'updates', { live } = visibleJobs(this.jobs, inReview ? classifyComfyJobWorkspace(this.plan) || leaf : leaf, this.view);
-    if (inReview) return live.length ? html`<div>${jobBoard({ ...this.boardActions(), jobs: live, leaf })}</div>` : nothing;
-    return jobBoard({ ...this.boardActions(), jobs: this.jobs, leaf, admitting: this.busy === 'applying' && !live.length, reconnecting: live.length > 0 && this.jobsError });
+    if (inReview) return live.length ? html`<div>${jobBoard({ ...this.boardActions(), jobs: live })}</div>` : nothing;
+    return jobBoard({ ...this.boardActions(), jobs: this.jobs, admitting: this.busy === 'applying' && !live.length, reconnecting: live.length > 0 && this.jobsError });
   }
 
   private versions(row: UpdateRow) {
@@ -274,7 +274,7 @@ export class ComfyUpdates extends LitElement {
         <section class="stage"><div class="stack"><div class="cola"><section class="core"><div class="kind"><h3>${tr('coreTitle')}</h3><span>${tr('upCoreKind')}</span></div>
           ${error ? html`<div class="wait-error" role="alert">${error}</div><button type="button" class="bare link" @click=${() => managementOf(this.environmentId).nudge()}>${tr('retry')}</button>`
             : html`<p class="reading" role="status">${tr(this.jobs.some(active) ? 'inventoryAfterUpdate' : 'upReading')}</p>`}</section></div>
-          <div class="colb"><aside class="side">${jobBoard({ ...this.boardActions(), jobs: this.jobs, leaf: 'updates' })}</aside></div></div></section></div>
+          <div class="colb"><aside class="side">${jobBoard({ ...this.boardActions(), jobs: this.jobs })}</aside></div></div></section></div>
       <header class="top"><b>${tr('upTitle')}</b></header>`;
   }
 

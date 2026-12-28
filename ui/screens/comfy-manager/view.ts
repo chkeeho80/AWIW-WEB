@@ -7,7 +7,7 @@ import type { ManagementJob, ManagementNode, ManagementOperation, ManagementPlan
 
 type Leaf = 'updates' | 'custom-nodes';
 const UPDATES = new Set(['core-update', 'nodes-update', 'git-update']);
-const CUSTOM_NODES = new Set(['node-registry-install', 'node-git-install', 'node-local-install', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-dependencies']);
+const CUSTOM_NODES = new Set(['node-registry-install', 'node-version', 'node-git-install', 'node-local-install', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-dependencies']);
 
 /** The screen that owns a recorded management action; unknown kinds stay unclassified (other activity). */
 export function classifyComfyJobWorkspace(job: { kind?: string } | null | undefined) {
@@ -21,25 +21,6 @@ export function classifyComfyJobWorkspace(job: { kind?: string } | null | undefi
 export const active = (job: { status?: string }) => job.status === 'running' || job.status === 'queued';
 
 /* ---------- a node's files and the filters ---------- */
-function comfyNodeFileState(node: ManagementNode) {
-  const changes = Array.isArray(node.changes) ? node.changes : [];
-  const tracked = node.trackedChanges || changes.filter(line => !line.startsWith('?? '));
-  const untracked = node.untrackedChanges || changes.filter(line => line.startsWith('?? '));
-  const modified = node.trackedDirty === true || tracked.length > 0;
-  const evidenceKnown = typeof node.trackedDirty === 'boolean' || Array.isArray(node.trackedChanges);
-  const unclassified = Boolean(node.dirty && !modified && !evidenceKnown && (!changes.length || node.changesTruncated));
-  return { tracked, untracked, modified, unclassified };
-}
-export type Filter = 'all' | 'enabled' | 'disabled' | 'reviewStatus';
-export const FILTERS: readonly Filter[] = ['all', 'enabled', 'disabled', 'reviewStatus'];
-const needsReview = (node: ManagementNode) => { const files = comfyNodeFileState(node); return files.modified || files.unclassified || Boolean(node.linked || node.conflict); };
-function filterComfyPackages(nodes: readonly ManagementNode[], query = '', filter: Filter = 'all') {
-  const needle = query.trim().toLowerCase();
-  return nodes.filter(node => (filter === 'all' || filter === 'enabled' && !node.disabled || filter === 'disabled' && node.disabled || filter === 'reviewStatus' && needsReview(node))
-    && [node.name, node.remote, node.id, node.path].some(value => String(value || '').toLowerCase().includes(needle)));
-}
-export const filterCounts = (nodes: readonly ManagementNode[]) =>
-  Object.fromEntries(FILTERS.map(filter => [filter, filterComfyPackages(nodes, '', filter).length])) as Record<Filter, number>;
 
 /** One field finds what is installed and brings in what is not: an address is Git, a path a folder, anything else a name. */
 export function findKind(value: string): '' | 'git' | 'local' | 'name' {
@@ -49,96 +30,20 @@ export function findKind(value: string): '' | 'git' | 'local' | 'name' {
   if (/^[a-z]:[\\/]|^[\\/~]/i.test(text)) return 'local';
   return 'name';
 }
-/** The wall: a name that matches nothing installed is a Registry search, so the whole wall stays. */
-export function wallNodes(nodes: readonly ManagementNode[], search: string, filter: Filter) {
-  const kind = findKind(search), named = filterComfyPackages(nodes, kind === 'name' ? search : '', filter);
-  return named.length || kind !== 'name' ? named : filterComfyPackages(nodes, '', filter);
-}
 
-export const sourceOf = (node: ManagementNode | null | undefined): 'registry' | 'git' | 'local' =>
-  node?.sourceKind === 'registry' ? 'registry' : node?.sourceKind === 'git' || node?.git ? 'git' : 'local';
-/** The word for where a node came from: Registry, Git, a linked folder or a local folder (a text key unless Registry/Git). */
-export const sourceWord = (node: ManagementNode) =>
-  node.sourceKind === 'registry' ? { text: 'Registry' } : node.linked ? { key: 'nodeLinkedFolder' } : node.git || node.sourceKind === 'git' ? { text: 'Git' } : { key: 'local' };
-export function repository(node: ManagementNode | null | undefined) {
-  try { const url = new URL(node?.remote ?? ''); return url.host + url.pathname.replace(/\.git$/, ''); } catch { return node?.remote || node?.path || ''; }
-}
 /** An http(s) address without credentials, or nothing (never a link to anything else). */
 export function safeLink(value: string | undefined) {
   try { const url = new URL(value ?? ''); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''; } catch { return ''; }
 }
-export const isAwiwPack = (node: ManagementNode) => /^anythingwhatiwant$/i.test(String(node.name || node.id || ''));
-export const includedOf = (node: ManagementNode) => Array.isArray(node.includedNodes) ? node.includedNodes : Array.isArray(node.nodeTypes) ? node.nodeTypes : null;
-export const includedName = (item: string | { display_name?: string; name?: string; comfy_node_name?: string; id?: string }) =>
-  typeof item === 'string' ? item : item.display_name || item.name || item.comfy_node_name || item.id || '';
 /** A version and, when it is a commit, its first 8 characters. */
 export function versionParts(version: string | null | undefined, revision: string | null | undefined) {
   const hash = /^[a-f0-9]{7,64}$/i.test(revision || '') ? String(revision) : '';
   return { version: version || '', hash, short: hash.slice(0, 8) };
 }
-/** The marks after a name (amber ones ask for a look): a name conflict, a linked folder, changed or unclear or extra files. */
-export function nodeFlags(node: ManagementNode) {
-  const files = comfyNodeFileState(node), flags: { label: string; help: string; warning: boolean }[] = [];
-  if (node.conflict) flags.push({ label: 'nodeNameConflict', help: 'conflict', warning: true });
-  if (node.linked) flags.push({ label: 'nodeLinkedFolder', help: 'linked', warning: false });
-  if (files.modified) flags.push({ label: 'nodeModifiedFiles', help: 'nodeModifiedHelp', warning: true });
-  else if (files.unclassified) flags.push({ label: 'nodeFileReview', help: 'nodeFileReviewHelp', warning: true });
-  else if (files.untracked.length) flags.push({ label: 'nodeAdditionalFiles', help: 'nodeAdditionalHelp', warning: false });
-  return flags;
-}
-/** What the opened node says about its source files (a help line, and whether it is a warning). */
-export function sourceHelp(node: ManagementNode) {
-  const files = comfyNodeFileState(node), detached = Boolean(node.git && !node.branch);
-  const help = files.modified ? 'nodeModifiedHelp' : files.unclassified ? 'nodeFileReviewHelp' : files.untracked.length ? 'nodeAdditionalHelp' : '';
-  return { help, detached, warning: files.modified || files.unclassified || detached, show: Boolean(help) || detached, files };
-}
 
 /* ---------- the lens: with many names, the strip swells where the pointer is ---------- */
-/** Row `index` at distance d (page px) from the focus: the shift, scale, opacity and stacking of the old lens. */
-export function lensRow(stripTop: number, focus: number, index: number, zoom = 1) {
-  const A = .95, S = 84, d = (stripTop - focus) / zoom + index * 40 + 20, g = Math.exp(-(d * d) / (2 * S * S));
-  return {
-    transform: `translateY(${(A * S * 1.2533 * Math.tanh(1.2 * d / (S * 1.4142))).toFixed(1)}px) scale(${(1 + A * g).toFixed(3)})`,
-    opacity: (.38 + .62 * Math.exp(-(d * d) / (2 * 260 * 260))).toFixed(2), z: String(Math.round(g * 10)),
-  };
-}
-/** The old wall's fixed per-row seed: a stable pseudo-random number in 0…1 for a row and a channel. */
-export function seed(a: number, b: number) { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }
 
 /* ---------- where a new node would be installed (a preview: the server checks again at review and apply) ---------- */
-function sourceFolderName(source: string, kind: string) {
-  if (kind !== 'git') return String(source || '').trim().replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || '';
-  try {
-    const url = new URL(source.trim());
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['github.com', 'gitlab.com', 'codeberg.org'].includes(url.hostname)) return '';
-    const parts = url.pathname.replace(/\/+$/, '').slice(1).split('/').map(decodeURIComponent);
-    if (parts.length < 2 || url.hostname !== 'gitlab.com' && parts.length !== 2 || parts.includes('-') || parts.some(part => !part || part === '.' || part === '..' || /[\\/\u0000-\u001f]/.test(part))) return '';
-    return parts.at(-1)!.replace(/\.git$/i, '');
-  } catch { return ''; }
-}
-function validNodeFolderName(name: unknown) {
-  return typeof name === 'string' && name.length > 0 && name.length <= 180
-    && /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_. -]*$/u.test(name)
-    && !/^[. ]|[. ]$|[\\/:*?"<>|\u0000-\u001f]/.test(name)
-    && !name.includes('..') && !/\.disabled$/i.test(name)
-    && !/^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\.|$)/i.test(name);
-}
-function inferNodeFolderName(source: string, kind: string) { const name = sourceFolderName(source, kind); return validNodeFolderName(name) ? name : ''; }
-type PreviewInput = { root?: string; customNodesPath?: string; source?: string; kind?: string; name?: string; nodes?: readonly { path?: string; id?: string }[] };
-export function nodeInstallPreview({ root = '', customNodesPath = '', source = '', kind = 'git', name = '', nodes = [] }: PreviewInput = {}) {
-  const separator = /^[a-z]:[\\/]|^\\/i.test(customNodesPath || root) ? '\\' : '/';
-  const join = (base: string, child: string) => base.replace(/[\\/]+$/, '') + separator + child;
-  const base = customNodesPath || (root ? join(root, 'custom_nodes') : '');
-  const inferred = inferNodeFolderName(source, kind), folder = name.trim() || inferred, valid = validNodeFolderName(folder);
-  const path = base && valid ? join(base, folder) : '';
-  const normalize = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), prefix = normalize(base) + '/';
-  const collision = Boolean(path && nodes.some(node => {
-    const existing = normalize(node.path || join(base, node.id || ''));
-    if (!existing.startsWith(prefix)) return false;
-    return existing.slice(prefix.length).replace(/^\.disabled\//, '').replace(/\.disabled$/, '') === folder.toLowerCase();
-  }));
-  return { base, inferred, name: folder, path, valid: Boolean(base && source.trim() && valid && sourceFolderName(source, kind)), collision };
-}
 /** What the typed text puts in the install draft: a github.com/… address gains https://. */
 export const draftSource = (kind: 'git' | 'local', text: string) => kind === 'git' && /^github\.com\//i.test(text) ? 'https://' + text : text;
 
@@ -166,17 +71,6 @@ export function operationNotice(op: ManagementOperation, plan: ManagementPlan | 
 }
 
 /* ---------- plans said in plain words ---------- */
-const planKindOf = (plan: ManagementPlan | null) => plan?.kind || (String(plan?.description || '').match(/^(node-[a-z-]+):/) || [])[1] || '';
-const PLAIN: Record<string, string> = { 'node-disable': 'rvDisable', 'node-enable': 'rvEnable', 'node-remove': 'rvRemove', 'node-restore': 'rvRestore', 'node-dependencies': 'rvDeps' };
-/** A single node switched, moved, restored or given its requirements: the text keys of its title, help and button. */
-export function planTalk(plan: ManagementPlan | null) {
-  const key = PLAIN[planKindOf(plan)];
-  if (!plan || !key) return null;
-  return { key, name: plan.name || plan.nodeName || String(plan.description || '').replace(/^[a-z-]+:\s*/i, '') };
-}
-/** Server notes the plain sentence of the review already says. */
-const SAID = new Set(['This changes the package folder name. Restart ComfyUI to reload its node catalog.', 'The package is moved to a recoverable backup folder. Models and Python packages are preserved.']);
-export const planWarnings = (plan: ManagementPlan) => (plan.warnings || []).filter(value => !(planTalk(plan) && SAID.has(String(value))));
 export const planEvidence = (plan: ManagementPlan) => [...(plan.dependencyFiles || []), ...(plan.targets || []).flatMap(item => (item.dependencyFiles || []).map(file => ({ ...file, path: `${item.name}/${file.path}` })))];
 type VersionRow = {
   installedVersion?: string | null; latestVersion?: string | null; installedRevision?: string | null; latestRevision?: string | null;
@@ -203,8 +97,8 @@ export const availability = (row: UpdateRow | undefined) => row?.availability ||
 /** The server offers this row for review now. */
 export const rowReviewable = (row: UpdateRow | undefined) => Boolean(row) && availability(row) === 'available' && (row!.canReview ?? row!.state === 'available');
 export const rowCategory = (row: UpdateRow) => row.state === 'excluded' ? 'excluded' : row.state === 'failed' ? 'failed' : availability(row);
-const SHORT: Record<string, string> = { not_git: 'reasonLocalSource', git_metadata_invalid: 'reasonCheckoutIncomplete', git_unavailable: 'reasonGitUnavailable', git_inspection_failed: 'reasonCheckoutUnchecked', linked_directory: 'nodeLinkedFolder', detached_head: 'reasonDetachedShort', not_tracking_origin: 'reasonTrackingShort', non_official_core: 'reasonUnofficialShort', diverged: 'reasonDivergedShort', version_unknown: 'reasonVersionUnknownShort', check_failed: 'reasonCheckFailedShort', local_changes: 'nodeModifiedFiles' };
-const LONG: Record<string, string> = { not_git: 'reasonNotGit', git_metadata_invalid: 'reasonGitMetadata', git_unavailable: 'reasonGitUnavailable', git_inspection_failed: 'reasonGitInspection', linked_directory: 'reasonLinked', detached_head: 'reasonDetached', not_tracking_origin: 'reasonUpstream', non_official_core: 'reasonUnofficial', diverged: 'reasonDiverged', version_unknown: 'reasonUnknown', check_failed: 'reasonCheckFailed' };
+const SHORT: Record<string, string> = { registry_version: 'reasonRegistryVersion', not_git: 'reasonLocalSource', git_metadata_invalid: 'reasonCheckoutIncomplete', git_unavailable: 'reasonGitUnavailable', git_inspection_failed: 'reasonCheckoutUnchecked', linked_directory: 'nodeLinkedFolder', detached_head: 'reasonDetachedShort', not_tracking_origin: 'reasonTrackingShort', non_official_core: 'reasonUnofficialShort', diverged: 'reasonDivergedShort', version_unknown: 'reasonVersionUnknownShort', check_failed: 'reasonCheckFailedShort', local_changes: 'nodeModifiedFiles' };
+const LONG: Record<string, string> = { registry_version: 'reasonRegistryVersion', not_git: 'reasonNotGit', git_metadata_invalid: 'reasonGitMetadata', git_unavailable: 'reasonGitUnavailable', git_inspection_failed: 'reasonGitInspection', linked_directory: 'reasonLinked', detached_head: 'reasonDetached', not_tracking_origin: 'reasonUpstream', non_official_core: 'reasonUnofficial', diverged: 'reasonDiverged', version_unknown: 'reasonUnknown', check_failed: 'reasonCheckFailed' };
 const STEPS: Record<string, string> = { metadata: 'gitStepMetadata', 'repository-root': 'gitStepRoot', head: 'gitStepHead', branch: 'gitStepBranch', 'source-changes': 'gitStepChanges', origin: 'gitStepOrigin' };
 type Said = { key?: string; text?: string }[];
 /** Why a row is (not) offered, as text keys and raw text in order (old comfy-manager.js updateReason); compact: one short key. */
@@ -325,26 +219,9 @@ export function elapsed(job: ManagementJob | undefined, now: number) {
   const seconds = Math.max(0, Math.floor((now - started) / 1000)), pad = (n: number) => String(n).padStart(2, '0');
   return seconds >= 3600 ? `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}` : `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
 }
-/** Removed nodes still in the recovery folder: not put back and not deleted for good. */
-export function recoverableRemovals(jobs: readonly ManagementJob[] = []) {
-  const restored = new Set(jobs.filter(job => job.kind === 'node-restore' && job.status === 'complete').map(job => job.target));
-  return jobs.filter(job => job.kind === 'node-remove' && job.status === 'complete' && job.backup && !job.purgedAt && !restored.has(job.backup));
-}
-/** The jobs that touched one node (its history in the opened node), newest first, six at most. */
-export const nodeHistory = (jobs: readonly ManagementJob[], node: ManagementNode) =>
-  jobs.filter(job => job.target === node.path || job.name === node.name || job.nodeNames?.includes(node.name)).slice(-6).reverse();
 
 /* ---------- Registry and source receipts ---------- */
-export function registryPublisher(node: RegistryNode) {
-  const publisher = node.publisher;
-  if (typeof publisher === 'string') return publisher;
-  return publisher?.name && publisher?.id && publisher.name !== publisher.id ? `${publisher.name} (${publisher.id})` : publisher?.id || publisher?.name || '';
-}
-export function registryRepository(node: RegistryNode) {
-  try { const url = new URL(node.repository ?? ''); return url.host + url.pathname.replace(/\.git\/?$/, '').replace(/\/$/, ''); } catch { return node.repository || ''; }
-}
-export const registryResults = (reply: RegistryNode[] | { nodes?: RegistryNode[]; items?: RegistryNode[] }) => (Array.isArray(reply) ? reply : reply.nodes || reply.items || []).slice(0, 30);
-export const usableVersion = (version: { status?: string; deprecated?: boolean } | undefined) => version?.status === 'NodeVersionStatusActive' && !version.deprecated;
+export const registryResults = (reply: RegistryNode[] | { nodes?: RegistryNode[]; items?: RegistryNode[] }) => (Array.isArray(reply) ? reply : reply.nodes || reply.items || []);
 /** A receipt for exactly this node, read-only and complete in shape; anything else is refused. */
 export const receiptValid = (data: SourceReceipt | null | undefined, nodeId: string): data is SourceReceipt => Boolean(data && data.nodeId === nodeId && data.readOnly === true
   && Array.isArray(data.trackedChanges) && Array.isArray(data.untrackedChanges) && typeof data.patch === 'string' && typeof data.patchComplete === 'boolean' && Array.isArray(data.blockers));

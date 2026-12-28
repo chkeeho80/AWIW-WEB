@@ -97,7 +97,9 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   const plans = new Map(), children = new Map(), tasks = new Set(), locks = new Set(), inspections = new Set();
   const activeCalls = new Set();
   let closed = false, closing = null;
-  const persist = () => stateStore.save({ jobs: jobs.slice(-100), sessions: sessions.slice(-30), commands, updateChecks: updateChecks.slice(-30) });
+  // A removed pack can only be put back from its record: it is kept however many changes come after.
+  const keptJobs = () => jobs.filter((job, at) => at >= jobs.length - 100 || job.kind === 'node-remove' && job.backup && !job.purgedAt);
+  const persist = () => stateStore.save({ jobs: keptJobs(), sessions: sessions.slice(-30), commands, updateChecks: updateChecks.slice(-30) });
   function trackTask(task, environmentId) {
     tasks.add(task);
     void task.finally(() => tasks.delete(task)).catch(error => log(environmentId, 'error', `Could not save the environment action: ${error.message}`));
@@ -131,8 +133,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   const runCommand = (job, executable, args, cwd, options) => commandRunner(job, executable, args, cwd, { ...options, append, children, terminate: terminateOwned });
   const operations = createOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, fetchImpl, runCommand, append, persist, recoveryBaseFor, initialChecks: updateChecks });
   const targetInfo = env => operations.inventory(env);
-  const extended = kind => ['core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(kind);
-  const updatePreview = kind => ['core-update', 'nodes-update', 'git-update'].includes(kind);
+  const extended = kind => ['core-update', 'nodes-update', 'git-update', 'node-registry-install', 'node-version'].includes(kind);
+  const updatePreview = kind => ['core-update', 'nodes-update', 'git-update', 'node-version'].includes(kind);
   const runtimeActive = runtime => runtime.owned || ['starting', 'starting-slow', 'running', 'stopping'].includes(runtime.state);
   function operation(env, { ignoreInspection = false, externalListening = false } = {}) {
     const activity = getEnvironmentActivity?.(env.id) || {};
@@ -180,7 +182,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     try { if (validate) await validate(); return await prepareReview(env, body); } finally { inspections.delete(env.id); }
   }
   async function prepareReview(env, body) {
-    const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'nodes-update', 'node-registry-install'];
+    const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'nodes-update', 'node-registry-install', 'node-version'];
     if (kind === 'install') throw fail(410, 'Use the official installation guide in Launcher, then register the existing installation.');
     if (!allowed.includes(kind)) throw fail(400, 'Unknown management action.');
     const plan = { id: randomUUID(), environmentId: env.id, kind, createdAt: new Date().toISOString(), expiresAt: Date.now() + 10 * 60_000, commands: [], warnings: [], environmentSnapshot: JSON.stringify([env.root, env.python, env.url]) };
@@ -279,7 +281,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     if (plan.installBase) await verifyInstallBase(plan);
     if (plan.destination && await exists(plan.destination)) throw fail(409, 'The destination now exists. Review again.');
     await assertReviewedEnvironment();
-    job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands,
+    job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install', 'node-version'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands,
       ...(managedRunId ? { stage: 'stopping-runtime', canCancel: false, runtimeStop: { runId: managedRunId, status: 'requested', automaticRestart: false } } : {}),
       ...(plan.maintenance ? { maintenance: structuredClone(plan.maintenance) } : {}) }; jobs.push(job); await persist();
     if (!managedRunId) plans.delete(id);
@@ -338,7 +340,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
           const now = await repoInfo(plan.target); if (now.dirty || now.head !== plan.head || now.branch !== plan.branch) throw fail(409, 'The repository changed after review.');
           job.backup = `awiw-backup/${plan.id}`; await git(plan.target, ['branch', job.backup, plan.head]); await git(plan.target, ['merge', '--ff-only', plan.commit]); if (await git(plan.target, ['rev-parse', 'HEAD']) !== plan.commit) throw fail(409, 'Updated revision could not be verified.'); append(job, `Updated ${plan.head}\nto ${plan.commit}\nRecovery branch: ${job.backup}\n`);
         }
-        if (plan.targets || plan.kind === 'git-update') await renewCheck(env);
+        if (plan.targets || ['git-update', 'node-version', 'node-registry-install'].includes(plan.kind)) await renewCheck(env);
         job.status = 'complete'; job.finishedAt = new Date().toISOString(); log(env.id, 'management', `${plan.description}: complete.`);
       } catch (error) {
         const terminalStatus = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; append(job, `\nERROR: ${error.message}\n`);
@@ -456,6 +458,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     applyAction: environmentOperation((env, body) => apply(env, body.planId, { stopRuntime: body.stopRuntime, expectedReviewDigest: body.expectedReviewDigest })),
     runDiagnostic: environmentOperation(diagnostic),
     cancelJob: environmentOperation(cancelJob),
+    getPackVersions: environmentOperation((env, body) => operations.versions(env, body.name)),
+    findNodeOwner: environmentOperation((env, body) => operations.ownerOf(body.type)),
     searchRegistry: environmentOperation((env, body) => operations.search(body.query)),
     getRegistryPackage: environmentOperation((env, body) => operations.registry(body.packageId, body.version)),
     getRecoveryBackups: environmentOperation(env => recoveryBackups.list(env)),
@@ -494,5 +498,5 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     if (!closing) { closed = true; closing = shutdown(); }
     return closing;
   }
-  return { handle, operations: management, diagnosticOperations, hasActiveAction: id => locks.has(id) || inspections.has(id), jobs: () => jobs.slice(-100).map(publicJob), close };
+  return { handle, operations: management, diagnosticOperations, hasActiveAction: id => locks.has(id) || inspections.has(id), jobs: () => jobs.slice(-100).map(publicJob), changes: id => keptJobs().filter(job => job.environmentId === id).map(job => { const { output: _output, ...rest } = job; return structuredClone(rest); }), close };
 }
