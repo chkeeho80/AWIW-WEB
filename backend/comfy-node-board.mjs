@@ -127,6 +127,8 @@ export function createComfyNodeBoard({ dir, management, runtime, request, getWor
     partsAsked.set(node.path, { mark, value }); return value;
   }
 
+  const failedOf = result => ({ type: result.type, pack: result.pack, text: result.text, at: result.at, retry: Boolean(result.prompt) });
+
   async function read(env) {
     if (!env.root) return { packs: [], flows: [], overlaps: [], removed: [], state: 'none' };
     const data = await management.getInventory(env.id, { includeCompletedOutput: false }), changes = getChanges(env.id), kept = await store(env.id), start = await lastStart(env.id);
@@ -151,15 +153,10 @@ export function createComfyNodeBoard({ dir, management, runtime, request, getWor
         else if (core.size && !core.has(node.type) && !ownByScreen(node.type)) missing.set(node.type, node.hint || missing.get(node.type) || null);
       }
       return { id: flow.id, name: flow.name, at: flow.at, nodes: flow.sketch.nodes.filter(node => node.w).slice(0, 160).map(node => [node.x, node.y, node.w, node.h, owner(node.type) || '']),
-        missing: [...missing].map(([type, hint]) => ({ type, hint })), ...(result && !result.ok ? { failed: { type: result.type, pack: result.pack, text: result.text, at: result.at, retry: Boolean(result.prompt) } } : {}) };
+        missing: [...missing].map(([type, hint]) => ({ type, hint })), ...(result && !result.ok ? { failed: failedOf(result) } : {}) };
     });
-    // AWIW's own work counts like a workflow: a pack it runs on is never one nobody uses.
-    const run = new Set(); for (const job of getJobs().filter(job => job.environmentId === env.id && job.prompt).slice(-500)) for (const node of Object.values(job.prompt)) if (node?.class_type) run.add(node.class_type);
-    const own = new Map();
-    for (const node of mine) { const pack = packKey(node.name); if (!FEATURES[pack]) continue;
-      const types = (kept.packs[pack] || []).map(item => item.type), known = types.filter(type => run.has(type) || type === UPSCALE);
-      for (const type of known.length ? known : types.slice(0, 1)) { const id = 'awiw:' + featureOf(pack, type), result = kept.results[id]; use(pack, type, id); own.set(id, { id, feature: id.slice(5), nodes: [], missing: [], ...(result && !result.ok ? { failed: { type: result.type, pack: result.pack, text: result.text, at: result.at, retry: Boolean(result.prompt) } } : {}) }); } }
-    const all = [...drawnFlows, ...own.values()], doubled = [];
+    // What AWIW makes with a pack is no workflow of the person; only when it stopped at a pack is it told, as a fault of that pack.
+    const failing = [...drawnFlows, ...Object.entries(kept.results).filter(([id, result]) => id.startsWith('awiw:') && !result.ok).map(([id, result]) => ({ id, failed: failedOf(result) }))], doubled = [];
 
     const packs = await Promise.all(mine.map(async node => {
       const pack = packKey(node.name), used = uses.get(pack) || new Map(), row = data.check?.rows?.find(row => row.id === node.id), failure = start?.failed[pack] || start?.failed[node.name];
@@ -167,12 +164,12 @@ export function createComfyNodeBoard({ dir, management, runtime, request, getWor
       const changedAfter = start && jobs.some(job => job.finishedAt > start.run.startedAt);
       const state = node.disabled ? 'off' : failure && !changedAfter ? 'broken' : changedAfter || start?.ended && !start.seen.includes(node.name) && !kept.packs[pack] ? 'new' : 'on';
       const nodes = [...kept.packs[pack] || [], ...[...used.keys()].filter(type => !at.has(type)).map(type => ({ type, title: type, need: [], in: [], out: [], screen: true }))];
-      const back = undoOf(node, jobs), stop = all.find(flow => flow.failed?.pack === pack);
+      const back = undoOf(node, jobs), stop = failing.find(flow => flow.failed?.pack === pack);
       return { id: node.id, key: pack, name: node.project?.title || node.name, folder: node.name, about: node.project?.description || '', maker: node.project?.maker || '', version: node.version || node.head?.slice(0, 8) || '', head: node.head || '', at: node.committedAt || null,
         repository: node.remote || node.project?.repository || '', source: node.linked ? 'linked' : node.sourceKind, registryId: node.registryId || node.project?.id || '', path: node.path, state, own: FEATURES[pack] || null, conflict: node.conflict, changed: Boolean(node.dirty), can: node.capabilities,
         nodes: nodes.map(({ need, ...item }) => ({ ...item, flows: [...used.get(item.type) || []] })),
         ...(state === 'broken' ? { failure: { ...failure, parts: node.linked ? [] : await lacking(env, node).catch(() => null) } } : {}),
-        ...(stop && state !== 'off' ? { stop: { flow: stop.id, type: stop.failed.type, text: stop.failed.text, since: back && back.at <= new Date(stop.failed.at).toISOString() && (!kept.results[stop.id].before || new Date(kept.results[stop.id].before).toISOString() <= back.at) ? back.at : null } } : {}),
+        ...(stop && state !== 'off' ? { stop: { flow: stop.id, type: stop.failed.type, text: stop.failed.text, retry: stop.failed.retry, since: back && back.at <= new Date(stop.failed.at).toISOString() && (!kept.results[stop.id].before || new Date(kept.results[stop.id].before).toISOString() <= back.at) ? back.at : null } } : {}),
         ...(row?.availability === 'available' && (row.via === 'registry' || row.canReview) ? { update: { version: row.latestVersion || row.latest || '', revision: row.commit || '', at: row.latestAt || null, notes: row.notes || '' } } : {}),
         ...(back ? { back } : {}) };
     }));
@@ -180,7 +177,7 @@ export function createComfyNodeBoard({ dir, management, runtime, request, getWor
     const usedType = (pack, type) => uses.get(pack)?.get(type)?.size || 0;
     doubled.sort((a, b) => Math.max(...b.nodes.map(node => usedType(node.pack, node.type))) - Math.max(...a.nodes.map(node => usedType(node.pack, node.type))) || b.nodes.length - a.nodes.length);
     if (kept.found && kept.found.pack && packs.find(pack => pack.key === kept.found.pack)?.state === 'off') kept.found = null;
-    return { packs, flows: all, overlaps: doubled, found: kept.found, checkedAt: data.check?.checkedAt || null, listedAt: kept.at || null, state: data.runtime?.state || 'stopped', owned: Boolean(data.runtime?.owned),
+    return { packs, flows: drawnFlows, overlaps: doubled, found: kept.found, checkedAt: data.check?.checkedAt || null, listedAt: kept.at || null, state: data.runtime?.state || 'stopped', owned: Boolean(data.runtime?.owned),
       crash: start && !start.run.readyAt && start.run.state === 'failed' ? { ...start.crash || { text: start.run.error || '', pack: null }, at: start.run.finishedAt } : null,
       removed: removalsOf(changes) };
   }

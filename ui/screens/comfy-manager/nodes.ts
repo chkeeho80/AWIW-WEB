@@ -16,8 +16,8 @@ import { handWorkflow } from '../comfy-workspace/handoff.ts';
 import { nodeBoardStyles, openStyles } from './board-styles.ts';
 import { say } from './board-text.ts';
 import {
-  ago, CORE, type Drawing, drawingOf, EDGE, findMine, findNew, fitDrawing, flowName, HEAD, inOverlap, jo, type Layout, LEFT, needOf, placeBoard, type PlacedFlow, type PlacedPack, registryQuery, ROW, type Say,
-  sentences, shortName, socket, tint, workflowInPng,
+  ago, CORE, type Drawing, drawingOf, EDGE, findMine, findNew, fitDrawing, flowName, HEAD, inOverlap, isUsed, jo, type Layout, LEFT, needOf, placeBoard, type PlacedFlow, type PlacedPack, registryQuery, ROW, type Say,
+  sentences, shortName, socket, tint, usedFlows, workflowInPng,
 } from './board-view.ts';
 import { openedPack, sameNodes, type Doing } from './pack-open.ts';
 import { findKind, draftSource, receiptValid, registryResults, safeLink } from './view.ts';
@@ -134,13 +134,13 @@ export class ComfyNodes extends LitElement {
   }
   /** Turning off or taking out what is in use asks once more on the same button. */
   private certain(action: 'off' | 'remove', pack: BoardPack) {
-    const key = `${action}:${pack.id}`, flow = pack.nodes.find(node => node.flows.length)?.flows[0];
-    if (!flow || this.sure === key || needOf(pack, this.data!, Date.now()) === 'found') return true;
+    const key = `${action}:${pack.id}`;
+    if (!isUsed(pack) || this.sure === key || needOf(pack, this.data!, Date.now()) === 'found') return true;
     this.sure = key; return false;
   }
   private sureWords(action: 'off' | 'remove', pack: BoardPack) {
     if (this.sure !== `${action}:${pack.id}`) return say(`do.${action}`);
-    const name = flowName(this.data?.flows.find(item => item.id === pack.nodes.find(node => node.flows.length)?.flows[0]), this.feature), end = action === 'off' ? 'Off' : 'Remove';
+    const end = action === 'off' ? 'Off' : 'Remove', name = pack.own ? this.feature(pack.own) : flowName(this.data, usedFlows(pack)[0], this.feature);
     return say((pack.own ? 'own' : 'used') + end, { feature: name, flow: name, i: jo(name, '이', '가') });
   }
   private feature = (id: string) => say(`feature.${id}`);
@@ -166,7 +166,7 @@ export class ComfyNodes extends LitElement {
     own: () => { this.packOpen = true; },
     label: (action, pack) => action === 'off' || action === 'remove' ? this.sureWords(action, pack) : say(`do.${action}`),
     step: id => this.step(id), held: () => this.held, close: () => this.shut(),
-    flow: id => flowName(this.data?.flows.find(item => item.id === id), this.feature),
+    flow: id => flowName(this.data, id, this.feature),
   };
   private async askVersions(board: NodeBoard) {
     if (this.asked || !board.packs.length || board.state === 'none') return;
@@ -273,7 +273,7 @@ export class ComfyNodes extends LitElement {
       : need === 'stop' ? say(pack.stop?.since ? 'stopSince' : 'stop', { flow, i: jo(`‘${flow}’`, '이', '가') }) : need === 'found' ? say('caught') : need === 'back' ? say('updated') : pack.update?.version ? say('newVersion', { version: pack.update.version }) : say('newer');
     const way = need === 'broken' ? parts ? 'parts' : pack.update ? 'update' : pack.back ? 'back' : 'off' : need === 'stop' ? pack.stop?.since && pack.back ? 'back' : 'hunt' : need === 'found' ? 'off' : need === 'back' ? 'undo' : 'update';
     const press = () => way === 'hunt' ? this.saying('hunt', pack.stop?.flow) : this.do.act(way === 'undo' ? 'back' : way, pack);
-    const label = way === 'off' ? this.sureWords('off', pack) : say(`do.${way}`), retry = way !== 'hunt' || this.data?.flows.find(item => item.id === pack.stop?.flow)?.failed?.retry;
+    const label = way === 'off' ? this.sureWords('off', pack) : say(`do.${way}`), retry = way !== 'hunt' || pack.stop?.retry;
     return html`<div class="foot"><span class=${need === 'update' || need === 'back' ? 'was' : ''} title=${failure?.trace || pack.stop?.text || pack.update?.notes || ''}>${words}</span>
       ${retry ? html`<button type="button" class="bare b ${step ? 'step' : need === 'back' ? '' : 'lead'}" ?disabled=${this.held && !step} @click=${press}>${step || label}</button>` : nothing}</div>`;
   }
@@ -288,8 +288,8 @@ export class ComfyNodes extends LitElement {
     return html`<article class="g ${bad ? 'bad' : ''} ${pack.state === 'off' ? 'off' : ''} ${this.dimmed(place.key, layout) ? 'dim' : ''}" data-key=${place.key} style=${`width:${place.w}px;height:${place.h}px;--t:var(${tint(pack)})`}
         @pointerenter=${() => { this.hover = place.key; }} @pointerleave=${() => { this.hover = ''; }}>
       <h3><button type="button" class="bare" @click=${(event: Event) => this.open(pack.id, event)}>${shortName(pack)}</button></h3><span class="no">${pack.nodes.length || ''}</span>
-      ${place.rows.map((node, at) => html`<div class="p ${node.flows.length ? '' : 'idle'} ${inOverlap(overlap, pack.key, node.type) ? 'twin' : ''}" style=${`top:${HEAD + at * ROW}px`}><span>${node.title}</span>${this.dots(node.in, node.out)}</div>`)}
-      ${place.rest ? html`<div class="rest" style=${`top:${HEAD + place.rows.length * ROW + 2}px`}>${say(place.rows.length ? 'andMore' : 'andMoreAll', { count: place.rest })}</div>` : nothing}
+      ${place.rows.map((node, at) => html`<div class="p ${node.flows.length || place.plain ? '' : 'idle'} ${inOverlap(overlap, pack.key, node.type) ? 'twin' : ''}" style=${`top:${HEAD + at * ROW}px`}><span>${node.title}</span>${this.dots(node.in, node.out)}</div>`)}
+      ${place.rest ? html`<div class="rest" style=${`top:${HEAD + place.rows.length * ROW + 2}px`}>${say('andMore', { count: place.rest })}</div>` : nothing}
       ${place.foot ? this.foot(place) : nothing}</article>`;
   }
   /** A workflow as a small drawing of its own nodes, each in the colour of its pack. */
@@ -300,9 +300,9 @@ export class ComfyNodes extends LitElement {
     return html`<svg viewBox=${`${x} ${y} ${w} ${h}`} aria-hidden="true">${nodes.map(node => svgRect(node, tints.get(node[4])))}</svg>`;
   }
   private flow(place: PlacedFlow, layout: Layout) {
-    const { flow } = place, name = flowName(flow, this.feature), why = flow.failed?.text || flow.missing.map(item => item.type).join(', ');
+    const { flow } = place, name = flow.name, why = flow.failed?.text || flow.missing.map(item => item.type).join(', ');
     return html`<div class="w ${place.small ? 'small' : ''} ${place.cut ? 'cut' : ''} ${this.dimmed(place.key, layout) ? 'dim' : ''}" data-key=${place.key} style=${`width:${place.w}px;height:${place.h}px`} title=${why || name}
-      @pointerenter=${() => { this.hover = place.key; }} @pointerleave=${() => { this.hover = ''; }}><b>${name}</b><div class="map">${flow.feature ? html`<em data-feature=${flow.feature}></em>` : this.map(place)}</div><i></i></div>`;
+      @pointerenter=${() => { this.hover = place.key; }} @pointerleave=${() => { this.hover = ''; }}><b>${name}</b><div class="map">${this.map(place)}</div><i></i></div>`;
   }
   private packsBoard(data: NodeBoard, layout: Layout) {
     const off = say('do.off');
@@ -418,7 +418,7 @@ export class ComfyNodes extends LitElement {
       ${query ? html`<div class="list" ?inert=${away}>${this.list(data)}</div>` : nothing}
       ${dropped || query || data.state === 'none' ? nothing : html`<p class="drop" style=${`top:${zero ? h * .3 + 68 : h - 53}px`}>${say('drop')}<label>${say('pick')}<input type="file" accept=".json,.png,application/json,image/png" @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; if (file) void this.take(file); }}></label></p>`}
       ${away ? html`<button type="button" class="bare veil" aria-label=${say('close')} @click=${() => this.shut()}></button>` : nothing}
-      ${pack ? openedPack(pack, { width: w, height: h, from: this.from, versions: this.versions, now }, this.do) : nothing}
+      ${pack ? openedPack(pack, { width: w, height: h, from: this.from, versions: this.versions, now, workflows: data.flows.length > 0 }, this.do) : nothing}
       ${twin ? sameNodes(twin, data, this.twin! + 1 < data.overlaps.length || this.twin! > 0, () => { this.twin = (this.twin! + 1) % data.overlaps.length; }, this.do) : nothing}
       ${this.failure ? html`<p class="wrong" role="alert"><button type="button" class="bare" @click=${() => { this.failure = ''; }}>${this.failure}</button></p>` : nothing}
       ${this.source ? this.sourceWindow(this.source, data) : nothing}

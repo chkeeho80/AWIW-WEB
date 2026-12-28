@@ -24,11 +24,12 @@ export function needOf(pack: BoardPack, board: Pick<NodeBoard, 'found'>, now: nu
   if (pack.update) return 'update';
   return pack.back?.at && now - Date.parse(pack.back.at) < DAY ? 'back' : '';
 }
-export const isUsed = (pack: BoardPack) => pack.nodes.some(node => node.flows.length > 0);
+/** In use: by a workflow, or because AWIW itself makes something with it. */
+export const isUsed = (pack: BoardPack) => Boolean(pack.own) || pack.nodes.some(node => node.flows.length > 0);
 export const usedFlows = (pack: BoardPack) => [...new Set(pack.nodes.flatMap(node => node.flows))];
 export const nodesInOrder = (nodes: readonly BoardNode[]) => [...nodes].sort((a, b) => Number(b.flows.length > 0) - Number(a.flows.length > 0));
 
-export type PlacedPack = { key: string; pack: BoardPack; need: Need; x: number; y: number; w: number; h: number; rows: BoardNode[]; rest: number; foot: boolean };
+export type PlacedPack = { key: string; pack: BoardPack; need: Need; x: number; y: number; w: number; h: number; rows: BoardNode[]; rest: number; foot: boolean; plain: boolean };
 export type PlacedFlow = { key: string; flow: BoardFlow; small: boolean; cut: boolean; x: number; y: number; w: number; h: number };
 type PlacedPill = { key: string; pack: BoardPack; x: number; y: number; w: number };
 type Wire = { from: string; to: string; at: number; type: string; cut: boolean; off: boolean };
@@ -39,16 +40,18 @@ const RANK: Need[] = ['broken', 'found', 'stop', 'update', 'back'];
 /** Where everything stands on a board `width` wide with `room` high to fill: packs in columns, workflows at the right, the packs nobody uses below. */
 export function placeBoard(board: NodeBoard, { width, room, now, measure, search = false }: { width: number; room: number; now: number; measure(text: string): number; search?: boolean }): Layout {
   const need = new Map(board.packs.map(pack => [pack, needOf(pack, board, now)])), many = board.packs.length > 6;
-  const main = board.packs.filter(pack => isUsed(pack) || need.get(pack)), idlePacks = board.packs.filter(pack => !main.includes(pack));
+  const drawn = board.flows.some(flow => flow.failed || flow.missing.length) || board.packs.some(pack => usedFlows(pack).length);
+  // Without a workflow that uses one, no pack is told apart from the others: all of them are cards, over the whole width.
+  const main = board.packs.filter(pack => !drawn || isUsed(pack) || need.get(pack)), idlePacks = board.packs.filter(pack => !main.includes(pack));
   if (many && !search) main.sort((a, b) => ((RANK.indexOf(need.get(a)!) + 1) || 9) - ((RANK.indexOf(need.get(b)!) + 1) || 9));
   const using = new Set(main.flatMap(usedFlows)), shown = board.flows.filter(flow => using.has(flow.id) || flow.failed || flow.missing.length);
-  const wide = many ? 270 : 290, gap = 16, cols = Math.max(1, many ? Math.min(4, Math.floor((width - 520) / 290)) : Math.min(3, main.length));
-  const span = width - LEFT - EDGE - (shown.length ? wide + (many ? 90 : 130) : 0), w = Math.min(many ? 400 : 390, (span - (cols - 1) * gap) / cols), least = many ? 0 : main.length < 3 ? 9 : 5;
+  const wide = many ? 270 : 290, gap = 16, cols = Math.max(1, many ? Math.min(4, Math.floor((width - 520) / 290)) : Math.min(drawn ? 3 : 4, main.length));
+  const span = width - LEFT - EDGE - (shown.length ? wide + (many ? 90 : 130) : 0), w = Math.min(!drawn ? 440 : many ? 400 : 390, (span - (cols - 1) * gap) / cols), least = many ? 0 : main.length < 3 || !drawn ? 9 : 5;
   const heights = Array<number>(cols).fill(0), wires: Wire[] = [];
   const packs = main.map((pack, index): PlacedPack => {
-    const list = nodesInOrder(pack.nodes), used = list.filter(node => node.flows.length).length, shown = Math.max(used, Math.min(least, list.length)), rows = list.slice(0, least && list.length - shown === 1 ? list.length : shown), rest = least || !rows.length ? pack.nodes.length - rows.length : 0;
-    const foot = Boolean(need.get(pack)), h = HEAD + rows.length * ROW + (rest ? 30 : 4) + (foot ? 54 : 6), column = many ? heights.indexOf(Math.min(...heights)) : index % cols;
-    const place = { key: 'p:' + pack.key, pack, need: need.get(pack)!, x: LEFT + column * (w + gap), y: heights[column], w, h, rows, rest, foot };
+    const list = nodesInOrder(pack.nodes), used = list.filter(node => node.flows.length).length, shown = Math.max(used, Math.min(least, list.length)), rows = list.slice(0, least && list.length - shown === 1 ? list.length : shown), rest = least ? pack.nodes.length - rows.length : 0;
+    const foot = Boolean(need.get(pack)), h = HEAD + rows.length * ROW + (rest ? 30 : 4) + (foot ? 54 : 6), column = many || !drawn ? heights.indexOf(Math.min(...heights)) : index % cols;
+    const place = { key: 'p:' + pack.key, pack, need: need.get(pack)!, x: LEFT + column * (w + gap), y: heights[column], w, h, rows, rest, foot, plain: !used };
     heights[column] += h + gap;
     const cut = ['broken', 'stop', 'found'].includes(place.need);
     rows.forEach((node, at) => { for (const flow of node.flows) wires.push({ from: place.key, to: 'f:' + flow, at: HEAD + at * ROW + 15.5, type: node.out[0] || node.in[0] || '', cut, off: pack.state === 'off' }); });
@@ -77,11 +80,12 @@ export function jo(word: string, closed: string, open: string) {
 type Counted = (count: number) => string;
 const nameAll = (packs: readonly { name: string }[], counted: Counted) => packs.length === 1 ? shortName(packs[0]) : counted(packs.length);
 const WEEK = 7 * DAY;
-export function flowName(flow: BoardFlow | undefined, feature: (id: string) => string) { return flow ? flow.name || feature(flow.feature ?? '') : ''; }
+/** The name of a workflow, or of what AWIW was making where a pack stopped it. */
+export function flowName(board: NodeBoard | null, id: string | null | undefined, feature: (id: string) => string) { return id?.startsWith('awiw:') ? feature(id.slice(5)) : board?.flows.find(item => item.id === id)?.name ?? ''; }
 
 /** At most two lines: what is wrong first, then what is new and what is there twice. */
 export function sentences(board: NodeBoard, care: NodeCare | null, { now, counted, feature, korean }: { now: number; counted: Counted; feature(id: string): string; korean: boolean }): Say[][] {
-  const flow = (id: string | null | undefined) => flowName(board.flows.find(item => item.id === id), feature);
+  const flow = (id: string | null | undefined) => flowName(board, id, feature);
   if (care && !care.finishedAt && care.action === 'search') {
     return [[{ tone: 'bad', key: care.flow ? 'huntFlow' : 'huntStart', values: { flow: flow(care.flow), eul: jo(`‘${flow(care.flow)}’`, '을', '를') } }], [{ tone: '', key: care.stopping ? 'huntEnding' : (care.round ?? 0) < 2 ? 'huntFirst' : 'huntLeft', values: { count: care.left?.length ?? 0 }, ...(care.stopping ? {} : { act: { key: 'huntStop', does: 'stop' } }) }]];
   }
@@ -105,7 +109,7 @@ export function sentences(board: NodeBoard, care: NodeCare | null, { now, counte
   if (broken.length) first.push(words('broken', broken, 'bad'));
   if (since.length) first.push(words('stopsSince', since, 'bad'));
   // A workflow that stopped lately, and not at a pack that was just changed: nobody knows yet what does it.
-  const puzzle = found ? undefined : board.flows.filter(item => item.failed && !item.feature && now - item.failed.at < WEEK && !since.some(pack => pack.stop?.flow === item.id)).sort((a, b) => b.failed!.at - a.failed!.at)[0];
+  const puzzle = found ? undefined : board.flows.filter(item => item.failed && now - item.failed.at < WEEK && !since.some(pack => pack.stop?.flow === item.id)).sort((a, b) => b.failed!.at - a.failed!.at)[0];
   if (puzzle) first.push({ tone: 'bad', key: 'puzzle', values: { flow: puzzle.name ?? '', i: jo(`‘${puzzle.name}’`, '이', '가') }, ...(puzzle.failed!.retry ? { act: { key: 'hunt', does: 'hunt', lead: true, arg: puzzle.id } } : {}) });
   const updates = of('update'), twin = board.overlaps[0];
   if (updates.length) { const say = words('updates', updates, 'new'); second.push(updates.length > 1 ? { ...say, act: { key: 'updateAll', values: say.values, does: 'updateAll' } } : say); }

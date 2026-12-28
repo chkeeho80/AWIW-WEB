@@ -224,9 +224,9 @@ export type BoardPack = {
   source: string; registryId: string; path: string; state: 'on' | 'off' | 'broken' | 'new'; own: string | null; conflict?: boolean; changed: boolean;
   can: { canEnable?: boolean; canDisable?: boolean; canRemove?: boolean; canUpdate?: boolean; canChooseVersion?: boolean } | undefined; nodes: BoardNode[];
   failure?: { kind: string; part?: string; text: string; trace?: string; parts: string[] | null };
-  stop?: { flow: string; type: string; text: string; since: string | null }; update?: NodeVersion & { notes: string }; back?: NodeVersion;
+  stop?: { flow: string; type: string; text: string; retry: boolean; since: string | null }; update?: NodeVersion & { notes: string }; back?: NodeVersion;
 };
-export type BoardFlow = { id: string; name?: string; feature?: string; at?: string; nodes: [number, number, number, number, string][]; missing: { type: string; hint: string | null }[];
+export type BoardFlow = { id: string; name: string; at?: string; nodes: [number, number, number, number, string][]; missing: { type: string; hint: string | null }[];
   failed?: { type: string; pack: string | null; text: string; at: number; retry: boolean } };
 export type BoardOverlap = { id: string; words: string[]; nodes: { pack: string; type: string }[] };
 export type NodeBoard = {

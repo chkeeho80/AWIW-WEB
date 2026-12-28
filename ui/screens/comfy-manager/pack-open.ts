@@ -16,10 +16,10 @@ const kid = (node: BoardNode, delay = 0) => html`<div class="kid ${node.flows.le
   ${node.screen ? html`<div class="row">${say('screenNode')}</div>` : Array.from({ length: Math.max(1, node.in.length, node.out.length) }, (_, row) => html`<div class="row">${node.in[row] ? html`<i class="l" style=${`--c:var(${socket(node.in[row])})`}></i>${node.in[row]}` : ' '}
     ${node.out[row] ? html`<span>${node.out[row]}</span><i class="r" style=${`--c:var(${socket(node.out[row])})`}></i>` : nothing}</div>`)}</div>`;
 
-export function openedPack(pack: BoardPack, at: { width: number; height: number; from: { left: number; top: number; width: number; height: number } | null; versions: NodeVersions | 'reading' | null; now: number }, doing: Doing) {
+export function openedPack(pack: BoardPack, at: { width: number; height: number; from: { left: number; top: number; width: number; height: number } | null; versions: NodeVersions | 'reading' | null; now: number; workflows: boolean }, doing: Doing) {
   const width = Math.min(1420, at.width - 150), height = Math.min(760, at.height - 80), box = at.from ?? { left: Math.max(90, (at.width - width) / 2 + 20), top: (at.height - height) / 2, width, height };
   const flows = usedFlows(pack).map(doing.flow).filter(Boolean), touched = ago(pack.at, at.now), step = doing.step(pack.id), off = pack.state === 'off', link = safeLink(pack.repository), used = pack.nodes.filter(node => node.flows.length).length;
-  const facts: [string, string][] = [['version', pack.version], ['touched', touched ? say(touched.key, touched.values) : ''], ['maker', pack.maker], ['workflows', flows.length ? flows.join(', ') : say('none')], ['uses', pack.nodes.length ? say('usesOf', { count: pack.nodes.length, used }) : '']];
+  const facts: [string, string][] = [['version', pack.version], ['touched', touched ? say(touched.key, touched.values) : ''], ['maker', pack.maker], ['workflows', flows.length ? flows.join(', ') : at.workflows && !pack.own ? say('none') : ''], ['uses', used ? say('usesOf', { count: pack.nodes.length, used }) : '']];
   const button = (action: Action, lead = false) => html`<button type="button" class="bare b ${step ? '' : lead ? 'lead' : ''}" ?disabled=${doing.held()} @click=${() => doing.act(action, pack)}>${doing.label(action, pack)}</button>`;
   const kids = nodesInOrder(pack.nodes), half = [[], []] as [BoardNode, number][][], tall = [0, 0];
   kids.forEach((node, index) => { const side = tall[0] <= tall[1] ? 0 : 1; half[side].push([node, index]); tall[side] += 56 + 23 * Math.max(1, node.in.length, node.out.length); });
@@ -41,7 +41,7 @@ export function openedPack(pack: BoardPack, at: { width: number; height: number;
     <div class="kids">${at.versions === 'reading' ? html`<h5 role="status">${say('versionsRead')}</h5>`
       : at.versions ? html`<div class="versions">${at.versions.items.map(item => { const when = ago(item.at, at.now), now = (item.revision ?? item.version) === (at.versions as NodeVersions).current; return html`<div><b>${item.version || item.revision?.slice(0, 8)}</b><span>${when ? say(when.key, when.values) : ''}</span><p title=${item.notes}>${item.notes}</p>
           ${now ? html`<em>${say('versionNow')}</em>` : html`<button type="button" class="bare b" ?disabled=${doing.held()} @click=${() => doing.version(pack, item)}>${say('versionUse')}</button>`}</div>`; })}</div>`
-      : html`<h5>${say(pack.nodes.length ? 'kids' : 'kidsNone')}</h5><div class="halves">${half.map(side => html`<div>${repeat(side, ([node]) => node.type, ([node, index]) => kid(node, .1 + Math.min(index, 16) * .035))}</div>`)}</div>`}</div>
+      : html`<h5>${say(used ? 'kidsUsed' : pack.nodes.length ? 'kids' : 'kidsNone')}</h5><div class="halves">${half.map(side => html`<div>${repeat(side, ([node]) => node.type, ([node, index]) => kid(node, .1 + Math.min(index, 16) * .035))}</div>`)}</div>`}</div>
   </div></section>`;
 }
 
