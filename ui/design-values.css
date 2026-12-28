@@ -317,10 +317,10 @@
   /* ComfyUI: what came from Git, and what asks for a look. */
   --color-node-git: #8FD3FF;
   --color-attention: #FFC765;
-  /* ComfyUI › Custom nodes: how large what a pack does is written (by its length), the facts under it, and the number of
-     packs left while a cause is looked for. The colour of what is wrong and the easing are the Studio's too. */
-  --font-size-node-say: 50px; --font-size-node-say-mid: 38px; --font-size-node-say-long: 29px; --font-size-node-fact: 17px; --font-size-node-count: 190px;
-  --layer-node-top: 2;
+  /* ComfyUI › Custom nodes: how large a pack is written, by how many there are (one or two, up to five, seven, nine, two
+     columns), and the facts under it. The colour of what is wrong and the easing are the Studio's too. */
+  --font-size-node-1: 58px; --font-size-node-2: 46px; --font-size-node-3: 40px; --font-size-node-4: 34px; --font-size-node-5: 27px; --font-size-node-fact: 17px; --font-size-node-tag: max(var(--font-size-13), .46em);
+  --layer-node-top: 2; --layer-node-open: 1;
   --color-board-bad: #FF8A80;
   --ease-board: cubic-bezier(.22, 1, .36, 1);
   /* The light words of a wide search field and a waiting line (old 300). */

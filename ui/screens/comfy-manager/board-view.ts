@@ -6,7 +6,7 @@ export const shortName = (pack: { name: string }) => pack.name.replace(/^comfy-?
 
 export type Need = 'broken' | 'found' | 'stop' | 'update' | 'back' | '';
 const DAY = 86_400_000;
-/** What a pack needs a hand with, the gravest first; a change just made can be taken back for a day right on the card. */
+/** What a pack needs a hand with, the gravest first; a change just made can be taken back for a day. */
 export function needOf(pack: BoardPack, board: Pick<NodeBoard, 'found'>, now: number): Need {
   if (pack.state === 'off') return '';
   if (pack.state === 'broken') return 'broken';
@@ -21,9 +21,10 @@ export const usedFlows = (pack: BoardPack) => [...new Set(pack.nodes.flatMap(nod
 export const nodesInOrder = (nodes: BoardPack['nodes']) => [...nodes].sort((a, b) => Number(b.flows.length > 0) - Number(a.flows.length > 0));
 
 /* ---------- the sentences ---------- */
-/** What a line points out in the list while the pointer is on it. */
+/** What the wall can be narrowed to. */
 export type Only = 'new' | 'idle' | 'twin' | 'slow';
-export type Line = { tone: 'bad' | 'good' | ''; key: string; values?: Record<string, string | number>; only?: Only; act?: { key: string; does: string; lead?: boolean; arg?: string } };
+export type Line = { tone: 'bad' | 'good' | ''; key: string; values?: Record<string, string | number>; act?: { key: string; does: string; lead?: boolean; arg?: string } };
+type State = { state: Line[]; notes: Line[]; finds: { only: Only; count: number }[] };
 /** A Korean particle after a word: `jo('책', '이', '가')` is 책이. Latin words are read by their last sound as far as that is plain. */
 export function jo(word: string, closed: string, open: string) {
   const heard = word.replace(/[\s’'")]+$/, ''), last = heard.at(-1) ?? '', code = last.charCodeAt(0) - 0xac00;
@@ -43,46 +44,42 @@ export function isHit(pack: BoardPack, only: Only | '', board: NodeBoard, twin: 
 /** The name of a workflow, or of what AWIW was making where a pack stopped it. */
 export function flowName(board: NodeBoard | null, id: string | null | undefined, feature: (id: string) => string) { return id?.startsWith('awiw:') ? feature(id.slice(5)) : board?.flows.find(item => item.id === id)?.name ?? ''; }
 
-/** What is said while no single pack is pointed at: what is wrong first, else that all is well; under it what else there is. */
-export function overall(board: NodeBoard, care: NodeCare | null, { now, core = false, feature, korean }: { now: number; core?: boolean; feature(id: string): string; korean: boolean }): { head: Line; lines: Line[]; count?: number } {
-  if (core) return { head: { tone: '', key: 'coreMoving', act: { key: 'goLauncher', does: 'launcher' } }, lines: [] };
-  const flow = (id: string | null | undefined) => flowName(board, id, feature);
-  if (care && !care.finishedAt && care.action === 'search') {
-    const name = flow(care.flow);
-    return { count: care.left?.length || undefined, head: { tone: '', key: care.flow ? 'huntFlow' : 'huntStart', values: { flow: name, eul: jo(`‘${name}’`, '을', '를') }, ...(care.stopping ? {} : { act: { key: 'huntStop', does: 'stop' } }) }, lines: [{ tone: '', key: care.stopping ? 'huntEnding' : (care.round ?? 0) < 2 ? 'huntFirst' : 'huntLeft' }] };
-  }
-  const wrong: Line[] = [], lines: Line[] = [], of = (need: Need) => board.packs.filter(pack => needOf(pack, board, now) === need);
+/** While a cause is looked for: how many are still suspected, and what is being tried. */
+export function huntWords(board: NodeBoard, care: NodeCare, { feature, korean }: { feature(id: string): string; korean: boolean }): { head: Line; note: Line } {
+  const name = flowName(board, care.flow, feature), count = care.left?.length;
+  return { head: { tone: 'bad', key: care.flow ? 'huntFlow' : 'huntStart', values: { flow: name, eul: jo(`‘${name}’`, '을', '를'), these: korean ? count ? `${count}개` : '이' : count ? `these ${count}` : 'these' } }, note: { tone: '', key: care.stopping ? 'huntEnding' : (care.round ?? 0) < 2 ? 'huntFirst' : 'huntLeft' } };
+}
+/** What is said of all of them together: `state` in the line above the wall (what is wrong, else that all is well), `notes`
+ *  under it where it takes a sentence of its own, and what the wall can be narrowed to. */
+export function overall(board: NodeBoard, care: NodeCare | null, { now, core = false, korean }: { now: number; core?: boolean; korean: boolean }): State {
+  if (core) return { state: [{ tone: '', key: 'coreMoving', act: { key: 'goLauncher', does: 'launcher' } }], notes: [], finds: [] };
+  const state: Line[] = [], notes: Line[] = [], finds: State['finds'] = [], of = (need: Need) => board.packs.filter(pack => needOf(pack, board, now) === need);
   const words = (key: string, packs: BoardPack[]): Line => { const name = packs.length === 1 ? shortName(packs[0]) : (korean && ['둘', '셋', '넷', '다섯'][packs.length - 2]) || String(packs.length) + (korean ? '개' : ' packs'); return { tone: 'bad', key, values: { name, i: jo(name, '이', '가'), eun: jo(name, '은', '는') } }; };
   if (care?.finishedAt) {
     const failed = care.results.filter(row => !row.ok);
-    if (failed.length || care.error) wrong.push({ tone: 'bad', key: failed.length ? 'careFailed' : 'careError', values: { name: failed.map(row => shortName(row)).join(', '), why: String(failed[0]?.error || care.error).split('\n')[0].slice(0, 160) }, act: { key: 'careClose', does: 'close' } });
-    if (care.started === false) wrong.push({ tone: 'bad', key: 'careNotStarted', act: { key: 'goLauncher', does: 'launcher' } });
+    if (failed.length || care.error) notes.push({ tone: 'bad', key: failed.length ? 'careFailed' : 'careError', values: { name: failed.map(row => shortName(row)).join(', '), why: String(failed[0]?.error || care.error).split('\n')[0].slice(0, 160) }, act: { key: 'careClose', does: 'close' } });
+    if (care.started === false) notes.push({ tone: 'bad', key: 'careNotStarted', act: { key: 'goLauncher', does: 'launcher' } });
   }
   if (board.crash && board.state !== 'running') {
     const pack = board.packs.find(item => item.key === board.crash?.pack);
-    wrong.push({ tone: 'bad', key: pack ? 'crashBy' : 'crash', values: { name: pack ? shortName(pack) : '' }, ...(board.found ? {} : { act: { key: 'do.hunt', does: 'hunt', lead: true, arg: '' } }) });
+    notes.push({ tone: 'bad', key: pack ? 'crashBy' : 'crash', values: { name: pack ? shortName(pack) : '' }, ...(board.found ? {} : { act: { key: 'do.hunt', does: 'hunt', lead: true, arg: '' } }) });
   }
   const { found } = board;
   if (found) {
     const pack = board.packs.find(item => item.key === found.pack), within = board.packs.filter(item => found.within.includes(item.key)).map(shortName).slice(0, 4).join(', ');
-    wrong.push(found.alone ? { tone: 'bad', key: within ? 'foundAlone' : 'foundNone', values: { names: within } } : pack ? { tone: 'bad', key: 'found', values: { name: jo(shortName(pack), '이었어요', '였어요'), plain: shortName(pack) } } : { tone: 'bad', key: 'foundTogether' });
+    if (found.alone) notes.push({ tone: 'bad', key: within ? 'foundAlone' : 'foundNone', values: { names: within } }); else if (pack) state.push({ tone: 'bad', key: 'found', values: { name: jo(shortName(pack), '이었어요', '였어요'), plain: shortName(pack) } }); else notes.push({ tone: 'bad', key: 'foundTogether' });
   }
   const broken = of('broken'), since = board.packs.filter(pack => needOf(pack, board, now) === 'stop' && pack.stop?.since);
-  if (broken.length) wrong.push(words('broken', broken));
-  if (since.length) wrong.push(words('stopsSince', since));
+  if (broken.length) state.push(words('broken', broken));
+  if (since.length) state.push(words('stopsSince', since));
   // A workflow that stopped lately, and not at a pack that was just changed: nobody knows yet what does it.
   const puzzle = found ? undefined : board.flows.filter(item => item.failed && now - item.failed.at < WEEK && !since.some(pack => pack.stop?.flow === item.id)).sort((a, b) => b.failed!.at - a.failed!.at)[0];
-  if (puzzle) wrong.push({ tone: 'bad', key: 'puzzle', values: { flow: puzzle.name ?? '', i: jo(`‘${puzzle.name}’`, '이', '가') }, ...(puzzle.failed!.retry ? { act: { key: 'do.hunt', does: 'hunt', lead: true, arg: puzzle.id } } : {}) });
-  const updates = of('update').length, idle = board.packs.filter(pack => isIdle(pack, board)).length, slow = board.packs.filter(isSlow).length, off = board.packs.filter(pack => pack.state === 'off').length, all = board.packs.length;
-  if (updates) lines.push({ tone: '', key: 'updates', values: { count: updates }, only: 'new', act: { key: updates > 1 ? 'updateAll' : 'do.update', does: 'updateAll' } });
-  if (idle) lines.push({ tone: '', key: 'idle', values: { count: idle }, only: 'idle', act: { key: 'idleOnly', does: 'idle' } });
-  if (board.overlaps.length) lines.push({ tone: '', key: 'twins', values: { count: board.overlaps.length }, only: 'twin', act: { key: 'twinsSee', does: 'twins' } });
-  if (slow) lines.push({ tone: '', key: 'slow', values: { count: slow }, only: 'slow' });
-  if (wrong.length) return { head: wrong[0], lines: [...wrong.slice(1), ...lines] };
-  if (board.state === 'none') return { head: { tone: '', key: 'noFolder' }, lines };
-  if (!all) return { head: { tone: '', key: 'zero' }, lines };
-  if (!board.listedAt) return { head: { tone: '', key: 'neverStarted', act: { key: 'goLauncher', does: 'launcher', lead: true } }, lines };
-  return { head: { tone: 'good', key: off ? 'fineSome' : all === 1 ? 'fineOne' : 'fine', values: { count: all - off, all } }, lines: lines.length ? lines : [{ tone: '', key: board.checkedAt ? 'calm' : 'calmUnchecked' }] };
+  if (puzzle) notes.push({ tone: 'bad', key: 'puzzle', values: { flow: puzzle.name ?? '', i: jo(`‘${puzzle.name}’`, '이', '가') }, ...(puzzle.failed!.retry ? { act: { key: 'do.hunt', does: 'hunt', lead: true, arg: puzzle.id } } : {}) });
+  const count = { new: of('update').length, idle: board.packs.filter(pack => isIdle(pack, board)).length, twin: board.overlaps.length, slow: board.packs.filter(isSlow).length }, off = board.packs.filter(pack => pack.state === 'off').length, all = board.packs.length;
+  for (const only of ['new', 'idle', 'twin', 'slow'] as const) if (count[only]) finds.push({ only, count: count[only] });
+  if (!state.length && !notes.length) state.push(board.state === 'none' ? { tone: '', key: 'noFolder' } : !all ? { tone: '', key: 'zero' } : !board.listedAt ? { tone: '', key: 'neverStarted', act: { key: 'goLauncher', does: 'launcher' } }
+    : { tone: 'good', key: off ? 'fineSome' : all === 1 ? 'fineOne' : 'fine', values: { count: all - off, all } });
+  return { state, notes, finds };
 }
 /** The words two nodes share, in Korean where every one of them is known; things first, what is done with them after. */
 const THINGS: Record<string, string> = { image: '그림', mask: '마스크', latent: '잠재 그림', video: '영상', audio: '소리', model: '모델', color: '색', depth: '깊이', face: '얼굴', lora: 'LoRA', batch: '묶음' };
@@ -129,11 +126,8 @@ export function shortened(text: string, most = 300) {
   const part = text.slice(0, most), end = Math.max(part.lastIndexOf('. '), part.lastIndexOf('! '), part.lastIndexOf('다. '), part.lastIndexOf('요. '));
   return end > most * .4 ? part.slice(0, end + 1) : part.slice(0, part.lastIndexOf(' ')) + '…';
 }
-/** How large a sentence is written: a Korean letter is about twice as wide as a Latin one. */
-export function sizeOf(text: string): '' | 'mid' | 'long' {
-  let wide = 0; for (const letter of text) wide += KOREAN.test(letter) ? 1 : .56;
-  return wide > 72 ? 'long' : wide > 36 ? 'mid' : '';
-}
+/** Too long to stand beside a large name as large as it: a Korean letter is about twice as wide as a Latin one. */
+export function isLong(text: string) { let wide = 0; for (const letter of text) wide += KOREAN.test(letter) ? 1 : .56; return wide > 60; }
 
 /* ---------- a dropped workflow ---------- */
 type RawNode = { type?: unknown; class_type?: unknown } | null;

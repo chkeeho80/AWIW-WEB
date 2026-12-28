@@ -1,7 +1,7 @@
-// ComfyUI › Custom nodes (awiw-comfy-nodes): the names of the packs at the left, and at the right, in one large sentence,
-// what the pointed one does, how it is and what can be done with it. What is broken speaks first. The one field finds in
-// the packs here and shows what could be installed in the same place; a workflow file dropped anywhere shows which packs
-// it lacks. No nodes are drawn here (the user, 2026-12-28).
+// ComfyUI › Custom nodes (awiw-comfy-nodes): every pack with what it does, written as large as the room allows (wall.ts).
+// The one pointed at opens where it stands and says how it is and what can be done; what is broken stands first and is
+// open by itself. The one field finds in the packs here and shows what could be installed in the same place; a workflow
+// file dropped anywhere shows which packs it lacks. No nodes are drawn here (the user, 2026-12-28).
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -11,30 +11,33 @@ import { isCoreCare } from '../../data/comfy-core.ts';
 import { changeNodes, closeCare, inKorean, lookAtWorkflow, nodeBoardOf, nodeCareOf, packVersions, searchCause, stopSearch } from '../../data/comfy-node-board.ts';
 import type { BoardPack, NodeBoard, NodeCare, NodeVersions, RegistryNode, SourceReceipt, WorkflowLook } from '../../data/comfy-types.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
-import { base } from '../../parts/base.ts';
+import { base, motionReduced } from '../../parts/base.ts';
 import { nodePackWindow } from '../comfy-workspace/windows/node-pack.ts';
 import { handWorkflow } from '../comfy-workspace/handoff.ts';
 import { nodeStyles } from './board-styles.ts';
 import { say } from './board-text.ts';
-import { ago, cameIn, findMine, findNew, flowName, isHit, isIdle, isUsed, isWorkflow, jo, type Line, needOf, needsKorean, type Only, overall, plainText, registryQuery, shortName, usedFlows, workflowInPng } from './board-view.ts';
-import { bright, type Doing, press, speech, toldNew, toldPack, toldTwins, type View, wordsOf } from './told.ts';
+import { ago, cameIn, findMine, findNew, flowName, huntWords, isHit, isIdle, isLong, isUsed, isWorkflow, jo, type Line, needOf, needsKorean, type Only, overall, plainText, registryQuery, shortName, twinWords, usedFlows, workflowInPng } from './board-view.ts';
+import { type Doing, press, type Told, toldGone, toldLack, toldNew, toldPack, toldPlace, toldTwin, type View, wordsOf } from './told.ts';
 import { findKind, draftSource, receiptValid, registryResults } from './view.ts';
+import { LINE, type Opened, placeOf, shapeOf, under, type Wall, wallIn } from './wall.ts';
 import './env-picker.ts';
 import './source.ts';
 import type { NodesContext } from './index.ts';
 
 type Found = { query: string; state: 'searching' | 'failed' | 'complete'; rows: RegistryNode[]; why: string };
-type Dropped = { name: string; workflow: object; look: WorkflowLook | null };
+type Lack = WorkflowLook['packs'][number];
+/** `lacked` stays when they have been installed, so that they are still seen. */
+type Dropped = { name: string; workflow: object; look: WorkflowLook | null; lacked: Lack[] };
 type Source = { nodeId: string; loading: boolean; receipt: SourceReceipt | null; error: string };
-/** One name at the left: a pack of mine, one of the Registry, or one a dropped workflow lacks. */
-type Row = { id: string; name: string; pack?: BoardPack; found?: RegistryNode; inside?: string[]; lack?: WorkflowLook['packs'][number] };
-const NARROWEST = .76, LARGEST = 1.8, CHECK_AFTER = 12 * 3_600_000, WORDS_AT_ONCE = 8, DONE_STAYS = 2600;
-const ALL = 'all';
+/** One on the wall: a pack of mine, one of the Registry, one a dropped workflow lacks, one that was removed, or an address. */
+type Row = { id: string; name: string; pack?: BoardPack; found?: RegistryNode; inside?: string[]; lack?: Lack; gone?: NodeBoard['removed'][number]; place?: 'git' | 'local' };
+const NARROWEST = .76, LARGEST = 1.8, CHECK_AFTER = 12 * 3_600_000, WORDS_AT_ONCE = 8, DONE_STAYS = 2600, LEAVES_AFTER = 350;
+const lackId = (lack: Lack) => lack.nodeId ?? lack.repository ?? '';
 
 export class ComfyNodes extends LitElement {
   static properties = {
     context: { attribute: false }, board: { state: true }, care: { state: true }, coreMoving: { state: true }, failure: { state: true }, sending: { state: true }, size: { state: true },
-    at: { state: true }, view: { state: true }, versions: { state: true }, twin: { state: true }, only: { state: true }, holding: { state: true }, query: { state: true }, found: { state: true }, dropped: { state: true },
+    at: { state: true }, view: { state: true }, versions: { state: true }, twin: { state: true }, only: { state: true }, query: { state: true }, found: { state: true }, dropped: { state: true },
     sure: { state: true }, removedOpen: { state: true }, checking: { state: true }, done: { state: true }, words: { state: true }, source: { state: true }, packOpen: { state: true },
   };
   declare context: NodesContext;
@@ -46,14 +49,13 @@ export class ComfyNodes extends LitElement {
   declare sending: string[] | null;
   /** The screen's room in its own units, how large one unit is drawn, and where its left line is (clear of the side menu). */
   declare size: { w: number; h: number; k: number; left: number };
-  /** Whom the words at the right are about; '' while nobody was pointed at yet: the first with a fault, else all. */
+  /** The one that is open; '' while none is pointed at: then the first with a fault is, or none. */
   declare at: string;
   declare view: View;
   declare versions: NodeVersions | null;
   declare twin: number | null;
-  /** Which names stand out: while the pointer is on a line at the right, or held by a press. */
+  /** What the wall is narrowed to. */
   declare only: Only | '';
-  declare holding: boolean;
   declare query: string;
   declare found: Found | null;
   declare dropped: Dropped | null;
@@ -79,14 +81,18 @@ export class ComfyNodes extends LitElement {
   private wordsAsked = new Set<string>();
   private wordsSoon = 0;
   private wordsOut = false;
-  private pointer = { x: 0, y: 0, soon: 0 };
+  private leaving = 0;
+  /** Opened by a key or by what just happened, not by the pointer: it stays until the pointer goes to one. */
+  private kept = false;
+  private laid: { wall: Wall; ids: string[]; opened: Opened } | null = null;
+  private standing = new Map<string, HTMLElement>();
   private doneSoon = 0;
   /** Ids of an install that ended well, until the packs read anew show what came in. */
   private coming: string[] = [];
 
   constructor() {
     super();
-    this.board = { data: null, error: null }; this.care = null; this.coreMoving = false; this.failure = ''; this.sending = null; this.size = { w: 0, h: 0, k: 1, left: 84 }; this.at = ''; this.view = ''; this.versions = null; this.twin = null; this.only = ''; this.holding = false;
+    this.board = { data: null, error: null }; this.care = null; this.coreMoving = false; this.failure = ''; this.sending = null; this.size = { w: 0, h: 0, k: 1, left: 84 }; this.at = ''; this.view = ''; this.versions = null; this.twin = null; this.only = '';
     this.query = ''; this.found = null; this.dropped = null; this.sure = ''; this.removedOpen = false; this.checking = false; this.done = null; this.words = {}; this.source = null; this.packOpen = false;
   }
   private get where() { return this.context.environment()?.id ?? ''; }
@@ -112,14 +118,14 @@ export class ComfyNodes extends LitElement {
     ];
     nodeBoardOf(id).refresh();
     this.seen.observe(this);
-    document.addEventListener('keydown', this.onKey); this.addEventListener('dragover', this.onOver); this.addEventListener('drop', this.onDrop);
+    document.addEventListener('keydown', this.onKey); this.addEventListener('pointermove', this.onMove); this.addEventListener('pointerleave', this.onAway); this.addEventListener('dragover', this.onOver); this.addEventListener('drop', this.onDrop);
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     for (const stop of this.stops) stop();
     this.stops = []; this.leave.abort(); this.asking?.abort(); this.seen.disconnect();
-    for (const timer of [this.typing, this.wordsSoon, this.pointer.soon, this.doneSoon]) clearTimeout(timer);
-    document.removeEventListener('keydown', this.onKey); this.removeEventListener('dragover', this.onOver); this.removeEventListener('drop', this.onDrop);
+    for (const timer of [this.typing, this.wordsSoon, this.leaving, this.doneSoon]) clearTimeout(timer);
+    document.removeEventListener('keydown', this.onKey); this.removeEventListener('pointermove', this.onMove); this.removeEventListener('pointerleave', this.onAway); this.removeEventListener('dragover', this.onOver); this.removeEventListener('drop', this.onDrop);
   }
   private measureRoom() {
     const width = this.clientWidth, height = this.clientHeight; if (!width || !height) return;
@@ -127,29 +133,30 @@ export class ComfyNodes extends LitElement {
     if (Math.abs(this.size.w - w) > .5 || Math.abs(this.size.h - h) > .5) this.size = { w, h, k, left };
   }
 
-  /* ---------- whom the words are about ---------- */
-  private point(id: string) {
-    if (this.hunting || id === this.at && this.twin === null) return;
+  /* ---------- which one is open ---------- */
+  private get page() { return ['kids', 'versions', 'output'].includes(this.view); }
+  private point(id: string, kept = false) {
+    clearTimeout(this.leaving); this.leaving = 0; this.kept = kept; if (this.hunting || this.twin !== null || id === this.at) return;
     this.at = id; this.view = ''; this.versions = null; this.sure = '';
-    if (this.twin !== null) { this.twin = null; this.only = ''; this.holding = false; }
   }
-  /** On the way to the words at the right, a name that is only crossed is not meant. */
+  /** Known by where each one stands, not by what lies under the pointer: they move while the pointer rests. */
   private onMove = (event: PointerEvent) => {
-    const { pointer } = this, dx = event.clientX - pointer.x, dy = event.clientY - pointer.y; pointer.x = event.clientX; pointer.y = event.clientY; clearTimeout(pointer.soon);
-    const row = (event.target as Element).closest<HTMLElement>('.row[data-id]'), id = row?.dataset.id; if (!id || this.holding && !row.classList.contains('hit') && id !== ALL) return;
-    if (dx > 3 && dx > Math.abs(dy) * 1.3) pointer.soon = window.setTimeout(() => this.point(id), 190); else this.point(id);
+    const { laid } = this, wall = this.renderRoot.querySelector('.packs'); if (!laid || !wall || this.page || this.source || this.packOpen || event.pointerType === 'touch') return;
+    if (event.composedPath().some(part => (part as Element).matches?.('awiw-comfy-env-picker'))) return;
+    const box = wall.getBoundingClientRect(), k = box.height / this.high || 1, y = (event.clientY - box.top) / k, at = y < 0 || y > this.high ? -1 : under(laid.wall, laid.ids.length, laid.opened, (event.clientX - box.left) / k - 8, y + wall.scrollTop);
+    if (at >= 0) this.point(laid.ids[at]); else this.onAway();
   };
+  private onAway = () => { if (this.at && !this.kept && !this.page && !this.leaving) this.leaving = window.setTimeout(() => { this.leaving = 0; this.at = ''; this.view = ''; this.sure = ''; }, LEAVES_AFTER); };
   private onKey = (event: KeyboardEvent) => {
     if (this.source || this.packOpen) return;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step && !event.composedPath().some(part => (part as Element).matches?.('awiw-comfy-env-picker, pre, .right'))) {
-      const names = [...this.renderRoot.querySelectorAll<HTMLElement>('.row[data-id]')], next = names[Math.max(0, Math.min(names.length - 1, names.findIndex(row => row.classList.contains('at')) + step))];
-      if (next) { event.preventDefault(); this.point(next.dataset.id!); next.scrollIntoView({ block: 'nearest' }); }
+    const { laid } = this, typing = event.composedPath().some(part => (part as Element).matches?.('.q')), lines = laid?.wall.lines ?? 1, step = { ArrowDown: 1, ArrowUp: -1, ...(typing ? {} : { ArrowRight: lines, ArrowLeft: -lines }) }[event.key];
+    if (step && laid?.ids.length && !this.page && !event.composedPath().some(part => (part as Element).matches?.('awiw-comfy-env-picker'))) {
+      event.preventDefault(); const from = laid.ids.indexOf(this.subject()); this.point(laid.ids[Math.max(0, Math.min(laid.ids.length - 1, from < 0 ? 0 : from + step))], true);
     }
     if (event.key !== 'Escape') return;
-    if (this.view || this.twin !== null || this.holding) this.plain(); else if (this.removedOpen) this.removedOpen = false; else if (this.query) this.type(''); else if (this.dropped) this.leaveDropped();
+    if (this.view) { this.view = ''; this.versions = null; } else if (this.at && !typing) { this.at = ''; this.kept = false; } else if (this.twin !== null || this.only) this.plain(); else if (this.removedOpen) this.removedOpen = false; else if (this.query) this.type(''); else if (this.dropped) this.leaveDropped();
   };
-  private plain() { this.view = ''; this.versions = null; this.twin = null; this.only = ''; this.holding = false; this.sure = ''; }
+  private plain() { this.at = ''; this.view = ''; this.versions = null; this.twin = null; this.only = ''; this.sure = ''; this.kept = false; }
 
   /* ---------- doing ---------- */
   /** Runs one request; a failure is said at the bottom, and nothing is said after the screen was left. */
@@ -185,8 +192,7 @@ export class ComfyNodes extends LitElement {
   /** A change came to its end: what went well is said where it was pressed, what did not is said before everything else. */
   private ended(care: NodeCare) {
     const well = care.started !== false && !care.error && care.results.every(row => row.ok), ids = care.ids ?? [];
-    if (!well) { this.at = ALL; this.plain(); return; }
-    if (care.action === 'search') { this.at = ''; return; }
+    if (!well || care.action === 'search') { this.plain(); return; }
     if (['install', 'git', 'folder'].includes(care.action)) { if (!this.dropped) this.coming = ids; return; }
     if (['parts', 'update', 'version'].includes(care.action) && ids.includes(this.at)) this.tell(this.at, care.action);
   }
@@ -196,14 +202,14 @@ export class ComfyNodes extends LitElement {
   /** The pack that was just installed is shown among mine. */
   private welcome(board: NodeBoard) {
     const pack = this.coming.length ? cameIn(board.packs, this.coming) : undefined; if (!pack) return;
-    this.coming = []; this.type(''); this.point(pack.id); this.tell(pack.id, 'install');
+    this.coming = []; this.type(''); this.point(pack.id, true); this.tell(pack.id, 'install');
   }
   private get doing(): Doing { return {
     act: (action, pack) => {
       if ((action === 'off' || action === 'remove') && !this.certain(action, pack)) return;
       const back = pack.back && { id: pack.id, ...(pack.back.version ? { version: pack.back.version } : { revision: pack.back.revision }) };
-      // What the words were about stays: with nothing pointed at yet, the first with a fault would give way to the next.
-      if (this.twin === null) this.at = pack.id; if (action === 'remove') this.at = ALL;
+      // The one that was pressed stays open: else the first with a fault would give way to the next.
+      if (this.twin === null) this.at = action === 'remove' ? '' : pack.id;
       if (action !== 'back' || back) void this.change(action === 'back' ? 'version' : action, [action === 'back' ? back! : { id: pack.id }], [pack.id]);
     },
     version: (pack, item) => { this.at = pack.id; void this.change('version', [{ id: pack.id, ...(item.revision ? { revision: item.revision } : { version: item.version }) }], [pack.id]); },
@@ -233,9 +239,9 @@ export class ComfyNodes extends LitElement {
     if (does === 'stop') void this.run(() => stopSearch(this.where));
     if (does === 'close') void this.run(() => closeCare(this.where));
     if (does === 'launcher') this.context.navigate('comfy', 'launcher');
-    if (does === 'twins') { this.twin = 0; this.only = 'twin'; this.holding = true; }
-    if (does === 'idle') { this.at = ALL; this.only = 'idle'; this.holding = true; }
-    if (does === 'updateAll') { const ids = data.packs.filter(pack => needOf(pack, data, Date.now()) === 'update').map(pack => pack.id); void this.change('update', ids.map(id => ({ id })), ids); }
+    if (does === 'updateAll' || does === 'idleOff') {
+      const ids = data.packs.filter(pack => does === 'idleOff' ? isIdle(pack, data) : needOf(pack, data, Date.now()) === 'update').map(pack => pack.id); this.plain(); void this.change(does === 'idleOff' ? 'off' : 'update', ids.map(id => ({ id })), ids);
+    }
   }
   private async openSource(nodeId: string) {
     this.source = { nodeId, loading: true, receipt: null, error: '' };
@@ -270,14 +276,14 @@ export class ComfyNodes extends LitElement {
       let workflow: unknown = null;
       if (file.size < 64 * 1024 ** 2) { const bytes = new Uint8Array(await file.arrayBuffer()); try { workflow = workflowInPng(bytes) ?? JSON.parse(new TextDecoder().decode(bytes)); } catch { /* said below */ } }
       if (!isWorkflow(workflow)) throw new Error(say('notWorkflow'));
-      this.type(''); this.dropped = { name: file.name.replace(/\.[^.]+$/, '') || say('untitled'), workflow, look: null }; this.at = ALL;
+      this.type(''); this.dropped = { name: file.name.replace(/\.[^.]+$/, '') || say('untitled'), workflow, look: null, lacked: [] };
       await this.lookAgain();
     });
   }
   private async lookAgain() {
     const { dropped } = this; if (!dropped) return;
     const look = await lookAtWorkflow(this.where, dropped.workflow, this.leave.signal).catch(error => { if (this.dropped === dropped) this.dropped = null; throw error; });
-    if (this.dropped === dropped) this.dropped = { ...dropped, look };
+    if (this.dropped === dropped) this.dropped = { ...dropped, look, lacked: [...dropped.lacked, ...look.packs.filter(pack => !dropped.lacked.some(item => lackId(item) === lackId(pack)))] };
   }
   private leaveDropped() { this.dropped = null; this.at = ''; }
   private installAll(packs: WorkflowLook['packs']) {
@@ -289,11 +295,12 @@ export class ComfyNodes extends LitElement {
   private openInCanvas() { if (this.dropped) { const where = handWorkflow({ name: this.dropped.name, workflow: this.dropped.workflow, environmentId: this.where }, this.context.toast); if (where) this.context.navigate('comfy', where); } }
 
   /* ---------- the makers' words in Korean ---------- */
-  /** Asked for once a text: what stands here first, then what the pointer rests on among those that can be installed. */
-  private koreanSoon(rows: readonly Row[], row: Row | undefined) {
+  /** Asked for once a text: what stands here first, then the first of those that can be installed, and what the pointer rests on. */
+  private koreanSoon(rows: readonly Row[], open: string) {
+    const row = rows.find(item => item.id === open && item.found) ?? rows.find(item => item.found);
     if (getLocale() !== 'ko' || this.wordsOut || !this.data) return;
-    const open = (texts: string[]) => [...new Set(texts)].filter(text => needsKorean(text) && !this.wordsAsked.has(text)).slice(0, WORDS_AT_ONCE), mine = open(this.data.packs.map(wordsOf));
-    const next = mine.length || !row?.found ? mine : needsKorean(plainText(row.found.description)) && !this.wordsAsked.has(plainText(row.found.description)) ? open(rows.slice(rows.indexOf(row)).map(item => plainText(item.found?.description))) : [];
+    const unasked = (texts: string[]) => [...new Set(texts)].filter(text => needsKorean(text) && !this.wordsAsked.has(text)).slice(0, WORDS_AT_ONCE), mine = unasked(this.data.packs.map(wordsOf));
+    const next = mine.length || !row?.found ? mine : needsKorean(plainText(row.found.description)) && !this.wordsAsked.has(plainText(row.found.description)) ? unasked(rows.slice(rows.indexOf(row)).map(item => plainText(item.found?.description))) : [];
     clearTimeout(this.wordsSoon); if (!next.length) return;
     this.wordsSoon = window.setTimeout(async () => {
       this.wordsOut = true; for (const text of next) this.wordsAsked.add(text);
@@ -304,46 +311,40 @@ export class ComfyNodes extends LitElement {
   }
   private korean(text: string) { return this.words[text.slice(0, 2000)]; }
 
-  /* ---------- drawing ---------- */
+  /* ---------- who stands on the wall ---------- */
   private rows(data: NodeBoard): Row[] {
-    const query = this.query.trim(), of = (pack: BoardPack): Row => ({ id: pack.id, name: shortName(pack), pack }), first = (pack: BoardPack) => ['broken', 'found', 'stop'].indexOf(needOf(pack, data, Date.now())) + 1 || (data.packs.length > 14 && pack.update && pack.state !== 'off' ? 8 : 9);
-    if (query && findKind(query) === 'name') return [...findMine(data.packs, query).map(({ pack, nodes }) => ({ ...of(pack), inside: nodes })), ...(this.found ? findNew(this.found.rows, data.packs, query).slice(0, 60) : []).map(found => ({ id: 'new:' + found.id, name: shortName({ name: found.name || found.id }), found }))];
-    if (query) return [];
-    if (this.dropped) { const { look } = this.dropped; return look ? [...look.packs.map(lack => ({ id: 'lack:' + (lack.nodeId ?? lack.repository), name: shortName(lack), lack })), ...data.packs.filter(pack => look.off.includes(pack.id)).map(of)] : []; }
-    // While a cause is looked for, those still suspected stand first: among many the others would push them out of sight.
-    const left = this.hunting && data.packs.length > 32 ? this.care!.left : undefined, order = (pack: BoardPack) => left ? Number(!left.includes(pack.key)) : first(pack);
-    return [...data.packs].sort((a, b) => order(a) - order(b)).map(of);
+    const query = this.query.trim(), kind = findKind(query), of = (pack: BoardPack): Row => ({ id: pack.id, name: shortName(pack), pack }), group = this.twin === null ? undefined : data.overlaps[this.twin];
+    if (group) return group.nodes.flatMap(({ pack: key }) => { const pack = data.packs.find(item => item.key === key); return pack ? [of(pack)] : []; });
+    if (this.removedOpen) return data.removed.map(gone => ({ id: 'gone:' + gone.jobId, name: gone.name, gone }));
+    if (kind === 'git' || kind === 'local') return [{ id: 'place', name: draftSource(kind, query), place: kind }];
+    if (query) return [...findMine(data.packs, query).map(({ pack, nodes }) => ({ ...of(pack), inside: nodes })), ...(this.found ? findNew(this.found.rows, data.packs, query).slice(0, 60) : []).map(found => ({ id: 'new:' + found.id, name: shortName({ name: found.name || found.id }), found }))];
+    if (this.dropped) {
+      const { look, lacked } = this.dropped; if (!look) return [];
+      const came = lacked.filter(lack => !look.packs.some(item => lackId(item) === lackId(lack))).flatMap(lack => { const pack = cameIn(data.packs, [lackId(lack)]); return pack && !look.off.includes(pack.id) ? [of(pack)] : []; });
+      return [...look.packs.map(lack => ({ id: 'lack:' + lackId(lack), name: shortName(lack), lack })), ...data.packs.filter(pack => look.off.includes(pack.id)).map(of), ...came];
+    }
+    const left = this.hunting ? this.care!.left : undefined, first = (pack: BoardPack) => ['broken', 'found', 'stop', 'update'].indexOf(needOf(pack, data, Date.now())) + 1 || 9;
+    return data.packs.filter(pack => left ? left.includes(pack.key) : !this.only || isHit(pack, this.only, data, 0)).sort((a, b) => first(a) - first(b)).map(of);
   }
-  /** The one spoken of: as pointed at; else the first that was found, or the first with a fault. */
+  /** The one that is open: as pointed at; else, among all of mine, the first with a fault. */
   private subject(rows: readonly Row[] = this.data ? this.rows(this.data) : []) {
-    if (this.hunting || this.coreMoving && !this.at) return ALL;
-    if (this.at === ALL || rows.some(row => row.id === this.at)) return this.at;
-    if (this.query.trim()) return rows[0]?.id ?? ALL;
-    const first = this.dropped || !this.data ? undefined : rows[0]?.pack; return first && ['broken', 'found', 'stop'].includes(needOf(first, this.data!, Date.now())) ? first.id : ALL;
+    if (this.hunting || this.twin !== null) return '';
+    if (rows.some(row => row.id === this.at)) return this.at;
+    if (rows[0]?.place) return rows[0].id;
+    const first = this.query.trim() || this.dropped || this.removedOpen || this.only || !this.data ? undefined : rows[0]?.pack; return first && ['broken', 'found', 'stop'].includes(needOf(first, this.data!, Date.now())) ? first.id : '';
   }
-  private row(row: Row, at: number, data: NodeBoard, subject: string) {
-    const { pack } = row, need = pack ? needOf(pack, data, Date.now()) : '', bad = ['broken', 'stop', 'found'].includes(need), hit = this.hunting ? !this.care!.left || this.care!.left.includes(pack!.key) : Boolean(pack && isHit(pack, this.only, data, this.twin ?? 0));
-    const tag = this.step(row.found?.id ?? row.lack?.nodeId ?? row.lack?.repository ?? row.id) ? html`<i class="busy"></i>` : bad ? html`<small class="bad">${say(need === 'found' ? 'tag.found' : need === 'stop' ? 'tag.stop' : 'tag.broken')}</small>` : need === 'update' ? html`<small class="new">${pack!.update!.version || say('tag.new')}</small>` : pack?.state === 'off' ? html`<small>${say('tag.off')}</small>` : row.found?.downloads ? html`<small>${this.many(row.found.downloads)}</small>` : nothing;
-    return html`<button type="button" class="bare row ${subject === row.id && this.twin === null ? 'at' : ''} ${pack?.state === 'off' ? 'off' : ''} ${bad ? 'no' : ''} ${hit ? 'hit' : ''}" data-id=${row.id} aria-current=${String(subject === row.id)} style=${`--n:${Math.min(at, 32)}`} title=${row.name} @click=${() => this.point(row.id)}><span>${row.name}</span>${tag}</button>`;
+  private told(row: Row, data: NodeBoard, open: boolean): Told {
+    const { doing, held } = this, { pack, found, lack, gone, place } = row, view = open ? this.view : '', now = Date.now();
+    if (gone) return toldGone(say('removedAgo', { ago: this.ago(gone.at) }), { step: this.step(gone.jobId), held, sure: this.sure === gone.jobId }, { restore: () => void this.change('restore', [{ jobId: gone.jobId, name: gone.name }], [gone.jobId]), purge: () => this.purge(gone.jobId) });
+    if (place) { const git = place === 'git'; return toldPlace(git, { step: this.step(row.name), held }, () => void this.change(git ? 'git' : 'folder', [git ? { repository: row.name } : { source: row.name }], [row.name])); }
+    if (lack) return toldLack(lack, { name: this.dropped!.name, step: this.step(lackId(lack)), held }, () => this.installAll([lack]));
+    if (found) return toldNew(found, { now, korean: this.korean(plainText(found.description)), original: view === 'original', step: this.step(found.id), times: found.downloads ? this.many(found.downloads) : '' }, { held, install: () => { this.point(row.id, true); void this.change('install', [{ nodeId: found.id }], [found.id]); }, original: () => { this.at = row.id; this.view = this.view ? '' : 'original'; } });
+    const twin = this.twin === null ? undefined : data.overlaps[this.twin]?.nodes.find(node => node.pack === pack!.key), korean = this.korean(wordsOf(pack!)), step = this.step(row.id);
+    if (twin) return toldTwin(pack!, twin.type, { step, korean }, doing);
+    return toldPack(pack!, { need: needOf(pack!, data, now), view, versions: this.versions, step, done: this.done?.id === row.id ? this.done.text : '', now, korean, found: open ? row.inside ?? [] : [], searching: Boolean(this.query.trim()), workflows: data.flows.length > 0, caught: data.found?.flow ?? '' }, doing);
   }
-  private left(data: NodeBoard, rows: Row[], subject: string) {
-    const query = this.query.trim(), kind = findKind(query), mine = rows.filter(row => !row.found), others = rows.filter(row => row.found), { found } = this, zero = !data.packs.length && !this.dropped;
-    const count = rows.length, size = query ? 'mid' : count > 14 ? 'many' : count > 9 ? 'mid' : '', all = !query && !this.removedOpen && count > 1 && !this.hunting, draw = (list: Row[], from: number) => repeat(list, row => row.id, (row, at) => this.row(row, at + from, data, subject));
-    const names = this.removedOpen ? this.removed(data)
-      : query ? html`${kind === 'name' && mine.length ? html`<h5>${say('mine')}</h5>${draw(mine, 0)}` : nothing}
-          ${found ? html`<h5 role="status">${found.state === 'searching' ? say('searching') : found.state === 'failed' ? say('searchFailed', { why: found.why }) : others.length ? say('others') : mine.length ? '' : say('othersNone')}</h5>${draw(others, mine.length)}` : nothing}
-          <h5 class="end">${say('elsewhere')} ${press(say('folder'), () => void this.chooseFolder())}</h5>`
-      : draw(rows, 1);
-    return html`<div class="left ${size === 'many' || this.removedOpen ? '' : 'few'}" style=${`left:${this.size.left}px`} @pointermove=${this.onMove}>
-      ${this.hunting || data.state === 'none' ? nothing : html`<input class="q" type="search" spellcheck="false" autocomplete="off" placeholder=${say(zero ? 'findFirst' : 'find')} aria-label=${say('find')} .value=${live(this.query)} @input=${(event: Event) => this.type((event.target as HTMLInputElement).value)}>`}
-      ${all ? html`<button type="button" class="bare row all ${size} ${subject === ALL && this.twin === null ? 'at' : ''}" data-id=${ALL} @click=${() => this.point(ALL)}><span>${say('all', { count })}</span></button>` : nothing}
-      <div class="names ${this.removedOpen ? '' : size} ${this.only || this.hunting ? 'pick' : ''}" style=${size === 'many' && count <= 32 && !this.removedOpen ? `grid-auto-flow:column;grid-template-rows:repeat(${Math.ceil(count / 2)},auto)` : ''}>${names}</div></div>`;
-  }
-  /** What was taken out: put back, or gone for good after a second press. */
-  private removed(data: NodeBoard) {
-    return html`<h5>${say('removedTitle')} ${press(say('close'), () => { this.removedOpen = false; })}</h5>${data.removed.map(row => { const step = this.step(row.jobId); return html`<div class="was"><b title=${row.name}>${row.name}</b><small>${this.ago(row.at)}</small>
-      ${step ? html`<i class="busy"></i>` : html`${press(say('do.restore'), () => void this.change('restore', [{ jobId: row.jobId, name: row.name }], [row.jobId]), { off: this.held })}${press(say(this.sure === row.jobId ? 'purgeSure' : 'purge'), () => this.purge(row.jobId), { off: this.held, sure: this.sure === row.jobId })}`}</div>`; })}`;
-  }
+
+  /* ---------- drawing ---------- */
   private purge(jobId: string) {
     if (this.sure !== jobId) { this.sure = jobId; return; }
     this.sure = ''; void this.run(async () => { await purgeNode(this.where, jobId); nodeBoardOf(this.where).nudge(); this.context.toast(say('purged'), { kind: 'success' }); });
@@ -352,62 +353,108 @@ export class ComfyNodes extends LitElement {
 
   private many(count: number) { return new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(count); }
 
-  private line(line: Line) {
+  private field(first = false) { return html`<input class="q" type="search" spellcheck="false" autocomplete="off" placeholder=${say(first ? 'findFirst' : 'find')} aria-label=${say('find')} .value=${live(this.query)} @input=${(event: Event) => this.type((event.target as HTMLInputElement).value)}>`; }
+  private line(line: Line, note = false) {
     const { act } = line;
-    return html`<p class=${line.tone} @pointerenter=${() => { if (line.only && !this.holding) this.only = line.only; }} @pointerleave=${() => { if (!this.holding) this.only = ''; }}>${bright(say(line.key, line.values), line.values?.count ?? '')} ${act ? press(say(act.key), () => this.saying(act.does, act.arg), { off: this.held }) : nothing}</p>`;
+    return html`<p class="${line.tone} ${note ? 'note' : ''}">${say(line.key, line.values)} ${act ? press(say(act.key), () => this.saying(act.does, act.arg), { lead: act.lead, off: this.held && act.does !== 'launcher' }) : nothing}</p>`;
   }
-  /** Said of all of them together. */
-  private everyone(data: NodeBoard) {
-    if (this.only === 'idle' && this.holding) {
-      const idle = data.packs.filter(pack => isIdle(pack, data)), back = () => this.plain();
-      if (idle.length) return speech({ id: 'idle', text: say('idleHead', { count: idle.length }), body: html`<div class="facts"><p>${say('idleHelp')}</p></div>`, acts: [press(say('idleOff'), () => { this.plain(); void this.change('off', idle.map(pack => ({ id: pack.id })), idle.map(pack => pack.id)); }, { lead: true, off: this.held }), press(say('idleBack'), back)] });
+  /** The line above: how all of them are and what the wall can be narrowed to, or what is going on instead. */
+  private bar(data: NodeBoard, rows: Row[]) {
+    const korean = getLocale() === 'ko', { feature, held } = this, query = this.query.trim(), group = this.twin === null ? undefined : data.overlaps[this.twin], back = press(say('goBack'), () => { this.plain(); this.removedOpen = false; });
+    const large = (text: string, tone: string, ...acts: unknown[]) => html`<div><h1 class=${tone}>${text}</h1>${acts}</div>`;
+    if (this.hunting) { const { head, note } = huntWords(data, this.care!, { feature, korean }); return html`${large(say(head.key, head.values), head.tone, this.care!.stopping ? nothing : press(say('huntStop'), () => this.saying('stop')))}${this.line(note, true)}`; }
+    if (group) return large(say(group.nodes.length === 2 ? 'twinBoth' : 'twinAll', { words: twinWords(group.words, korean), count: group.nodes.length }), '', data.overlaps.length > 1 ? press(say('twinNext'), () => { this.twin = (this.twin! + 1) % data.overlaps.length; }) : nothing, back);
+    if (this.removedOpen) return large(say('removedTitle'), '', back);
+    const { state, notes, finds } = overall(data, this.care, { now: Date.now(), core: this.coreMoving, korean });
+    if (query) {
+      const { found } = this, others = rows.filter(row => row.found).length, mine = rows.filter(row => row.pack).length;
+      return html`<div>${this.field()}${rows[0]?.place ? nothing : html`<p role="status">${mine ? say('have', { count: mine }) + ' ' : ''}${!found ? '' : found.state === 'searching' ? say('searching') : found.state === 'failed' ? say('searchFailed', { why: found.why }) : others ? say('others', { count: others }) : mine ? '' : say('othersNone')}</p>`}
+        <p>${say('elsewhere')} ${press(say('folder'), () => void this.chooseFolder())}</p></div>${notes.filter(line => /^care/.test(line.key)).map(line => this.line(line, true))}`;
     }
-    const { head, lines, count } = overall(data, this.care, { now: Date.now(), core: this.coreMoving, korean: getLocale() === 'ko', feature: this.feature }), { act } = head;
-    return speech({ id: ALL, count, text: say(head.key, head.values), tone: head.tone, body: html`${lines.length ? html`<div class="facts">${lines.map(line => this.line(line))}</div>` : nothing}`,
-      acts: act ? [press(say(act.key), () => this.saying(act.does, act.arg), { lead: act.lead, off: this.held && !['stop', 'launcher'].includes(act.does) })] : [] });
+    if (this.dropped) return this.lacking(data, notes);
+    if (data.state === 'none') return large(say('noFolder'), '');
+    return html`<div>${this.field()}${state.map(line => this.line(line))}
+      ${finds.map(({ only, count }) => html`<button type="button" class="bare find ${this.only === only ? 'on' : ''}" aria-pressed=${String(this.only === only)} @click=${() => { const on = this.only !== only; this.plain(); if (only === 'twin') this.twin = 0; else if (on) this.only = only; }}>${say(`only.${only}`)}<b>${count}</b></button>`)}
+      ${this.only === 'new' || this.only === 'idle' ? html`<button type="button" class="bare go" ?disabled=${held} @click=${() => this.saying(this.only === 'new' ? 'updateAll' : 'idleOff')}>${say(this.only === 'idle' ? 'idleOff' : rows.length > 1 ? 'updateAll' : 'do.update')}</button>` : nothing}</div>
+      ${this.only === 'idle' ? html`<p class="note">${say('idleHelp')}</p>` : nothing}${notes.map(line => this.line(line, true))}`;
   }
-  /** Said of a dropped workflow: what it lacks, all of it or the one pointed at. */
-  private lacking(data: NodeBoard, row: Row | undefined) {
-    const { look, name } = this.dropped!, step = row?.lack ? this.step(row.lack.nodeId ?? row.lack.repository ?? '') : ''; if (!look) return speech({ id: 'lack', text: say('looking') });
-    if (row?.lack && !step) return speech({ id: row.id, text: say('lackUses', { name, node: row.lack.types[0] }), body: html`<div class="facts"><p>${row.name}</p></div>`, acts: [press(say('lackOne'), () => this.installAll([row.lack!]), { lead: true, off: this.held, title: say('installRuns') })] });
-    const off = data.packs.filter(pack => look.off.includes(pack.id)), count = look.packs.length + off.length, close = press(say('close'), () => this.leaveDropped()), failed = this.care?.finishedAt && this.care.results.some(item => !item.ok) ? overall(data, this.care, { now: Date.now(), korean: getLocale() === 'ko', feature: this.feature }).head : null;
-    if (!look.missing.length && !off.length) return speech({ id: 'lack', text: say('whole', { name }), tone: 'good', acts: [press(say('open'), () => this.openInCanvas(), { lead: true }), close] });
-    return speech({ id: 'lack', text: say(count ? 'lack' : 'lackNone', { name, count }), tone: 'bad', acts: this.held ? [] : [look.packs.length ? press(say(look.packs.length > 1 ? 'lackAll' : 'lackOne'), () => this.installAll(look.packs), { lead: true, title: say('installRuns') }) : nothing, off.length ? press(say('do.on'), () => void this.change('on', off.map(pack => ({ id: pack.id })), off.map(pack => pack.id)), { lead: !look.packs.length }) : nothing, close],
-      body: html`<div class="facts">${failed ? this.line(failed) : nothing}${this.running || this.sending ? html`<p class="good">${step || say(this.sending ? 'step.checking' : this.care!.step === 'changing' ? 'changing.' + (this.care!.action === 'git' ? 'install' : this.care!.action) : 'step.' + this.care!.step)}</p>` : nothing}
-        ${off.length ? html`<p>${say('lackOff', { names: off.map(shortName).join(', ') })}</p>` : nothing}<p>${look.unknown.length ? say('lackUnknown', { names: look.unknown.slice(0, 4).join(', ') }) : say('lackKnown')}</p></div>` });
+  /** What a dropped workflow lacks, and how to get all of it. */
+  private lacking(data: NodeBoard, notes: Line[]) {
+    const { look, name } = this.dropped!, close = press(say('close'), () => this.leaveDropped()), large = (text: string, tone: string, ...acts: unknown[]) => html`<div><h1 class=${tone}>${text}</h1>${acts}</div>`; if (!look) return large(say('looking'), '');
+    if (!look.missing.length && !look.off.length) return large(say('whole', { name }), 'good', press(say('open'), () => this.openInCanvas(), { lead: true }), close);
+    const off = data.packs.filter(pack => look.off.includes(pack.id)), count = look.packs.length + off.length;
+    return html`${large(say(count ? 'lack' : 'lackNone', { name, count }), 'bad', this.held || !look.packs.length ? nothing : press(say(look.packs.length > 1 ? 'lackAll' : 'lackOne'), () => this.installAll(look.packs), { lead: true, title: say('installRuns') }),
+      this.held || !off.length ? nothing : press(say('do.on'), () => void this.change('on', off.map(pack => ({ id: pack.id })), off.map(pack => pack.id)), { lead: !look.packs.length }), close)}
+      <p class="note">${off.length ? say('lackOff', { names: off.map(shortName).join(', ') }) + ' ' : ''}${look.unknown.length ? say('lackUnknown', { names: look.unknown.slice(0, 4).join(', ') }) : say('lackKnown')}</p>${notes.filter(line => /^care/.test(line.key)).map(line => this.line(line, true))}`;
   }
-  private right(data: NodeBoard, rows: Row[], subject: string): unknown {
-    const query = this.query.trim(), kind = findKind(query), row = rows.find(item => item.id === subject), { doing } = this;
-    if (this.twin !== null && data.overlaps[this.twin]) return toldTwins(data, { twin: this.twin, korean: getLocale() === 'ko', step: id => this.step(id) }, { ...doing, next: () => { this.twin = (this.twin! + 1) % data.overlaps.length; }, close: () => this.plain() });
-    if (kind === 'git' || kind === 'local') {
-      const source = draftSource(kind, query), step = this.step(source), git = kind === 'git';
-      return speech({ id: kind, text: step || say(git ? 'fromGit' : 'fromFolder'), tone: step ? 'good' : '', body: html`<div class="facts"><p><b>${source}</b></p><p>${say('installRuns')}</p></div>`, acts: step ? [] : [press(say('do.install'), () => void this.change(git ? 'git' : 'folder', [git ? { repository: source } : { source }], [source]), { lead: true, off: this.held })] });
-    }
-    if (row?.found) { const { found } = row; return toldNew(found, { now: Date.now(), korean: this.korean(plainText(found.description)), original: this.view === 'original', step: this.step(found.id), times: found.downloads ? this.many(found.downloads) : '' }, { held: this.held, install: () => { this.at = row.id; void this.change('install', [{ nodeId: found.id }], [found.id]); }, original: () => { this.at = row.id; this.view = this.view ? '' : 'original'; } }); }
-    if (row?.pack) return toldPack(row.pack, { need: needOf(row.pack, data, Date.now()), view: this.view, versions: this.versions, step: this.step(row.id), done: this.done?.id === row.id ? this.done.text : '', now: Date.now(), korean: this.korean(wordsOf(row.pack)), found: row.inside ?? [], workflows: data.flows.length > 0, caught: data.found?.flow ?? '' }, doing);
-    if (this.dropped && !query) return this.lacking(data, row);
-    if (query && !rows.length) return speech({ id: 'none', text: this.found?.state === 'searching' ? say('searching') : '' });
-    return this.everyone(data);
+  private wall(data: NodeBoard, rows: Row[]) {
+    const twins = this.twin !== null, shape = shapeOf(rows.length, twins), open = this.subject(rows), few = shape.kind === 'few' || this.page && Boolean(open);
+    return html`<div class="packs wall ${shape.kind} ${shape.size} ${open ? 'on' : ''} ${open && this.page ? 'alone' : ''}">${repeat(rows, row => row.id, row => {
+      const on = twins || row.id === open, told = this.told(row, data, on), text = told.text, running = told.tone === 'good' && this.running;
+      return html`<div class="it ${on ? 'open' : ''} ${told.tone ?? ''} ${row.pack?.state === 'off' ? 'off' : ''} ${isLong(text) ? 'long' : ''}" data-id=${row.id}>
+        <button type="button" class="bare hd" aria-expanded=${String(on)} title=${on ? '' : told.title ?? ''} @click=${() => this.point(row.id, true)} @focus=${(event: FocusEvent) => { if ((event.target as Element).matches(':focus-visible')) this.point(row.id, true); }}><span class="line"><b>${row.name}</b>${running ? html`<i class="busy"></i>` : nothing}${told.tag ? html`<small class=${told.fresh ? 'new' : ''}>${told.tag}</small>` : nothing}<span class="say">${text}</span></span></button>
+        <div class="bd" ?inert=${!on}>${on ? html`${few ? nothing : html`<p class="full ${told.tone ?? ''}">${text}</p>`}${told.more()}` : nothing}</div></div>`; })}</div>`;
   }
 
-  protected updated() {
+  protected willUpdate() {
     const { data } = this; if (!data) return;
-    const rows = this.rows(data), row = rows.find(item => item.id === this.subject(rows)); this.koreanSoon(rows, row);
-    const names = this.renderRoot.querySelector<HTMLElement>('.names'); names?.classList.toggle('long', names.scrollHeight > names.clientHeight + 4);
-    // The light stands where the pointed name is.
-    const name = this.renderRoot.querySelector<HTMLElement>('.row.at'), stage = this.renderRoot.querySelector<HTMLElement>('.stage'); if (!stage) return;
-    const top = name ? (name.getBoundingClientRect().top - stage.getBoundingClientRect().top) / (stage.getBoundingClientRect().height / this.size.h || 1) : this.size.h * .4;
-    stage.style.setProperty('--light', `${Math.round(top)}px`); stage.classList.toggle('wrong', Boolean(this.renderRoot.querySelector('.told h1.bad')) || this.hunting);
+    if (this.twin !== null && !data.overlaps[this.twin]) this.twin = null;
+    if (this.only && !data.packs.some(pack => isHit(pack, this.only, data, 0))) this.only = '';
+    if (this.removedOpen && !data.removed.length) this.removedOpen = false;
+  }
+  protected updated() {
+    const { data } = this, stage = this.renderRoot.querySelector<HTMLElement>('.stage'); if (!data || !stage) return;
+    const rows = this.rows(data), open = this.subject(rows); this.koreanSoon(rows, open);
+    stage.classList.toggle('wrong', this.hunting || Boolean(this.renderRoot.querySelector('.bar .bad, .it.bad'))); this.place(rows, open, stage);
+  }
+  /** Puts every one where it stands: the wall under the line above, the open one with the room its words take. */
+  private place(rows: readonly Row[], open: string, stage: HTMLElement) {
+    const wall = this.renderRoot.querySelector<HTMLElement>('.packs'), bar = this.renderRoot.querySelector<HTMLElement>('.bar'); if (!wall || !bar) { this.laid = null; this.standing.clear(); return; }
+    const k = stage.getBoundingClientRect().height / this.size.h || 1, tall = (part: Element) => part.getBoundingClientRect().height / k, top = Math.max(164, 78 + tall(bar) + 28), width = this.size.w - this.size.left - 90, high = this.high = this.size.h - top - 78;
+    wall.style.top = `${top}px`; wall.style.width = `${width + 8}px`; wall.style.height = `${high}px`;
+    const twins = this.twin !== null, laid = wallIn(shapeOf(rows.length, twins), { w: width, h: high }), values = getComputedStyle(wall), line = parseFloat(values.getPropertyValue('--large')) * LINE, few = laid.kind === 'few', items = new Map([...wall.querySelectorAll<HTMLElement>('.it')].map(item => [item.dataset.id!, item]));
+    const at = rows.findIndex(row => row.id === open), alone = this.page && at >= 0, head = (item: HTMLElement) => few || alone ? this.wrapped(item, alone ? width : laid.width, k) : parseFloat(values.getPropertyValue('--opened')) * LINE;
+    for (const [id, item] of items) item.style.width = `${alone && id === open ? width : laid.width}px`;
+    wall.style.overflowY = alone || laid.total > high ? 'auto' : 'hidden';
+    let opened: Opened = null; const one = items.get(open), title = one ? head(one) : 0;
+    if (one && !alone) opened = { at, extra: Math.max(few ? 166 : 190, tall(one.querySelector('.bd')!) + title - line + (few ? 34 : 46)) };
+    // Going on from a taller one, the room stays as wide: else the pointer would be past the next one before it had opened.
+    const before = this.laid; if (opened && before?.opened && !this.kept && before.ids.length === rows.length) opened.extra = Math.max(opened.extra, before.opened.at === at ? 0 : before.opened.extra);
+    rows.forEach(({ id }, index) => {
+      const item = items.get(id)!, on = twins || id === open, spot = placeOf(laid, index, opened), whole = alone && on, born = !item.hasAttribute('data-set'), first = whole ? 4 : twins ? spot.high * .24 : Math.max(0, (spot.high - line) / 2);
+      item.style.transform = whole ? 'none' : `translate(${spot.x}px, ${spot.y}px)`; item.querySelector<HTMLElement>('.hd')!.style.transform = `translateY(${first}px)`;
+      if (on) item.querySelector<HTMLElement>('.bd')!.style.transform = `translateY(${first + (twins ? head(item) : title) + 6}px)`; item.style.height = whole ? `${tall(item.querySelector('.bd')!) + title + 10}px` : `${line}px`;
+      if (!born) return;
+      item.getBoundingClientRect(); item.dataset.set = '';
+      if (!motionReduced()) item.querySelector('.line')!.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 550, delay: Math.min(index, 40) * 7, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' });
+    });
+    // Those that left fade out where they stood.
+    const left = wall.parentElement!.querySelector<HTMLElement>('.gone')!; left.style.cssText = wall.style.cssText;
+    if (!motionReduced()) for (const [id, item] of this.standing) if (!items.has(id) && !item.isConnected) { left.className = `wall gone ${this.dress}`; left.append(item); item.inert = true; item.animate([{ opacity: .5 }, { opacity: 0 }], { duration: 300 }).finished.catch(() => {}).then(() => item.remove()); }
+    this.standing = items; this.dress = `${laid.kind} ${laid.size}`; if (alone) wall.scrollTop = 0; else if (this.kept && one) this.bring(wall, placeOf(laid, at, opened), high);
+    const spot = one && !alone ? placeOf(laid, at, opened) : null; stage.style.setProperty('--light-x', `${Math.round(this.size.left + (spot ? spot.x + laid.width * .4 : width * .45))}px`); stage.style.setProperty('--light-y', `${Math.round(top + (spot ? spot.y + 90 - wall.scrollTop : alone ? 90 : high * .45))}px`);
+    this.laid = { wall: laid, ids: rows.map(row => row.id), opened };
+  }
+  /** How the wall was dressed before, for those that leave it. */
+  private dress = '';
+  private high = 1;
+  private bring(wall: HTMLElement, spot: { y: number; tall: number }, high: number) { if (spot.y < wall.scrollTop) wall.scrollTop = spot.y; else if (spot.y + spot.tall > wall.scrollTop + high) wall.scrollTop = spot.y + spot.tall - high; }
+  /** How high a name with its sentence is once it has grown: measured beside the wall, for the letters are still growing. */
+  private wrapped(item: HTMLElement, width: number, k: number) {
+    const probe = this.renderRoot.querySelector<HTMLElement>('.probe')!, wall = item.parentElement!; probe.className = `wall probe ${wall.className.replace('packs wall', '')}`; probe.style.width = `${width + 8}px`;
+    const copy = item.cloneNode() as HTMLElement; copy.removeAttribute('style'); copy.style.width = `${width}px`; copy.append(item.querySelector('.line')!.cloneNode(true)); probe.replaceChildren(copy);
+    const height = copy.firstElementChild!.getBoundingClientRect().height / k; probe.replaceChildren(); return height;
   }
   render() {
     const { data } = this, { w, h, k, left } = this.size, environments = this.context.environments(); if (!w) return nothing;
-    const stage = (inside: TemplateResult) => html`<div class="stage" style=${`width:${w}px;height:${h}px;zoom:${k};--left:${left}px;--right:${left + 620 + (w < 1750 ? 70 : 150)}px`}><i class="glow"></i><i class="glow amber"></i><i class="glow low"></i>
+    const stage = (inside: TemplateResult) => html`<div class="stage" style=${`width:${w}px;height:${h}px;zoom:${k};--left:${left}px`}><i class="glow"></i><i class="glow amber"></i>
       <header><awiw-comfy-env-picker .items=${environments} .current=${this.context.environment()} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker>${press(say('workspace') + ' ↗', () => this.context.navigate('comfy', 'workspace'))}</header>${inside}</div>`;
-    if (!data) return stage(html`<div class="right">${this.board.error ? speech({ id: 'error', text: this.board.error.message, tone: 'bad', acts: [press(say('retry'), () => nodeBoardOf(this.where).nudge(), { lead: true })] }) : speech({ id: 'reading', body: html`<p class="note wait" role="status">${say('reading')}</p>` })}</div>`);
-    const rows = this.rows(data), subject = this.subject(rows);
-    return stage(html`${this.left(data, rows, subject)}<div class="right" aria-live="polite">${this.right(data, rows, subject)}</div>
+    if (!data) return stage(html`<div class="none">${this.board.error ? html`<h1 class="bad">${this.board.error.message}</h1>${press(say('retry'), () => nodeBoardOf(this.where).nudge(), { lead: true })}` : html`<p class="wait" role="status">${say('reading')}</p>`}</div>`);
+    const rows = this.rows(data), zero = !data.packs.length && data.state !== 'none' && !this.query && !this.dropped && !this.removedOpen && !this.running && !this.sending && !this.coreMoving && !this.care?.finishedAt;
+    return stage(html`${zero ? html`<div class="none"><h1>${say('zero')}<br><span>${say('zeroHelp')}</span></h1>${this.field(true)}</div>` : html`<div class="bar" aria-live="polite">${this.bar(data, rows)}</div>`}
+      ${zero ? nothing : this.wall(data, rows)}<div class="gone" aria-hidden="true"></div><div class="probe" aria-hidden="true"></div>
       <footer>${data.packs.length ? html`<span>${this.checking ? say('checking') : data.checkedAt ? say('checked', { ago: this.ago(data.checkedAt) }) : ''} ${this.checking ? nothing : press(say('check'), () => void this.check(), { off: this.held })}</span>` : nothing}
-        ${data.removed.length ? press(say('removed', { count: data.removed.length }), () => { this.removedOpen = !this.removedOpen; this.sure = ''; }) : nothing}
+        ${data.removed.length ? press(say('removed', { count: data.removed.length }), () => { const open = !this.removedOpen; this.plain(); this.removedOpen = open; }) : nothing}
         ${data.packs.length || data.removed.length ? html`<a href="#activity/all?domain=comfy&scope=comfy-nodes">${say('history')}</a>` : nothing}
         ${data.state === 'none' ? nothing : html`<span class="drop">${say('drop')} <label>${say('pick')}<input type="file" accept=".json,.png,application/json,image/png" @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; if (file) void this.take(file); }}></label></span>`}</footer>
       ${this.failure ? html`<p class="alert" role="alert"><button type="button" class="bare" @click=${() => { this.failure = ''; }}>${this.failure}</button></p>` : nothing}
