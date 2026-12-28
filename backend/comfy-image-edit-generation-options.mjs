@@ -8,9 +8,9 @@ const fail = (code, message) => appFail(400, message, code);
 export function imageEditGenerationOptions(value = {}) {
   const enabled = value.outputSize !== undefined || value.loras !== undefined;
   if (!enabled) return null;
-  if (value.engine !== 'flux3-reference-edit' || value.operation !== 'modify'
+  if (!(value.engine === 'flux3-reference-edit' || value.engine === 'ideogram-reference-edit' && value.loras === undefined) || value.operation !== 'modify'
     || value.generationMode && value.generationMode !== 'masked' || value.referenceSourceId || value.referenceFile || value.structureGuide)
-    throw fail('image_edit_generation_scope', 'Output size and user LoRAs require full-frame FLUX.3 Modify without another reference or guide.');
+    throw fail('image_edit_generation_scope', 'Output size and user LoRAs require full-frame FLUX.3 Modify (a size also Ideogram 4.6) without another reference or guide.');
   const size = value.outputSize === undefined ? undefined : nativeEditOutputSizeSchema.safeParse(value.outputSize);
   const stack = nativeImageLorasSchema.safeParse(value.loras === undefined ? [] : value.loras);
   if (size && !size.success) throw fail('image_edit_output_size', 'Choose output dimensions from 512 to 2048 in multiples of 64.');

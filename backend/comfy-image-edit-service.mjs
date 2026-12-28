@@ -249,7 +249,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const engine = body.engine === undefined ? 'reference-edit' : body.engine;
     if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit', IDEOGRAM_EDIT_ENGINE].includes(engine)) throw Object.assign(fail(400, 'Choose Ideogram 4.6, Reference edit, Fun Union or FLUX.3 reference edit.'), { code: 'invalid_engine' });
-    const spoken = body.spoken === true || engine === IDEOGRAM_EDIT_ENGINE, keepRest = body.keepRest === true;
+    const spoken = body.spoken ?? engine === IDEOGRAM_EDIT_ENGINE, keepRest = body.keepRest === true;
     if (spoken && engine === 'native-inpaint') throw Object.assign(fail(409, 'Fun Union needs a description of the finished picture, not a spoken change.'), { code: 'spoken_unsupported' });
     if (body.place !== undefined && (!spoken || !SPOKEN_PLACE_NAMES.includes(body.place))) throw fail(400, `Choose a place among ${SPOKEN_PLACE_NAMES.join(', ')}.`);
     const borrowedPlace = spoken && body.referenceSourceId && body.place; // "these clothes" needs no further words

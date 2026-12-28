@@ -88,7 +88,7 @@ export function unfit(desk: Desk, card: Card): { why: string; fit: string; name:
 export const seedOf = (card: Card, settings: Settings = {}) => card.kind === 'image' ? settings.generation?.seed : settings.seed;
 const withSeed = (card: Card, settings: Settings = {}, seed: number): Settings => card.kind === 'image' ? { ...settings, generation: { ...settings.generation, seed } } : { ...settings, seed };
 const newSeed = () => Math.floor(Math.random() * 2147483647);
-export const editorOf = (settings: Settings = {}) => (EDITORS as Record<string, { steps: number; paint?: boolean; size?: boolean; whole?: boolean }>)[settings.editEngine || EDITOR];
+export const editorOf = (settings: Settings = {}) => (EDITORS as Record<string, { steps: number; paint?: boolean; size?: boolean; loras?: boolean; whole?: boolean }>)[settings.editEngine || EDITOR];
 
 /** Everything the card's words are made of now. */
 function sending(desk: Desk, card: Card) {
@@ -126,7 +126,7 @@ export function stopping(desk: Desk, card: Card) {
   if (kind === 'song' || kind === 'sound') return words ? '' : say(kind === 'song' ? 'needStyle' : 'needSound');
   if (card.kind === 'video') return unfit(desk, card)?.why || (settings.prompt?.trim() || VIDEO_MAKERS[makerOf(desk, card) as 'scail-2'].follow ? '' : say('needWords'));
   if (rows.length > MOST_PICTURES) return say('many', { n: MOST_PICTURES });
-  if (rows.length && settings.loras?.length && !(rows.length === 1 && editorOf(settings)?.size)) return say('noLora');
+  if (rows.length && settings.loras?.length && !(rows.length === 1 && editorOf(settings)?.loras)) return say('noLora');
   return settings.prompt?.trim() ? '' : say('needWords');
 }
 /** A voice is wired in and nothing is written for it to say: the model would make words up. */

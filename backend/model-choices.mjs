@@ -10,7 +10,7 @@ const key = value => String(value || '').replaceAll('\\', '/').toLowerCase();
 const stem = value => String(value || '').replaceAll('\\', '/').split('/').at(-1).replace(/\.(safetensors|gguf|ckpt|pt|pth|bin)$/i, '');
 // Models of solid things lie in the same folder as those of pictures, and no recipe here makes a picture with them.
 const SOLID = /^(trellis|pixal3d|hunyuan3d|triposg)/i;
-const EDITS = [{ engine: '', recipe: '' }, { engine: 'flux3-reference-edit', recipe: 'flux3-image-klein' }, { engine: 'reference-edit', recipe: 'qwen-image-2.1' }];
+const EDITS = [{ engine: '', recipe: '' }, { engine: 'flux3-reference-edit', recipe: 'flux3-image-klein' }, { engine: 'ideogram-reference-edit', recipe: 'ideogram4.6' }, { engine: 'reference-edit', recipe: 'qwen-image-2.1' }];
 
 export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, listModels, presets }) {
   /** The library's files of the kinds a thing is made with, found by the name ComfyUI gives them. */

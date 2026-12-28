@@ -46,7 +46,8 @@ export const inputKey = (role, key, use, view) => view ? `${key}@${view.at ?? 'e
 // --- models --------------------------------------------------------------------------------------------------------------
 /** What a model that changes pictures takes besides the pictures: its steps, a painted part, a size and LoRAs of its own. */
 export const EDITORS = Object.freeze({
-  'flux3-reference-edit': { steps: 16, paint: true, size: true },
+  'flux3-reference-edit': { steps: 16, paint: true, size: true, loras: true },
+  'ideogram-reference-edit': { steps: 12, paint: true, size: true },
   'reference-edit': { steps: 20, paint: true },
   'moss-reference-edit': { steps: 30, whole: true },
 });

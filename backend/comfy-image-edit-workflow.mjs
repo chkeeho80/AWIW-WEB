@@ -579,9 +579,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     sampled = workflow.add('SamplerCustom', { model: samplingModel, add_noise: true, noise_seed: seed, cfg: 1,
       positive: encoded(), negative: encoded(1), sampler: sampler(), sigmas: sigmas(), latent_image: latent });
   } else if (ideogram) {
-    const drawn = asItIs ? 1 : Math.sqrt(drawMegapixels * 1024 * 1024 / (crop.width * crop.height)), side = value => Math.max(256, Math.round(value * drawn / 16) * 16);
+    const drawn = asItIs ? 1 : Math.sqrt(drawMegapixels * 1024 * 1024 / (crop.width * crop.height)), side = value => Math.max(256, Math.round(value * drawn / 16) * 16), size = generationOptions?.outputSize || { width: side(crop.width), height: side(crop.height) };
     const { mu, std, alpha } = IDEOGRAM_SCHEDULE;
-    const sigmas = workflow.add('Ideogram4Scheduler', { steps, width: side(crop.width), height: side(crop.height), mu, std, ...(definitionsOf(schemas.Ideogram4Scheduler).alpha ? { alpha } : {}) });
+    const sigmas = workflow.add('Ideogram4Scheduler', { steps, width: size.width, height: size.height, mu, std, ...(definitionsOf(schemas.Ideogram4Scheduler).alpha ? { alpha } : {}) });
     const sampler = workflow.add('KSamplerSelect', { sampler_name: 'euler' }), noise = workflow.add('RandomNoise', { noise_seed: seed });
     const guider = workflow.add('BasicGuider', { model: samplingModel, conditioning: encoded() });
     sampled = workflow.add('SamplerCustomAdvanced', { noise: noise(), guider: guider(), sampler: sampler(), sigmas: sigmas(), latent_image: latent });
