@@ -3,7 +3,7 @@
 import { isObject as plain } from './plain-values.mjs';
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
-import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
+import { cleanView, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
 import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
 import { planJoin, makeJoin } from './canvas-direct-join.mjs';
 import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
@@ -121,7 +121,8 @@ export const cleanUse = use => Array.isArray(use) && use.length === 2 && use.eve
 /** What a join keeps on its wires: the stretch of a cut, how it is joined to the one before, whether it is silent; where a sound lies. */
 export function cleanDirectWire(row) {
   const put = row.put, number = value => Number.isFinite(value) && value >= 0 && value < 36000;
-  return { ...(cleanUse(row.use) ? { use: cleanUse(row.use) } : {}), ...(['j', 'l'].includes(row.seam) ? { seam: row.seam } : {}), ...(row.mute === true ? { mute: true } : {}),
+  const view = cleanView(row.view);
+  return { ...(view ? { view } : {}), ...(cleanUse(row.use) ? { use: cleanUse(row.use) } : {}), ...(['j', 'l'].includes(row.seam) ? { seam: row.seam } : {}), ...(row.mute === true ? { mute: true } : {}),
     ...(plain(put) && ID.test(put.id || '') && number(put.off) && number(put.len) && number(put.from) ? { put: { id: put.id, off: put.off, len: put.len, from: put.from } } : {}) };
 }
 /** The values of a card as the screen sent them, kept in the shape the Create screens use. */
@@ -151,18 +152,22 @@ const asResult = take => ({ status: 'done', kind: take.kind, ...(take.fileId ? {
 /** The stretch of a video or a sound that is used, in frames; undefined: all of it. */
 export const useOf = (board, card) => chosenTake(board, card.id)?.use || (board.takes?.[card.id]?.length ? undefined : card.use);
 
+/** One moment of a video, or a part of it, as a picture. */
+export const momentOf = (item, view, use, key) => ({ kind: 'image', frame: true, of: item, ...(view?.at !== undefined ? { at: view.at } : use ? { at: use[1] - 1 } : {}), ...(view?.box ? { box: view.box } : {}), key });
+
 /** The making of these cards. `on` is the canvas they stand on: its store, its files, its queue marks and the app's services. */
 export function createDirectMaking(on) {
   /** What the wires bring, each with what is known of it: its size, and a video's frames. */
   async function inputsOf(board, card) {
     const rows = [], joins = kindOf(card) === 'join'; for (const wire of board.wires.filter(row => row.to === card.id)) {
       const from = board.nodes.find(node => node.id === wire.from), take = chosenTake(board, from.id), person = kindOf(from) === 'person' && personPictures(from, take), use = useOf(board, from), own = person && await on.ownVoice(from);
-      const item = wire.role === 'voice' && person ? own : person ? person.item : on.media(board, from), row = { role: wire.role, name: from.title || '', from: from.id, key: item && inputKey(wire.role, item.key + (person?.body ? '+' + person.body.key : ''), joins ? undefined : use), item, ...(from.kind === 'image' ? { worn: wornIn(take?.settings?.prompt) } : {}), ...(person ? { body: person.body, voice: own } : {}), ...(wire.role === 'voice' && kindOf(from) === 'voice' && take?.sent ? { said: take.sent } : {}) };
+      const item = wire.role === 'voice' && person ? own : person ? person.item : on.media(board, from), row = { role: wire.role, name: from.title || '', from: from.id, key: item && inputKey(wire.role, item.key + (person?.body ? '+' + person.body.key : ''), joins ? undefined : use, wire.view), item, ...(from.kind === 'image' ? { worn: wornIn(take?.settings?.prompt) } : {}), ...(person ? { body: person.body, voice: own } : {}), ...(wire.role === 'voice' && kindOf(from) === 'voice' && take?.sent ? { said: take.sent } : {}) };
       // (A film is joined of what is there already; a video still to be made keeps its place.)
       if (!item) { if (joins) continue; if (wire.role === 'voice' && person) throw fail(409, 'This character has no voice of their own yet.', 'canvas_no_voice'); throw fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.', 'canvas_input_empty'); }
       const facts = card.kind === 'image' ? {} : await on.facts(board, item);
       rows.push({ ...row, ...facts, ...(use ? { use } : {}), ...(joins ? { wire, made: Boolean(take?.promptId), lines: take?.kind === 'video' ? spoken(take.settings?.prompt || '').lines.map(line => line.line) : [], follows: take?.inputs?.find(input => input.role === 'from')?.from } : {}),
-        ...(wire.role === 'from' ? { item: { kind: 'image', frame: true, of: item, ...(use ? { at: use[1] - 1 } : {}), key: row.key } } : {}) }); }
+        // (A video goes on from one moment of another, and a picture is made from one: its last, unless the wire says which.)
+        ...(wire.role === 'from' || card.kind === 'image' && item.kind === 'video' ? { item: momentOf(item, wire.view, use, row.key) } : {}) }); }
     return rows;
   }
   const PLAN = {

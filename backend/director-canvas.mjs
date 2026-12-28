@@ -30,6 +30,7 @@ import { createCanvasCasting } from './director-canvas-cast.mjs';
 import { canvasScope } from './made-by-scope.mjs';
 import { isObject as plain } from './plain-values.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
+import { cleanView } from '../shared/canvas-direct.js';
 import { isSong } from '../shared/canvas-short.js';
 
 const FULL = 'This canvas holds the most cards it can (2000). Remove cards you no longer need, or go on in a new canvas.';
@@ -234,6 +235,8 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (thumb && ['GET', 'HEAD'].includes(method)) return { file: await files.openThumb(thumb[1], thumb[2]) };
     const outputThumbOf = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/outputs\/([A-Za-z0-9_-]+)\/(\d{1,4})\/thumbnail$/);
     if (outputThumbOf && ['GET', 'HEAD'].includes(method)) return { file: await files.openOutputThumb(outputThumbOf[1], outputThumbOf[2], Number(outputThumbOf[3])) };
+    const moment = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/moments\/([A-Za-z0-9_-]+)$/);
+    if (moment && ['GET', 'HEAD'].includes(method)) { const asked = key => query?.get?.(key) || ''; return { file: await files.openMoment(moment[1], moment[2], cleanView({ ...(asked('at') ? { at: Number(asked('at')) } : {}), ...(asked('box') ? { box: asked('box').split(',').map(Number) } : {}) })) }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await files.openFile(file[1], file[2]) };
     const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask|short))?$/); if (!match) return null;

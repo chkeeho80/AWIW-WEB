@@ -101,6 +101,9 @@ export class CanvasTimeLine extends DeskPart {
   }
 
   // --- the hands -----------------------------------------------------------
+  /** The frame on screen, and the last one that is used. */
+  get frame() { return this.#at; }
+  get last() { return this.#use[1] - 1; }
   toFrame(at: number) { if (this.media) { this.media.pause(); this.media.currentTime = (between(at, 0, this.#total - 1) + .5) / this.#fps; } }
   #drag(event: PointerEvent, move: (dx: number) => void, done?: () => void) {
     if (!event.button) carrySideways(event, move, () => { done?.(); this.held = null; });

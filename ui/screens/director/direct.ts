@@ -136,7 +136,7 @@ export const nameOf = (desk: Desk, card: Card) => card.title || (kindOf(card) in
 export function outOfDate(desk: Desk, card: Card) {
   const take = shownTake(desk.board!, card.id); if (!take?.inputs) return false;
   // (A voice kept with a character changes only there.)
-  const joins = kindOf(card) === 'join', key = ({ card: from, role }: Material) => role === 'voice' && from.kind === 'character' ? take.inputs!.find(row => row.role === 'voice')?.key || '' : inputKey(role, (desk.media(from)?.key || '') + (from.kind === 'character' && bodyOf(desk, from) ? '+' + bodyOf(desk, from) : ''), joins ? undefined : useOf(desk.board!, from));
+  const joins = kindOf(card) === 'join', key = ({ card: from, role, wire }: Material) => role === 'voice' && from.kind === 'character' ? take.inputs!.find(row => row.role === 'voice')?.key || '' : inputKey(role, (desk.media(from)?.key || '') + (from.kind === 'character' && bodyOf(desk, from) ? '+' + bodyOf(desk, from) : ''), joins ? undefined : useOf(desk.board!, from), wire.view);
   const now = materials(desk.board!, card).filter(row => !joins || desk.media(row.card)).map(row => `${row.role} ${key(row)}`).sort().join('|');
   return now !== take.inputs.map(row => `${row.role} ${row.key}`).sort().join('|');
 }

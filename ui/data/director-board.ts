@@ -11,7 +11,7 @@ import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
 import { source } from './library-film.ts';
-import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Short, Shown, SketchCard, Take, Use } from './director-types.ts';
+import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Short, Shown, SketchCard, Take, Use, View } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
@@ -48,6 +48,8 @@ type Options = {
 
 export const assetUrl = (id: string, part: 'file' | 'thumbnail' = 'file') => `/api/gallery/images/${enc(id)}/${part}`;
 const outputUrl = (environmentId: string, promptId: string, index?: number) => `/api/comfy/environments/${enc(environmentId)}/output?promptId=${enc(promptId)}&index=${Number(index) || 0}`;
+/** One moment of the video a card shows, or a part of it; `key` is what makes it another picture. */
+export const momentUrl = (boardId: string, cardId: string, key: string, view?: View) => `${BOARDS}/${enc(boardId)}/moments/${enc(cardId)}?${new URLSearchParams({ of: key, ...(view?.at === undefined ? {} : { at: String(view.at) }), ...(view?.box ? { box: view.box.join(',') } : {}) })}`;
 export const fileUrl = (boardId: string, fileId: string) => `${BOARDS}/${enc(boardId)}/files/${enc(fileId)}`;
 const outputThumb = (boardId: string, promptId: string, index?: number) => `${BOARDS}/${enc(boardId)}/outputs/${enc(promptId)}/${Number(index) || 0}/thumbnail`;
 export const voiceUrl = (characterId: string) => '/api/canvas/voices/' + enc(characterId);

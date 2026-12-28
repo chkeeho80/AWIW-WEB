@@ -1038,6 +1038,7 @@
   --shadow-canvas-card: 0 0 0 1px var(--canvas-line); --shadow-canvas-card-lit: 0 0 0 1px var(--canvas-soft);
   --shadow-canvas-picked: 0 0 0 2px var(--canvas-accent), 0 8px 28px rgb(0 0 0 / .35);
   --shadow-canvas-panel: 0 14px 40px rgb(0 0 0 / .5); --shadow-canvas-float: 0 8px 24px rgb(0 0 0 / .4);
+  --shadow-canvas-around: 0 0 0 100vmax var(--canvas-shade);
   --shadow-canvas-glow: 0 0 22px var(--canvas-accent);
   --ai-claude: #F0997A; --ai-codex: #E9EBEE; --ai-grok: #C6E27A; --ai-gemini: #B9A5FF; --canvas-on-hand: #1A100B; --canvas-hand-press: rgb(0 0 0 / .13); --canvas-hand-press-lit: rgb(0 0 0 / .26); --canvas-hover-lit: rgb(255 255 255 / .2); --shadow-hand: 0 10px 30px rgb(0 0 0 / .42); --shadow-hand-arrow: 0 5px 10px rgb(0 0 0 / .5);
   --layer-canvas-1: 1; --layer-canvas-2: 2; --layer-canvas-3: 3; --layer-canvas-marquee: 5; --layer-canvas-tool: 6; --layer-canvas-bar: 7;

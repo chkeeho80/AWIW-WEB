@@ -37,10 +37,13 @@ export type Take = {
   wires?: Omit<Wire, 'id' | 'to'>[];
 };
 export type Role = 'base' | 'ref' | 'person' | 'start' | 'end' | 'from' | 'song' | 'speech' | 'voice' | 'motion' | 'swap' | 'clip' | 'bed';
+export type View = { at?: number; box?: [number, number, number, number] };
 export type Wire = {
   id: string; from: string; to: string; role?: Role;
   /** Into a joined film: the stretch used there, how it meets the cut before (its sound earlier, or that one's later), without its sound. */
   use?: Use; seam?: 'j' | 'l'; mute?: boolean;
+  /** Out of a video: which of its moments goes in (none: the last), and which part of the picture is looked at. */
+  view?: View;
   /** Where a sound lies: from so long after this cut begins, for so long, from here in the sound. */
   put?: { id: string; off: number; len: number; from: number };
 };

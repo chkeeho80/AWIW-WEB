@@ -92,6 +92,23 @@ export const openStyles = css`
   .acts.on { flex-wrap: wrap; }
   .acts .tells { flex: 0 0 60%; margin: 0 20%; height: auto; background: none; backdrop-filter: none; text-align: center; font-size: var(--font-size-open-note); text-shadow: var(--shadow-open-words); }
   .fix { flex: 0 1 calc(var(--u) * 20); min-width: 0; outline: none; user-select: text; }
+  .framing { position: absolute; inset: 0; overflow: hidden; outline: 0; cursor: crosshair; touch-action: none; }
+  .looks { position: absolute; box-shadow: var(--shadow-canvas-around); transition: left .16s var(--ease-out), top .16s var(--ease-out), width .16s var(--ease-out), height .16s var(--ease-out); }
+  .looks.part { cursor: grab; }
+  .held .looks { transition: none; }
+  .held .looks.part { cursor: grabbing; }
+  .looks i { position: absolute; width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); border: 0 solid var(--canvas-white); }
+  .looks .tl { left: 0; top: 0; border-width: 2px 0 0 2px; cursor: nwse-resize; }
+  .looks .tr { right: 0; top: 0; border-width: 2px 2px 0 0; cursor: nesw-resize; }
+  .looks .bl { left: 0; bottom: 0; border-width: 0 0 2px 2px; cursor: nesw-resize; }
+  .looks .br { right: 0; bottom: 0; border-width: 0 2px 2px 0; cursor: nwse-resize; }
+  .looks:not(.part) .tl { border-top-left-radius: var(--radius-open); }
+  .looks:not(.part) .tr { border-top-right-radius: var(--radius-open); }
+  .looks:not(.part) .bl { border-bottom-left-radius: var(--radius-open); }
+  .looks:not(.part) .br { border-bottom-right-radius: var(--radius-open); }
+  .framing ~ .acts .tells { flex: 0 0 100%; margin: 0; }
+  .framing ~ .acts .tells span { display: inline-block; max-width: 88%; padding: calc(var(--u) * .35) calc(var(--u) * .95); border-radius: var(--radius-pill); background: var(--canvas-glass-lit); white-space: normal; word-break: keep-all; text-wrap: balance; }
+  .framing.held ~ .acts { opacity: 0; }
   .brush { position: absolute; inset: 0; width: 100%; height: 100%; cursor: none; touch-action: none; }
   .ring { position: absolute; display: none; aspect-ratio: 1; border: 1.5px solid var(--canvas-white); border-radius: var(--radius-50pct); transform: translate(-50%, -50%); pointer-events: none; }
   .brush:hover + .ring { display: block; }

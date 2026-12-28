@@ -7,7 +7,7 @@ import { needsEnglish, spoken } from './spoken-lines.js';
 export const kindOf = card => card.kind === 'audio' ? ({ music: 'song', sound: 'sound' })[card.mode] || 'voice' : card.kind === 'video' && card.mode === 'join' ? 'join' : card.kind === 'character' ? 'person' : card.kind;
 /** What goes into each kind of card, and what it can be for there; the first that is free is taken. */
 export const DIRECT_ROLES = Object.freeze({
-  image: { image: ['base', 'ref'], person: ['person'] },
+  image: { image: ['base', 'ref'], video: ['base', 'ref'], person: ['person'] },
   video: { image: ['start', 'end', 'ref'], person: ['person'], video: ['from', 'motion', 'swap', 'speech'], song: ['song'], voice: ['speech'] },
   voice: { person: ['voice'], voice: ['voice'] },
   join: { video: ['clip'], song: ['song'], sound: ['bed'], voice: ['bed'] },
@@ -29,8 +29,19 @@ export function changeRole(wires, wire, role, cardOf) {
   const was = wire.role, other = PLACE[role] && wires.find(row => row !== wire && row.to === wire.to && PLACE[row.role] === PLACE[role]); wire.role = role;
   if (other) { other.role = was; other.role = wireRole(other, cardOf(other.from), cardOf(other.to), wires) || was; }
 }
-/** What a wire hands on, by name: another take, or another stretch of it, is something else. */
-export const inputKey = (role, key, use) => use && ['from', 'motion', 'swap', 'ref', 'speech'].includes(role) ? `${key}@${role === 'from' ? use[1] : use.join('-')}` : key;
+/** Which moment of a video goes in, and which part of it is looked at: `at` a frame (none: the last one used), `box` [left, top, width,
+ * height] in parts of the picture (none: all of it). null: neither is said. */
+export function cleanView(view) {
+  if (!view || typeof view !== 'object') return null;
+  const at = Number.isSafeInteger(view.at) && view.at >= 0 ? view.at : undefined, near = value => Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000, box = Array.isArray(view.box) && view.box.length === 4 && view.box.every(Number.isFinite) ? view.box.map(near) : null;
+  if (box) { for (const side of [2, 3]) box[side] = Math.max(LEAST_VIEW, box[side]); for (const side of [0, 1]) box[side] = near(Math.min(box[side], 1 - box[side + 2])); }
+  const part = box && (box[2] < .995 || box[3] < .995) ? box : null;
+  return at === undefined && !part ? null : { ...(at === undefined ? {} : { at }), ...(part ? { box: part } : {}) };
+}
+/** The smallest part of a picture that can be come closer to: less than this is too few pixels to draw it sharp from. */
+export const LEAST_VIEW = .25;
+/** What a wire hands on, by name: another take, or another stretch or moment of it, is something else. */
+export const inputKey = (role, key, use, view) => view ? `${key}@${view.at ?? 'end' + (use ? use[1] : '')}${view.box ? ':' + view.box.join(',') : ''}` : use && ['from', 'base', 'motion', 'swap', 'ref', 'speech'].includes(role) ? `${key}@${['from', 'base'].includes(role) ? use[1] : use.join('-')}` : key;
 
 // --- models --------------------------------------------------------------------------------------------------------------
 /** What a model that changes pictures takes besides the pictures: its steps, a painted part, a size and LoRAs of its own. */

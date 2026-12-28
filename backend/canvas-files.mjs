@@ -1,12 +1,13 @@
 // The files of a canvas: what was put on it and what it keeps, their small pictures, the moments taken out of its videos, and
 // a folder of its own for work that needs one.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { fail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
-import { madeRows } from './canvas-direct.mjs';
+import { madeRows, momentOf, useOf } from './canvas-direct.mjs';
+import { inputKey, videoSize } from '../shared/canvas-direct.js';
 import { stopped } from './canvas-jobs.mjs';
 import { canvasMedia, ID, LIMITS, words } from './canvas-layout.mjs';
 import { canvasImageSize } from './canvas-pictures.mjs';
@@ -63,8 +64,12 @@ export function createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpe
     if (!made || !['image', 'video'].includes(made.kind)) throw fail(404, 'This file was not found.');
     return keptThumb(id, outputThumb(made), async target => { const source = target + '.' + randomUUID() + '.in'; await mkdir(dirname(target), { recursive: true });
       try { await writeFile(source, await readOutput(board.environmentId, promptId, index)); await makeThumb(source, target, made.kind === 'video'); } finally { await rm(source, { force: true }).catch(() => {}); } }); }
+  /** A moment of what a card shows, small: what goes into the card made from it is seen as it is. */
+  async function openMoment(id, nodeId, view) { const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node && canvasMedia(board, node); if (item?.kind !== 'video') throw fail(404, 'This file was not found.');
+    const use = useOf(board, node), key = inputKey('from', item.key, use, view);
+    return keptThumb(id, 'see-' + createHash('sha256').update(key).digest('hex').slice(0, 32), async target => { const { default: sharp } = await import('sharp'); await mkdir(dirname(target), { recursive: true }); await sharp(await bytesOf(board, momentOf(item, view, use, key))).resize({ width: 480, withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(target); }); }
   async function sweepOutputThumbs(board) { const folder = join(fileRoot, board.id, 'thumbs'), used = new Set(madeRows(board).filter(row => row?.promptId).map(row => outputThumb(row) + '.jpg'));
-    for (const name of await readdir(folder).catch(() => [])) if (name.startsWith('out-') && !used.has(name)) await rm(join(folder, name), { force: true }).catch(() => {}); }
+    for (const name of await readdir(folder).catch(() => [])) if (name.startsWith('see-') || name.startsWith('out-') && !used.has(name)) await rm(join(folder, name), { force: true }).catch(() => {}); }
   async function openFile(id, fileId) { const board = owned(id); return { handle: await open(filePath(board, fileId), 'r'), mime: board.files[fileId].mime, cacheKey: fileId }; }
   // Moments taken out of a video (its last frame, a strip of three) are kept for a while: the same one is asked for several times in a row.
   const frames = new Map(), kept = (key, make) => { if (!frames.has(key)) { frames.set(key, make().catch(error => { frames.delete(key); throw error; })); if (frames.size > 40) frames.delete(frames.keys().next().value); } return frames.get(key); };
@@ -86,8 +91,12 @@ export function createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpe
     return out; }
   const lastOf = (board, item) => kept(`last:${board.environmentId}:${item.key}`, async () => (await fromVideo(board, item, 'last.png', (ffmpeg, input, output) => lastFrame(ffmpeg, input, output))).bytes);
   const stripOf = (board, item, span = [0, 1]) => kept(`strip:${board.environmentId}:${item.key}:${span.join('-')}`, async () => (await fromVideo(board, item, 'strip.jpg', (ffmpeg, input, output) => frameStrip(ffmpeg, input, output, { span }))).bytes);
-  const frameOf = (board, item, at) => kept(`frame:${board.environmentId}:${item.key}:${at}`, async () => (await fromVideo(board, item, 'at.png', (ffmpeg, input, output) => frameAt(ffmpeg, input, output, at))).bytes);
-  const bytesOf = (board, item) => item.frame ? item.at === undefined ? lastOf(board, item.of) : frameOf(board, item.of, item.at) : item.fileId ? readFile(filePath(board, item.fileId)) : readOutput(board.environmentId, item.promptId, item.index);
+  const frameOf = (board, item, at) => kept(`frame:${board.environmentId}:${item.key}:${at}`, async () => (await fromVideo(board, item, 'at.png', (ffmpeg, input, output) => frameAt(ffmpeg, input, output, at))).bytes).catch(() => lastOf(board, item)); // (Made again shorter, it has no such moment any more.)
+  /** The part of a picture that is looked at, as large as the video models draw. */
+  const closer = async (bytes, [left, top, w, h]) => { const { default: sharp } = await import('sharp'), [width, height] = canvasImageSize(bytes), part = { left: Math.round(left * width), top: Math.round(top * height) }, size = [Math.min(width - part.left, Math.round(w * width)), Math.min(height - part.top, Math.round(h * height))], [wide, high] = videoSize(size, 1344);
+    return sharp(bytes).extract({ ...part, width: size[0], height: size[1] }).resize({ width: wide, height: high, fit: 'fill', kernel: 'lanczos3' }).png().toBuffer(); };
+  const momentBytes = async (board, { of, at, box }) => { const bytes = await (at === undefined ? lastOf(board, of) : frameOf(board, of, at)); return box ? closer(bytes, box) : bytes; };
+  const bytesOf = (board, item) => item.frame ? momentBytes(board, item) : item.fileId ? readFile(filePath(board, item.fileId)) : readOutput(board.environmentId, item.promptId, item.index);
   const heldBytes = async (board, item) => item.assetId ? readAsset(item.assetId) : bytesOf(board, item);
   const mimeOf = (board, item) => item.frame ? 'image/png' : item.fileId ? (board.files[item.fileId] || owned(board.id).files[item.fileId])?.mime || 'image/png' : item.kind === 'audio' ? 'audio/flac' : item.kind === 'video' ? 'video/mp4' : 'image/png';
   const dataUrl = async (board, item) => `data:${mimeOf(board, item)};base64,${(await bytesOf(board, item)).toString('base64')}`;
@@ -115,5 +124,5 @@ export function createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpe
     for (let from = 0; from < unused.length; from += 4) await Promise.all(unused.slice(from, from + 4).map(put));
     if (gone.length) await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
     return gone.length; }
-  return { keepFile, bringFile, upload, filePath, openFile, openThumb, openOutputThumb, inFolder, fromVideo, factsOf, clipFacts, lastOf, stripOf, bytesOf, heldBytes, dataUrl, sizeOf, filmByHand, dropUnusedFile, ownUnused, dropOwn };
+  return { keepFile, bringFile, upload, filePath, openFile, openThumb, openOutputThumb, openMoment, inFolder, fromVideo, factsOf, clipFacts, lastOf, stripOf, bytesOf, heldBytes, dataUrl, sizeOf, filmByHand, dropUnusedFile, ownUnused, dropOwn };
 }

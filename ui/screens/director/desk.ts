@@ -3,11 +3,11 @@
 import { DirectorAi } from '../../data/director-ai.ts';
 import { DirectorBoards, shownBy, takesFile } from '../../data/director-board.ts';
 import { isAbort } from '../../data/live.ts';
-import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, Wire } from '../../data/director-types.ts';
+import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, View, Wire } from '../../data/director-types.ts';
 import type { Recall, SavedFile } from '../../data/director-board.ts';
 import { changeRole, wireRole } from '../../../shared/canvas-direct.js';
 import { FarPictures } from './far-pictures.ts';
-import { DIRECT_KINDS, plannedSize, startingCard, valuesOf } from './direct.ts';
+import { DIRECT_KINDS, plannedSize, say, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { isSong } from '../../../shared/canvas-short.js';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
@@ -260,6 +260,15 @@ export class Desk {
     const board = this.board!; this.edit(() => { card.mode = mode; for (const wire of board.wires.filter(row => row.from === card.id)) { const role = wireRole({ id: wire.id }, card, board.nodes.find(row => row.id === wire.to)!, board.wires) as Role | null; if (role) wire.role = role; else board.wires = board.wires.filter(row => row !== wire); } });
   }
   async makeByHand(card: Card, extra: Record<string, unknown> = {}) { if (!this.view.working(card)) await this.boards.make(card.id, extra); }
+  /** A new video that goes on from this moment of a video. Come closer to a part of it, a picture card between them draws that part sharp first. */
+  goOn(card: Card, view: View) {
+    const out = (from: Card) => ({ id: from.id, side: 'out' as const }), look = (made: Card) => { if (view.at !== undefined || view.box) this.board!.wires.find(wire => wire.from === card.id && wire.to === made.id)!.view = view; };
+    if (!view.box) { const next = this.add('video', this.beside(card, 'out', 'video'), { from: out(card), props: startingCard('video') }); if (next) { look(next); this.open(next.id); } return; }
+    if (this.#full(2)) return;
+    const start = startingCard('image', { prompt: say('closerWords') }), picture = this.add('image', this.beside(card, 'out', 'image'), { from: out(card), props: { ...start, title: say('closerTitle'), care: [] } })!; look(picture);
+    const next = this.add('video', this.beside(picture, 'out', 'video'), { from: out(picture), props: startingCard('video'), keep: true })!;
+    this.boards.touch(); this.open(next.id); return this.makeByHand(picture);
+  }
   /** One of its takes put on a card of its own, wired to the same things. */
   async takeOut(card: Card, take: Take) {
     const board = this.board!, id = uid(), [x, y] = this.surface.freeSpot(card.x, card.y + this.surface.boxOf(card).h + 60, card.w, this.surface.boxOf(card).h), wires = board.wires.filter(wire => wire.to === card.id);
