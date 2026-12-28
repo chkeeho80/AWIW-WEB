@@ -51,7 +51,10 @@ export const EDITORS = Object.freeze({
   'reference-edit': { steps: 20, paint: true },
   'moss-reference-edit': { steps: 30, whole: true },
 });
-export const EDITOR = 'flux3-reference-edit', MOST_PICTURES = 4;
+/** What changes a picture where no model is chosen: it leaves alone what it is not told to change. REDRAWER draws the whole anew, which is
+ * what a small part of a video needs to become sharp, and takes LoRAs. */
+export const EDITOR = 'ideogram-reference-edit', REDRAWER = 'flux3-reference-edit', MOST_PICTURES = 4;
+export const engineOf = (settings = {}) => settings.editEngine || (settings.loras?.length ? REDRAWER : EDITOR);
 
 /** What makes a video, by what it takes; the first that can is taken, so the quick one (8 steps) goes before MiniMax H3 (20), which
  * is left what only it does: words alone, and a last picture. `follow`: as long as the video put in, with its sound. */

@@ -3,7 +3,7 @@
 import { isObject as plain } from './plain-values.mjs';
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
-import { cleanView, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
+import { cleanView, EDITOR, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
 import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
 import { planJoin, makeJoin } from './canvas-direct-join.mjs';
 import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
@@ -25,7 +25,7 @@ export function planPicture(card, inputs, seed) {
   if (!settings.prompt?.trim()) throw fail(409, 'Write what this card should make.', 'canvas_no_words');
   const kept = { ...settings, generation: { ...settings.generation, seed: card.lock && Number.isSafeInteger(settings.generation?.seed) ? settings.generation.seed : seed } };
   if (!parts.length) { const { editEngine: _engine, editSteps: _steps, resize: _resize, ...body } = kept; return { way: 'image', words, settings: kept, body: { ...body, prompt: words } }; }
-  const engine = settings.editEngine || EDITOR, editor = EDITORS[engine];
+  const engine = engineOf(settings), editor = EDITORS[engine];
   if (!editor) throw fail(409, 'Choose a model that changes pictures.', 'canvas_no_editor');
   if (parts.filter(part => part.as === 'base').length > 1) throw fail(409, 'Only one picture can be the one to change.', 'canvas_two_bases');
   if (parts.length > MOST_PICTURES) throw fail(409, `Up to ${MOST_PICTURES} pictures can go in; ${parts.length} are wired.`, 'canvas_many_pictures');

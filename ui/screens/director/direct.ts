@@ -2,7 +2,7 @@
 import type { Board, Card, Kind, Role, Settings, Size, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
 import type { ModelChoice } from '../../data/model-choices.ts';
-import { careFor, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
+import { careFor, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
 import { SONG_MODELS, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
@@ -55,7 +55,7 @@ export const goesIn = (board: Board, from: Card, to: Card) => Boolean(roleFor(bo
 /** Something is wired in: another model makes it, from what is there. */
 export const fromPictures = (board: Board, card: Card) => card.kind === 'image' && materials(board, card).length > 0;
 
-const flat = (card: Card, settings: Settings) => ({ ...card, recipeId: settings.recipeId, modelName: settings.modelName || undefined, steps: settings.generation?.steps, cfg: settings.generation?.cfg, editEngine: settings.editEngine || EDITOR });
+const flat = (card: Card, settings: Settings) => ({ ...card, recipeId: settings.recipeId, modelName: settings.modelName || undefined, steps: settings.generation?.steps, cfg: settings.generation?.cfg, editEngine: engineOf(settings) });
 /** The stretch of what a card shows that is used, in frames; none: all of it. */
 export const useOf = (board: Board, card: Card) => shownTake(board, card.id)?.use || (board.takes?.[card.id]?.length ? undefined : card.use);
 const rolesIn = (board: Board, card: Card) => materials(board, card).map(row => row.role);
@@ -88,7 +88,7 @@ export function unfit(desk: Desk, card: Card): { why: string; fit: string; name:
 export const seedOf = (card: Card, settings: Settings = {}) => card.kind === 'image' ? settings.generation?.seed : settings.seed;
 const withSeed = (card: Card, settings: Settings = {}, seed: number): Settings => card.kind === 'image' ? { ...settings, generation: { ...settings.generation, seed } } : { ...settings, seed };
 const newSeed = () => Math.floor(Math.random() * 2147483647);
-export const editorOf = (settings: Settings = {}) => (EDITORS as Record<string, { steps: number; paint?: boolean; size?: boolean; loras?: boolean; whole?: boolean }>)[settings.editEngine || EDITOR];
+export const editorOf = (settings: Settings = {}) => (EDITORS as Record<string, { steps: number; paint?: boolean; size?: boolean; loras?: boolean; whole?: boolean }>)[engineOf(settings)];
 
 /** Everything the card's words are made of now. */
 function sending(desk: Desk, card: Card) {

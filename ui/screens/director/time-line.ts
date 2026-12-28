@@ -74,6 +74,10 @@ export class CanvasTimeLine extends DeskPart {
     .play { min-width: calc(var(--u) * 2); text-align: left; }
   `];
   #read = ''; #songRead = ''; #facts: { fps: number; frames: number } | null = null; #frame = 0;
+  /** It was stood on a frame: on the last one the browser may say it has ended, which is not the end of a play. */
+  #still = false;
+  /** Done when its frames are counted: before that nobody knows which is the last. */
+  counted: Promise<void> = Promise.resolve();
   constructor() { super(); this.take = null; this.media = null; this.limits = null; this.held = null; this.film = this.own = this.song = null; }
   protected get live() { return Boolean(this.desk.board && this.desk.view.card(this.card.id)); }
   connectedCallback() { super.connectedCallback(); this.#frame = requestAnimationFrame(this.#tick); addEventListener('keydown', this.#keys); }
@@ -94,7 +98,7 @@ export class CanvasTimeLine extends DeskPart {
       const key = this.#read = shown?.key || '', take = desk.board!.takes?.[card.id]?.find(row => row.id === desk.board!.shown?.[card.id]); this.film = this.own = null; this.#facts = take?.frames ? { frames: take.frames, fps: take.fps || 24 } : take?.seconds && this.#heard ? { frames: Math.round(take.seconds * 24), fps: 24 } : null;
       if (shown) {
         if (!this.#heard) void filmOf(shown).then(film => { if (this.#read === key) this.film = film; }); void soundOf(shown).then(own => { if (this.#read === key) this.own = own; });
-        void desk.boards.clipFacts([card.id]).then(facts => { const { fps, frames } = facts[card.id] || {}; if (this.#read === key && fps && frames) { this.#facts = { fps, frames }; this.requestUpdate(); } }, () => { /* its length then stands for it */ });
+        this.counted = desk.boards.clipFacts([card.id]).then(facts => { const { fps, frames } = facts[card.id] || {}; if (this.#read === key && fps && frames) { this.#facts = { fps, frames }; this.requestUpdate(); } }, () => { /* its length then stands for it */ });
       }
     }
     if ((song?.key || '') !== this.#songRead) { const key = this.#songRead = song?.key || ''; this.song = null; if (song) void soundOf(song).then(own => { if (this.#songRead === key) this.song = own; }); }
@@ -104,7 +108,7 @@ export class CanvasTimeLine extends DeskPart {
   /** The frame on screen, and the last one that is used. */
   get frame() { return this.#at; }
   get last() { return this.#use[1] - 1; }
-  toFrame(at: number) { if (this.media) { this.media.pause(); this.media.currentTime = (between(at, 0, this.#total - 1) + .5) / this.#fps; } }
+  toFrame(at: number) { if (this.media) { this.#still = true; this.media.pause(); this.media.currentTime = (between(at, 0, this.#total - 1) + .5) / this.#fps; } }
   #drag(event: PointerEvent, move: (dx: number) => void, done?: () => void) {
     if (!event.button) carrySideways(event, move, () => { done?.(); this.held = null; });
   }
@@ -140,7 +144,8 @@ export class CanvasTimeLine extends DeskPart {
     const [a, b] = this.#use, at = this.#at, total = this.#total, head = this.renderRoot.querySelector<HTMLElement>('.head'), now = this.renderRoot.querySelector('.now'), play = this.renderRoot.querySelector('.play');
     if (this.#heard) { if (!media.paused && at >= b - 1) { media.pause(); media.currentTime = a / this.#fps; } }
     else if (!media.paused && !media.seeking && (at < a || at >= b - 1 && media.currentTime * this.#fps >= b - .3)) media.currentTime = (a + .5) / this.#fps;
-    if (media.ended && !this.#heard) { media.currentTime = (a + .5) / this.#fps; void media.play().catch(() => {}); }
+    if (!media.paused) this.#still = false;
+    if (media.ended && !this.#still && !this.#heard) { media.currentTime = (a + .5) / this.#fps; void media.play().catch(() => {}); }
     if (head) head.style.left = (at + .5) / total * 100 + '%';
     const said = this.#heard ? `${clock(at / this.#fps)} / ${clock(total / this.#fps)}` : say('nowAt', { s: (at / this.#fps).toFixed(2), n: at + 1 }), does = say(media.paused ? 'play' : 'pause'); if (now && now.textContent !== said) now.textContent = said; if (play && play.textContent !== does) play.textContent = does;
   };
