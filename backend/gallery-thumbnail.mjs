@@ -17,13 +17,13 @@ export function createGalleryThumbnailRenderer({scratchDir,validateScratch=async
     const previous=largeTail;let release;largeTail=new Promise(resolve=>{release=resolve;});
     await previous;try{return await work();}finally{release();}
   }
-  return async function render({handle,size,width=0,height=0,assertCurrent=async()=>{}}){
+  return async function render({handle,size,width=0,height=0,assertCurrent=async()=>{},edge=384,quality=78}){
     if(size>THUMBNAIL_INPUT_LIMIT)throw failure(413,'This image exceeds the 512 MiB thumbnail input limit.',{reasonCode:'thumbnail-input-limit',limitBytes:THUMBNAIL_INPUT_LIMIT});
     if(width*height>THUMBNAIL_PIXEL_LIMIT)throw failure(413,'Input image exceeds pixel limit.',{reasonCode:'thumbnail-pixel-limit'});
     sharpPromise??=loadSharp();const sharp=await sharpPromise;
     const options={limitInputPixels:THUMBNAIL_PIXEL_LIMIT,animated:false,failOn:'error',sequentialRead:true};
     async function resize(input){
-      const output=await sharp(input,options).rotate().resize({width:384,height:384,fit:'inside',withoutEnlargement:true}).webp({quality:78,effort:2}).toBuffer();
+      const output=await sharp(input,options).rotate().resize({width:edge,height:edge,fit:'inside',withoutEnlargement:true}).webp({quality,effort:2}).toBuffer();
       if(output.length>THUMBNAIL_OUTPUT_LIMIT)throw failure(413,'The thumbnail exceeds its cache limit.',{reasonCode:'thumbnail-output-limit'});
       await assertCurrent();return output;
     }

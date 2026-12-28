@@ -3,7 +3,7 @@ import { modelTitle, pictureDay, modelLabel, type Camera, type Arrangement } fro
 import { styleMap } from 'lit/directives/style-map.js';
 import { koEn as L } from '../../../shared/i18n.js';
 import { libraryTitle, countText } from '../../parts/library/title.ts';
-import { thumbnail, original } from '../../data/library-media.ts';
+import { thumbnail, onScreen } from '../../data/library-media.ts';
 import type { ImageTable } from '../../data/library-table.ts';
 
 // Column, row, width, height. The top left 3×2 cells belong to the title.
@@ -161,7 +161,7 @@ export class Wall {
         if (w*h >= 4) {
           const sharp = new Image();
           sharp.onload = () => { if (current()) img.src = sharp.src; };
-          sharp.src = original(id);
+          sharp.src = onScreen(id);
         }
       };
       img.src = thumbnail(id);

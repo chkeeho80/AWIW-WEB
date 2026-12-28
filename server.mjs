@@ -874,7 +874,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             if(!['image/png','image/jpeg','image/webp','image/avif'].includes(result.mime)||bytes.length<12||bytes.length>20*1024*1024)throw failure(502,'The conversation image preview is invalid.');
             response.writeHead(200,{...securityHeaders,'Cache-Control':'no-store','Content-Type':result.mime,'Content-Length':bytes.length});response.end(method==='HEAD'?undefined:bytes);
           }
-          else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
+          else if(Buffer.isBuffer(result.buffer)&&(service===gallery||pathname.startsWith('/api/image-postprocessing/'))){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
           else send(request,response,result.status||200,await localizedState(result.data??{},errorLocale(request)),service===youtube||service===youtubeAnalytics||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
           return;

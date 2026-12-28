@@ -105,6 +105,29 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
       if(cached.size<=2*1024*1024)return await cached.handle.readFile({signal});
     }finally{await cached.handle.close();}
   }
+  // Two pictures are drawn at a time, those someone is looking at before those prepared in the background. "use" gets the
+  // drawn bytes while the original is still held open.
+  async function drawn(r,use,{background=false,...options}={}){
+    if(thumbnailActive>=2)await new Promise((resolve,reject)=>{const waiter={resolve,reject};background?thumbnailWaiters.push(waiter):thumbnailWaiters.unshift(waiter);});
+    if(live.closed)throw failure(503,'Gallery is closed.');thumbnailActive++;
+    let original=null,preview=null;
+    try{
+      original=await openFile(r);
+      if(live.closed)throw failure(503,'Gallery is closed.');
+      if(!isAudio(r.format)&&!isVideo(r.format))preview=await openImagePreview(r);
+      const output=await (isAudio(r.format)?audioThumbnail:isVideo(r.format)?videoProcessor.thumbnail:renderThumbnail)({...preview||original,filename:r.file,width:r.width,height:r.height,...options,assertCurrent:async()=>{if(live.closed)throw failure(503,'Gallery is closed.');if(signature(await original.handle.stat({bigint:true}))!==r.signature||preview&&signature(await preview.handle.stat({bigint:true}))!==preview.previewSignature)throw failure(409,'The asset changed while creating its thumbnail.');}});
+      return await use(output);
+    }finally{await preview?.handle.close();await original?.handle.close();thumbnailActive--;thumbnailWaiters.shift()?.resolve();}
+  }
+  // A still picture at the size of a screen, for places that show it large but not whole. Drawn anew each time and kept
+  // nowhere: the library wall picks other pictures at every visit, so a kept one would hardly be asked for again.
+  async function screenPicture(id){
+    if(live.closed)throw failure(503,'Gallery is closed.');
+    const r=row(id);
+    if(isAudio(r.format)||isVideo(r.format))throw failure(400,'Choose a still image.');
+    if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+    const task=drawn(r,buffer=>({buffer,mime:'image/webp'}),{edge:1600,quality:82});thumbnailRequests.set(task,r.source_id);try{return await task;}finally{thumbnailRequests.delete(task);}
+  }
   async function thumbnailFile(id,{fresh=false,background=false}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
     const r=row(id);
@@ -119,14 +142,7 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
     if(!thumbnailJobs.has(name)){
       if(thumbnailJobs.size>=120)throw failure(429,'Thumbnail processing is busy. Try again shortly.');
       const job=(async()=>{
-        if(thumbnailActive>=2)await new Promise((resolve,reject)=>{const waiter={resolve,reject};background?thumbnailWaiters.push(waiter):thumbnailWaiters.unshift(waiter);});
-        if(live.closed)throw failure(503,'Gallery is closed.');thumbnailActive++;
-        let original=null,preview=null;
-        try{
-          original=await openFile(r);
-          if(live.closed)throw failure(503,'Gallery is closed.');
-          if(!isAudio(r.format)&&!isVideo(r.format))preview=await openImagePreview(r);
-          const output=await (isAudio(r.format)?audioThumbnail:isVideo(r.format)?videoProcessor.thumbnail:renderThumbnail)({...preview||original,filename:r.file,width:r.width,height:r.height,assertCurrent:async()=>{if(live.closed)throw failure(503,'Gallery is closed.');if(signature(await original.handle.stat({bigint:true}))!==r.signature||preview&&signature(await preview.handle.stat({bigint:true}))!==preview.previewSignature)throw failure(409,'The asset changed while creating its thumbnail.');}});
+        await drawn(r,async output=>{
           if(live.closed||removingSources.has(r.source_id)||row(id).signature!==r.signature)throw failure(409,'The image index changed while creating its thumbnail.');
           if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');
           const temporary=path.join(cacheDir,'.'+name+'.'+randomUUID()+'.tmp');
@@ -134,12 +150,12 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
           db.prepare('UPDATE images SET thumbnail_signature=? WHERE id=? AND signature=?').run(r.signature,id,r.signature);
           db.prepare("UPDATE preparation SET thumbnail_state='ready',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL WHERE image_id=? AND signature=?").run(id,r.signature);
           await discardThumbnail(r,r.thumbnail_signature);
-        }finally{await preview?.handle.close();await original?.handle.close();thumbnailActive--;thumbnailWaiters.shift()?.resolve();}
+        },{background});
       })().finally(()=>{thumbnailJobs.delete(name);thumbnailJobSources.delete(name);});thumbnailJobs.set(name,job);thumbnailJobSources.set(name,r.source_id);
     }
     try{await thumbnailJobs.get(name);}catch(error){if(!live.closed){preparationIssues.record(id,r.signature,'thumbnails',error);preparationProgress(r.source_id);}throw error;}if(live.closed)throw failure(503,'Gallery is closed.');
     const current=row(id);if(current.signature!==r.signature)throw failure(409,'The image changed. Request its new thumbnail.');
     const result=await thumbnailCache(name);if(!result)throw failure(503,'The thumbnail was evicted. Try again.');return result;
   }
-  return{get cachedPicturePreview(){return cachedPicturePreview;},get readImageForEdit(){return readImageForEdit;},get cacheFile(){return cacheFile;},get openFile(){return openFile;},get openImagePreview(){return openImagePreview;},get thumbnail(){return thumbnail;},get validateRoot(){return validateRoot;},get checked(){return checked;},get audioWaveform(){return audioWaveform;}};
+  return{get cachedPicturePreview(){return cachedPicturePreview;},get readImageForEdit(){return readImageForEdit;},get cacheFile(){return cacheFile;},get openFile(){return openFile;},get openImagePreview(){return openImagePreview;},get thumbnail(){return thumbnail;},get screenPicture(){return screenPicture;},get validateRoot(){return validateRoot;},get checked(){return checked;},get audioWaveform(){return audioWaveform;}};
 }

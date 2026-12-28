@@ -12,7 +12,7 @@ import { registerSourceBatch } from './source-registration.mjs';
 import { waveformBins } from './gallery-waveform.mjs';
 import { failure, finite, json, now } from './gallery-common.mjs';
 
-export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row:imageRow,scanSource,scans,scheduleRelations,scheduleSearch,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live}){
+export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row:imageRow,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live}){
   const galleryTableMedia=value=>{if(value!==undefined&&!['image','video'].includes(value))throw failure(400,'The library table shows pictures or videos.');};
   async function handle({method,path:route,query={},body={},signal}){
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(live.closed)throw failure(503,'Gallery is closed.');
@@ -69,7 +69,7 @@ export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform
       db.exec('BEGIN');try{for(const id of ids){if(body.action==='favorite')db.prepare('UPDATE images SET favorite=? WHERE id=?').run(body.favorite?1:0,id);else if(body.mode==='add')db.prepare('INSERT OR IGNORE INTO collection_images VALUES(?,?)').run(body.collectionId,id);else db.prepare('DELETE FROM collection_images WHERE collection_id=? AND image_id=?').run(body.collectionId,id);}db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}
       return{data:{updated:ids.length,ids}};
     }
-    match=route.match(/^\/api\/gallery\/images\/([^/]+)(\/file|\/thumbnail|\/waveform|\/resolve|\/favorite|\/annotation|\/collections|\/model-links|\/model-lookup|\/record)?$/);
+    match=route.match(/^\/api\/gallery\/images\/([^/]+)(\/file|\/thumbnail|\/screen|\/waveform|\/resolve|\/favorite|\/annotation|\/collections|\/model-links|\/model-lookup|\/record)?$/);
     if(match){const id=match[1];
       if(match[2]==='/waveform'){
         if(method!=='GET')throw failure(405,'Use GET for an audio waveform preview.');
@@ -81,6 +81,7 @@ export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform
       if(!match[2]&&method==='GET')return{data:await detail(id)};
       if(match[2]==='/file'&&['GET','HEAD'].includes(method)){const r=imageRow(id);return{file:await openFile(r)};}
       if(match[2]==='/thumbnail'&&['GET','HEAD'].includes(method))return{file:await thumbnail(id)};
+      if(match[2]==='/screen'&&['GET','HEAD'].includes(method))return await screenPicture(id);
       if(match[2]==='/resolve'&&method==='POST')return{data:await detail(id,{remote:true})};
       if(match[2]==='/model-lookup'&&method==='POST'){
         if(body.force!==undefined&&typeof body.force!=='boolean')throw failure(400,'Retry must be enabled or disabled.');
