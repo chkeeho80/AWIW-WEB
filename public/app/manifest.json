@@ -2237,7 +2237,7 @@
     },
     {
       "path": "ui/screens/civitai-studio/letter-styles.ts",
-      "sha256": "82f2b88630709ab66f0875698c1cbcb872e890338a56ba4c76ef9b1e3f10dd1e"
+      "sha256": "1322b8e0c564aff88ec524b4d407a16722842f1ba27c8ad8ff4398bec8edf52f"
     },
     {
       "path": "ui/screens/civitai-studio/letter.ts",
@@ -2261,11 +2261,11 @@
     },
     {
       "path": "ui/screens/civitai-studio/studio.ts",
-      "sha256": "376badc3b46a507783a0aed84cd2dc48a10f544c7e264823638d4987d2e995a8"
+      "sha256": "8c5ac7477ce669f3272061f5267be9718e5576e6c1f5e236d69b7e625ea6387d"
     },
     {
       "path": "ui/screens/civitai-studio/styles.ts",
-      "sha256": "752f8b3c64a5e9177c0a5d60f869c626f904eae3106c1e4158eaf72d680d7836"
+      "sha256": "e178db3f15892d07c1bec33ef6d19c4637e8496b74e686d2a5b6565e39cd18a4"
     },
     {
       "path": "ui/screens/civitai-studio/text.ts",
@@ -3632,7 +3632,7 @@
     {
       "path": "public/app/app.js",
       "size": 235354,
-      "sha256": "b7e9c67381c1b743bccdc31a49fcf4bbc235c00662957bab8bdad8384a4d0c84"
+      "sha256": "649d1fb91425aa006b221de2a8a6e99835448156357bcc06efbecd6104ee450a"
     },
     {
       "path": "public/app/chunks/asset-picker-T4SGAZTU.js",
@@ -4225,9 +4225,9 @@
       "sha256": "f43999a099be9e15627cb28d7b47214bdc5e62ac482917895d92d9efd30c65b2"
     },
     {
-      "path": "public/app/chunks/civitai-studio-7IGSPIOD.js",
-      "size": 519511,
-      "sha256": "4e0268455546efe35671ed8cc65d15cddbfc288800905c617dcc060849922eef"
+      "path": "public/app/chunks/civitai-studio-W6OBBAAU.js",
+      "size": 519471,
+      "sha256": "d37e3a60eb79c03ade831dd336e6d3fd02c9fd999692028874b536f2bef921fe"
     },
     {
       "path": "public/app/chunks/civitai-updates-42BD676R.js",
@@ -4491,7 +4491,7 @@
     "/ui/parts/folder-window/folder-window.ts": "/public/app/chunks/folder-window-5TFU7UJA.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-J5WFRLVX.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-4CTO5KTA.js",
-    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-7IGSPIOD.js",
+    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-W6OBBAAU.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-42BD676R.js",
     "/ui/screens/comfy-console/index.ts": "/public/app/chunks/comfy-console-GO76K4ET.js",
     "/ui/screens/comfy-launcher/index.ts": "/public/app/chunks/comfy-launcher-4XPGVEEI.js",

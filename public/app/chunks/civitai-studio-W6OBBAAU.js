@@ -196,8 +196,8 @@ import{a as po,b as iu,c as mo,d as go,e as bo,f as yo,g as Un}from"./chunk-DP5V
   .sd-outline button { display: block; max-width: 100%; margin-top: 9px; overflow: hidden; text-overflow: ellipsis; color: var(--color-studio-faint); font-size: var(--font-size-15); font-weight: var(--weight-medium); text-align: left; white-space: nowrap; }
   .sd-outline button[data-level="3"] { padding-left: 14px; }
   .sd-outline button:is(:hover, [aria-current=true]) { color: var(--color-ink); }
-  .sd-meta { position: absolute; right: 60px; top: 84px; bottom: 30px; overflow: hidden auto; scrollbar-width: none; }
-  .sd-meta > div { padding: 4px; } .sd-meta h5:first-child { margin-top: 0; } .sd-meta h5 { margin-top: 24px; } .sd-meta .sd-tags { margin-top: 4px; }
+  .sd-meta { position: absolute; right: 60px; top: 84px; bottom: 30px; display: grid; align-items: center; overflow: hidden auto; scrollbar-width: none; }
+  .sd-meta > div { min-width: 0; padding: 4px; } .sd-meta h5:first-child { margin-top: 0; } .sd-meta h5 { margin-top: 24px; } .sd-meta .sd-tags { margin-top: 4px; }
   .sd-choice { display: flex; flex-wrap: wrap; gap: 3px 17px; margin-top: 6px; color: var(--color-studio-faint); }
   .sd-choice button { color: var(--color-studio-faint); font-weight: var(--weight-medium); } .sd-choice button:hover:not(:disabled) { color: var(--color-ink-muted); }
   .sd-choice button[aria-pressed=true] { color: var(--color-ink); }
@@ -306,7 +306,6 @@ import{a as po,b as iu,c as mo,d as go,e as bo,f as yo,g as Un}from"./chunk-DP5V
 
   /* The words beside an open post. The column stands in the middle of the page's height; a longer one scrolls. */
   .sd-side { position: absolute; top: 98px; z-index: var(--layer-studio-words); display: grid; align-items: center; overflow: hidden auto; scrollbar-width: none; }
-  .sd-side.is-full { align-items: start; }
   .sd-side > div { min-width: 0; padding: 4px; }
   .sd-side h2 { font-size: var(--font-size-36); font-weight: var(--weight-bold); letter-spacing: -.03em; line-height: 1.25; overflow-wrap: anywhere; }
   .sd :where(.sd-title-field, .sd-words-field, .sd-prompt, .sd-tags input, .sd-linked, .sd-negative input, .sd-settings input) { width: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--color-ink); font: inherit; resize: none; }
@@ -485,7 +484,7 @@ import{a as po,b as iu,c as mo,d as go,e as bo,f as yo,g as Un}from"./chunk-DP5V
         ${this.adding?y`<div class="sd-tray"><h2>${m("trayTitle")}</h2><span>${(e?.images.length||0)+this.picks.length} / ${yr}</span><button type="button" class="sd-word" @click=${()=>this.fromLibrary(!1)}>${m("fromLibrary")}</button><button type="button" class="sd-word" @click=${()=>this.fromLibrary(!0)}>${m("videoFromLibrary")}</button>
           <button type="button" class="sd-go is-small" ?disabled=${this.busy} @click=${()=>this.addPicked()}>${this.picks.length?m("putPicked",{n:this.picks.length}):m("doneFinding")}</button></div>`:E}
         ${this.stage.el}
-        ${e&&(t==="open"||t==="one")?y`<div class="sd-side ${e.images.length===1||t==="one"?"is-full":""}" style="left:${u.at}px;width:${u.side}px;height:${p}px"><div>${df(f,this.post)}</div></div>
+        ${e&&(t==="open"||t==="one")?y`<div class="sd-side" style="left:${u.at}px;width:${u.side}px;height:${p}px"><div>${df(f,this.post)}</div></div>
           ${t==="open"?y`<div class="sd-under" style="top:${this.adding?i-430:i-66}px">${e.images.length||Q(e)!=="local"?this.adding?E:ff(e,a,this.post):y`<button type="button" class="sd-go is-small" ?disabled=${a} @click=${()=>this.startAdding()}>${m("choosePictures")}</button>`}</div>`:E}`:E}
         ${e&&this.review?y`<div class="sd-look">${gf(e,this.review,this.busy,this.going,{back:this.closeReview,send:this.send,all:()=>{this.details="sent"}})}</div>`:E}
         ${this.notice()}

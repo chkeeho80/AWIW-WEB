@@ -574,7 +574,7 @@ export class CivitaiStudio extends LitElement {
         ${this.adding ? html`<div class="sd-tray"><h2>${tr('trayTitle')}</h2><span>${(d?.images.length || 0) + this.picks.length} / ${POST_LIMIT}</span><button type="button" class="sd-word" @click=${() => this.fromLibrary(false)}>${tr('fromLibrary')}</button><button type="button" class="sd-word" @click=${() => this.fromLibrary(true)}>${tr('videoFromLibrary')}</button>
           <button type="button" class="sd-go is-small" ?disabled=${this.busy} @click=${() => this.addPicked()}>${this.picks.length ? tr('putPicked', { n: this.picks.length }) : tr('doneFinding')}</button></div>` : nothing}
         ${this.stage.el}
-        ${d && (at === 'open' || at === 'one') ? html`<div class="sd-side ${d.images.length === 1 || at === 'one' ? 'is-full' : ''}" style="left:${room.at}px;width:${room.side}px;height:${high}px"><div>${beside(view, this.post)}</div></div>
+        ${d && (at === 'open' || at === 'one') ? html`<div class="sd-side" style="left:${room.at}px;width:${room.side}px;height:${high}px"><div>${beside(view, this.post)}</div></div>
           ${at === 'open' ? html`<div class="sd-under" style="top:${this.adding ? H - 430 : H - 66}px">${d.images.length || standing(d) !== 'local' ? this.adding ? nothing : under(d, locked, this.post) : html`<button type="button" class="sd-go is-small" ?disabled=${locked} @click=${() => this.startAdding()}>${tr('choosePictures')}</button>`}</div>` : nothing}` : nothing}
         ${d && this.review ? html`<div class="sd-look">${look(d, this.review, this.busy, this.going, { back: this.closeReview, send: this.send, all: () => { this.details = 'sent'; } })}</div>` : nothing}
         ${this.notice()}

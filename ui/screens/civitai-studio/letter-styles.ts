@@ -34,8 +34,8 @@ export const letterStyles = css`
   .sd-outline button { display: block; max-width: 100%; margin-top: 9px; overflow: hidden; text-overflow: ellipsis; color: var(--color-studio-faint); font-size: var(--font-size-15); font-weight: var(--weight-medium); text-align: left; white-space: nowrap; }
   .sd-outline button[data-level="3"] { padding-left: 14px; }
   .sd-outline button:is(:hover, [aria-current=true]) { color: var(--color-ink); }
-  .sd-meta { position: absolute; right: 60px; top: 84px; bottom: 30px; overflow: hidden auto; scrollbar-width: none; }
-  .sd-meta > div { padding: 4px; } .sd-meta h5:first-child { margin-top: 0; } .sd-meta h5 { margin-top: 24px; } .sd-meta .sd-tags { margin-top: 4px; }
+  .sd-meta { position: absolute; right: 60px; top: 84px; bottom: 30px; display: grid; align-items: center; overflow: hidden auto; scrollbar-width: none; }
+  .sd-meta > div { min-width: 0; padding: 4px; } .sd-meta h5:first-child { margin-top: 0; } .sd-meta h5 { margin-top: 24px; } .sd-meta .sd-tags { margin-top: 4px; }
   .sd-choice { display: flex; flex-wrap: wrap; gap: 3px 17px; margin-top: 6px; color: var(--color-studio-faint); }
   .sd-choice button { color: var(--color-studio-faint); font-weight: var(--weight-medium); } .sd-choice button:hover:not(:disabled) { color: var(--color-ink-muted); }
   .sd-choice button[aria-pressed=true] { color: var(--color-ink); }

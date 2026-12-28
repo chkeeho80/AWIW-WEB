@@ -93,7 +93,6 @@ export const studioStyles = css`
 
   /* The words beside an open post. The column stands in the middle of the page's height; a longer one scrolls. */
   .sd-side { position: absolute; top: 98px; z-index: var(--layer-studio-words); display: grid; align-items: center; overflow: hidden auto; scrollbar-width: none; }
-  .sd-side.is-full { align-items: start; }
   .sd-side > div { min-width: 0; padding: 4px; }
   .sd-side h2 { font-size: var(--font-size-36); font-weight: var(--weight-bold); letter-spacing: -.03em; line-height: 1.25; overflow-wrap: anywhere; }
   .sd :where(.sd-title-field, .sd-words-field, .sd-prompt, .sd-tags input, .sd-linked, .sd-negative input, .sd-settings input) { width: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--color-ink); font: inherit; resize: none; }
