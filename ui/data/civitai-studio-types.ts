@@ -4,8 +4,10 @@
 export type DraftKind = 'images' | 'article';
 export type DraftState = 'local' | 'uploading' | 'creating' | 'partial' | 'uncertain' | 'submitted';
 
-/** What the desk draws for a draft without opening it (library list(), only when no view is asked). */
-type DraftPreview = { images: { galleryId: string }[]; cover: { galleryId: string } | null; excerpt: string; tags: string[] };
+/** A picture or video of a draft as the list tells it: its shape, and whether Civitai already has its file. */
+type PreviewImage = { galleryId: string; width?: number; height?: number; mediaType?: 'video'; duration?: number; sent?: boolean };
+/** What the screen draws for a draft without opening it (library list(), only when no view is asked). */
+export type DraftPreview = { images: PreviewImage[]; cover: { galleryId: string } | null; excerpt: string; tags: string[] };
 
 /** One row of GET /api/civitai/studio/drafts. */
 export type DraftRow = {
@@ -14,7 +16,7 @@ export type DraftRow = {
 };
 export type DraftList = { items: DraftRow[] };
 
-export type DraftResource = { versionId: number | null; name?: string; versionName?: string; type?: string; included?: boolean; [key: string]: unknown };
+export type DraftResource = { versionId: number | null; weight?: number | null; name?: string; versionName?: string; type?: string; included?: boolean; [key: string]: unknown };
 export type DraftImage = {
   galleryId: string; name: string; width?: number; height?: number; positive?: string; negative?: string; hideMeta?: boolean;
   meta?: Record<string, unknown>; resources: DraftResource[]; [key: string]: unknown;
@@ -33,5 +35,5 @@ export type DraftChange = Partial<Pick<Draft, 'title' | 'detail' | 'content' | '
 export type DraftReview = { nonce: string; revision: number; title: string; publish: boolean; images: DraftImage[]; attachments: DraftAttachment[]; tags: string[]; content?: string; [key: string]: unknown };
 export type StudioTemplate = { id: string; name: string; nameKo?: string; content: string; contentKo?: string };
 export type StudioCategory = { id: number; name: string };
-export type StampResource = { id: number; name: string; modelName?: string; type?: string; baseModel?: string; thumbnailUrl?: string; favorite?: boolean; [key: string]: unknown };
-export type StampPage = { items: StampResource[]; nextCursor?: string | null };
+export type ModelVersion = { id: number; modelId: number; name: string; modelName?: string; creator?: string; type?: string; baseModel?: string; thumbnailUrl?: string; favorite?: boolean; [key: string]: unknown };
+export type ModelPage = { items: ModelVersion[]; nextCursor?: string | null; username?: string };

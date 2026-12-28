@@ -23,7 +23,7 @@ function autofocusIn(root: ParentNode): HTMLElement | null {
 export class Dialog extends LitElement {
   static properties = {
     open: { type: Boolean, reflect: true }, heading: {}, closeLabel: { attribute: 'close-label' },
-    size: { reflect: true }, busy: { type: Boolean }, actionLabel: { attribute: 'action-label' },
+    size: { reflect: true }, busy: { type: Boolean }, actionLabel: { attribute: 'action-label' }, finish: { type: Boolean },
   };
   declare open: boolean;
   declare heading: string;
@@ -33,9 +33,11 @@ export class Dialog extends LitElement {
   declare busy: boolean;
   /** A word beside the close word (for example "Check connection"); empty for none. */
   declare actionLabel: string;
+  /** The close word is what the person presses when finished (a window things are chosen in): the lime button, staying in view. */
+  declare finish: boolean;
   #returnFocus: HTMLElement | null = null;
 
-  constructor() { super(); this.open = false; this.heading = ''; this.closeLabel = ''; this.size = 'normal'; this.busy = false; this.actionLabel = ''; }
+  constructor() { super(); this.open = false; this.heading = ''; this.closeLabel = ''; this.size = 'normal'; this.busy = false; this.actionLabel = ''; this.finish = false; }
 
   static styles = [base, controls, css`
     :host { display: contents; }
@@ -61,6 +63,7 @@ export class Dialog extends LitElement {
     }
     /* The close word and the screen's word beside it, in the same faint look. */
     header .quiet { font-size: var(--font-size-14); font-weight: var(--weight-regular); }
+    header .primary { height: 42px; font-size: var(--font-size-15); }
     @keyframes arrive { from { opacity: 0; transform: translateY(26px) scale(.965); } }
   `];
 
@@ -68,7 +71,7 @@ export class Dialog extends LitElement {
     return html`<dialog aria-labelledby="heading" aria-busy=${this.busy ? 'true' : 'false'} @cancel=${this.#cancel}>
       <header><h2 id="heading">${this.heading}</h2>
         ${this.actionLabel ? html`<button type="button" class="quiet" @click=${() => emit(this, 'awiw-action', {})}>${this.actionLabel}</button>` : ''}
-        <button type="button" class="quiet close" @click=${() => this.close('button')}>${this.closeLabel}</button></header>
+        <button type="button" class="${this.finish ? 'primary' : 'quiet'} close" @click=${() => this.close('button')}>${this.closeLabel}</button></header>
       <slot></slot>
     </dialog>`;
   }

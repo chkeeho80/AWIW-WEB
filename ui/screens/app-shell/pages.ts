@@ -200,7 +200,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     'director/canvas': director,
     'civitai/search': plain(searchModule, () => ({ ...tools, openPrompt, openModel: showModel, chooseFolder: folder })),
     'civitai/curate': plain(() => import('../civitai-curate/index.ts'), () => ({ ...tools, openPrompt, openModel: showModel, openSearch })),
-    'civitai/studio': plain(studioModule, () => ({ toast, chooseAsset, openGallery: (id?: string) => { if (id) void showMedia(id, { mediaType: 'image' }); else go('assets', 'images'); } })),
+    'civitai/studio': plain(studioModule, () => ({ toast, chooseAsset, openGallery: (id: string, mediaType: string) => { void showMedia(id, { mediaType }); }, makePictures: () => go('composer', 'image') })),
     'civitai/updates': plain(() => import('../civitai-updates/index.ts'), () => ({})),
     'reminique/review': plain(() => import('../reminique/review-settings.ts'), () => ({})),
     'reminique/space': old(() => guests.space()), 'synavique/chat': synavique,

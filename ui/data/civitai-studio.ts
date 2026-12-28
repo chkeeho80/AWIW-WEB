@@ -1,16 +1,16 @@
 // Civitai Studio's drafts and what goes with them (backend/civitai-studio-http.mjs routes under /api/civitai/studio): the
-// draft list the desk draws (one shared value, with a small preview of each draft so the desk asks once), a whole draft,
+// draft list the screen draws (one shared value, with a small preview of each draft so the screen asks once), a whole draft,
 // the changes to one (save, pictures, cover, attachments, duplicate, remove), looking it over and sending it, the import
-// and export files, the body templates, Civitai's categories, the stamps (model versions) and their pictures.
+// and export files, the body templates, Civitai's categories, and finding models.
 // "Durable" changes are not cancelled when the screen goes (old src/civitai-studio.js api(): the server may have them).
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, readFrom, unread, type Reading } from './live.ts';
-import type { Draft, DraftChange, DraftKind, DraftList, DraftReview, StampPage, StudioCategory, StudioTemplate } from './civitai-studio-types.ts';
+import type { Draft, DraftChange, DraftKind, DraftList, DraftReview, ModelPage, StudioCategory, StudioTemplate } from './civitai-studio-types.ts';
 
 const ROOT = '/api/civitai/studio';
 const draftPath = (id: string, rest = '') => `${ROOT}/drafts/${encodeURIComponent(id)}${rest}`;
 
-/** Every draft, newest first, each with its desk preview (GET drafts). Read when the desk watches; changes nudge it. */
+/** Every draft, newest first, each with its preview (GET drafts). Read when the screen watches; changes nudge it. */
 export const draftList = createLive<Reading<DraftList>>({ initial: unread(), read: readFrom(`${ROOT}/drafts`), delay: () => null });
 export const templateList = createLive<Reading<{ items: StudioTemplate[] }>>({ initial: unread(), read: readFrom(`${ROOT}/templates`), delay: () => null });
 export const categoryList = createLive<Reading<{ items: StudioCategory[] }>>({ initial: unread(), read: readFrom(`${ROOT}/categories`), delay: () => null });
@@ -21,7 +21,7 @@ async function change<T>(url: string, body: object, method = 'POST', signal?: Ab
   return answer;
 }
 
-/** A new empty envelope or letter, or one handed over with pictures (old T:192, T:180). */
+/** A new post or article, or one with pictures already in it (old T:192, T:180). */
 export const createDraft = (request: { kind: DraftKind; title?: string; content?: string; imageIds?: string[] }) => change<Draft>(`${ROOT}/drafts`, request);
 export const readDraft = (id: string, signal?: AbortSignal): Promise<Draft> => appRequest(draftPath(id), { signal });
 /** Saves a change made on `revision` (a conflict answers 409 with the stored draft). The list is not read again for it: the
@@ -29,7 +29,7 @@ export const readDraft = (id: string, signal?: AbortSignal): Promise<Draft> => a
 export const saveDraft = (id: string, body: DraftChange): Promise<Draft> => appRequest(draftPath(id), { body });
 export const removeDraft = (id: string) => change<{ removed: boolean }>(draftPath(id), {}, 'DELETE');
 export const addDraftImages = (id: string, revision: number, imageIds: string[]) => change<Draft>(draftPath(id, '/images'), { revision, imageIds });
-/** The letter's cover; an empty id takes it off. */
+/** The article's cover; an empty id takes it off. */
 export const setDraftCover = (id: string, revision: number, imageId: string) => change<Draft>(draftPath(id, '/cover'), { revision, imageId });
 export const addDraftAttachment = (id: string, revision: number, file: { name: string; base64: string }) => change<Draft>(draftPath(id, '/attachments'), { revision, ...file });
 export const removeAttachment = (assetId: string) => change<Draft>(`${ROOT}/assets/${encodeURIComponent(assetId)}`, {}, 'DELETE');
@@ -55,11 +55,8 @@ export async function refreshCategories() {
   return list;
 }
 
-/** Model versions for the stamps: everything, chosen lately, starred, or one creator's (source), by words or address. */
-export const findStampResources = (params: { source: string; q: string; cursor?: string }, signal?: AbortSignal): Promise<StampPage> =>
+/** Model versions found on Civitai (source all, or mine: the creator whose name is kept) or among those chosen lately or starred on this PC. */
+export const findModels = (params: { source: string; q: string; cursor?: string }, signal?: AbortSignal): Promise<ModelPage> =>
   appRequest(`${ROOT}/resources?${new URLSearchParams(params as Record<string, string>)}`, { signal });
 export const setResourceSelected = (versionId: number) => appRequest(`${ROOT}/resources/${versionId}/selected`, { body: {} });
 export const setResourceFavorite = (versionId: number, favorite: boolean) => appRequest(`${ROOT}/resources/${versionId}/favorite`, { body: { favorite } });
-/** The cover pictures of the stamps' versions. */
-export const resourcePreviews = (ids: number[], signal?: AbortSignal): Promise<Record<string, unknown>> =>
-  appRequest(`${ROOT}/resource-previews?${new URLSearchParams({ ids: ids.join(',') })}`, { signal });

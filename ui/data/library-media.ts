@@ -136,3 +136,10 @@ export async function removeMissing(id:string,kind:'model'|'image'='image'){
   const result=await appRequest(path+'/record',{method:'DELETE',body:{},cache:'no-store'});
   if(result?.removed!==true||result.id!==id)throw new Error(L('서버가 기록 삭제를 확인하지 못했습니다.','The server did not confirm record removal.'));
 }
+export type RecentMedia = { id: string; mediaType: 'image' | 'video'; name?: string; file?: string; width?: number; height?: number; duration?: number };
+/** Pictures and videos of the library, newest first, from `offset` on; `next` is where to go on, null at the end. */
+export async function recentMedia(offset: number, signal: AbortSignal): Promise<{ items: RecentMedia[]; next: number | null }> {
+  const limit = 80, answer: { items: (RecentMedia & { mediaType: string; availability?: string })[]; total: number } = await appRequest('/api/gallery/images?' + new URLSearchParams({ mediaType: 'all', sort: 'recent', limit: String(limit), offset: String(offset) }), { signal });
+  const items = answer.items.filter(item => (item.mediaType === 'image' || item.mediaType === 'video') && item.availability !== 'missing');
+  return { items: items as RecentMedia[], next: answer.items.length < limit || offset + limit >= answer.total ? null : offset + limit };
+}

@@ -14,8 +14,10 @@ export type StudioAssetRequest = {
 
 export type StudioContext = {
   toast(text: string, options?: { kind?: string }): void;
-  /** Assets › Images at one picture, or the images page when no id (old A:170 openGallery). */
-  openGallery(id?: string): void;
+  /** A picture or video opened where the library keeps it. */
+  openGallery(id: string, mediaType: 'image' | 'video'): void;
+  /** To Create › Image (there is nothing to put on Civitai yet). */
+  makePictures(): void;
   /** The app's asset chooser window (old T:283-289 sourcePicker / videoPicker). */
   chooseAsset(request: StudioAssetRequest): Promise<unknown>;
 };

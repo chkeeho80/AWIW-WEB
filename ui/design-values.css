@@ -447,108 +447,48 @@
   --layer-curate-count: 3;
   /* Civitai › Search: the lamp, the wall of results and the veil lie under everything else on the page. */
   --layer-search-ground: -1;
-  /* Civitai › Studio letter body (what the old letter really drew, measured in the app 2026-12-20 — winning rules were
-     src/studio-civitai-publishing.css:386-400 on the paper colours of :104): ink, quote ink and link on the paper; the
-     heading sizes; inline code a little smaller than the text; the code face the old editor named. */
-  --color-letter-ink: #27231C;
-  --color-letter-dim: #4D4636;
-  --color-letter-link: #8C3A16;
+  /* Civitai › Studio: the page's own colours and shades, the article's boards and layers, the picture's width box in the body.
+     The pictures' layers are given by stage.ts (1–90): the wall 3, the posts 2, an open post 10, the one looked at 20, the tray's 34. */
   --font-size-letter-h1: 32px;
   --font-size-letter-h2: 27px;
   --font-size-letter-code: .9em;
   --font-family-letter-code: ui-monospace, monospace;
-  /* The letter's page (old src/studio-civitai-publishing.css:281-288,304,312-319,156,458): the sheet's shadow, the ground under a
-     cover and the empty cover, the title in a narrow page (under 1240 px), the dark boards over the paper (format bar, its "more",
-     the "/" menu, the category board — old 0 12px 30px .5, 0 14px 34px .55 and 0 16px 40px .55, one shadow). */
-  --shadow-sheet: 0 30px 70px rgb(0 0 0 / .6);
-  --color-cover-ground: #D9D2BF;
-  --cover-empty: linear-gradient(#D6CFBB, #E1DCCB);
   --font-size-letter-title-narrow: 34px;
-  /* The title on the letter's envelope: 28 would take a third line at 1560 (old :147, kept). */
   --font-size-letter-envelope-title: 27px;
   --shadow-letter-board: 0 14px 34px rgb(0 0 0 / .55);
-  /* The letter's layers (old z-index of :282,292,309,312,318,319,156,327): the red rule over the cover, the margin over that, the block
-     gutter, the category board, the format bar, the "/" menu, the bar's "more" board; the send area over the envelope it scrolls under. */
-  --layer-letter-rule: 2;
-  --layer-letter-margin: 3;
   --layer-letter-gutter: 5;
   --layer-letter-board: 8;
   --layer-letter-format: 12;
   --layer-letter-menu: 15;
   --layer-letter-more: 20;
-  --layer-letter-send: 2;
-  /* A picture's width box over the picture, and its corner handle over that (old z-index 2 and 3, src/civitai-studio.css:46,51). */
   --layer-letter-image-controls: 2;
   --layer-letter-image-handle: 3;
-  /* The picture's width box as the old letter drew it (measured 2026-12-20, the old dark field values on the paper ink): its ground and
-     lines, the "reset" ground, and the browser's plain sans-serif face the old box fell back to. */
   --color-letter-image-ground: #121215;
   --color-letter-image-line: #2B2B31;
   --color-letter-image-reset: #2A3312;
   --font-family-letter-controls: sans-serif;
-  /* Civitai › Studio desk, envelopes and postcards (old src/studio-civitai-publishing.css:45-70,103,109-137,162-180 and the
-     envelope drawings of src/civitai-studio-view.js:36-39, measured in the app 2026-12-20). Kraft paper is drawn from several
-     browns in a set order, so each stays its own value. */
-  --font-family-serif: Georgia, "Noto Serif KR", serif;
   --font-size-studio-text: 15px;
   --font-size-studio-hint: 11.5px;
   --font-size-studio-kind: 19px;
-  --font-size-envelope-to: max(10px, 2.7cqi);
-  --font-size-envelope-title: max(14px, 6.4cqi);
-  --font-size-envelope-tags: max(10px, 3.2cqi);
-  --color-paper: #E8E3D5;
-  --color-paper-faint: #6D6A60;
-  --color-paper-line: #27231C22;
-  --color-kraft-ink: #6B5C43;
-  --color-kraft-stripe: #66563D;
-  --color-kraft-stripe-line: #0000002A;
-  --color-kraft-light: #CFB890;
-  --color-kraft-mid: #C6AE85;
-  --color-kraft-low: #AD9567;
-  --color-kraft-crease: #8F7A54;
-  --color-kraft-rim: #E2CFA9;
-  --color-kraft-flap: #D3BD96;
-  --color-kraft-flap-edge: #9A855E;
-  --color-stamp: #A3372A;
   --color-postcard-blank: #16161A;
   --color-studio-notice: #1D1A12;
-  --kraft-face: linear-gradient(160deg, #CFB890, #C6AE85 45%, #B09869);
-  --kraft-lining: repeating-linear-gradient(135deg, #0000 0 7px, #0000001F 7px 8px), linear-gradient(#5D4F38, #6F5E43);
-  --fold-letter: linear-gradient(#0000 49%, #27231C14 50%, #0000 51%);
-  --shadow-envelope: 0 26px 50px rgb(0 0 0 / .6);
-  --shadow-envelope-face: 0 26px 50px rgb(0 0 0 / .6), inset 0 1px 0 #FFFFFF3A;
-  /* Looking a draft over (old src/studio-civitai-publishing.css:115,348): the closing flap's drop shadow, the page's title. */
-  --shadow-flap: 0 3px 3px rgb(0 0 0 / .4);
-  --font-size-review-title: 34px;
   --shadow-postcard-peek: 0 10px 24px rgb(0 0 0 / .5);
-  --shadow-letter-peek: 0 12px 28px rgb(0 0 0 / .5);
   --radius-envelope: 5px;
-  /* The words on a postcard (old :190), the video mark over a postcard (old :512), the question card and its red "remove" (old :524,546). */
-  --shadow-postcard-words: 0 1px 6px #000;
-  --color-studio-video-mark: #08080A9E;
-  --shadow-ask: 0 30px 80px rgb(0 0 0 / .55), inset 0 1px 0 #FFFFFF0D;
-  --color-studio-remove: #E5534B;
-  /* Inside an envelope: the postcards or letter peeking out, the pocket over them, the closing flap over that (old z-index 1-3,
-     :113-119); the desk's words over the envelopes (old 5 and 6, :66-70,166 — one layer), a notice over everything (old 30, :51). */
   --layer-envelope-1: 1;
-  --layer-envelope-2: 2;
-  --layer-envelope-3: 3;
   --layer-studio-words: 6;
   --layer-studio-notice: 30;
-  /* The back of a postcard (old :104 .sd-onpaper inks, :207-276): ink on paper for "sent" and warnings, the card's shadow and its
-     rule, a stamp's perforated paper, its blank picture and its shadow, the small front's shadow, the dark round "take off". */
-  --color-paper-ok: #3D7A4A;
-  --color-paper-warn: #A05A12;
-  --color-paper-rule: #27231C29;
-  --color-paper-soft-rule: #27231C1F;
-  --color-stamp-paper: #FBFAF5;
-  --color-stamp-blank: #CFC8B6;
-  --shadow-backcard: 0 40px 90px rgb(0 0 0 / .6);
-  --shadow-stamp: 0 2px 5px #0003;
-  --shadow-front: 0 3px 8px #0004;
-  --spot-stamp: radial-gradient(circle at 50% 40%, #27231C1F, #27231C0D 70%);
-  --spot-stamp-hover: radial-gradient(circle at 50% 40%, #27231C33, #27231C17 70%);
-  --mask-stamps: linear-gradient(#000 calc(100% - 22px), transparent);
+  --color-studio-faint: rgb(241 238 232 / .5);
+  --color-studio-blank: #1A1B1F;
+  --color-studio-go: #E6FF77;
+  --color-studio-pill: rgb(255 255 255 / .22);
+  --radius-studio-picture: 5px;
+  --studio-shade: linear-gradient(180deg, rgb(11 11 13 / .55), rgb(11 11 13 / .2) 45%, rgb(11 11 13 / .75));
+  --studio-note-shade: linear-gradient(transparent, rgb(0 0 0 / .72));
+  --studio-tray: linear-gradient(rgb(17 18 21 / 0), rgb(17 18 21 / .97) 60px);
+  --shadow-studio-words: 0 1px 5px #000;
+  --shadow-studio-held: 0 24px 60px rgb(0 0 0 / .6);
+  --layer-studio-back: 9;
+  --layer-studio-tray: 30;
 
   /* Image wall, measured in the asset shell. Keep the same type scale at both sidebar heights. */
   --color-library-accent: #d8f36a;

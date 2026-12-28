@@ -62,7 +62,7 @@ export function createStudioResourceLibrary({ db, civitai, tokenProvider = () =>
     return null;
   }
   function item(version, { favorite, summary = false } = {}) {
-    const identity = summary ? {id:validId(version.id),modelId:validId(version.modelId),...Object.fromEntries(['modelName','name','type','baseModel'].map(key=>[key,version[key]??''])),textTruncated:version.textTruncated===true} : snapshot(version);
+    const identity = summary ? {id:validId(version.id),modelId:validId(version.modelId),...Object.fromEntries(['modelName','name','type','baseModel'].map(key=>[key,version[key]??''])),textTruncated:version.textTruncated===true} : {...snapshot(version),creator:safeText(version.creator,200)};
     return { ...identity, thumbnailUrl: thumbnail(version), favorite: favorite === undefined ? Boolean(row(version.id)?.favorite) : Boolean(favorite) };
   }
   function trimRecent() {

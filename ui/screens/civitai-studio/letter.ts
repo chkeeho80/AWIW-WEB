@@ -1,24 +1,24 @@
-// A letter (an article): the sheet of paper with its cover, serif title and body, the margin with its contents, and the envelope
-// on the right with the category, rating, tags, files put in with it and the templates (old src/civitai-studio-view.js:96-117,
-// src/civitai-studio.js:58-71,188-235,262-306, src/studio-article-tools.js, src/studio-title-sizing.js).
+// An article's writing page: the cover, the title and the body in the middle, the contents on the left, and on the right what
+// goes with it (category, rating, tags, files, templates) and the way to Civitai.
 // The body editor (editor/editor.ts) is made once per draft and kept: Lit draws the page around a host it never rebuilds, and the
-// editor's own dom is put into that host again (letter → desk → letter shows the same node). The format bar, the "/" menu and
-// the block gutter are placed directly on the drawn page, never through a redraw (old createStudioArticleTools).
+// editor's own dom is put into that host again (article -> first page -> article shows the same node). The format bar, the "/"
+// menu and the block gutter are placed directly on the drawn page, never through a redraw.
 import { html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { ref } from 'lit/directives/ref.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getLocale } from '../../../shared/i18n.js';
 import { renderStudioMarkdown } from '../../../shared/studio-markdown.js';
+import { visitDomain } from '../../data/civitai-settings.ts';
 import { categoryList, refreshCategories, saveTemplate, templateList } from '../../data/civitai-studio.ts';
 import type { Draft, StudioTemplate } from '../../data/civitai-studio-types.ts';
 import { failureOf } from '../../data/live.ts';
-import { stamp } from './desk.ts';
+import { motionReduced } from '../../parts/base.ts';
 import { createLetterEditor, type LetterEditor } from './editor/editor.ts';
+import { foot, numberForm, tagsField, type PostActions } from './post.ts';
 import type { DraftWork } from './save.ts';
-import { sendArea, type SendActions } from './send.ts';
 import { tr } from './text.ts';
-import { articleStats, bytes, suggestedTags } from './view.ts';
+import { articleStats, bytes, fileUrl, remoteId, remoteUrl, standing, suggestedTags } from './view.ts';
 
 const RATINGS = ['PG', 'PG13', 'R', 'X', 'XXX'];
 const FORMATS: [string, string, string][] = [['h2', 'fHeading', 'fHeading2'], ['bold', 'B', 'fBold'], ['italic', 'I', 'fItalic'], ['strike', 'S', 'fStrike'], ['inline-code', '</>', 'fCode'], ['link', 'fLink', 'fLinkInsert'], ['quote', 'fQuote', 'fQuoteBlock']];
@@ -27,11 +27,10 @@ const BLOCKS: [string, string, string][] = [['paragraph', 'bText', 'file'], ['h1
   ['quote', 'fQuote', 'feather'], ['code-block', 'bCodeBlock', 'command'], ['horizontal-rule', 'bDivider', 'remove-formatting'], ['image', 'bImage', 'image'], ['model-link', 'bModelLink', 'link']];
 const templateName = (t: StudioTemplate) => getLocale() === 'ko' ? t.nameKo || t.name : t.name;
 const templateContent = (t: StudioTemplate) => getLocale() === 'ko' ? t.contentKo || t.content : t.content;
-const picture = (id: string) => `/api/gallery/images/${encodeURIComponent(id)}/file`;
 
 /** What the letter asks of the studio: the open draft and its saving, and the changes that go through the server. */
 type LetterHost = {
-  work: DraftWork; root(): ShadowRoot | null; redraw(): void; busy(): boolean;
+  work: DraftWork; root(): ShadowRoot | null; redraw(): void;
   change(apply: (d: Draft) => void): void; pick(purpose: 'cover' | 'body'): void; clearCover(): void;
   attach(file: File): void; removeAttachment(id: string): void; question(ask: { title: string; text?: string; yes: string; input?: string }): Promise<string | boolean>;
 };
@@ -45,6 +44,8 @@ export class Letter {
   private stop: AbortController | null = null;
   private frame = 0;
   private blockIndex = 0;
+  /** The block whose handle was pressed (a fast pull is over another block before it starts), and the one being pulled. */
+  private gripped = -1;
   private dragged = -1;
   private titleWatch: ResizeObserver | null = null;
   private titled: HTMLTextAreaElement | null = null;
@@ -75,11 +76,11 @@ export class Letter {
         imageLabels: { width: tr('width'), reset: tr('reset'), resize: tr('resizeImage'), auto: tr('auto'), invalid: tr('widthInvalid') },
         onChange: content => { if (this.host.work.draft?.id !== id) return; this.written = content; this.host.change(draft => { draft.content = content; }); },
         onSelection: active => { if (active.join() !== this.active.join()) { this.active = active; this.host.redraw(); } this.soon(); } });
-      this.listen();
+      this.listen(); this.host.redraw();
     } else {
       if (this.editor.dom.parentNode !== node) node.append(this.editor.dom);
       this.editor.setImages(d.images); this.editor.setReadOnly(this.host.work.locked());
-      if (this.written !== d.content && !this.editor.isComposing() && this.editor.setContent(d.content)) this.written = d.content;
+      if (this.written !== d.content && !this.editor.isComposing() && this.editor.setContent(d.content)) { this.written = d.content; this.host.redraw(); }
     }
     this.soon();
   }
@@ -107,12 +108,15 @@ export class Letter {
     if (!editor || !surface?.isConnected) return;
     const bar = root!.querySelector<HTMLElement>('.sd-bar-format'), gutter = root!.querySelector<HTMLElement>('.sd-gutter'), reader = root!.querySelector<HTMLElement>('.sd-doc') || surface;
     const at = editor.getSelection(), range = this.selection();
+    // The page is drawn larger or smaller than its own units: what is measured on the screen is taken back into them.
+    const unit = surface.offsetWidth ? surface.getBoundingClientRect().width / surface.offsetWidth : 1;
+    const at_ = (r: DOMRect) => ({ top: r.top / unit, bottom: r.bottom / unit, left: r.left / unit, right: r.right / unit, width: r.width / unit });
     for (const item of root!.querySelectorAll<HTMLElement>('.sd-outline button')) item.setAttribute('aria-current', String(Number(item.dataset.i) === at?.blockIndex));
     const chosen = !!range && !range.isCollapsed && editor.dom.contains(range.anchorNode) && editor.dom.contains(range.focusNode) && this.editable();
     if (bar) {
       bar.hidden = !chosen;
       if (chosen) {
-        const rect = range!.getRangeAt(0).getBoundingClientRect(), bounds = surface.getBoundingClientRect(), page = reader.getBoundingClientRect();
+        const rect = at_(range!.getRangeAt(0).getBoundingClientRect()), bounds = at_(surface.getBoundingClientRect()), page = at_(reader.getBoundingClientRect());
         const height = bar.offsetHeight || 40, width = bar.offsetWidth || Math.min(600, bounds.width), minTop = page.top + 8, maxTop = Math.max(minTop, page.bottom - height - 8), above = rect.top - height - 8;
         const top = Math.max(minTop, Math.min(maxTop, above >= minTop ? above : rect.bottom + 8)), minLeft = page.left + 8, maxLeft = Math.max(minLeft, page.right - width - 8);
         bar.style.top = top - bounds.top + 'px'; bar.style.left = Math.max(minLeft, Math.min(maxLeft, rect.left)) - bounds.left + 'px';
@@ -121,7 +125,7 @@ export class Letter {
     if (gutter) {
       const blocks = editor.getBlocks(), item = blocks[this.blockIndex] || blocks[at?.blockIndex || 0], node = item?.dom as HTMLElement | null;
       gutter.hidden = !this.editable() || !item;
-      if (node?.getBoundingClientRect) gutter.style.top = Math.max(0, node.getBoundingClientRect().top - surface.getBoundingClientRect().top) + 'px';
+      if (node?.getBoundingClientRect) gutter.style.top = Math.max(0, (node.getBoundingClientRect().top - surface.getBoundingClientRect().top) / unit) + 'px';
     }
   }
 
@@ -138,6 +142,15 @@ export class Letter {
     }
     menu.style.top = (parseFloat(gutter?.style.top || '') || 0) + 28 + 'px'; menu.hidden = false;
     menu.querySelector<HTMLElement>('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
+  }
+  /** The line where a pulled block will stand; none for its own place. */
+  private landing(to: number) {
+    const surface = this.host.root()?.querySelector<HTMLElement>('.sd-surface'), line = surface?.querySelector<HTMLElement>('.sd-landing'), node = this.editor?.getBlocks()[to]?.dom as Element | null | undefined;
+    if (!surface || !line) return;
+    line.hidden = !node || to === this.dragged;
+    if (!node || line.hidden) return;
+    const page = surface.getBoundingClientRect(), box = node.getBoundingClientRect(), unit = page.width / surface.offsetWidth || 1;
+    line.style.top = ((to > this.dragged ? box.bottom : box.top) - page.top) / unit + (to > this.dragged ? 8 : -10) + 'px';
   }
   private hideMenus() { const root = this.host.root(); for (const node of root?.querySelectorAll<HTMLElement>('.sd-blockmenu, .sd-bar-format') || []) node.hidden = true; }
   private block(kind: string) {
@@ -160,10 +173,17 @@ export class Letter {
       const at = editor.getSelection()!, item = editor.getBlocks()[at.blockIndex];
       if (event.key === '/' && at.empty && !item?.text.trim()) { event.preventDefault(); this.blockIndex = at.blockIndex; this.menu(false); }
     }, { signal });
-    editor.dom.addEventListener('dragover', event => { if (this.dragged >= 0 && this.editable()) event.preventDefault(); }, { signal });
-    editor.dom.addEventListener('drop', event => { const item = blockAt(event.target), from = this.dragged; this.dragged = -1; if (from < 0 || !item || !this.editable()) return; event.preventDefault(); editor.moveBlock(from, item.index); this.soon(); }, { signal });
+    // A block pulled by its handle goes to the nearest block; heard before the editor, which would drop the handle's words as text.
+    const over = (event: DragEvent) => {
+      if (this.dragged < 0 || !this.editable()) return -1;
+      event.preventDefault(); event.stopPropagation();
+      const off = (node: unknown) => { const box = (node as Element).getBoundingClientRect(); return Math.max(box.top - event.clientY, event.clientY - box.bottom, 0); };
+      return editor.getBlocks().reduce((best, row) => !best || off(row.dom) < off(best.dom) ? row : best, null as ReturnType<LetterEditor['getBlocks']>[number] | null)?.index ?? -1;
+    };
+    editor.dom.addEventListener('dragover', event => this.landing(over(event)), { signal, capture: true });
+    editor.dom.addEventListener('drop', event => { const to = over(event), from = this.dragged; if (to < 0) return; this.dragged = -1; this.landing(-1); editor.moveBlock(from, to); this.soon(); }, { signal, capture: true });
     document.addEventListener('selectionchange', this.soon, { signal });
-    document.addEventListener('dragend', () => { this.dragged = -1; }, { signal });
+    document.addEventListener('dragend', () => { this.dragged = -1; this.landing(-1); }, { signal });
     document.addEventListener('mousedown', event => { if (!event.composedPath().some(node => node instanceof HTMLElement && node.matches('.sd-blockmenu, .sd-gutter, [data-writing]'))) { const menu = this.host.root()?.querySelector<HTMLElement>('.sd-blockmenu'); if (menu) menu.hidden = true; } }, { signal });
     window.addEventListener('resize', this.soon, { signal });
   }
@@ -212,80 +232,69 @@ export class Letter {
       if (!/^https?:\/\//i.test(url.trim())) { link.error = tr('badLink'); this.host.redraw(); return; }
       this.format('link', { url: url.trim(), label: label.trim() });
     };
-    return html`<dialog class="sd-ask-veil" aria-label=${tr(link.model ? 'modelLinkTitle' : 'linkTitle')} @cancel=${(event: Event) => { event.preventDefault(); close(); }}>
-      <form class="sd-ask sd-linkform" @submit=${submit}><h2>${tr(link.model ? 'modelLinkTitle' : 'linkTitle')}</h2>
+    return html`<dialog class="sd-ask-veil" aria-label=${tr(link.model ? 'modelLinkTitle' : 'linkTitle')} @close=${close}>
+      <form class="sd-ask" @submit=${submit}><h2>${tr(link.model ? 'modelLinkTitle' : 'linkTitle')}</h2>
         <input class="sd-field" name="url" type="url" required aria-label=${tr('address')} placeholder=${link.model ? 'https://civitai.com/models/…' : 'https://'} .value=${link.url}>
         ${link.model ? html`<input class="sd-field" name="label" maxlength="200" aria-label=${tr('linkWords')} placeholder=${tr('modelAndVersion')}>` : nothing}
-        ${link.error ? html`<p class="sd-warn" role="alert">${link.error}</p>` : nothing}
-        <div class="sd-ask-bar"><button type="button" class="sd-ask-no" @click=${close}>${tr('cancel')}</button><button class="sd-ask-yes">${tr('putLink')}</button></div></form></dialog>`;
+        ${link.error ? html`<p class="sd-reason" role="alert">${link.error}</p>` : nothing}
+        <div><button class="sd-go is-small sd-ask-yes">${tr('putLink')}</button><button type="button" class="sd-word sd-ask-no" @click=${close}>${tr('cancel')}</button></div></form></dialog>`;
   }
 
-  view(ko: boolean, busy: boolean, actions: { desk(): void; tools: unknown; addTags(text: string): void; removeTag(index: number): void } & SendActions) {
-    const work = this.host.work, d = work.draft!, locked = work.locked(), cover = d.images.find(image => image.galleryId === d.coverId), stats = articleStats(d.content);
-    const kept = categoryList.get(), categories = [...kept.data?.items || []];
+  view(busy: boolean, actions: PostActions, W: number) {
+    const work = this.host.work, d = work.draft!, locked = work.locked(), at = standing(d), cover = d.images.find(image => image.galleryId === d.coverId), stats = articleStats(d.content);
+    const categories = [...categoryList.get().data?.items || []];
     if (d.category && !categories.some(c => c.id === d.category!.id)) categories.unshift(d.category);
     const templates = templateList.get(), chosen = templates.data?.items.find(t => t.id === this.templateChoice);
-    const headings = (this.editor?.getBlocks() || []).filter(row => row.type === 'heading'), suggestions = suggestedTags(d.content, d.tags);
-    const lights = [{ ok: !!d.coverId, label: tr('lightCover') }, { ok: stats.characters > 0, label: tr('lightBody') }, { ok: !!d.category, label: tr('lightCategory') }, { ok: !!d.rating, label: tr('lightRating') }];
+    const headings = (this.editorId === d.id && this.editor?.getBlocks() || []).filter(row => row.type === 'heading'), suggestions = suggestedTags(d.content, d.tags), ready = !!d.title.trim() && stats.characters > 0;
     const fmt = (action: string, label: string, title: string) => html`<button type="button" class="sd-fb" data-format=${action} aria-label=${title} title=${title} aria-pressed=${['undo', 'redo', 'unlink', 'horizontal-rule'].includes(action) ? nothing : String(this.active.includes(action))}
       ?disabled=${locked} @click=${() => this.format(action)}>${action === 'bold' ? html`<b>B</b>` : action === 'italic' ? html`<i>I</i>` : action === 'strike' ? html`<s>S</s>` : label}</button>`;
-    const key = (event: KeyboardEvent) => { const field = event.target as HTMLInputElement; if (event.isComposing || !['Enter', ','].includes(event.key)) return; event.preventDefault(); if (locked) return; actions.addTags(field.value); field.value = ''; };
     const set = (apply: (draft: Draft) => void) => () => this.host.change(apply);
-    const remote = !!(d.remote as { id?: unknown } | null)?.id;
-    return html`<section class="sd-page">
-      <button type="button" class="sd-t sd-back" @click=${actions.desk}>← ${tr('toDesk')}</button>
-      <div class="sd-sheet sd-onpaper"><i class="sd-rule"></i><div class="sd-doc" @scroll=${this.soon}><div class="sd-docin">
-        ${d.error ? html`<p class="sd-warn" role="alert">${d.error}</p>` : nothing}
-        <button type="button" class="sd-cover ${cover ? '' : 'is-empty'}" ?disabled=${locked} @click=${() => this.host.pick('cover')}>${cover ? html`<img src=${picture(cover.galleryId)} alt=${cover.name}>`
-          : html`<strong>${tr('chooseCover')}</strong><span>${tr('coverNote')}</span>`}</button>
-        <aside class="sd-margin"><small>${tr('contents')}</small><nav class="sd-outline" aria-label=${tr('articleContents')}>${headings.map(row => html`<button type="button" data-i=${row.index} data-level=${row.level ?? 1}
-          title=${row.text || tr('untitledHeading')} @click=${() => { this.editor?.selectBlock(row.index); this.soon(); }}>${row.text || tr('untitledHeading')}</button>`)}</nav></aside>
-        ${cover ? html`<p class="sd-covercap">${tr('cover')} · ${cover.width} × ${cover.height} <button type="button" class="sd-t sd-link" ?disabled=${locked} @click=${() => this.host.pick('cover')}>${tr('change')}</button><button type="button" class="sd-t" ?disabled=${locked || busy} @click=${this.host.clearCover}>${tr('removeFile')}</button></p>` : nothing}
-        <p class="sd-byline">${stats.minutes ? tr('readTime', { n: stats.minutes }) + ' · ' + tr('images') + ' ' + stats.images : tr('yourArticle')}</p>
-        <fieldset class="sd-title"><textarea ${ref(this.title)} rows="1" maxlength="100" aria-label=${tr('articleTitle')} placeholder=${tr('titleOfArticle')} .value=${live(d.title)} ?disabled=${locked}
+    // Contents left, the article, what goes with it right: the article takes what the two leave, up to a good line length.
+    const meta = Math.min(470, W * .26), left = Math.min(420, W * .215), width = Math.min(820, W - left - meta - W * .047 - 70);
+    return html`<div class="sd-doc" @scroll=${this.soon} style="--at:${left}px;--wide:${width}px"><div class="sd-article">
+        <button type="button" class="sd-cover ${cover ? '' : 'is-empty'}" ?disabled=${locked} @click=${() => this.host.pick('cover')}>${cover ? html`<img src=${fileUrl(cover.galleryId)} alt=${cover.name}>` : html`<b>${tr('chooseCover')}</b><span>${tr('coverNote')}</span>`}</button>
+        ${cover ? html`<p class="sd-covercap"><button type="button" class="sd-word" ?disabled=${locked} @click=${() => this.host.pick('cover')}>${tr('changeCover')}</button><button type="button" class="sd-word" ?disabled=${locked || busy} @click=${this.host.clearCover}>${tr('takeOff')}</button></p>` : nothing}
+        <textarea class="sd-arttitle" ${ref(this.title)} rows="1" maxlength="100" aria-label=${tr('articleTitle')} placeholder=${tr('titleOfArticle')} .value=${live(d.title)} ?disabled=${locked}
           @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); }}
-          @input=${(event: Event) => { const field = event.target as HTMLTextAreaElement; this.title(field); this.host.change(draft => { draft.title = field.value; }); }}></textarea></fieldset>
+          @input=${(event: Event) => { const field = event.target as HTMLTextAreaElement; this.title(field); this.host.change(draft => { draft.title = field.value; }); }}></textarea>
         <div class="sd-surface">
           <div class="sd-gutter" hidden><button type="button" data-writing="insert" aria-label=${tr('insertHere')} title=${tr('insertHere')} @mousedown=${(e: Event) => e.preventDefault()} @click=${() => this.menu(false)}>+</button><button type="button" data-writing="move"
-            aria-label=${tr('moveBlock')} title=${tr('moveBlock')} draggable="true" @mousedown=${(e: Event) => e.preventDefault()} @click=${() => this.menu(true)}
-            @dragstart=${(event: DragEvent) => { if (!this.editable()) { event.preventDefault(); return; } this.dragged = this.blockIndex; event.dataTransfer?.setData('text/plain', 'awiw-article-block'); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }}>⋮⋮</button></div>
+            aria-label=${tr('moveBlock')} title=${tr('moveBlock')} draggable="true" @pointerdown=${() => { this.gripped = this.blockIndex; }} @click=${() => this.menu(true)}
+            @dragstart=${(event: DragEvent) => { if (!this.editable()) { event.preventDefault(); return; } this.dragged = this.gripped; event.dataTransfer?.setData('text/plain', 'awiw-article-block'); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }}>⋮⋮</button></div><div class="sd-landing" hidden></div>
           <div class="sd-rich" ${ref(this.place)}></div>
           <div class="sd-bar-format" hidden role="toolbar" aria-label=${tr('textFormat')} @mousedown=${(e: Event) => { if ((e.target as HTMLElement).closest('button, summary')) e.preventDefault(); }}>
             <div class="sd-fmain">${FORMATS.map(([action, label, title]) => fmt(action, label.length > 3 ? tr(label) : label, tr(title)))}</div>
-            <details class="sd-fmore"><summary aria-label=${tr('more')} title=${tr('more')}>${tr('moreShort')}</summary><div>${MORE.map(([action, label]) => fmt(action, tr(label), tr(label)))}<button type="button" class="sd-fb"
+            <details class="sd-fmore"><summary aria-label=${tr('more')} title=${tr('more')}>${tr('more')}</summary><div>${MORE.map(([action, label]) => fmt(action, tr(label), tr(label)))}<button type="button" class="sd-fb"
               ?disabled=${locked} @click=${() => this.host.pick('body')}>${tr('pictureFromLibrary')}</button></div></details></div>
           <div class="sd-blockmenu" hidden @mousedown=${(e: Event) => e.preventDefault()}>${BLOCKS.map(([kind, label, icon]) => html`<button type="button" class="sd-fb" data-block=${kind} @click=${() => this.block(kind)}><img class="icon" src="/public/icons/${icon}.svg" alt="">${tr(label)}</button>`)}
             <button type="button" class="sd-fb" data-block="up" hidden @click=${() => this.block('up')}><img class="icon" src="/public/icons/chevron-up.svg" alt="">${tr('moveUp')}</button><button type="button" class="sd-fb" data-block="down" hidden
               @click=${() => this.block('down')}><img class="icon" src="/public/icons/chevron-down.svg" alt="">${tr('moveDown')}</button></div>
-        </div></div></div></div>
-      <aside class="sd-right"><p class="sd-cap">${tr('letterFront')}</p>
-        <div class="sd-env sd-onpaper" data-side="addr" data-writing><div class="sd-face"><small>${tr('toArticles')}</small><b class="sd-etitle">${d.title || tr('untitledArticle')}</b>
-          <div class="sd-erow"><h3>${tr('category')}</h3><details class="sd-pickone" @toggle=${(event: Event) => { if ((event.target as HTMLDetailsElement).open) this.categories(); }}><summary class="sd-t ${d.category ? '' : 'sd-link'}"><span>${d.category?.name || tr('chooseOne')}</span><i></i></summary>
-            <div class="sd-pickpanel"><div class="sd-words sd-choice">${categories.length ? categories.map(c => html`<button type="button" class="sd-t" aria-pressed=${String(c.id === d.category?.id)} ?disabled=${locked}
-              @click=${set(draft => { draft.category = draft.category?.id === c.id ? null : c; })}>${c.name}</button>`) : html`<span class="sd-small">${this.categoryBusy ? tr('askingCategories') : tr('noCategories')}</span>`}</div>
-              ${this.categoryBusy ? nothing : html`<button type="button" class="sd-t sd-quiet" @click=${() => this.askCategories()}>${this.categoryError ? tr('tryAgain') : tr('refreshList')}</button>`}</div></details></div>
-          ${this.categoryError ? html`<p class="sd-warn">${this.categoryError}</p>` : nothing}
-          <div class="sd-erow"><h3>${tr('rating')}</h3><div class="sd-words sd-choice">${RATINGS.map(value => html`<button type="button" class="sd-t" aria-pressed=${String(d.rating === value)} ?disabled=${locked}
-            @click=${set(draft => { draft.rating = value; })}>${value === 'PG13' ? 'PG-13' : value}</button>`)}</div></div>
-          <div class="sd-tags"><h3>${tr('tags')} <small>${d.tags.length} / 100</small></h3><div class="sd-tagwords">${d.tags.map((tag, index) => html`<span>${tag}<button type="button" aria-label="${tr('removeTag')} ${tag}" title=${tr('remove')}
-            ?disabled=${locked} @click=${() => actions.removeTag(index)}>×</button></span>`)}${d.tags.length < 100 ? html`<input class="sd-field sd-tagadd" maxlength="60" placeholder=${tr('addTagEnter')} aria-label=${tr('addTag')} ?disabled=${locked} @keydown=${key}>` : nothing}</div></div>
-          ${suggestions.length ? html`<p class="sd-suggest"><small>${tr('foundInBody')}</small>${suggestions.map(value => html`<button type="button" class="sd-t" ?disabled=${locked || d.tags.length >= 100} @click=${() => actions.addTags(value)}>+ ${value}</button>`)}</p>` : nothing}
-          ${remote ? stamp(d.updatedAt, ko) : nothing}</div></div>
-        <div class="sd-rightin"><h3>${tr('withLetter')}</h3>
-          ${d.attachments.map(row => html`<p class="sd-attach"><span>${row.name} <small>${bytes(row.size)}</small></span><button type="button" class="sd-t" aria-label="${tr('removeFile')} ${row.name}" ?disabled=${locked || busy} @click=${() => this.host.removeAttachment(row.id)}>${tr('removeFile')}</button></p>`)}
-          <label class="sd-t sd-link sd-filepick">${d.attachments.length ? tr('addAnotherFile') : tr('addFile')}<input type="file" accept=".pdf,.zip,.json,.yaml,.yml,.txt,.md,.py" hidden ?disabled=${locked || d.attachments.length >= 10}
-            @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; if (file) this.host.attach(file); }}></label>
-          <h3>${tr('templatesHere')}</h3>
-          <div class="sd-tpl">${(templates.data?.items || []).length ? templates.data!.items.map(t => html`<button type="button" class="sd-t" aria-pressed=${String(t.id === this.templateChoice)} @click=${() => { this.templateChoice = t.id; this.host.redraw(); }}>${templateName(t)}</button>`)
-            : html`<span class="sd-small">${tr('noneYet')}</span>`}</div>
-          ${chosen ? html`<div class="sd-tplview"><div class="sd-tplbody" tabindex="0">${unsafeHTML(renderStudioMarkdown(templateContent(chosen)))}</div><button type="button" class="sd-t sd-link" title=${tr('putTemplateNote')} ?disabled=${locked} @click=${() => this.applyTemplate()}>${tr('putTemplate')}</button></div>` : nothing}
-          <button type="button" class="sd-t" @click=${() => this.keepTemplate()}>${tr('keepTemplate')}</button>
-          ${templates.error ? html`<p class="sd-warn" role="alert">${tr('templatesFailed')} <button type="button" class="sd-t" @click=${() => templateList.nudge()}>${tr('tryAgain')}</button></p>` : nothing}</div>
-        ${sendArea(d, busy, lights, actions)}
-        <p class="sd-hint"><span>${stats.characters.toLocaleString()}${tr('characters')} · ${tr('headings')} ${stats.headings} · ${tr('images')} ${stats.images}</span><br><button type="button" class="sd-t" data-writing="insert"
-          @mousedown=${(e: Event) => e.preventDefault()} @click=${() => { this.blockIndex = this.editor?.getSelection()?.blockIndex || 0; this.soon(); requestAnimationFrame(() => this.menu(false)); }}>${tr('slashHint')}</button></p></aside>
-      ${actions.tools}
-      ${this.linkWindow()}
-    </section>`;
+        </div></div></div>
+      <nav class="sd-outline" style="width:${left - 160}px" aria-label=${tr('articleContents')}>${headings.length ? html`<small>${tr('contents')}</small>${headings.map(row => html`<button type="button" data-i=${row.index} data-level=${row.level ?? 1}
+        title=${row.text || tr('untitledHeading')} @click=${() => { this.editor?.selectBlock(row.index); (row.dom as HTMLElement | null)?.scrollIntoView?.({ block: 'center', behavior: motionReduced() ? 'auto' : 'smooth' }); this.soon(); }}>${row.text || tr('untitledHeading')}</button>`)}` : nothing}</nav>
+      <aside class="sd-meta" style="width:${meta}px"><div>
+        <h5>${tr('category')}</h5><div class="sd-choice">${categories.length ? categories.map(c => html`<button type="button" aria-pressed=${String(c.id === d.category?.id)} ?disabled=${locked} @click=${set(draft => { draft.category = draft.category?.id === c.id ? null : c; })}>${c.name}</button>`)
+          : html`<span role="status">${this.categoryBusy ? tr('askingCategories') : tr('noCategories')}</span>`}${this.categoryBusy ? nothing : html`<button type="button" class="is-quiet" title=${tr('refreshList')} aria-label=${tr('refreshList')} @click=${() => this.askCategories()}>${this.categoryError || !categories.length ? tr('tryAgain') : '↻'}</button>`}</div>
+        ${this.categoryError ? html`<p class="sd-reason">${this.categoryError}</p>` : nothing}
+        <h5>${tr('rating')}</h5><div class="sd-choice">${RATINGS.map(value => html`<button type="button" aria-pressed=${String(d.rating === value)} ?disabled=${locked} @click=${set(draft => { draft.rating = value; })}>${value === 'PG13' ? 'PG-13' : value}</button>`)}</div>
+        <h5>${tr('tags')}</h5>${tagsField(d, locked, actions)}
+        ${suggestions.length ? html`<p class="sd-suggest">${suggestions.map(value => html`<button type="button" class="sd-word is-lit" ?disabled=${locked || d.tags.length >= 100} @click=${() => actions.addTags(value)}>+ ${value}</button>`)}<span>${tr('foundInBody')}</span></p>` : nothing}
+        <h5>${tr('filesAlong')}</h5>
+        ${d.attachments.map(row => html`<div class="sd-model"><b>${row.name}</b><span>${bytes(row.size)}</span><button type="button" class="sd-off" title=${tr('takeOff')} aria-label="${tr('takeOff')} ${row.name}" ?disabled=${locked || busy} @click=${() => this.host.removeAttachment(row.id)}>×</button></div>`)}
+        <div class="sd-line"><label class="sd-word ${locked || d.attachments.length >= 10 ? 'is-off' : ''}">+ ${tr('addFile')}<input type="file" class="sd-hidden" accept=".pdf,.zip,.json,.yaml,.yml,.txt,.md,.py" ?disabled=${locked || d.attachments.length >= 10}
+          @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; if (file) this.host.attach(file); }}></label><small>${tr('fileLimit')}</small></div>
+        <h5>${tr('templates')}</h5><div class="sd-choice">${(templates.data?.items || []).map(t => html`<button type="button" aria-pressed=${String(t.id === this.templateChoice)} @click=${() => { this.templateChoice = this.templateChoice === t.id ? '' : t.id; this.host.redraw(); }}>${templateName(t)}</button>`)}
+          <button type="button" class="is-quiet" ?disabled=${!stats.characters} @click=${() => this.keepTemplate()}>+ ${tr('keepTemplate')}</button></div>
+        ${chosen ? html`<div class="sd-template" tabindex="0">${unsafeHTML(renderStudioMarkdown(templateContent(chosen)))}</div><div class="sd-line"><button type="button" class="sd-pill" title=${tr('replaceNote')} ?disabled=${locked} @click=${() => this.applyTemplate()}>${tr('putTemplate')}</button></div>` : nothing}
+        ${templates.error ? html`<p class="sd-reason" role="alert">${tr('templatesFailed')} <button type="button" class="sd-word" @click=${() => templateList.nudge()}>${tr('tryAgain')}</button></p>` : nothing}
+        ${d.error ? html`<p class="sd-reason" role="alert">${d.error}</p>` : nothing}
+        ${at === 'local' || at === 'changed' ? html`<div class="sd-bar"><button type="button" class="sd-go" ?disabled=${busy || !ready} @click=${actions.look}>${tr(at === 'changed' ? 'sendAgain' : 'send')}</button><small class=${ready && !d.category ? 'is-warn' : ''}>${tr(!ready ? 'needsWords' : !d.category ? 'pickCategory' : at === 'changed' ? 'changesThere' : 'asDraft')}</small></div>`
+          : at === 'sent' ? html`<div class="sd-bar"><a class="sd-go" href=${remoteUrl(d, visitDomain.get())} target="_blank" rel="noopener noreferrer">${tr('openOnCivitai')} ↗</a><small>${tr('articleSentNote')}</small></div>`
+          : at === 'stopped' ? html`<div class="sd-bar"><button type="button" class="sd-go" ?disabled=${busy} @click=${actions.look}>${tr('goOnSending')}</button><small>${tr('stoppedArticle')}</small></div>`
+          : at === 'unsure' ? html`<p class="sd-say">${tr('unsureNote')}</p>${numberForm(busy, actions, 'articles')}` : html`<p class="sd-say" role="status">${tr('goingShort')}</p>`}
+        ${foot({ work, busy }, actions, html`<span>${tr('articleCounts', { n: stats.characters.toLocaleString(), minutes: stats.minutes })}</span>${at === 'changed' && remoteId(d) ? html`<a class="sd-word" href=${remoteUrl(d, visitDomain.get())} target="_blank" rel="noopener noreferrer">${tr('openOnCivitai')} ↗</a>` : nothing}`)}
+        <div class="sd-foot"><button type="button" class="sd-word" ?disabled=${locked} @click=${() => this.format('undo')}>${tr('fUndo')}</button><button type="button" class="sd-word" data-writing="insert" ?disabled=${locked}
+          @mousedown=${(e: Event) => e.preventDefault()} @click=${() => { this.blockIndex = this.editor?.getSelection()?.blockIndex || 0; this.soon(); requestAnimationFrame(() => this.menu(false)); }}>${tr('slashHint')}</button></div>
+      </div></aside>`;
   }
 }

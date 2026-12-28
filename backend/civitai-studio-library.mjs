@@ -195,9 +195,11 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   }
   return {format:'awiw-web-studio-v1',kind:draft.kind,title:draft.title,detail:draft.detail,content:draft.content,tags:draft.tags,rating:draft.rating,images:draft.images.map(({galleryId,name,positive,negative,hideMeta,meta,resources})=>({galleryId,name,positive,negative,hideMeta,meta,resources})),coverId:draft.coverId,category:draft.category,modelVersionId:draft.modelVersionId};
  }
- // What the desk draws for a draft without opening it (the screen's list only — the summary view the AI reads stays
- // without body text): the first three postcards, a letter's cover and the start of its body, the first tags.
- const listPreview=draft=>({images:draft.images.slice(0,3).map(({galleryId})=>({galleryId})),cover:draft.coverId?{galleryId:draft.coverId}:null,excerpt:draft.kind==='article'?draft.content.slice(0,600):'',tags:draft.tags.slice(0,6)});
+ // What the screen draws for a draft without opening it (the screen's list only; the summary view the AI reads stays without
+ // body text): every picture with its shape and whether Civitai has it, an article's cover and the start of its body, the first tags.
+ const sent=image=>/^[a-f0-9]{64}$/.test(image.upload?.digest||'');
+ const previewImage=image=>({galleryId:image.galleryId,width:image.width,height:image.height,...(image.mediaType==='video'?{mediaType:'video',duration:image.duration}:{}),...(sent(image)?{sent:true}:{})});
+ const listPreview=draft=>({images:draft.kind==='images'?draft.images.map(previewImage):[],cover:draft.coverId?{galleryId:draft.coverId}:null,excerpt:draft.kind==='article'?draft.content.slice(0,600):'',tags:draft.tags.slice(0,6)});
  function list(input={}){return {items:db.prepare('SELECT id FROM drafts ORDER BY updated DESC').all().map(row=>{const draft=load(row.id);return {id:draft.id,kind:draft.kind,title:draft.title,revision:draft.revision,state:draft.state,error:draft.error,updatedAt:draft.updatedAt,imageCount:draft.images.length,remote:draft.remote,...(input.view==='summary'?{createdAt:draft.createdAt,attachmentCount:db.prepare('SELECT COUNT(*) AS n FROM assets WHERE draft_id=?').get(draft.id).n}:{preview:listPreview(draft)})};})};}
  function listTemplates(){return {items:[...STUDIO_TEMPLATES,...db.prepare('SELECT * FROM templates ORDER BY name').all()]};}
  function saveTemplate(body){const template={id:'template_'+randomUUID(),name:text(body.name,100,'Template name').trim(),content:text(body.content,MiB,'Template body')};if(!template.name)throw fail(400,'Enter a template name.');db.prepare('INSERT INTO templates VALUES(?,?,?)').run(template.id,template.name,template.content);return template;}
