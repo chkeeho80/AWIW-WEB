@@ -28,7 +28,7 @@ export function choiceNames(list) {
   const all = [...list.items, ...list.mine];
   return all.filter(row => !row.why && row.name).map(row => ({ model: all.filter(other => other.name.toLowerCase() === row.name.toLowerCase()).length === 1 ? row.name : row.id,
     ...(row.family ? { family: row.family } : {}), ...(row.preset ? { saved: true } : {}), ...(row.steps ? { steps: row.steps } : {}), ...(row.cfg !== undefined ? { cfg: row.cfg } : {}),
-    ...(row.recipes?.length === 1 ? { madeFrom: VIDEO_WAYS[row.recipes[0]] === 'reference' ? 'reference pictures' : 'a starting picture or words' } : {}) }));
+    ...(row.recipes?.length === 1 ? { madeFrom: VIDEO_WAYS[row.recipes[0]] === 'reference' ? 'a starting picture or reference pictures' : 'words, or a starting and a last picture' } : {}) }));
 }
 
 /** What a kept picture model brings besides its numbers and LoRAs: its sampler and scheduler, and its own text encoders and VAE. */

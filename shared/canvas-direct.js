@@ -41,11 +41,12 @@ export const EDITORS = Object.freeze({
 });
 export const EDITOR = 'flux3-reference-edit', MOST_PICTURES = 4;
 
-/** What makes a video, by what it takes. `follow`: as long as the video put in, with its sound. */
+/** What makes a video, by what it takes; the first that can is taken, so the quick one (8 steps) goes before MiniMax H3 (20), which
+ * is left what only it does: words alone, and a last picture. `follow`: as long as the video put in, with its sound. */
 export const VIDEO_MAKERS = Object.freeze({
-  'minimax-h3': { takes: ['start', 'from', 'end', 'song'] },
   'scail-2': { takes: ['start', 'person', 'motion'], needs: ['motion', 'start|person'], most: { pictures: 1 }, follow: true, seconds: [3.4, 30] },
   'fasth3-omni': { takes: ['start', 'from', 'person', 'ref', 'song', 'speech', 'motion'], needs: ['start|from|person|ref|motion'], most: { pictures: 9, sounds: 3, all: 12 } },
+  'minimax-h3': { takes: ['start', 'from', 'end', 'song'] },
   'h3-swap': { takes: ['swap', 'person', 'ref', 'start'], needs: ['swap', 'person|ref|start'], most: { pictures: 1 }, follow: true, seconds: [2, 60] },
 });
 /** A song a video is made on goes in as long as this at most, in seconds. */
