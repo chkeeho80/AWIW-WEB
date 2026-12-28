@@ -16,8 +16,9 @@ export function sizeFor(kind, shape, long = LONG) {
   long = Math.round(long / GRID) * GRID; const [w, h] = SHAPES[shape] || SHAPES['1:1'], short = Math.max(512, Math.round(long * Math.min(w, h) / Math.max(w, h) / GRID) * GRID);
   return w >= h ? { width: long, height: short } : { width: short, height: long };
 }
-/** The words of a picture that is a part of another, come closer to: it is only drawn sharp. */
-export const CLOSER_WORDS = 'Turn this soft, smeared film frame into a clean 4K frame of the same film. Every surface that is there gets its fine detail back: smeared fur and hair become fine, clearly visible hairs of the same length, thickness, direction and colour; animals and faces become crisp; wood shows its grain, grass its single blades, cloth its weave. Nothing new is added and nothing moves; the light and the colours stay.';
+/** The words of a picture that is a part of another, come closer to: it is only drawn sharp. They name no hair or fur: told to
+ *  draw single hairs without being told their colour, Ideogram turned black hair grey and an orange cat black. */
+export const CLOSER_WORDS = 'Redraw this enlarged, blurry picture as a crisp, clean, high-resolution frame of the same film, with the fine texture of every surface clearly visible. Everything stays exactly where it is, with the same shapes, sizes, colours, markings, light and framing; only the blur is gone.';
 /** The shape nearest to a size. */
 export const shapeOf = ({ width = 1024, height = 1024 }) => Object.keys(SHAPES).reduce((best, name) => { const off = key => Math.abs(Math.log(width / height * SHAPES[key][1] / SHAPES[key][0])); return off(name) < off(best) ? name : best; }, '1:1');
 
