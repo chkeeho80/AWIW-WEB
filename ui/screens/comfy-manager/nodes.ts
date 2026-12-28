@@ -100,23 +100,24 @@ export class ComfyNodes extends LitElement {
     ];
     nodeBoardOf(id).refresh();
     this.seen.observe(this);
-    document.addEventListener('keydown', this.onKey);
+    document.addEventListener('keydown', this.onKey); document.addEventListener('pointerdown', this.onPress);
     this.addEventListener('dragover', this.onOver); this.addEventListener('drop', this.onDrop);
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     for (const stop of this.stops) stop();
     this.stops = []; this.leave.abort(); this.asking?.abort(); clearTimeout(this.typing); this.seen.disconnect(); this.wires.stop();
-    document.removeEventListener('keydown', this.onKey); this.removeEventListener('dragover', this.onOver); this.removeEventListener('drop', this.onDrop);
+    document.removeEventListener('keydown', this.onKey); document.removeEventListener('pointerdown', this.onPress); this.removeEventListener('dragover', this.onOver); this.removeEventListener('drop', this.onDrop);
   }
   private measureRoom() {
     const w = this.clientWidth, h = this.clientHeight; if (!w || !h) return;
     const k = Math.max(NARROWEST, Math.min(w / 1920, h / 1080));
     if (Math.abs(this.size.w - w / k) > .5 || Math.abs(this.size.h - h / k) > .5) this.size = { w: w / k, h: h / k, k };
   }
+  private onPress = (event: Event) => { if (this.removedOpen && !event.composedPath().some(part => (part as Element).classList?.contains('gone'))) this.removedOpen = false; };
   private onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || this.source || this.packOpen) return;
-    if (this.opened || this.twin !== null) this.shut(); else if (this.query) this.type(''); else if (this.dropped) this.dropped = null;
+    if (this.opened || this.twin !== null) this.shut(); else if (this.query) this.type(''); else if (this.removedOpen) this.removedOpen = false; else if (this.dropped) this.dropped = null;
   };
 
   /* ---------- doing ---------- */
@@ -304,18 +305,22 @@ export class ComfyNodes extends LitElement {
       @pointerenter=${() => { this.hover = place.key; }} @pointerleave=${() => { this.hover = ''; }}><b>${name}</b><div class="map">${flow.feature ? html`<em data-feature=${flow.feature}></em>` : this.map(place)}</div><i></i></div>`;
   }
   private packsBoard(data: NodeBoard, layout: Layout) {
-    const wide = `max-width:${this.size.w - LEFT - EDGE}px`, off = say('do.off');
+    const off = say('do.off');
     return html`${repeat(layout.packs, place => place.key, place => this.group(place, layout))}
       ${repeat(layout.flows, place => place.key, place => this.flow(place, layout))}
       ${layout.idle.length ? html`<div class="lab" style=${`left:${LEFT}px;top:${layout.idleY}px`}>${say('idle', { count: layout.idle.length })}${layout.idleOn.length > 3 ? html`<button type="button" class="bare b" title=${off} ?disabled=${this.held}
         @click=${() => this.change('off', layout.idleOn.map(pack => ({ id: pack.id })), layout.idleOn.map(pack => pack.id))}>${layout.idleOn.some(pack => this.step(pack.id)) ? say('step.' + (this.care?.step ?? 'checking')) : say('idleOff')}</button>` : nothing}</div>` : nothing}
       ${repeat(layout.idle, place => place.key, ({ key, pack, w }) => html`<button type="button" class="bare u ${pack.state === 'off' ? 'out' : ''} ${this.dimmed(key, layout) ? 'dim' : ''}" data-key=${key} style=${`width:${w}px;--t:var(${tint(pack)})`}
         @click=${(event: Event) => this.open(pack.id, event)}>${shortName(pack)}</button>`)}
-      <div class="end" style=${`left:${LEFT}px;top:${layout.removedY}px;${wide}`}>
+      ${this.end(data, layout.removedY)}`;
+  }
+  /** When new versions were last asked for, and what was removed: a list that opens upwards from its own word. */
+  private end(data: NodeBoard, y: number) {
+    return html`<div class="end" style=${`left:${LEFT}px;top:${y}px`}>
         ${data.packs.length ? html`<span>${this.checking ? say('checking') : data.checkedAt ? say('checked', { ago: this.ago(data.checkedAt) }) : ''}${this.checking ? nothing : html`<button type="button" class="bare" ?disabled=${this.held} @click=${() => this.check()}>${say('check')}</button>`}</span>` : nothing}
-        ${data.removed.length ? html`<button type="button" class="bare" aria-expanded=${String(this.removedOpen)} @click=${() => { this.removedOpen = !this.removedOpen; }}>${say('removed', { count: data.removed.length })}</button>` : nothing}
-        ${this.removedOpen ? data.removed.map(row => html`<span class="was-here"><b>${row.name}</b><button type="button" class="bare" ?disabled=${this.held} @click=${() => this.change('restore', [{ jobId: row.jobId, name: row.name }], [row.jobId])}>${this.step(row.jobId) || say('do.restore')}</button>
-          <button type="button" class="bare ${this.sure === row.jobId ? 'sure' : ''}" ?disabled=${this.held} @click=${() => this.purge(row.jobId)}>${say(this.sure === row.jobId ? 'purgeSure' : 'purge')}</button></span>`) : nothing}
+        ${data.removed.length ? html`<div class="gone"><button type="button" class="bare" aria-expanded=${String(this.removedOpen)} @click=${() => { this.removedOpen = !this.removedOpen; this.sure = ''; }}>${say('removed', { count: data.removed.length })}</button>
+          ${this.removedOpen ? html`<ul>${data.removed.map(row => html`<li><b title=${row.name}>${row.name}</b><small>${this.ago(row.at)}</small><button type="button" class="bare" ?disabled=${this.held} @click=${() => this.change('restore', [{ jobId: row.jobId, name: row.name }], [row.jobId])}>${this.step(row.jobId) || say('do.restore')}</button>
+            <button type="button" class="bare ${this.sure === row.jobId ? 'sure' : ''}" ?disabled=${this.held} @click=${() => this.purge(row.jobId)}>${say(this.sure === row.jobId ? 'purgeSure' : 'purge')}</button></li>`)}</ul>` : nothing}</div>` : nothing}
       </div>`;
   }
   private purge(jobId: string) {
@@ -406,7 +411,7 @@ export class ComfyNodes extends LitElement {
     const long = !this.drawn && this.layout.height > room + 1 ? 'long' : '';
     return stage(html`<canvas class=${long} aria-hidden="true" style=${`top:${this.top}px;height:${h - this.top}px`}></canvas>
       <div class="board ${long}" style=${`top:${this.top}px;height:${h - this.top}px`} ?inert=${away || query} @scroll=${(event: Event) => { this.wires.scroll = (event.currentTarget as HTMLElement).scrollTop - TOP; this.wires.wake(); }}>
-        <div class="world" style=${`height:${this.drawn ? room : this.layout.height}px`}>${this.drawn ? this.scene(this.drawn, this.lacks, this.sceneRoom()) : this.packsBoard(data, this.layout)}</div></div>
+        <div class="world" style=${`height:${this.drawn ? room : this.layout.height}px`}>${this.drawn ? html`${this.scene(this.drawn, this.lacks, this.sceneRoom())}${zero ? this.end(data, room - 58) : nothing}` : this.packsBoard(data, this.layout)}</div></div>
       <div class="say" ?inert=${away} role="status">${query ? nothing : dropped ? this.lacking() : this.talking(lines)}</div>
       <div class="find ${zero && !query ? 'middle' : ''}" ?inert=${away} style=${zero && !query ? `transform:translate(${-(w / 2 - 340)}px, ${h * .3 - 34}px)` : ''}><input class="q" type="search" spellcheck="false" autocomplete="off" placeholder=${say(zero ? 'findFirst' : 'find')} aria-label=${say('find')} .value=${live(this.query)} @input=${(event: Event) => this.type((event.target as HTMLInputElement).value)}>
         ${environments.length > 1 && environment ? html`<awiw-comfy-env-picker .items=${environments} .current=${environment} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker>` : nothing}</div>
