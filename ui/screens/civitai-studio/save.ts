@@ -3,7 +3,7 @@
 // save. Until the server has it, a recovery copy waits in this browser (localStorage, the same key the old screen used),
 // so a closed window or a failed save loses nothing. A draft changed elsewhere (409) stops saving until the person
 // chooses: use the saved version, or keep theirs as a recovery file.
-import { saveDraft } from '../../data/civitai-studio.ts';
+import { createDraft, saveDraft } from '../../data/civitai-studio.ts';
 import type { Draft, DraftChange } from '../../data/civitai-studio-types.ts';
 import { tr } from './text.ts';
 
@@ -42,6 +42,8 @@ export class DraftWork {
   saving = false;
   saveError = '';
   conflicted = false;
+  /** Counts the drafts opened: a new article is the same one before and after the server has given it a name. */
+  sheet = 0;
   /** A picture's generation data typed as JSON and not yet taken into the picture, by "draft:picture" (old metadataDrafts). */
   readonly metadata = new Map<string, string>();
   private edits = 0;
@@ -65,6 +67,7 @@ export class DraftWork {
   adopt(next: Draft) {
     clearTimeout(this.timer);
     this.clearMetadata(this.draft?.id);
+    if (!this.draft || this.draft.id !== next.id) this.sheet++;
     this.draft = next; this.dirty = false; this.saveError = ''; this.conflicted = false;
     const recovery = readStored(PREFIX + next.id);
     if (recovery?.draft?.id === next.id && Array.isArray(recovery.draft.images) && Number.isInteger(recovery.revision)) {
@@ -76,6 +79,8 @@ export class DraftWork {
       this.edits++; this.backup(); this.schedule();
     }
   }
+  /** A change through the server (a cover, a file) needs a draft the server has. */
+  async made() { if (this.draft && !this.draft.id) this.markDirty(); await this.save(); }
   /** The person changed the open draft (already written into `draft`). */
   markDirty() {
     this.dirty = true; this.edits++;
@@ -95,11 +100,13 @@ export class DraftWork {
   private schedule() {
     clearTimeout(this.timer);
     if (!this.dirty || this.locked() || this.conflicted) return;
-    this.timer = setTimeout(() => { this.timer = undefined; this.save().catch(() => {}); }, DELAY);
+    // A new article is made at its first letter, so an empty one never stays in the list.
+    this.timer = setTimeout(() => { this.timer = undefined; this.save().catch(() => {}); }, this.draft?.id ? DELAY : 0);
   }
   backup() {
     const d = this.draft;
     if (!d || !this.dirty) return true;
+    if (!d.id) return false;
     return writeStored(PREFIX + d.id, { writer: this.writer, revision: d.revision, updatedAt: Date.now(), draft: d,
       metadata: Object.fromEntries([...this.metadata].filter(([key]) => key.startsWith(d.id + ':'))) });
   }
@@ -128,6 +135,12 @@ export class DraftWork {
         if (this.conflicted) throw new Error(this.saveError);
         if (this.locked()) throw new Error(tr('resolveFirst'));
         this.captureMeta();
+        if (!this.draft.id) {
+          this.saving = true; this.saveError = ''; this.changed();
+          const fresh = this.draft, made = await createDraft({ kind: fresh.kind });
+          if (this.draft !== fresh) return;
+          Object.assign(fresh, { id: made.id, revision: made.revision, createdAt: made.createdAt });
+        }
         const d = this.draft, id = d.id, edit = this.edits, payload = clone(draftPatch(d));
         this.saving = true; this.saveError = ''; this.changed();
         const answer = await saveDraft(id, payload);

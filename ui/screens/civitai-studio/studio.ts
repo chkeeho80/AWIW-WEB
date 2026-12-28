@@ -1,5 +1,6 @@
 // Civitai › Studio (#civitai/studio): pictures that turned out well are gathered here and put on Civitai as an unpublished
-// draft; publishing is done there. One page of pictures that move (stage.ts): the posts made so far and the recent pictures a
+// draft; publishing is done there. The articles' first page is the article itself, resting beside the titles of the others
+// (titles.ts, letter.ts). For pictures one page of them that move (stage.ts): the posts made so far and the recent pictures a
 // new one is gathered from (home.ts), an open post and one of its pictures (post.ts), the look before sending (look.ts), and
 // an article's writing page (letter.ts). What is written is kept by save.ts. The windows: finding models on Civitai
 // (windows/finder.ts), all that is sent and a picture's own data (windows/details.ts).
@@ -10,13 +11,13 @@ import { forgetCovers, watchCovers } from './covers.ts';
 import { contentRatings, visitDomain } from '../../data/civitai-settings.ts';
 import { recentMedia, type RecentMedia } from '../../data/library-media.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
-import { base } from '../../parts/base.ts';
+import { base, motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import { sideMenuEdge } from '../../parts/side-menu.ts';
 import { editorStyles } from './editor/editor-styles.ts';
-import { caption, gathered, home } from './home.ts';
+import { caption, gathered, home, homeTop } from './home.ts';
 import type { StudioContext } from './index.ts';
-import { Letter } from './letter.ts';
+import { columns, Letter } from './letter.ts';
 import { letterStyles } from './letter-styles.ts';
 import { look, type Going } from './look.ts';
 import { beside, SETTINGS, under, type PostActions } from './post.ts';
@@ -24,7 +25,8 @@ import { DraftWork } from './save.ts';
 import { Stage, type Shot, type StagePost, type Where } from './stage.ts';
 import { studioStyles } from './styles.ts';
 import { tr } from './text.ts';
-import { carried, clock, counts, hasGone, IMPORT_LIMIT, MODEL_LIMIT, plain, POST_LIMIT, previewOf, ratio, remoteId, shownDrafts, standing, thumbUrl, unknownModels, untitled } from './view.ts';
+import { start, titles } from './titles.ts';
+import { carried, clock, counts, hasGone, IMPORT_LIMIT, MODEL_LIMIT, POST_LIMIT, previewOf, ratio, remoteId, shownDrafts, standing, thumbUrl, unknownModels, untitled } from './view.ts';
 import './windows/finder.ts';
 import type { FinderHost, StudioFinder } from './windows/finder.ts';
 import './windows/details.ts';
@@ -33,6 +35,8 @@ import './windows/details.ts';
 const ATTACHMENT_LIMIT = 30 * 1024 * 1024;
 /** The post being gathered on the first page, before the server has made it. */
 const NEW = 'new';
+/** An article before its first letter: only the screen has it. */
+const blank = (): Draft => ({ id: '', kind: 'article', title: '', detail: '', content: '', tags: [], rating: 'PG', category: null, coverId: '', modelVersionId: null, images: [], attachments: [], state: 'local', error: '', remote: null, revision: 0, updatedAt: '' } as unknown as Draft);
 /** How often the server is asked how far a send has come. */
 const ASK_EVERY = 700;
 
@@ -71,6 +75,12 @@ export class CivitaiStudio extends LitElement {
   declare tick: number;
   /** The open draft and its saving (null draft: the first page). */
   readonly work = new DraftWork(() => { this.tick++; }, saved => this.moveRow(saved), () => this.busy);
+  /** The open article stands on the first page, beside the titles, until it is pressed. */
+  private resting = true;
+  /** The title chosen there; its article may still be on its way. */
+  private chosen = '';
+  /** An article that could not be read is not asked for again by itself. */
+  private unread = '';
   /** The one picture looked at in an open post; empty for all of them. */
   private one = '';
   /** The recent pictures and videos, and where to read on (null: all read; undefined: nothing asked yet). */
@@ -118,7 +128,7 @@ export class CivitaiStudio extends LitElement {
     this.sizeWatch = new ResizeObserver(() => this.measure());
     this.sizeWatch.observe(this);
     document.addEventListener('keydown', this.key);
-    if (this.work.draft) void this.comeBack(this.work.draft);
+    if (this.work.draft?.id) void this.comeBack(this.work.draft); else if (this.work.draft) this.follow(this.work.draft);
     // What was made meanwhile is in the wall on the way back.
     void this.readRecent(true);
     addEventListener('beforeunload', this.unload); addEventListener('pagehide', this.hide); addEventListener('online', this.online);
@@ -142,7 +152,7 @@ export class CivitaiStudio extends LitElement {
       try { await this.work.flush(); return await readDraft(left.id); } catch (error) {
         if (failureOf(error).status !== 404) throw error;
         // Removed meanwhile: there is nothing to open, so the first page shows.
-        if (this.work.draft?.id === left.id) { this.work.forget(left.id); this.shut(); draftList.nudge(); }
+        if (this.work.draft?.id === left.id) { this.work.forget(left.id); this.dropRow(left.id); this.shut(); }
         return null;
       }
     };
@@ -173,7 +183,7 @@ export class CivitaiStudio extends LitElement {
     this.going = null; this.busy = false; this.details = null; this.adding = false; if (this.work.draft) this.picks = []; this.ask?.answer(false);
   }
   private get finder() { return this.renderRoot.querySelector<StudioFinder>('awiw-studio-finder'); }
-  private get at(): Where { const d = this.work.draft; return !d ? 'home' : this.review ? 'look' : d.kind === 'article' ? 'write' : this.one && d.images.length > 1 ? 'one' : 'open'; }
+  private get at(): Where { const d = this.work.draft; return !d ? 'home' : this.review ? 'look' : d.kind === 'article' ? !d.id && !this.work.dirty && !this.work.saving ? 'blank' : this.resting && d.id ? 'rest' : 'write' : this.one && d.images.length > 1 ? 'one' : 'open'; }
 
   /* ---- what stands on the page ---- */
   private shot(image: { galleryId: string; width?: number; height?: number; mediaType?: unknown; duration?: unknown; name?: string }, label: string, more: Partial<Shot> = {}): Shot {
@@ -181,10 +191,9 @@ export class CivitaiStudio extends LitElement {
   }
   private rowOf(row: DraftRow): StagePost {
     const images = row.preview?.images || [], at = standing(row), name = untitled(row.title), just = this.just === row.id && remoteId(row) ? visitDomain.get() : null;
-    // An article stands as its cover, one without a cover as its first words; a post without pictures as an empty place.
-    const shots = row.kind === 'article' ? [row.preview?.cover ? { id: row.preview.cover.galleryId, ratio: 1.5, label: name } : { id: 'words', ratio: 1.5, label: name, words: plain(row.preview?.excerpt || '').slice(0, 170) || name }]
-      : images.length ? images.map((image, i) => this.shot(image, i ? `${name} ${i + 1}` : `${name} · ${counts(images)}`, { dim: at === 'stopped' && !image.sent })) : [{ id: 'words', ratio: .8, label: name, words: tr('emptyPlace') }];
-    return { id: row.id, shots, sent: at === 'sent', caption: caption(row, { open: () => { void this.open(row.id); } }, just), room: row.kind === 'article' ? 0 : just !== null ? 230 : at === 'local' || at === 'sent' ? 190 : 270 };
+    // A post without pictures stands as an empty place.
+    const shots = images.length ? images.map((image, i) => this.shot(image, i ? `${name} ${i + 1}` : `${name} · ${counts(images)}`, { dim: at === 'stopped' && !image.sent })) : [{ id: 'words', ratio: .8, label: name, words: tr('emptyPlace') }];
+    return { id: row.id, shots, sent: at === 'sent', caption: caption(row, { open: () => { void this.open(row.id); } }, just), room: just !== null ? 230 : at === 'local' || at === 'sent' ? 190 : 270 };
   }
   private openPost(d: Draft, fresh: RecentMedia[]): StagePost {
     const at = standing(d), bare = (image: DraftImage) => !carried(image).length && !unknownModels(image).length;
@@ -196,7 +205,7 @@ export class CivitaiStudio extends LitElement {
   private rows() { return shownDrafts(this.list.data?.items || [], this.kind, this.query); }
   protected updated() {
     if (this.incoming && this.list.data && !this.busy) { const payload = this.incoming; this.incoming = null; void this.take(payload); }
-    const d = this.work.draft, at = this.at, fresh = this.picks, home_ = at === 'home', posts = this.rows().map(row => this.rowOf(row)), just = posts.findIndex(post => post.id === this.just);
+    const d = this.work.draft, at = this.at, fresh = this.picks, home_ = at === 'home', posts = this.kind === 'images' ? this.rows().map(row => this.rowOf(row)) : [], just = posts.findIndex(post => post.id === this.just);
     if (just > 0) { const first = posts.findIndex(post => post.sent); posts.splice(Math.max(0, first), 0, ...posts.splice(just, 1)); }
     if (home_ && this.kind === 'images' && fresh.length) posts.unshift({ id: NEW, sent: false, shots: fresh.map(item => this.shot({ ...item, galleryId: item.id }, item.name || '')), caption: gathered(fresh, this.busy, () => { void this.gather(); }), room: 280 });
     const inside = new Set(d?.images.map(image => image.galleryId)), wall = d?.kind === 'images' ? this.recent.filter(item => !inside.has(item.id)) : this.recent;
@@ -207,7 +216,8 @@ export class CivitaiStudio extends LitElement {
       words: [html`${tr('writtenHere')}`, html`${tr('onCivitai')}<i>${sent}</i>`], wallShown: true });
     const light = at === 'one' ? this.one : d ? d.kind === 'article' ? d.coverId : d.images[0]?.galleryId : fresh[0]?.id || posts[0]?.shots.find(shot => shot.words === undefined)?.id || (this.kind === 'images' ? wall[0]?.id : '');
     this.stage.light(light || '');
-    this.letter.sync();
+    this.letter.sync(); this.toChosen();
+    if (this.kind === 'article' && !d && !this.busy && !this.chosen && this.list.data && !this.incoming) this.firstArticle();
     // The question is a modal <dialog>: the page behind is still while it asks.
     for (const modal of this.renderRoot.querySelectorAll<HTMLDialogElement>('dialog.sd-ask-veil')) if (!modal.open) modal.showModal();
     if (this.ask && !this.shadowRoot?.activeElement?.closest('.sd-ask')) this.renderRoot.querySelector<HTMLElement>('.sd-ask-input, .sd-ask-no')?.focus();
@@ -238,6 +248,7 @@ export class CivitaiStudio extends LitElement {
     const row = { title: saved.title, tags: saved.tags, state: saved.state, error: saved.error, remote: saved.remote, revision: saved.revision, updatedAt: saved.updatedAt, imageCount: saved.images.length, preview: previewOf(saved) };
     draftList.set({ data: { ...list, items: list.items.some(one => one.id === saved.id) ? list.items.map(one => one.id === saved.id ? { ...one, ...row } : one) : [{ id: saved.id, kind: saved.kind, ...row }, ...list.items] }, error: null });
   }
+  private dropRow(id: string) { const list = draftList.get().data; if (list) draftList.set({ data: { ...list, items: list.items.filter(row => row.id !== id) }, error: null }); draftList.nudge(); }
   private failed(error: unknown) { if (!isAbort(error)) this.error = failureOf(error).message || tr('requestFailed'); }
   private async run(work: () => Promise<Draft | null | void>) {
     if (this.busy) return;
@@ -250,7 +261,7 @@ export class CivitaiStudio extends LitElement {
   }
   private adopt(next: Draft) {
     if (this.work.draft?.id !== next.id) { this.one = ''; this.adding = false; this.picks = []; }
-    this.work.adopt(next); this.kind = next.kind; this.just = ''; this.moveRow(this.work.draft!); this.tick++;
+    this.work.adopt(next); this.kind = next.kind; this.chosen = next.kind === 'article' ? next.id : ''; this.just = ''; this.moveRow(this.work.draft!); this.tick++;
     this.follow(next);
   }
   /** An article reads the templates and the kept categories for as long as it is open; Civitai is asked only when none are kept. */
@@ -259,11 +270,59 @@ export class CivitaiStudio extends LitElement {
     if (!this.letterWatch.length) this.letterWatch = [templateList.subscribe(() => { this.tick++; }), categoryList.subscribe(() => { this.tick++; this.letter.categories(); })];
     this.letter.categories();
   }
-  private shut() { this.work.close(); this.one = ''; this.review = null; this.adding = false; this.picks = []; this.tick++; }
+  private shut() { this.work.close(); this.one = ''; this.review = null; this.adding = false; this.picks = []; this.chosen = ''; this.resting = true; this.tick++; }
 
   /* ---- the first page ---- */
   private open = (id: string) => this.run(() => readDraft(id));
-  private create = () => this.run(() => createDraft({ kind: this.kind }));
+  private turn = (kind: DraftKind) => {
+    if (kind === this.kind || this.busy) return;
+    void this.landed(() => { this.shut(); this.kind = kind; this.query = ''; this.unread = ''; this.stage.toStart(); });
+  };
+  /** Leaves the article on the page once what was written on it is saved. */
+  private async landed(leave: () => void) {
+    try { await this.work.flush(); } catch (error) { this.failed(error); return; }
+    this.generation++; leave();
+  }
+  /** The articles' first page opens with the latest one lying there, or with an empty sheet when there is none. */
+  private firstArticle() {
+    const rows = shownDrafts(this.list.data!.items, 'article', '');
+    if (!rows.length) this.freshSheet(); else if (rows[0].id !== this.unread) void this.choose((rows.find(row => row.id === this.just) || rows[0]).id);
+  }
+  /** Lays another article on the page. Only the last one asked for comes, and writing on meanwhile stays with the one there. */
+  private choose = async (id: string) => {
+    if (this.busy || id === this.chosen && this.work.draft?.id === id) return;
+    const rows = this.rows(), at = (one: string) => rows.findIndex(row => row.id === one), from = this.chosen, mine = ++this.generation;
+    this.chosen = id; this.error = ''; this.tick++;
+    try {
+      await this.work.flush();
+      const next = await readDraft(id);
+      if (mine !== this.generation) { if (this.chosen === id && this.work.draft?.id !== id) { this.chosen = this.work.draft?.id || ''; this.tick++; } return; }
+      this.letter.way = from && at(from) >= 0 ? Math.sign(at(id) - at(from)) : 0;
+      if (this.work.draft) this.letter.leave();
+      const just = this.just;
+      this.resting = true; this.unread = ''; this.adopt(next); this.just = just; this.work.resume();
+    } catch (error) { if (mine === this.generation) { this.unread = id; this.chosen = this.work.draft?.id || ''; this.failed(error); this.tick++; } }
+  };
+  private step = (by: number) => { const rows = this.rows(), next = rows[rows.findIndex(row => row.id === this.chosen) + by]; if (next) void this.choose(next.id); };
+  /** From resting to writing, where it was pressed or (from its button) after the last word. */
+  private wake = () => { if (!this.resting || this.work.draft?.kind !== 'article') return; this.generation++; this.chosen = this.work.draft.id; this.resting = false; this.tick++; };
+  private writeOn = () => { if (this.chosen !== this.work.draft?.id) return; this.wake(); void this.updateComplete.then(() => this.letter.writeOn()); };
+  private freshSheet() {
+    this.letter.way = 0; this.chosen = ''; this.resting = false; this.work.adopt(blank()); this.follow(this.work.draft!); this.tick++;
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.sd-arttitle')?.focus({ preventScroll: true }));
+  }
+  private fresh = () => { if (!this.busy) void this.landed(() => this.freshSheet()); };
+  /** The chosen title stands at the middle of its list while there are more than fit. */
+  private shownTitle = '';
+  private toChosen() {
+    const list = this.renderRoot.querySelector<HTMLElement>('.sd-titles'), row = list?.querySelector<HTMLElement>('.is-on'), key = this.chosen + '|' + this.query + '|' + (this.work.draft?.id === this.chosen);
+    if (!list || !row) { this.shownTitle = ''; return; }
+    if (key === this.shownTitle) return;
+    const first = !this.shownTitle; this.shownTitle = key;
+    // Its details open under it meanwhile: the place is right once they are open.
+    const go = (smooth: boolean) => list.scrollTo({ top: row.offsetTop - list.clientHeight * .36, behavior: smooth && !motionReduced() ? 'smooth' : 'auto' });
+    go(!first); if (!motionReduced()) setTimeout(() => { if (key === this.shownTitle && row.isConnected) go(true); }, 460);
+  }
   private pick(id: string) {
     if (this.busy) return;
     const had = this.picks.findIndex(item => item.id === id), item = this.recent.find(one => one.id === id);
@@ -285,7 +344,7 @@ export class CivitaiStudio extends LitElement {
     input.value = '';
     if (!file) return;
     if (file.size > IMPORT_LIMIT) { this.error = tr('importTooLarge'); return; }
-    await this.run(async () => importDraft(JSON.parse(await file.text())));
+    await this.run(async () => { const made = await importDraft(JSON.parse(await file.text())); await this.work.flush(); this.resting = true; this.letter.way = 0; return made; });
   }
   private retry = () => { if (this.retrying) return; this.retrying = true; draftList.nudge(); };
   /** One step back: from the look to the post, from one picture to all, from adding to the post, and from there to the first page. */
@@ -295,7 +354,10 @@ export class CivitaiStudio extends LitElement {
     const d = this.work.draft;
     if (this.busy || !d) return;
     try { await this.work.flush(); } catch (error) { this.failed(error); return; }
-    this.kind = d.kind; this.shut(); draftList.nudge();
+    this.kind = d.kind;
+    // An article stays where it lies, and the titles come back beside it.
+    if (d.kind === 'article' && this.work.draft?.id) { this.chosen = this.work.draft.id; this.resting = true; this.error = ''; this.tick++; } else this.shut();
+    draftList.nudge();
   }
 
   /* ---- the open draft ---- */
@@ -303,17 +365,17 @@ export class CivitaiStudio extends LitElement {
   private question = (ask: Omit<Ask, 'answer'>) => new Promise<boolean | string>(resolve => { this.ask = { ...ask, answer: yes => { this.ask = null; resolve(yes); } }; });
   /** The article beside the open draft: its kept editor, chosen template, categories and link window. */
   private readonly letter = new Letter({
-    work: this.work, root: () => this.shadowRoot, redraw: () => { this.tick++; }, change: apply => this.change(apply), pick: purpose => this.pickForLetter(purpose),
+    work: this.work, mode: () => { const at = this.at; return at === 'rest' || at === 'blank' ? at : 'write'; }, wake: this.wake, root: () => this.shadowRoot, redraw: () => { this.tick++; }, change: apply => this.change(apply), pick: purpose => this.pickForLetter(purpose),
     clearCover: () => { void this.letterChange(d => setDraftCover(d.id, d.revision, '')); }, attach: file => this.attach(file), removeAttachment: id => { void this.letterChange(() => removeAttachment(id)); }, question: this.question,
   });
   private letterWatch: (() => void)[] = [];
   /** A change that goes through the server (pictures, a cover, files): what is waiting is saved first. */
   private async letterChange(send: (d: Draft) => Promise<Draft>) {
-    const id = this.work.draft?.id;
-    if (!id || this.work.locked() || this.busy) return false;
+    const sheet = this.work.sheet;
+    if (!this.work.draft || this.work.locked() || this.busy) return false;
     try {
-      await this.work.save();
-      if (this.work.draft?.id !== id) return false;
+      await this.work.made();
+      if (!this.work.draft || this.work.sheet !== sheet) return false;
       this.busy = true;
       this.work.adopt(await send(this.work.draft)); this.moveRow(this.work.draft!);
       return true;
@@ -332,10 +394,10 @@ export class CivitaiStudio extends LitElement {
     if (!this.work.draft || this.work.locked() || this.busy) return;
     const words: Record<string, string> = purpose === 'cover' ? { assetsTitle: tr('coverTitle'), useThis: tr('coverUse'), assetsDescription: tr('coverNote2') } : { useThis: tr('bodyUse'), assetsDescription: tr('bodyNote') };
     this.context.chooseAsset({ mediaType: 'image', words: key => words[key], use: async chosen => {
-      const id = chosen.assetId, draftId = this.work.draft?.id;
-      if (!id || !draftId || this.work.locked() || this.busy) return false;
+      const id = chosen.assetId, sheet = this.work.sheet;
+      if (!id || !this.work.draft || this.work.locked() || this.busy) return false;
       await this.letterChange(d => purpose === 'cover' ? setDraftCover(d.id, d.revision, id) : d.images.some(image => image.galleryId === id) ? Promise.resolve(d) : addDraftImages(d.id, d.revision, [id]));
-      if (this.work.draft?.id !== draftId) return null;
+      if (!this.work.draft || this.work.sheet !== sheet) return null;
       if (purpose === 'body') { const editor = this.letter.editor; editor?.setImages(this.work.draft.images); editor?.insertImage(id, this.work.draft.images.find(image => image.galleryId === id)?.name || ''); }
       return true;
     } }).catch(error => this.failed(error));
@@ -436,7 +498,7 @@ export class CivitaiStudio extends LitElement {
       const pictures = (d.kind === 'article' ? d.images.filter(image => image.galleryId === d.coverId) : d.images).map(image => image.galleryId);
       if (!await this.question({ title: tr('askRemove', { name: untitled(d.title) }), text: tr(remoteId(d) ? 'removeKeepsBoth' : 'removeKeeps'), yes: tr('removeHere'), danger: true, pictures: pictures.slice(0, 5) })) return;
       // What is waiting is not saved; only a save already on its way is let finish.
-      await this.run(async () => { await this.work.settle(); await removeDraft(d.id); this.work.forget(d.id); this.shut(); });
+      await this.run(async () => { await this.work.settle(); const id = this.work.draft?.id || d.id; if (id) { await removeDraft(id); this.work.forget(id); } this.dropRow(id); this.shut(); });
     },
     add: () => this.startAdding(), one: id => this.show(id), look: () => { void this.lookOver(); },
     // The answer of a send never came: the number of the draft made there tells whether it arrived.
@@ -504,7 +566,8 @@ export class CivitaiStudio extends LitElement {
     this.going = null; this.busy = false; this.review = null;
     if (latest && this.work.draft?.id === d.id) this.work.adopt(latest);
     if (!failed && latest?.state === 'submitted') {
-      this.moveRow(latest); this.kind = d.kind; this.shut(); this.just = d.id; this.stage.toStart();
+      this.moveRow(latest); this.kind = d.kind; if (d.kind === 'article') this.resting = true; else this.shut();
+      this.just = d.id; this.stage.toStart();
       this.context.toast(tr('sentToast'));
     } else if (failed && !latest?.error) this.failed(failed);
     draftList.nudge(); this.tick++;
@@ -532,7 +595,12 @@ export class CivitaiStudio extends LitElement {
     if (event.key === 'Escape') {
       if (typing) { if (d && !inside.closest('.letter-body')) { event.preventDefault(); inside.blur(); } return; }
       if (this.going) return;
-      if (d) { event.preventDefault(); this.back(); } else if (this.picks.length) { event.preventDefault(); this.picks = []; this.tick++; }
+      if (d && this.at !== 'rest' && !(this.at === 'blank' && !this.list.data?.items.some(row => row.kind === 'article'))) { event.preventDefault(); this.back(); } else if (this.picks.length) { event.preventDefault(); this.picks = []; this.tick++; }
+      return;
+    }
+    if (this.at === 'rest' && !typing) {
+      const to = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+      if (to) { event.preventDefault(); this.step(to); } else if (event.key === 'Enter' && !inside?.closest?.('button, a')) { event.preventDefault(); this.writeOn(); }
       return;
     }
     if (!by || typing || !d || d.kind !== 'images' || this.review || this.adding) return;
@@ -565,13 +633,19 @@ export class CivitaiStudio extends LitElement {
     const raw = this.details === 'raw' && d && this.image ? { name: this.image.name, locked, text: this.work.metadata.get(d.id + ':' + this.image.galleryId) ?? JSON.stringify(this.image.meta || {}, null, 2),
       write: (text: string) => { const image = this.image; if (image && !this.work.locked()) { this.work.metadata.set(d.id + ':' + image.galleryId, text); this.work.markDirty(); } } } : null;
     const view = { work: this.work, busy: this.busy, domain: visitDomain.get(), image: this.image, at: at === 'one' ? 'one' as const : 'open' as const }, high = H - 98 - (this.adding ? 330 : 40);
+    const items = this.list.data?.items || [], articles = items.some(row => row.kind === 'article'), sheet = at === 'rest' || at === 'blank' || at === 'write', bareHome = at === 'home' || at === 'rest' || at === 'blank' && !articles;
+    const top = { kind: this.kind, rows: items, query: this.query, busy: this.busy }, turns = { kind: this.turn, query: (words: string) => { this.query = words; this.stage.toStart(); }, importFile: this.chooseImport };
     // On the page of one picture the row of small ones is as far as the pictures go; on the open post the words under them follow the last row.
-    return html`<div class="sd" data-at=${at} data-locked=${locked} style="width:${W}px;height:${H}px;zoom:${scale};--left:${left}px" @wheel=${(event: WheelEvent) => this.stage.wheel(event)}>
+    return html`<div class="sd" data-at=${at} data-locked=${locked} style="width:${W}px;height:${H}px;zoom:${scale};--left:${left}px;--at:${columns(W).left}px;--meta:${columns(W).meta}px" @wheel=${(event: WheelEvent) => this.stage.wheel(event)}>
         ${this.stage.glow}<div class="sd-shade"></div>
-        ${at === 'write' ? this.letter.view(this.busy, { ...this.post, look: () => { void this.lookOver(); } }, W) : nothing}
-        ${at === 'home' ? home({ kind: this.kind, rows: this.list.data?.items || [], query: this.query, busy: this.busy, loading: waiting, shown: rows.length + (this.kind === 'images' && this.picks.length ? 1 : 0), bare: !this.recent.length && this.recentNext !== undefined || this.recentFailed && !this.recent.length, wallTop: rows.length || this.picks.length ? Math.max(H * .6, 146 + H * .285 + 182) : H * .27 },
-          { kind: kind => { this.kind = kind; this.query = ''; this.stage.toStart(); }, query: words => { this.query = words; this.stage.toStart(); }, create: this.create, importFile: this.chooseImport, library: this.fromLibrary, makePictures: () => this.context.makePictures() }) : nothing}
-        ${at === 'home' ? nothing : html`<button type="button" class="sd-word sd-back" ?disabled=${!!this.going} @click=${this.back}>← ${at === 'one' ? tr('allPictures') : at === 'look' ? tr('toPost') : tr(d!.kind === 'article' ? 'articles' : 'imagePosts')}</button>`}
+        ${at === 'blank' ? html`<i class="sd-lamp"></i>` : nothing}
+        ${sheet ? this.letter.view(this.busy, { ...this.post, look: () => { void this.lookOver(); } }, W, H) : nothing}
+        ${bareHome && this.kind === 'article' ? html`${homeTop(top, turns)}${waiting ? html`<p class="sd-wait" role="status">${tr('readingPosts')}</p>` : nothing}` : nothing}
+        ${this.kind === 'article' && articles && (at === 'home' || at === 'rest' || at === 'write') ? titles({ rows, chosen: this.chosen, draft: d, just: this.just, busy: this.busy, domain: visitDomain.get(), away: at === 'write', query: this.query }, { fresh: this.fresh, choose: this.choose, write: this.writeOn, look: () => { void this.lookOver(); }, step: this.step }) : nothing}
+        ${at === 'blank' ? start(!articles, templateList.get().data?.items || [], { show: template => { this.letter.shown = template; this.tick++; }, use: template => this.letter.useTemplate(template) }) : nothing}
+        ${at === 'home' && this.kind === 'images' ? home({ ...top, loading: waiting, shown: rows.length + (this.picks.length ? 1 : 0), bare: !this.recent.length && this.recentNext !== undefined || this.recentFailed && !this.recent.length, wallTop: rows.length || this.picks.length ? Math.max(H * .6, 146 + H * .285 + 182) : H * .27 },
+          { ...turns, library: this.fromLibrary, makePictures: () => this.context.makePictures() }) : nothing}
+        ${bareHome ? nothing : html`<button type="button" class="sd-word sd-back" ?disabled=${!!this.going} @click=${this.back}>← ${at === 'one' ? tr('allPictures') : at === 'look' ? tr('toPost') : tr(d!.kind === 'article' ? 'articles' : 'imagePosts')}</button>`}
         ${this.adding ? html`<div class="sd-tray"><h2>${tr('trayTitle')}</h2><span>${(d?.images.length || 0) + this.picks.length} / ${POST_LIMIT}</span><button type="button" class="sd-word" @click=${() => this.fromLibrary(false)}>${tr('fromLibrary')}</button><button type="button" class="sd-word" @click=${() => this.fromLibrary(true)}>${tr('videoFromLibrary')}</button>
           <button type="button" class="sd-go is-small" ?disabled=${this.busy} @click=${() => this.addPicked()}>${this.picks.length ? tr('putPicked', { n: this.picks.length }) : tr('doneFinding')}</button></div>` : nothing}
         ${this.stage.el}

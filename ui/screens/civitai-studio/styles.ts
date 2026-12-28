@@ -7,7 +7,7 @@ export const studioStyles = css`
   .sd { position: relative; overflow: hidden; background: var(--color-civitai-page); font-size: var(--font-size-16); line-height: 1.5; word-break: keep-all; isolation: isolate; --glow: .16; }
   .sd:is([data-at=open], [data-at=one]) { --glow: .3; }
   .sd[data-at=look] { --glow: .42; }
-  .sd[data-at=write] { --glow: .1; }
+  .sd:is([data-at=write], [data-at=rest], [data-at=blank]) { --glow: .1; }
   .sd :where(h2, h4, h5, p) { margin: 0; }
   .sd-glow i { position: absolute; inset: -12%; background-position: center; background-size: cover; filter: blur(110px) saturate(1.2); opacity: 0; transition: opacity 1.6s ease; }
   .sd-glow i.is-on { opacity: var(--glow); }
@@ -178,7 +178,7 @@ export const studioStyles = css`
     .sd-label { transition: opacity .3s; }
     :is(.sd-word, .sd-kinds button, .sd-off) { transition: color .2s, background .2s; }
     .sd-go { transition: background .2s, transform .3s var(--ease-board); }
-    :is(.sd-side > div, .sd-under, .sd-look, .sd-none, .sd-gather, .sd-doc, .sd-outline, .sd-meta) { animation: sd-in .3s .08s both; }
+    :is(.sd-side > div, .sd-under, .sd-look, .sd-none, .sd-gather, .sd-doc, .sd-outline) { animation: sd-in .3s .08s both; }
     .sd-tray { animation: sd-up .5s var(--ease-board); }
     .sd-ask-veil[open] { animation: sd-in .3s; }
   }

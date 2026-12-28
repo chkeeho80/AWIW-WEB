@@ -6,7 +6,7 @@ import { render, type TemplateResult } from 'lit';
 import { motionReduced } from '../../parts/base.ts';
 import { tr } from './text.ts';
 
-export type Where = 'home' | 'open' | 'one' | 'look' | 'write';
+export type Where = 'home' | 'open' | 'one' | 'look' | 'write' | 'rest' | 'blank';
 /** A picture or video as a tile shows it: `ratio` width ÷ height, `video` its length, `words` in place of a picture. */
 export type Shot = { id: string; ratio: number; video?: string; label: string; dim?: boolean; note?: string; warn?: string; words?: string; wide?: boolean };
 export type StagePost = { id: string; shots: Shot[]; sent: boolean; caption: TemplateResult; room: number };
@@ -91,9 +91,7 @@ export class Stage {
   }
 
   show(scene: Scene) {
-    const before = this.scene;
     this.scene = scene;
-    if (before && (before.article !== scene.article)) this.along.posts = 0;
     if (scene.at !== 'home') this.pointed = '';
     this.fill(); this.place(); this.wake();
   }
@@ -162,11 +160,11 @@ export class Stage {
     for (const tile of this.tiles.values()) { tile.ta = 0; tile.el.classList.remove('is-told', 'is-timed', 'is-picked'); }
     const aim = (tile: Tile | undefined, x: number, y: number, w: number, h: number, a: number, z: number, row: 0 | 1 | 2 = 0, turn = 0) => { if (tile) Object.assign(tile, { tx: x, ty: y, tw: w, th: h, ta: a, tz: z, row, turn }); };
     // The posts, in one row: those still written on this PC first, then those Civitai has.
-    const high = images ? H * .285 : H * .46, top = images ? 146 : H * .2;
+    const high = H * .285, top = 146;
     let x = left, drafts = -1, sent = -1;
     for (const post of scene.posts) {
-      const boxes = images ? block(post.shots, high) : { boxes: [[0, 0, high * 1.5, high] as Box], width: high * 1.5 };
-      if (images && post.sent && sent < 0) { if (x > left) x += 34; sent = x; }
+      const boxes = block(post.shots, high);
+      if (post.sent && sent < 0) { if (x > left) x += 34; sent = x; }
       if (!post.sent && drafts < 0) drafts = x;
       const caption = this.captions.get(post.id)!, room = Math.max(boxes.width, post.room);
       caption.tx = x; caption.el.style.maxWidth = room + 'px';
@@ -174,7 +172,7 @@ export class Stage {
       x += room + 30;
     }
     this.along.postsEnd = Math.max(0, x - W + 30); this.along.posts = clamp(this.along.posts, 0, this.along.postsEnd);
-    [drafts, sent].forEach((at, i) => Object.assign(this.labels[i], { tx: at, y: top - 34, on: home && images && !!scene.words && at >= 0 }));
+    [drafts, sent].forEach((at, i) => Object.assign(this.labels[i], { tx: at, y: top - 34, on: home && !!scene.words && at >= 0 }));
     this.captionTop = top + high + 12;
     // The wall: two rows filled evenly.
     const wallTop = this.wallTop(), shown = scene.adding || home && images && scene.wallShown, rows = scene.adding ? 116 : Math.max(70, (H - wallTop - 62 - 12) / 2), ends = [left, left];
@@ -294,11 +292,11 @@ export class Stage {
   private out = (event: PointerEvent) => { if (this.pointed && !(event.relatedTarget as Element | null)?.closest?.('.sd-tile')) { this.pointed = ''; this.wake(); } };
   /** Page pixels per unit of the stage. */
   private unit() { return this.el.getBoundingClientRect().width / this.scene!.W || 1; }
-  private onPosts(y: number) { const scene = this.scene!; return !scene.adding && scene.at === 'home' && scene.posts.length > 0 && (scene.article || y < this.wallTop() - 100); }
+  private onPosts(y: number) { const scene = this.scene!; return !scene.adding && scene.at === 'home' && scene.posts.length > 0 && y < this.wallTop() - 100; }
   /** The wheel moves the row it is over. */
   wheel(event: WheelEvent) {
     const scene = this.scene;
-    if (!scene || !(scene.at === 'home' || scene.adding)) return;
+    if (!scene || scene.article || !(scene.at === 'home' || scene.adding)) return;
     const y = (event.clientY - this.el.getBoundingClientRect().top) / this.unit(), by = (event.deltaY + event.deltaX) * (event.deltaMode ? 40 : 1) * 1.4;
     if (this.onPosts(y)) this.along.posts = clamp(this.along.posts + by, 0, this.along.postsEnd); else this.toWall(this.along.wall + by);
     this.wake();

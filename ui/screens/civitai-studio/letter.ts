@@ -1,9 +1,10 @@
-// An article's writing page: the cover, the title and the body in the middle, the contents on the left, and on the right what
+// An article, resting on the first page (its titles beside it, titles.ts), empty before its first letter, or being written: the cover, the title and the body in the middle, the contents on the left, and on the right what
 // goes with it (category, rating, tags, files, templates) and the way to Civitai.
 // The body editor (editor/editor.ts) is made once per draft and kept: Lit draws the page around a host it never rebuilds, and the
 // editor's own dom is put into that host again (article -> first page -> article shows the same node). The format bar, the "/"
 // menu and the block gutter are placed directly on the drawn page, never through a redraw.
 import { html, nothing } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { ref } from 'lit/directives/ref.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -25,20 +26,36 @@ const FORMATS: [string, string, string][] = [['h2', 'fHeading', 'fHeading2'], ['
 const MORE: [string, string][] = [['undo', 'fUndo'], ['redo', 'fRedo'], ['h1', 'fH1'], ['h3', 'fH3'], ['paragraph', 'fPlain'], ['bullet-list', 'fBullet'], ['numbered-list', 'fNumbered'], ['unlink', 'fUnlink'], ['code-block', 'fCodeBlock'], ['horizontal-rule', 'fDivider']];
 const BLOCKS: [string, string, string][] = [['paragraph', 'bText', 'file'], ['h1', 'fH1', 'file'], ['h2', 'fHeading2', 'file'], ['h3', 'fH3', 'file'], ['bullet-list', 'fBullet', 'list'], ['numbered-list', 'fNumbered', 'list'],
   ['quote', 'fQuote', 'feather'], ['code-block', 'bCodeBlock', 'command'], ['horizontal-rule', 'bDivider', 'remove-formatting'], ['image', 'bImage', 'image'], ['model-link', 'bModelLink', 'link']];
-const templateName = (t: StudioTemplate) => getLocale() === 'ko' ? t.nameKo || t.name : t.name;
+export const templateName = (t: StudioTemplate) => getLocale() === 'ko' ? t.nameKo || t.name : t.name;
 const templateContent = (t: StudioTemplate) => getLocale() === 'ko' ? t.contentKo || t.content : t.content;
 
+/** Resting on the first page, empty before its first letter, or being written. */
+type Mode = 'rest' | 'blank' | 'write';
 /** What the letter asks of the studio: the open draft and its saving, and the changes that go through the server. */
 type LetterHost = {
-  work: DraftWork; root(): ShadowRoot | null; redraw(): void;
+  work: DraftWork; mode(): Mode; wake(): void; root(): ShadowRoot | null; redraw(): void;
   change(apply: (d: Draft) => void): void; pick(purpose: 'cover' | 'body'): void; clearCover(): void;
   attach(file: File): void; removeAttachment(id: string): void; question(ask: { title: string; text?: string; yes: string; input?: string }): Promise<string | boolean>;
 };
 
+/** Contents left, the article, what goes with it right: the article takes what the two leave, up to a good line length. */
+export function columns(W: number) { const meta = Math.min(470, W * .26), left = Math.min(420, W * .215); return { meta, left, width: Math.min(820, W - left - meta - W * .047 - 70) }; }
+/** How far down a sheet begins that is longer than the page. */
+const TOP = 96;
+
 /** The letter's own state beside the draft: the kept editor, the chosen template, the categories asked for, the link window. */
 export class Letter {
   editor: LetterEditor | null = null;
-  private editorId = '';
+  private sheet = 0;
+  /** Which way the next sheet comes in: up from below (1), down from above (-1), or only appearing. */
+  way = 0;
+  private high = 1000;
+  private tallWatch: ResizeObserver | null = null;
+  private placed: HTMLElement | null = null;
+  /** The sheet that began empty: it stays where it was begun while it is short. */
+  private begun = 0;
+  /** The template shown on an empty sheet while it is pointed at. */
+  shown: StudioTemplate | null = null;
   private written = '';
   private active: string[] = [];
   private stop: AbortController | null = null;
@@ -59,7 +76,7 @@ export class Letter {
   constructor(host: LetterHost) { this.host = host; }
 
   /** The draft changed under the letter (opened, closed, or taken from the server). */
-  drop() { this.stop?.abort(); this.stop = null; this.editor?.destroy(); this.editor = null; this.editorId = ''; this.written = ''; this.active = []; this.link = null; this.titleWatch?.disconnect(); this.titleWatch = null; this.titled = null; }
+  drop() { this.stop?.abort(); this.stop = null; this.editor?.destroy(); this.editor = null; this.sheet = 0; this.tallWatch?.disconnect(); this.tallWatch = null; this.placed = null; this.written = ''; this.active = []; this.link = null; this.titleWatch?.disconnect(); this.titleWatch = null; this.titled = null; }
 
   private hostNode: HTMLElement | null = null;
   private place = (node?: Element) => { this.hostNode = node instanceof HTMLElement ? node : null; };
@@ -68,13 +85,13 @@ export class Letter {
   sync() {
     const d = this.host.work.draft, node = this.hostNode;
     if (!node?.isConnected || d?.kind !== 'article') return;
-    if (this.editor && this.editorId !== d.id) this.drop();
+    if (this.editor && this.sheet !== this.host.work.sheet) this.drop();
     if (!this.editor) {
-      const id = d.id;
-      this.editorId = id; this.written = d.content;
+      const sheet = this.host.work.sheet;
+      this.sheet = sheet; this.written = d.content;
       this.editor = createLetterEditor(node, { content: d.content, images: d.images, readOnly: this.host.work.locked(), label: tr('articleBody'), placeholder: tr('startWriting'),
         imageLabels: { width: tr('width'), reset: tr('reset'), resize: tr('resizeImage'), auto: tr('auto'), invalid: tr('widthInvalid') },
-        onChange: content => { if (this.host.work.draft?.id !== id) return; this.written = content; this.host.change(draft => { draft.content = content; }); },
+        onChange: content => { if (this.host.work.sheet !== sheet) return; this.written = content; this.host.change(draft => { draft.content = content; }); },
         onSelection: active => { if (active.join() !== this.active.join()) { this.active = active; this.host.redraw(); } this.soon(); } });
       this.listen(); this.host.redraw();
     } else {
@@ -82,8 +99,48 @@ export class Letter {
       this.editor.setImages(d.images); this.editor.setReadOnly(this.host.work.locked());
       if (this.written !== d.content && !this.editor.isComposing() && this.editor.setContent(d.content)) { this.written = d.content; this.host.redraw(); }
     }
-    this.soon();
+    this.settle(); this.soon();
   }
+
+  /** Where the sheet begins: at the top while it is written on; resting, one shorter than the page stands at the middle of it. */
+  private settle = () => {
+    const article = this.hostNode?.closest<HTMLElement>('.sd-article'), mode = this.host.mode(), last = article?.lastElementChild as HTMLElement | null | undefined;
+    if (!article || !last) return;
+    const mark = this.host.root()?.querySelector<HTMLElement>('.sd-caret');
+    if (mark && mode !== 'rest') mark.hidden = true;
+    const tall = last.offsetTop + last.offsetHeight - (article.firstElementChild as HTMLElement).offsetTop, fresh = this.placed !== article, end = this.editor?.dom.lastElementChild as HTMLElement | null | undefined;
+    if (mode === 'blank') this.begun = this.sheet; else if (mode === 'rest' || end && end.offsetTop + end.offsetHeight > this.high * .28) this.begun = 0;
+    const top = this.shown ? TOP : this.begun && this.begun === this.sheet ? this.high * .3 : mode === 'write' ? TOP : Math.max(TOP, (this.high - tall) / 2);
+    // A sheet that has just come stands where it belongs at once; later it moves there.
+    if (fresh) article.style.transition = 'none';
+    article.style.paddingTop = top + 'px';
+    if (!fresh) return;
+    void article.offsetTop; article.style.transition = ''; this.placed = article;
+    this.tallWatch?.disconnect(); this.tallWatch = new ResizeObserver(() => { this.settle(); }); this.tallWatch.observe(last);
+  };
+  /** Over a resting article a cursor shows where the writing would go on when pressed. */
+  private hint = (event: PointerEvent) => {
+    const mark = this.host.root()?.querySelector<HTMLElement>('.sd-caret'), page = mark?.parentElement;
+    if (!mark || !page) return;
+    const at = this.host.mode() === 'rest' && event.type === 'pointermove' && !this.host.work.locked() ? document.caretPositionFromPoint?.(event.clientX, event.clientY, { shadowRoots: [this.host.root()!] }) : null;
+    const box = at && at.offsetNode.nodeType === Node.TEXT_NODE && this.editor?.dom.contains(at.offsetNode) ? at.getClientRect() : null;
+    mark.hidden = !box;
+    if (!box) return;
+    const from = page.getBoundingClientRect(), unit = from.width / page.offsetWidth || 1;
+    Object.assign(mark.style, { left: (box.left - from.left) / unit + 'px', top: (box.top - from.top) / unit + 'px', height: box.height / unit + 'px' });
+  };
+  /** A copy of the sheet leaves while the next one comes. */
+  leave() {
+    const doc = this.host.root()?.querySelector<HTMLElement>('.sd-doc');
+    if (!doc || motionReduced()) return;
+    const copy = doc.cloneNode(true) as HTMLElement, top = doc.scrollTop;
+    copy.className = 'sd-doc is-rest is-leaving'; copy.inert = true; copy.style.setProperty('--way', String(this.way));
+    copy.querySelector('textarea')!.value = doc.querySelector('textarea')!.value;
+    this.host.root()!.querySelector('.sd')!.append(copy); copy.scrollTop = top;
+    setTimeout(() => copy.remove(), 260);
+  }
+  writeOn() { this.editor?.focusEnd(); }
+  useTemplate(template: StudioTemplate) { this.shown = null; this.editor?.replaceContent(templateContent(template)); }
 
   /** The title grows with its words; Enter adds no line unless a word is being composed (old src/studio-title-sizing.js). */
   private title = (node?: Element) => {
@@ -97,7 +154,7 @@ export class Letter {
     this.titleWatch.observe(node);
   };
 
-  private editable() { const s = this.editor?.getSelection(); return !!s && !s.readOnly && !s.composing; }
+  private editable() { const s = this.editor?.getSelection(); return this.host.mode() !== 'rest' && !!s && !s.readOnly && !s.composing; }
   private selection() { const root = this.host.root() as (ShadowRoot & { getSelection?: () => Selection | null }) | null; return root?.getSelection?.() || document.getSelection(); }
   private soon = () => { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame(() => this.refresh()); };
 
@@ -111,7 +168,11 @@ export class Letter {
     // The page is drawn larger or smaller than its own units: what is measured on the screen is taken back into them.
     const unit = surface.offsetWidth ? surface.getBoundingClientRect().width / surface.offsetWidth : 1;
     const at_ = (r: DOMRect) => ({ top: r.top / unit, bottom: r.bottom / unit, left: r.left / unit, right: r.right / unit, width: r.width / unit });
-    for (const item of root!.querySelectorAll<HTMLElement>('.sd-outline button')) item.setAttribute('aria-current', String(Number(item.dataset.i) === at?.blockIndex));
+    // Writing, the part the cursor is in; resting, the part that is being read.
+    const items = [...root!.querySelectorAll<HTMLElement>('.sd-outline button')], blocks = editor.getBlocks(), page = reader.getBoundingClientRect(), reading = page.top + page.height * .55;
+    const inside = this.host.mode() === 'rest' ? (row: HTMLElement) => ((blocks[Number(row.dataset.i)]?.dom as HTMLElement | null)?.getBoundingClientRect().top ?? Infinity) < reading : (row: HTMLElement) => Number(row.dataset.i) <= (at?.blockIndex ?? -1);
+    const now = items.filter(inside).at(-1);
+    for (const item of items) item.setAttribute('aria-current', String(item === now));
     const chosen = !!range && !range.isCollapsed && editor.dom.contains(range.anchorNode) && editor.dom.contains(range.focusNode) && this.editable();
     if (bar) {
       bar.hidden = !chosen;
@@ -123,8 +184,8 @@ export class Letter {
       }
     }
     if (gutter) {
-      const blocks = editor.getBlocks(), item = blocks[this.blockIndex] || blocks[at?.blockIndex || 0], node = item?.dom as HTMLElement | null;
-      gutter.hidden = !this.editable() || !item;
+      const item = blocks[this.blockIndex] || blocks[at?.blockIndex || 0], node = item?.dom as HTMLElement | null;
+      gutter.hidden = !this.editable() || !item || this.host.mode() !== 'write';
       if (node?.getBoundingClientRect) gutter.style.top = Math.max(0, (node.getBoundingClientRect().top - surface.getBoundingClientRect().top) / unit) + 'px';
     }
   }
@@ -240,28 +301,32 @@ export class Letter {
         <div><button class="sd-go is-small sd-ask-yes">${tr('putLink')}</button><button type="button" class="sd-word sd-ask-no" @click=${close}>${tr('cancel')}</button></div></form></dialog>`;
   }
 
-  view(busy: boolean, actions: PostActions, W: number) {
+  view(busy: boolean, actions: PostActions, W: number, H: number) {
+    const mode = this.host.mode(), rest = mode === 'rest', writing = mode === 'write';
+    this.high = H;
     const work = this.host.work, d = work.draft!, locked = work.locked(), at = standing(d), cover = d.images.find(image => image.galleryId === d.coverId), stats = articleStats(d.content);
     const categories = [...categoryList.get().data?.items || []];
     if (d.category && !categories.some(c => c.id === d.category!.id)) categories.unshift(d.category);
     const templates = templateList.get(), chosen = templates.data?.items.find(t => t.id === this.templateChoice);
-    const headings = (this.editorId === d.id && this.editor?.getBlocks() || []).filter(row => row.type === 'heading'), suggestions = suggestedTags(d.content, d.tags), ready = !!d.title.trim() && stats.characters > 0;
+    const headings = (this.sheet === this.host.work.sheet && this.editor?.getBlocks() || []).filter(row => row.type === 'heading'), suggestions = suggestedTags(d.content, d.tags), ready = !!d.title.trim() && stats.characters > 0;
     const fmt = (action: string, label: string, title: string) => html`<button type="button" class="sd-fb" data-format=${action} aria-label=${title} title=${title} aria-pressed=${['undo', 'redo', 'unlink', 'horizontal-rule'].includes(action) ? nothing : String(this.active.includes(action))}
       ?disabled=${locked} @click=${() => this.format(action)}>${action === 'bold' ? html`<b>B</b>` : action === 'italic' ? html`<i>I</i>` : action === 'strike' ? html`<s>S</s>` : label}</button>`;
     const set = (apply: (draft: Draft) => void) => () => this.host.change(apply);
-    // Contents left, the article, what goes with it right: the article takes what the two leave, up to a good line length.
-    const meta = Math.min(470, W * .26), left = Math.min(420, W * .215), width = Math.min(820, W - left - meta - W * .047 - 70);
-    return html`<div class="sd-doc" @scroll=${this.soon} style="--at:${left}px;--wide:${width}px"><div class="sd-article">
-        <button type="button" class="sd-cover ${cover ? '' : 'is-empty'}" ?disabled=${locked} @click=${() => this.host.pick('cover')}>${cover ? html`<img src=${fileUrl(cover.galleryId)} alt=${cover.name}>` : html`<b>${tr('chooseCover')}</b><span>${tr('coverNote')}</span>`}</button>
+    const { meta, left, width } = columns(W);
+    // Pressed anywhere, a resting article is written on: in its words the cursor stands where they were pressed.
+    const focused = (event: FocusEvent) => { if (rest && (event.target as HTMLElement).closest('.sd-arttitle, .sd-rich')) this.host.wake(); };
+    return html`${keyed(this.host.work.sheet, html`<div class="sd-doc ${rest ? 'is-rest' : ''} ${this.way ? 'is-coming' : ''}" @scroll=${(event: Event) => { this.soon(); this.hint(event as PointerEvent); }} @pointermove=${this.hint} @pointerleave=${this.hint}
+        style="--wide:${width}px;--way:${this.way}"><div class="sd-article" @focusin=${focused} @click=${() => { if (rest) this.host.wake(); }}>
+        <button type="button" class="sd-cover ${cover ? '' : 'is-empty'}" ?disabled=${locked && !rest} @click=${() => { if (!rest || !cover) this.host.pick('cover'); }}>${cover ? html`<img src=${fileUrl(cover.galleryId)} alt=${cover.name}>` : html`<b>+ ${tr('chooseCover')}</b>${rest ? nothing : html`<span>${tr('coverNote')}</span>`}`}</button>
         ${cover ? html`<p class="sd-covercap"><button type="button" class="sd-word" ?disabled=${locked} @click=${() => this.host.pick('cover')}>${tr('changeCover')}</button><button type="button" class="sd-word" ?disabled=${locked || busy} @click=${this.host.clearCover}>${tr('takeOff')}</button></p>` : nothing}
-        <textarea class="sd-arttitle" ${ref(this.title)} rows="1" maxlength="100" aria-label=${tr('articleTitle')} placeholder=${tr('titleOfArticle')} .value=${live(d.title)} ?disabled=${locked}
+        <textarea class="sd-arttitle" ${ref(this.title)} rows="1" maxlength="100" aria-label=${tr('articleTitle')} placeholder=${tr(rest ? 'untitled' : mode === 'blank' ? 'titlePrompt' : 'titleOfArticle')} .value=${live(d.title)} ?disabled=${locked}
           @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); }}
           @input=${(event: Event) => { const field = event.target as HTMLTextAreaElement; this.title(field); this.host.change(draft => { draft.title = field.value; }); }}></textarea>
         <div class="sd-surface">
           <div class="sd-gutter" hidden><button type="button" data-writing="insert" aria-label=${tr('insertHere')} title=${tr('insertHere')} @mousedown=${(e: Event) => e.preventDefault()} @click=${() => this.menu(false)}>+</button><button type="button" data-writing="move"
             aria-label=${tr('moveBlock')} title=${tr('moveBlock')} draggable="true" @pointerdown=${() => { this.gripped = this.blockIndex; }} @click=${() => this.menu(true)}
             @dragstart=${(event: DragEvent) => { if (!this.editable()) { event.preventDefault(); return; } this.dragged = this.gripped; event.dataTransfer?.setData('text/plain', 'awiw-article-block'); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }}>⋮⋮</button></div><div class="sd-landing" hidden></div>
-          <div class="sd-rich" ${ref(this.place)}></div>
+          <div class="sd-rich" ?hidden=${!!this.shown} ${ref(this.place)}></div>${this.shown ? html`<div class="letter-body sd-shown">${unsafeHTML(renderStudioMarkdown(templateContent(this.shown)))}</div>` : nothing}
           <div class="sd-bar-format" hidden role="toolbar" aria-label=${tr('textFormat')} @mousedown=${(e: Event) => { if ((e.target as HTMLElement).closest('button, summary')) e.preventDefault(); }}>
             <div class="sd-fmain">${FORMATS.map(([action, label, title]) => fmt(action, label.length > 3 ? tr(label) : label, tr(title)))}</div>
             <details class="sd-fmore"><summary aria-label=${tr('more')} title=${tr('more')}>${tr('more')}</summary><div>${MORE.map(([action, label]) => fmt(action, tr(label), tr(label)))}<button type="button" class="sd-fb"
@@ -269,10 +334,10 @@ export class Letter {
           <div class="sd-blockmenu" hidden @mousedown=${(e: Event) => e.preventDefault()}>${BLOCKS.map(([kind, label, icon]) => html`<button type="button" class="sd-fb" data-block=${kind} @click=${() => this.block(kind)}><img class="icon" src="/public/icons/${icon}.svg" alt="">${tr(label)}</button>`)}
             <button type="button" class="sd-fb" data-block="up" hidden @click=${() => this.block('up')}><img class="icon" src="/public/icons/chevron-up.svg" alt="">${tr('moveUp')}</button><button type="button" class="sd-fb" data-block="down" hidden
               @click=${() => this.block('down')}><img class="icon" src="/public/icons/chevron-down.svg" alt="">${tr('moveDown')}</button></div>
-        </div></div></div>
+        </div></div></div>`)}<i class="sd-caret" hidden></i>
       <nav class="sd-outline" style="width:${left - 160}px" aria-label=${tr('articleContents')}>${headings.length ? html`<small>${tr('contents')}</small>${headings.map(row => html`<button type="button" data-i=${row.index} data-level=${row.level ?? 1}
-        title=${row.text || tr('untitledHeading')} @click=${() => { this.editor?.selectBlock(row.index); (row.dom as HTMLElement | null)?.scrollIntoView?.({ block: 'center', behavior: motionReduced() ? 'auto' : 'smooth' }); this.soon(); }}>${row.text || tr('untitledHeading')}</button>`)}` : nothing}</nav>
-      <aside class="sd-meta" style="width:${meta}px"><div>
+        title=${row.text || tr('untitledHeading')} @click=${() => { if (!rest) this.editor?.selectBlock(row.index); (row.dom as HTMLElement | null)?.scrollIntoView?.({ block: 'center', behavior: motionReduced() ? 'auto' : 'smooth' }); this.soon(); }}>${row.text || tr('untitledHeading')}</button>`)}` : nothing}</nav>
+      <aside class="sd-meta ${writing ? '' : 'is-away'}" ?inert=${!writing} style="width:${meta}px"><div>
         <h5>${tr('category')}</h5><div class="sd-choice">${categories.length ? categories.map(c => html`<button type="button" aria-pressed=${String(c.id === d.category?.id)} ?disabled=${locked} @click=${set(draft => { draft.category = draft.category?.id === c.id ? null : c; })}>${c.name}</button>`)
           : html`<span role="status">${this.categoryBusy ? tr('askingCategories') : tr('noCategories')}</span>`}${this.categoryBusy ? nothing : html`<button type="button" class="is-quiet" title=${tr('refreshList')} aria-label=${tr('refreshList')} @click=${() => this.askCategories()}>${this.categoryError || !categories.length ? tr('tryAgain') : '↻'}</button>`}</div>
         ${this.categoryError ? html`<p class="sd-reason">${this.categoryError}</p>` : nothing}

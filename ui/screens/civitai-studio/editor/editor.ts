@@ -3,7 +3,7 @@
 // composition: the studio shows its dom through a slot (place.ts) and never rebuilds it.
 import MarkdownIt from 'markdown-it';
 import { Fragment, Schema, type Mark, type MarkType, type Node as PMNode, type NodeType } from 'prosemirror-model';
-import { EditorState, NodeSelection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
+import { EditorState, NodeSelection, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { EditorView, type NodeView } from 'prosemirror-view';
 import { baseKeymap, chainCommands, createParagraphNear, exitCode, lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
 import { closeHistory, history, redo, undo } from 'prosemirror-history';
@@ -34,6 +34,8 @@ export interface LetterEditor {
   setImages(next: EditorImage[]): void;
   setReadOnly(value: boolean): void;
   focus(): void;
+  /** Writes on after the last word. */
+  focusEnd(): void;
   getLink(): string;
   format(action: string, options?: { url?: string; label?: string }): boolean;
   insertImage(id: string, alt?: string): boolean;
@@ -431,6 +433,7 @@ export function createLetterEditor(host: HTMLElement, { content = '', images = [
     setImages(next) { if (!destroyed && updateImages(next)) for (const image of imageViews) image.render(); },
     setReadOnly(value) { if (!destroyed) { const changed = locked !== Boolean(value); locked = Boolean(value); view.setProps({ editable: () => !locked }); if (changed) for (const image of imageViews) image.setReadOnly(); } },
     focus() { if (!destroyed) view.focus(); },
+    focusEnd() { if (destroyed) return; view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)).scrollIntoView()); view.focus(); },
     getLink() { return destroyed ? '' : linkRange().mark?.attrs.href || ''; },
     format(action, options = {}) {
       if (destroyed || locked || view.composing) return false;

@@ -483,6 +483,7 @@
   --color-studio-pill: rgb(255 255 255 / .22);
   --radius-studio-picture: 5px;
   --studio-shade: linear-gradient(180deg, rgb(11 11 13 / .55), rgb(11 11 13 / .2) 45%, rgb(11 11 13 / .75));
+  --studio-lamp: radial-gradient(closest-side, rgb(255 214 150 / .2), rgb(255 190 120 / .08) 45%, transparent);
   --studio-note-shade: linear-gradient(transparent, rgb(0 0 0 / .72));
   --studio-tray: linear-gradient(rgb(17 18 21 / 0), rgb(17 18 21 / .97) 60px);
   --shadow-studio-words: 0 1px 5px #000;
