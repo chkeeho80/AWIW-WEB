@@ -79,6 +79,8 @@ export class CivitaiStudio extends LitElement {
   private resting = true;
   /** The title chosen there; its article may still be on its way. */
   private chosen = '';
+  /** The empty sheet lies on the first page in the place of an article that is already sent: the titles stay beside it. */
+  private arrived = false;
   /** An article that could not be read is not asked for again by itself. */
   private unread = '';
   /** The one picture looked at in an open post; empty for all of them. */
@@ -283,10 +285,10 @@ export class CivitaiStudio extends LitElement {
     try { await this.work.flush(); } catch (error) { this.failed(error); return; }
     this.generation++; leave();
   }
-  /** The articles' first page opens with the latest one lying there, or with an empty sheet when there is none. */
+  /** The articles' first page opens with the latest one while it is still being written, or with an empty sheet once that one is sent (or there is none). */
   private firstArticle() {
-    const rows = shownDrafts(this.list.data!.items, 'article', '');
-    if (!rows.length) this.freshSheet(); else if (rows[0].id !== this.unread) void this.choose((rows.find(row => row.id === this.just) || rows[0]).id);
+    const rows = shownDrafts(this.list.data!.items, 'article', ''), first = rows.find(row => row.id === this.just) || rows[0];
+    if (!first || first.id !== this.just && standing(first) === 'sent') this.freshSheet(!!first); else if (rows[0].id !== this.unread) void this.choose(first.id);
   }
   /** Lays another article on the page. Only the last one asked for comes, and writing on meanwhile stays with the one there. */
   private choose = async (id: string) => {
@@ -307,7 +309,8 @@ export class CivitaiStudio extends LitElement {
   /** From resting to writing, where it was pressed or (from its button) after the last word. */
   private wake = () => { if (!this.resting || this.work.draft?.kind !== 'article') return; this.generation++; this.chosen = this.work.draft.id; this.resting = false; this.tick++; };
   private writeOn = () => { if (this.chosen !== this.work.draft?.id) return; this.wake(); void this.updateComplete.then(() => this.letter.writeOn()); };
-  private freshSheet() {
+  private freshSheet(arrived = false) {
+    this.arrived = arrived;
     this.letter.way = 0; this.chosen = ''; this.resting = false; this.work.adopt(blank()); this.follow(this.work.draft!); this.tick++;
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.sd-arttitle')?.focus({ preventScroll: true }));
   }
@@ -595,7 +598,7 @@ export class CivitaiStudio extends LitElement {
     if (event.key === 'Escape') {
       if (typing) { if (d && !inside.closest('.letter-body')) { event.preventDefault(); inside.blur(); } return; }
       if (this.going) return;
-      if (d && this.at !== 'rest' && !(this.at === 'blank' && !this.list.data?.items.some(row => row.kind === 'article'))) { event.preventDefault(); this.back(); } else if (this.picks.length) { event.preventDefault(); this.picks = []; this.tick++; }
+      if (d && this.at !== 'rest' && !(this.at === 'blank' && (this.arrived || !this.list.data?.items.some(row => row.kind === 'article')))) { event.preventDefault(); this.back(); } else if (this.picks.length) { event.preventDefault(); this.picks = []; this.tick++; }
       return;
     }
     if (this.at === 'rest' && !typing) {
@@ -633,7 +636,7 @@ export class CivitaiStudio extends LitElement {
     const raw = this.details === 'raw' && d && this.image ? { name: this.image.name, locked, text: this.work.metadata.get(d.id + ':' + this.image.galleryId) ?? JSON.stringify(this.image.meta || {}, null, 2),
       write: (text: string) => { const image = this.image; if (image && !this.work.locked()) { this.work.metadata.set(d.id + ':' + image.galleryId, text); this.work.markDirty(); } } } : null;
     const view = { work: this.work, busy: this.busy, domain: visitDomain.get(), image: this.image, at: at === 'one' ? 'one' as const : 'open' as const }, high = H - 98 - (this.adding ? 330 : 40);
-    const items = this.list.data?.items || [], articles = items.some(row => row.kind === 'article'), sheet = at === 'rest' || at === 'blank' || at === 'write', bareHome = at === 'home' || at === 'rest' || at === 'blank' && !articles;
+    const items = this.list.data?.items || [], articles = items.some(row => row.kind === 'article'), sheet = at === 'rest' || at === 'blank' || at === 'write', front = at === 'rest' || at === 'blank' && this.arrived, bareHome = at === 'home' || front || at === 'blank' && !articles;
     const top = { kind: this.kind, rows: items, query: this.query, busy: this.busy }, turns = { kind: this.turn, query: (words: string) => { this.query = words; this.stage.toStart(); }, importFile: this.chooseImport };
     // On the page of one picture the row of small ones is as far as the pictures go; on the open post the words under them follow the last row.
     return html`<div class="sd" data-at=${at} data-locked=${locked} style="width:${W}px;height:${H}px;zoom:${scale};--left:${left}px;--at:${columns(W).left}px;--meta:${columns(W).meta}px" @wheel=${(event: WheelEvent) => this.stage.wheel(event)}>
@@ -641,8 +644,8 @@ export class CivitaiStudio extends LitElement {
         ${at === 'blank' ? html`<i class="sd-lamp"></i>` : nothing}
         ${sheet ? this.letter.view(this.busy, { ...this.post, look: () => { void this.lookOver(); } }, W, H) : nothing}
         ${bareHome && this.kind === 'article' ? html`${homeTop(top, turns)}${waiting ? html`<p class="sd-wait" role="status">${tr('readingPosts')}</p>` : nothing}` : nothing}
-        ${this.kind === 'article' && articles && (at === 'home' || at === 'rest' || at === 'write') ? titles({ rows, chosen: this.chosen, draft: d, just: this.just, busy: this.busy, domain: visitDomain.get(), away: at === 'write', query: this.query }, { fresh: this.fresh, choose: this.choose, write: this.writeOn, look: () => { void this.lookOver(); }, step: this.step }) : nothing}
-        ${at === 'blank' ? start(!articles, templateList.get().data?.items || [], { show: template => { this.letter.shown = template; this.tick++; }, use: template => this.letter.useTemplate(template) }) : nothing}
+        ${this.kind === 'article' && articles && (at === 'home' || front || at === 'write') ? titles({ rows, chosen: this.chosen, draft: d, just: this.just, busy: this.busy, domain: visitDomain.get(), away: at === 'write', query: this.query }, { fresh: this.fresh, choose: this.choose, write: this.writeOn, look: () => { void this.lookOver(); }, step: this.step }) : nothing}
+        ${at === 'blank' && !front ? start(!articles, templateList.get().data?.items || [], { show: template => { this.letter.shown = template; this.tick++; }, use: template => this.letter.useTemplate(template) }) : nothing}
         ${at === 'home' && this.kind === 'images' ? home({ ...top, loading: waiting, shown: rows.length + (this.picks.length ? 1 : 0), bare: !this.recent.length && this.recentNext !== undefined || this.recentFailed && !this.recent.length, wallTop: rows.length || this.picks.length ? Math.max(H * .6, 146 + H * .285 + 182) : H * .27 },
           { ...turns, library: this.fromLibrary, makePictures: () => this.context.makePictures() }) : nothing}
         ${bareHome ? nothing : html`<button type="button" class="sd-word sd-back" ?disabled=${!!this.going} @click=${this.back}>← ${at === 'one' ? tr('allPictures') : at === 'look' ? tr('toPost') : tr(d!.kind === 'article' ? 'articles' : 'imagePosts')}</button>`}

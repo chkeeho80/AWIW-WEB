@@ -2265,7 +2265,7 @@
     },
     {
       "path": "ui/screens/civitai-studio/studio.ts",
-      "sha256": "936c3bdd8846bab5b136efaf604fd663d910ed33077c484dd30e15a3356e00b0"
+      "sha256": "832d689077a234a15b4ddfa08df058510581a90af0fd33e1efef7e3660d35c0d"
     },
     {
       "path": "ui/screens/civitai-studio/styles.ts",
@@ -3640,7 +3640,7 @@
     {
       "path": "public/app/app.js",
       "size": 235354,
-      "sha256": "0bb2bfab068deb473794d9cdc24036d0975cb9c2279c8b8e16ecf034e201f8eb"
+      "sha256": "71b2d2b682e76f405799cfea2a36cb309a68c7f7ec62f87b15efcbc5f421c507"
     },
     {
       "path": "public/app/chunks/asset-picker-T4SGAZTU.js",
@@ -4233,9 +4233,9 @@
       "sha256": "f43999a099be9e15627cb28d7b47214bdc5e62ac482917895d92d9efd30c65b2"
     },
     {
-      "path": "public/app/chunks/civitai-studio-EJOYN3MW.js",
-      "size": 536962,
-      "sha256": "4d9508bdb8c7d53955de21b4cbad44fb0b954bdf9a1f71d452fc73250b8cdffa"
+      "path": "public/app/chunks/civitai-studio-ASRPA2Y6.js",
+      "size": 537066,
+      "sha256": "678482172a08c07b9f390ef5501244a805c83439abce4bce47be059816d629c5"
     },
     {
       "path": "public/app/chunks/civitai-updates-42BD676R.js",
@@ -4499,7 +4499,7 @@
     "/ui/parts/folder-window/folder-window.ts": "/public/app/chunks/folder-window-5TFU7UJA.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-J5WFRLVX.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-4CTO5KTA.js",
-    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-EJOYN3MW.js",
+    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-ASRPA2Y6.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-42BD676R.js",
     "/ui/screens/comfy-console/index.ts": "/public/app/chunks/comfy-console-GO76K4ET.js",
     "/ui/screens/comfy-launcher/index.ts": "/public/app/chunks/comfy-launcher-4XPGVEEI.js",
