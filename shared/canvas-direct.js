@@ -51,8 +51,8 @@ export const EDITORS = Object.freeze({
   'reference-edit': { steps: 20, paint: true },
   'moss-reference-edit': { steps: 30, whole: true },
 });
-/** What changes a picture where no model is chosen: it leaves alone what it is not told to change. REDRAWER draws the whole anew, which is
- * what a small part of a video needs to become sharp, and takes LoRAs. */
+/** What changes a picture where no model is chosen: it leaves alone what it is not told to change. REDRAWER draws the
+ * whole anew, and takes LoRAs. */
 export const EDITOR = 'ideogram-reference-edit', REDRAWER = 'flux3-reference-edit', MOST_PICTURES = 4;
 export const engineOf = (settings = {}) => settings.editEngine || (settings.loras?.length ? REDRAWER : EDITOR);
 

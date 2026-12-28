@@ -5,7 +5,7 @@ import { DirectorBoards, shownBy, takesFile } from '../../data/director-board.ts
 import { isAbort } from '../../data/live.ts';
 import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, View, Wire } from '../../data/director-types.ts';
 import type { Recall, SavedFile } from '../../data/director-board.ts';
-import { changeRole, REDRAWER, videoSize, wireRole } from '../../../shared/canvas-direct.js';
+import { changeRole, videoSize, wireRole } from '../../../shared/canvas-direct.js';
 import { FarPictures } from './far-pictures.ts';
 import { DIRECT_KINDS, plannedSize, say, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
@@ -268,11 +268,11 @@ export class Desk {
   }
   /** A part of a moment as a picture of its own, drawn sharp. */
   takePart(card: Card, view: View, shape: number) { if (this.#full()) return; const picture = this.#closer(card, view, shape); this.open(picture.id); return this.makeByHand(picture); }
-  #closer(card: Card, view: View, shape: number) { return this.#shaped('image', card, shape, view, { prompt: say('closerWords'), values: { editEngine: REDRAWER }, props: { title: say('closerTitle'), care: [] } }); }
+  #closer(card: Card, view: View, shape: number) { return this.#shaped('image', card, shape, view, { prompt: say('closerWords'), props: { title: say('closerTitle'), care: [] } }); }
   /** A card made from another, of this shape from the start, clear of what is there. */
-  #shaped(kind: 'image' | 'video', from: Card, shape: number, view: View | null, { prompt, values, props, keep }: { prompt?: string; values?: Settings; props?: Partial<Card>; keep?: boolean } = {}) {
+  #shaped(kind: 'image' | 'video', from: Card, shape: number, view: View | null, { prompt, props, keep }: { prompt?: string; props?: Partial<Card>; keep?: boolean } = {}) {
     const [width, height] = videoSize([shape, 1], 1344), start = startingCard(kind, { prompt }), w = WIDTH[kind], spot = this.surface.freeSpot(...this.beside(from, 'out', kind), w, Math.round(w * height / width) + 26);
-    const made = this.add(kind, spot, { from: { id: from.id, side: 'out' }, props: { ...start, ...props, settings: { ...start.settings, ...values, width, height } as Settings }, keep })!;
+    const made = this.add(kind, spot, { from: { id: from.id, side: 'out' }, props: { ...start, ...props, settings: { ...start.settings, width, height } as Settings }, keep })!;
     if (view && (view.at !== undefined || view.box)) { this.board!.wires.find(wire => wire.from === from.id && wire.to === made.id)!.view = view; this.boards.touch(); }
     return made;
   }

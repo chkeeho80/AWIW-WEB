@@ -17,7 +17,7 @@ export function sizeFor(kind, shape, long = LONG) {
   return w >= h ? { width: long, height: short } : { width: short, height: long };
 }
 /** The words of a picture that is a part of another, come closer to: it is only drawn sharp. */
-export const CLOSER_WORDS = 'Redraw this picture sharp and finely detailed. Every single thing stays exactly where it is and the same size, with the same framing, light and way of drawing. Only the surfaces become crisp: hair, fur, skin, cloth, wood, leaves.';
+export const CLOSER_WORDS = 'Turn this soft, smeared film frame into a clean 4K frame of the same film. Every surface that is there gets its fine detail back: smeared fur and hair become fine, clearly visible hairs of the same length, thickness, direction and colour; animals and faces become crisp; wood shows its grain, grass its single blades, cloth its weave. Nothing new is added and nothing moves; the light and the colours stay.';
 /** The shape nearest to a size. */
 export const shapeOf = ({ width = 1024, height = 1024 }) => Object.keys(SHAPES).reduce((best, name) => { const off = key => Math.abs(Math.log(width / height * SHAPES[key][1] / SHAPES[key][0])); return off(name) < off(best) ? name : best; }, '1:1');
 
