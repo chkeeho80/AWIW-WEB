@@ -7,7 +7,7 @@ const controls = /[\p{Cc}\p{Cf}]/u;
 const registryIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}$/;
 const statuses = new Set(['queued', 'running', 'complete', 'failed', 'canceled', 'interrupted', 'stopped']);
 const kinds = new Set(['launch', 'install', 'node-enable', 'node-disable', 'node-remove', 'node-restore',
-  'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update',
+  'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'core-restore',
   'nodes-update', 'node-version', 'node-registry-install', 'diagnostic', 'console']);
 const updateStates = new Set(['available', 'current', 'ahead', 'diverged', 'unknown', 'excluded', 'failed']);
 const availabilityStates = new Set(['available', 'current', 'ahead', 'diverged', 'unknown']);
@@ -158,7 +158,7 @@ export function comfyManagementJobSummary(value, environmentId) {
   if (source.environmentId !== environmentId || !statuses.has(source.status) || !kinds.has(source.kind)) invalid();
   const recovery = ['preparing', 'copying', 'ready', 'retained', 'restored', 'blocked', 'not-needed'].includes(source.recovery)
     ? source.recovery : null;
-  const stage = ['backing-up-environment', 'installing-package', 'restoring'].includes(source.stage)
+  const stage = ['backing-up-environment', 'installing-package', 'restoring', 'restoring-version'].includes(source.stage)
     || typeof source.stage === 'string' && /^updating-[0-9]+-of-[0-9]+$/.test(source.stage)
       && source.stage.length <= 80 && !controls.test(source.stage) ? source.stage : null;
   return { id: opaqueId(source.id), environmentId: opaqueId(environmentId), kind: source.kind,

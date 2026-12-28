@@ -101,9 +101,9 @@ export const launcherStyles = css`
   :host(:is([power=off], [power=loading], [power=interrupted])) h1::before { background: transparent; outline: 0; filter: none; border: .035em solid var(--state); }
   :host(:is([power=on], [power=justOn])) h1::before { animation: lamp 3.6s ease-in-out infinite; }
   :host(:is([power=starting], [power=slow], [power=stopping])) h1::before { animation: lamp 1s ease-in-out infinite; }
-  .sec { margin-left: 14px; font-family: var(--font-family-mono); font-weight: var(--weight-regular); font-size: var(--font-size-28); letter-spacing: 0; color: var(--state); }
+  .sec { margin-left: 14px; font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; font-size: var(--font-size-28); letter-spacing: 0; color: var(--state); }
   .since { margin-top: 14px; min-height: 25px; font-size: var(--font-size-16); line-height: 1.5; color: var(--color-ink-muted); }
-  .facts { margin-top: 6px; min-height: 20px; font: var(--font-size-12) var(--font-family-mono); line-height: 1.6; color: var(--color-ink-faint); text-wrap: balance; }
+  .facts { margin-top: 0; min-height: 20px; font: var(--font-size-12) var(--font-family-mono); line-height: 1.6; color: var(--color-ink-faint); text-wrap: balance; }
   .notice, .error { margin-top: 12px; max-width: 520px; font-size: var(--font-size-14); line-height: 1.6; overflow-wrap: anywhere; }
   .notice { color: var(--color-accent); }
   .error { padding-left: 14px; border-left: 2px solid var(--color-danger); color: var(--color-danger); }
@@ -113,9 +113,10 @@ export const launcherStyles = css`
     margin-top: min(5.5vh, 56px); max-width: 520px; min-height: 1px; font-size: var(--font-size-20); line-height: 1.85; color: var(--color-ink-muted);
     text-wrap: pretty; transition: opacity .4s;
   }
-  :host(:is([power=starting], [power=slow], [power=stopping])) .say { opacity: .45; pointer-events: none; }
+  :host(:is([power=starting], [power=slow], [power=stopping])) .say:not(.keep) { opacity: .45; pointer-events: none; }
   .say .word { color: var(--color-ink); font-weight: var(--weight-medium); }
   .say .word.changed { color: var(--color-accent); }
+  .say b { color: var(--color-ink); font-weight: var(--weight-medium); }
   .say code { font: var(--weight-medium) var(--font-size-18) var(--font-family-mono); }
   /* a word and its mark never part: a mark alone could still start a line after the word's own box */
   .nb { display: inline-block; white-space: nowrap; }
@@ -128,6 +129,7 @@ export const launcherStyles = css`
   .acts .primary { height: auto; padding: 12px 26px; }
   .acts .word { color: var(--color-ink); font-weight: var(--weight-medium); }
   .acts .quiet { font-weight: var(--weight-medium); }
+  .acts a { text-decoration: none; }
   .note { flex-basis: 100%; font-size: var(--font-size-13); line-height: 1.5; color: var(--color-ink-muted); }
   .note.changed { color: var(--color-accent); opacity: .85; }
 
@@ -136,7 +138,7 @@ export const launcherStyles = css`
     transition: opacity .3s, height .3s var(--ease-out); }
   .runline.on { height: 30px; opacity: 1; }
   .runline .word { color: var(--color-ink); font-weight: var(--weight-medium); }
-  awiw-log-view { flex: 0 1 auto; min-height: 0; }
+  :is(awiw-log-view, awiw-core-steps) { flex: 0 1 auto; min-height: 0; }
 
   /* past runs */
   .runs { grid-area: 3 / 1 / 4 / 3; min-width: 0; padding: 40px 0 30px; }

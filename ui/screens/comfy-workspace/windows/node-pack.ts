@@ -1,7 +1,6 @@
 // The AWIW node pack window (awiw-comfy-node-pack): whether the AWIW nodes are installed in this ComfyUI and loaded by
 // it, Install, Review update → Back up and update (the review lists the files and expires after ten minutes), Check
-// again, the way to Launcher, Reload canvas and "What are AWIW nodes?". Opened from Updates and Custom nodes now, and
-// from the workspace when it is rebuilt. The state is the one shared reading (ui/data/comfy-node-pack.ts).
+// again, the way to Launcher, Reload canvas and "What are AWIW nodes?". Opened from Custom nodes and the workspace. The state is the one shared reading (ui/data/comfy-node-pack.ts).
 // Rebuilt from src/comfy-node-pack.js (2026-12-20); that file went with the old workspace in round 5.
 import { LitElement, css, html, nothing } from 'lit';
 import { installNodePack, nodePackOf, previewNodePackUpdate, updateNodePack } from '../../../data/comfy-node-pack.ts';

@@ -20,6 +20,7 @@ export function attachOperationReviews(tools, { modelHub, civitai, studio }) {
       const read = tools.find(value => value.name === 'awiw_comfy_management_review_get');
       return read.execute({ environmentId: input.environmentId, planId: input.planId });
     };
+    if (tool.name === 'awiw_comfy_core_change') prepareApproval = input => tools.find(value => value.name === 'awiw_comfy_core_read').execute({ environmentId: input.environmentId });
     return prepareApproval ? { ...tool, prepareApproval } : tool;
   });
 }

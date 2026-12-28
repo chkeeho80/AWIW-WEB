@@ -58,20 +58,20 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
     }));
     return items.map(item => ({ name: item.repository || item.source, steps: [action === 'git' ? { kind: 'node-git-install', repository: item.repository } : { kind: 'node-local-install', source: item.source }], parts: true }));
   }
-  async function carry(env, state, body) {
+  async function carry(env, state, body, follow = () => {}) {
     const plan = await management.reviewAction(env.id, body), job = await management.applyAction(env.id, { planId: plan.id });
     state.jobId = job.id;
     for (;;) {
       const now = (await management.getJobs(env.id, { includeCompletedOutput: false })).jobs.find(row => row.id === job.id);
-      if (now) { state.stage = now.stage || ''; if (!['queued', 'running'].includes(now.status)) { state.jobId = null; state.stage = ''; if (now.status !== 'complete') throw Object.assign(fail(409, now.error || 'The change did not finish.'), { jobId: job.id }); return plan; } }
+      if (now) { state.stage = now.stage || ''; follow(now); if (!['queued', 'running'].includes(now.status)) { state.jobId = null; state.stage = ''; if (now.status !== 'complete') throw Object.assign(fail(409, now.error || 'The change did not finish.'), { jobId: job.id }); return plan; } }
       await wait(400);
     }
   }
   function begin(env, value, work) {
-    if (busy(env.id)) throw fail(409, 'Another change of the custom nodes is running. Wait for it to finish.');
+    if (busy(env.id)) throw fail(409, 'Another change of ComfyUI or its nodes is running. Wait for it to finish.');
     const state = { id: randomUUID(), step: 'checking', startedAt: new Date().toISOString(), finishedAt: null, results: [], error: '', ...value };
     states.set(env.id, state);
-    void work(state).catch(error => { state.error = error.message; log(env.id, 'error', `Custom nodes: ${error.message}`); }).finally(() => { state.step = 'done'; state.finishedAt = new Date().toISOString(); });
+    void work(state).catch(error => { state.error = error.message; log(env.id, 'error', `Change of ComfyUI: ${error.message}`); }).finally(() => { state.step = 'done'; state.finishedAt = new Date().toISOString(); });
     return publicState(env.id);
   }
 
@@ -153,7 +153,9 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
       finally { state.step = 'starting'; if (runtime.activity(env.id).owned) await stopOwned(env); if (wasOn) state.started = await startAs(env, run); }
     });
   }
-  return { act, search, state: publicState, busy, launching: id => launching.has(id),
+  return { act, search, state: publicState, live: id => states.get(id) || null, busy, begin, carry, stopOwned, startAs,
+    /** ComfyUI is being started or stopped by this change, or the change still waits for what is being made: nothing is held. */
+    launching: id => launching.has(id) || states.get(id)?.step === 'waiting',
     stop(id) { const state = states.get(id); if (!busy(id) || state.action !== 'search') throw fail(409, 'No search is running.'); state.stopping = true; return publicState(id); },
     /** The line about a finished change was read. */
     close(id) { if (!busy(id)) states.delete(id); return publicState(id); },

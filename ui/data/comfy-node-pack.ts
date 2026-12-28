@@ -1,5 +1,5 @@
 // The AWIW node pack inside one environment's ComfyUI (custom_nodes/awiw-comfy-nodes). Read once per environment and
-// shared by the workspace and the updates screen (before 2026-12-19 each read it on its own); install and update
+// shared by the workspace and the custom nodes screen (before 2026-12-19 each read it on its own); install and update
 // answers are the new state and are stored at once.
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, keyed, readFrom, type Reading, unread } from './live.ts';

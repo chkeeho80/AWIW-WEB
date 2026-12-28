@@ -9,6 +9,7 @@ const COMFY_STAGES = {
   'checking-dependencies-after':['Comparing dependencies after changes','변경 후 의존성 비교 중'],
   'installing-package':['Installing the package','패키지 설치 중'],
   restoring:['Restoring the previous environment','이전 환경으로 복구 중'],
+  'restoring-version':['Putting the kept version back','보관한 버전을 꺼내 놓는 중'],
 };
 const COMFY_DEPENDENCY_TITLES = {
   baseline:['Dependency baseline recorded','변경 전 의존성을 기록했어요'],
@@ -61,7 +62,7 @@ export function comfyOperationDetail(job, state) {
       facts.push(comfyFact(`${en} (${entries.length})`,`${ko} (${entries.length})`,value+(omitted?`\n${omitted} more; see command output.`:''),value+(omitted?`\n그 외 ${omitted}개는 명령 실행 기록에서 확인하세요.`:'')));
     }
     if(check.error)problems.push(bilingual('message',`Dependency check: ${text(check.error,3500)}`,`의존성 검사: ${text(check.error,3500)}`));
-  }else if(state==='failed'&&['core-update','nodes-update','git-update','node-version','node-registry-install','node-dependencies'].includes(job.kind)){
+  }else if(state==='failed'&&['core-update','core-restore','nodes-update','git-update','node-version','node-registry-install','node-dependencies'].includes(job.kind)){
     messages.push(['This operation has no dependency comparison record. Its output is available below, but it cannot tell us whether a conflict existed before the operation.','이 작업에는 의존성 비교 기록이 없어요. 아래 실행 기록은 확인할 수 있지만, 충돌이 작업 전부터 있었는지는 이 기록만으로 판단할 수 없어요.']);
   }
   if(job.recovery){

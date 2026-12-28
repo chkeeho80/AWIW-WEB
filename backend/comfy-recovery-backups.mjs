@@ -4,10 +4,10 @@ import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { containsPath } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
-// ComfyUI › Updates copies the whole Python environment before a change, so a failed change can be put back.
+// A change of ComfyUI or of a node's Python parts copies the whole Python environment before a change, so a failed change can be put back.
 // Once a later change has finished those copies are never read again, yet nothing removed them (4–5 GB each).
-// This lists them and removes the ones the user chooses. The newest always stays, and so does any copy an
-// action is still using. Removal first renames a copy into one hidden folder (instant, on the same drive),
+// This lists them and removes the ones asked for. The version before the present ComfyUI always stays, and so do the
+// newest copy (unless its change failed and was put back) and any copy an action is still using. Removal first renames a copy into one hidden folder (instant, on the same drive),
 // then deletes that folder in the background; whatever is left there is deleted again on the next read.
 const KINDS = ['management', 'python'];
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -32,7 +32,7 @@ async function treeBytes(root) {
   await walk(root); return bytes;
 }
 
-export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => false, saveJobs = async () => {} }) {
+export function createComfyRecoveryBackups({ baseFor, jobsFor, coreFor = () => '', isBusy = () => false, saveJobs = async () => {} }) {
   const measuring = new Map(), removing = new Map(), sizes = new Map();
   async function savedSizes(base) {
     if (!sizes.has(base)) sizes.set(base, await readFile(join(base, SIZES), 'utf8').then(JSON.parse).catch(() => ({})));
@@ -79,11 +79,12 @@ export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => fa
     const waiting = (await readdir(join(base, REMOVING)).catch(missing) || []).filter(name => ID.test(name));
     if (waiting.length) clean(base);
     if (found.some(copy => !Number.isFinite(known[copy.id]))) measure(base, found);
-    const backups = found.map((copy, index) => {
+    const core = coreFor(env), backups = found.map((copy, index) => {
+      const keep = Boolean(core) && containsPath(copy.path, core) || index === 0 && !['restored', 'not-needed'].includes(copy.job?.recovery);
       const active = ['queued', 'running'].includes(copy.job?.status);
       return { id: copy.id, kind: copy.kind, createdAt: copy.createdAt.toISOString(), name: copy.job?.name || null,
         status: copy.job?.status || null, bytes: Number.isFinite(known[copy.id]) ? known[copy.id] : null,
-        keep: index === 0, removable: index > 0 && !active && !busy };
+        keep, removable: !keep && !active && !busy };
     });
     const jobs = jobsFor(env), restored = new Set(jobs.filter(job => job.kind === 'node-restore' && job.status === 'complete').map(job => job.target));
     const removedNodes = jobs.filter(job => job.kind === 'node-remove' && job.status === 'complete' && job.backup && !job.purgedAt && !restored.has(job.backup))
@@ -99,7 +100,7 @@ export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => fa
     const { base, found } = await copies(env), current = await list(env);
     const chosen = ids.map(id => ({ copy: found.find(item => item.id === id), row: current.backups.find(item => item.id === id) }));
     if (chosen.some(({ row }) => !row)) throw fail(409, 'A chosen backup is no longer there. Read the list again.');
-    if (chosen.some(({ row }) => !row.removable)) throw fail(409, 'The newest backup and backups of running changes stay.');
+    if (chosen.some(({ row }) => !row.removable)) throw fail(409, 'The version before this ComfyUI, the newest backup and backups of running changes stay.');
     const folder = join(base, REMOVING); await mkdir(folder, { recursive: true }); await plainRecoveryPath(folder);
     for (const { copy } of chosen) {
       await plainRecoveryPath(copy.path);

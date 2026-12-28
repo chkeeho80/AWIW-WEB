@@ -933,7 +933,7 @@
               "label": "Qwen Image 2.1을 지원하는 최신 ComfyUI"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -2225,7 +2225,7 @@
               "label": "Ideogram 4.6을 지원하는 최신 ComfyUI"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -2369,7 +2369,7 @@
               "label": "ComfyUI Core의 RelayVSR 지원"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -2478,7 +2478,7 @@
               "label": "ComfyUI Core의 RelayVSR 지원"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -2587,7 +2587,7 @@
               "label": "ComfyUI Core의 SeedVR2 지원"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -4556,7 +4556,7 @@
               "label": "ACE-Step 1.5 기본 노드를 지원하는 ComfyUI · 커스텀 노드 패키지 불필요"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -4638,7 +4638,7 @@
               "label": "YuE2 기본 노드를 지원하는 ComfyUI · 커스텀 노드 패키지 불필요"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [
@@ -6147,7 +6147,7 @@
               "label": "Stable Audio 3를 기본 지원하는 ComfyUI 0.22 이상 · 커스텀 노드 패키지 불필요"
             }
           },
-          "route": "#comfy/updates"
+          "route": "#comfy/launcher"
         }
       ],
       "components": [

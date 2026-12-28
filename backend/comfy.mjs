@@ -34,6 +34,7 @@ import { createComfyManagement } from './comfy-management.mjs';
 import { createComfyRuntime } from './comfy-runtime.mjs';
 import { createComfyNodeBoard } from './comfy-node-board.mjs';
 import { createComfyNodeCare } from './comfy-node-care.mjs';
+import { createComfyCoreCare, createComfyCoreHttpHandler } from './comfy-core-care.mjs';
 import { createComfyNodeBoardHttpHandler } from './comfy-node-board-http.mjs';
 import { createComfyManagedSetup } from './comfy-managed-install.mjs';
 import { discoverManagedComfyModelPaths } from './comfy-managed-model-paths.mjs';
@@ -762,8 +763,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const management = await lifecycle.start('management', () => factories.management({ dir, recoveryDir:join(resolve(dataDir),'recovery','comfy'), getEnv: env, saveEnvironments: save, log, onActivity,
     isEnvironmentBusy: id => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || runtime?.isActive(id) || terminal?.isBusy(id) || nodePackBusy(id) || nvidiaVfxBusy(id)),
     getEnvironmentActivity: id => ({ runtime: runtime?.activity(id) || { state: 'stopped', owned: false, pid: null }, consoleBusy: Boolean(terminal?.isBusy(id)), maintenanceBusy: nodePackBusy(id) }),
-    inspectUpdateRuntime,
-    stopUpdateRuntime: (item, { runId }) => runtime.operations.stopRuntime({ environmentId: item.id, runId, view: 'summary' }) }));
+    inspectUpdateRuntime }));
   // A press on the Custom nodes screen holds the environment from its first change until ComfyUI is back; what it starts itself passes.
   const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || Boolean(nodeCare?.busy(id) && !nodeCare.launching(id)) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
   const managementBusy = (id, includeNvidia = true) => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id, includeNvidia) || sharedMutationBusy(id);
@@ -778,6 +778,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
   const nodeBoard = createComfyNodeBoard({ dir, management: management.operations, runtime, request, getWorkflows: () => state.workflows, getJobs: () => state.jobs, getChanges: management.changes });
   nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log });
+  const coreCare = createComfyCoreCare({ care: nodeCare, management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime });
+  const coreHandle = createComfyCoreHttpHandler({ getEnvironment: env, core: coreCare, care: nodeCare });
   const nodeBoardHandle = createComfyNodeBoardHttpHandler({ getEnvironment: env, board: nodeBoard, care: nodeCare, management: management.operations });
   const catalogExternalBusy = id => maintenanceBusy(id) || sharedMutationBusy(id) || runtime.isActive(id) || terminal.isActive(id) || externalEnvironmentBusy(id)
     || Boolean(managedSetup?.isEnvironmentBusy?.(id));
@@ -1294,7 +1296,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     if (method === 'POST' && /\/review$/.test(path) && body.kind === 'install') {
       throw fail(410, 'This legacy installation command is unavailable. Use Install with AWIW in Launcher or register an existing ComfyUI installation.');
     }
-    const nodes = await nodeBoardHandle({ method, path, query, body }); if (nodes) return nodes;
+    const nodes = await nodeBoardHandle({ method, path, query, body }) || await coreHandle({ method, path, body }); if (nodes) return nodes;
     const launched = await runtime.handle({ method, path, query, body, signal }); if (launched) return launched;
     const consoleResult = await terminal.handle({ method, path, query, body, signal }); if (consoleResult) return consoleResult;
     const managed = await management.handle({ method, path, query, body, signal }); if (managed) return managed;

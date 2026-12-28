@@ -144,12 +144,12 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     } catch (error) { known = { error, until: Date.now() + 10 * 60_000 }; throw error; }
   }
   const coreVersion = async root => { try { return (await readFile(join(root, 'comfyui_version.py'), 'utf8')).match(/__version__\s*=\s*['"]([^'"]+)/)?.[1] || null; } catch { return null; /* Git-only installation. */ } };
-  /** Only the core's version against the official one: no folders, packages or Git are read. */
-  async function release(env) {
+  /** Only the core's version against the official one: no folders, packages or Git are read. `fresh` asks again now. */
+  async function release(env, { fresh = false } = {}) {
     const installed = env.root ? await coreVersion(await rootFor(env)) : null;
     if (!installed || !VERSION.test(installed)) return { installed, latest: null, available: false };
-    const latest = (await latestRelease({ kept: true })).tag_name.replace(/^v/, '');
-    return { installed, latest, available: compare(latest, installed) > 0 };
+    const newest = await latestRelease({ kept: !fresh }), latest = newest.tag_name.replace(/^v/, '');
+    return { installed, latest, available: compare(latest, installed) > 0, url: newest.html_url || null };
   }
   /** When the commit a pack stands at was made (kept per commit). */
   const commitDates = new Map();
@@ -337,6 +337,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       finalizeCommands();
       return true;
     }
+    if (plan.kind === 'core-restore') return reviewCoreRestore(env, plan);
     if (plan.kind !== 'node-registry-install') return false;
     plan.rootIdentity = await sourceIdentity(plan.root);
     const name = body.name || body.nodeId; if (!ID.test(name) || /\.disabled$/i.test(name)) throw fail(400, 'Choose a valid package folder name without the disabled suffix.');
@@ -345,6 +346,61 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     await assertInstallAvailable(base, name);
     await readRegistryVersion(env, body.nodeId, body.version, body, plan);
     plan.description = `Install ${plan.nodeId} ${plan.version} from the Registry`; finalizeCommands(); return true;
+  }
+  /** The version the last finished core change replaced, with the Python environment kept from it. */
+  async function reviewCoreRestore(env, plan) {
+    const root = plan.root, kept = plan.previous?.sourceRecovery?.[0], info = await repoInfo(root);
+    if (!kept || kept.path !== root || !/^[a-f0-9]{40}$/.test(kept.originalHead || '')) throw fail(409, 'No earlier ComfyUI version is kept here.');
+    if (!info.git || hasTrackedChanges(info)) throw fail(409, 'Updates require a Git checkout without tracked source changes. Local changes are preserved.');
+    if (info.head !== kept.targetHead) throw fail(409, 'ComfyUI was changed outside AWIW after that version was kept.');
+    plan.rootIdentity = await sourceIdentity(root);
+    await assertGitUpdatePathsSafe(git, root, info.head, kept.originalHead);
+    if (plan.previous.environmentBackup) {
+      plan.keptEnvironment = plan.previous.environmentBackup;
+      await verifyContainedUnlinkedPath(plan.recoveryBase, plan.keptEnvironment);
+      if (!await exists(join(plan.keptEnvironment, 'pyvenv.cfg'))) throw fail(409, 'No earlier ComfyUI version is kept here.');
+      plan.python = await pythonFor(env, root); plan.venv = await realpath(dirname(dirname(plan.python)));
+      await verifyEnvironmentDirectories(plan);
+    }
+    const version = async revision => parseComfyNodeVersion('version.py', await git(root, ['show', `${revision}:comfyui_version.py`]).catch(() => ''));
+    plan.targets = [{ id: 'core', name: 'ComfyUI', path: root, pathIdentity: await sourceIdentity(root), head: info.head, branch: info.branch, commit: kept.originalHead, installedVersion: await version(info.head), latestVersion: await version(kept.originalHead),
+      changed: [], requirements: [], dependencyFiles: [], manifests: [], runInstallScript: false, packaging: false }];
+    plan.commands = [['git', 'reset', '--keep', kept.originalHead]];
+    plan.description = `Go back to ComfyUI ${plan.targets[0].latestVersion || kept.originalHead.slice(0, 12)}`;
+    plan.warnings.push('Puts the kept source and Python environment back and keeps the ones in use now in their place. Models and outputs are preserved.');
+    return true;
+  }
+  /** Changes places: what is in use now is kept where the earlier version was, so the same action goes forward again. */
+  async function restoreCore(env, plan, job) {
+    const item = plan.targets[0], base = plan.recoveryBase, holder = plan.previous.backup, kept = plan.keptEnvironment, aside = join(holder, 'replaced'), guard = () => verifyRoot(env, plan);
+    const move = (from, to) => moveRecoveryTree({ sourceRoot: from === plan.venv ? plan.root : base, source: from, destinationRoot: to === plan.venv ? plan.root : base, destination: to, guard });
+    await verifySource(env, plan, item);
+    await verifyContainedUnlinkedPath(base, holder);
+    const now = await repoInfo(item.path);
+    if (hasTrackedChanges(now) || now.head !== item.head || now.branch !== item.branch) throw fail(409, 'ComfyUI changed after review.');
+    if (kept && (!await exists(kept) || await exists(aside))) throw fail(409, 'The kept version changed after review.');
+    const backupRef = `awiw-backup/${plan.id}/0`; await git(item.path, ['branch', backupRef, item.head]);
+    Object.assign(job, { backup: holder, recovery: 'preparing', stage: 'restoring-version', canCancel: false, sourceRecovery: [{ path: item.path, originalHead: item.head, targetHead: item.commit, branch: item.branch, backupRef }], ...(kept ? { environmentBackup: kept } : {}) });
+    await persist();
+    const back = [];
+    try {
+      if (kept) {
+        await move(plan.venv, aside); back.push(() => move(aside, plan.venv));
+        await move(kept, plan.venv); back.push(() => move(plan.venv, kept));
+      }
+      await git(item.path, ['reset', '--keep', item.commit]); back.push(() => git(item.path, ['reset', '--keep', item.head]));
+      if ((await repoInfo(item.path)).head !== item.commit) throw fail(409, 'The restored source revision could not be verified.');
+      if (kept) await move(aside, kept);
+      await writeFile(join(holder, 'recovery.json'), JSON.stringify({ sourceRecovery: job.sourceRecovery, pythonEnvironment: plan.venv || null, environmentBackup: kept || null }, null, 2)).catch(() => {});
+    } catch (error) {
+      const errors = [];
+      for (const undo of back.reverse()) try { await undo(); } catch (failure) { errors.push(failure.message); }
+      job.recovery = errors.length ? 'blocked' : 'restored';
+      if (errors.length) error.message += ' Recovery needs attention: ' + errors.join('; ');
+      throw error;
+    }
+    append(job, `ComfyUI: ${item.head} → ${item.commit}\nRecovery reference: ${backupRef}\n`);
+    job.recovery = 'retained'; delete job.stage; checks.delete(env.id);
   }
   /** One published version: its archive as reviewed, and what it asks of Python beyond what is there. */
   async function readRegistryVersion(env, nodeId, version, body, plan) {
@@ -411,6 +467,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
   }
   async function execute(env, plan, job) {
     await verifyRoot(env, plan);
+    if (plan.kind === 'core-restore') return restoreCore(env, plan, job);
     if (plan.installBase) await verifyInstallBase(plan);
     if (plan.requiresEnvironment) await verifyEnvironmentDirectories(plan);
     const recoveryBase = plan.recoveryBase || recoveryBaseFor({ ...env, root: plan.root });

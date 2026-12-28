@@ -22,7 +22,7 @@ type LeafModule = { mount(root: HTMLElement, context: never): void; unmount(): v
 type SetupModule = typeof import('../comfy-setup/index.ts');
 const loadLeaf = (leaf: Leaf): Promise<LeafModule> =>
   leaf === 'launcher' ? import('../comfy-launcher/index.ts') : leaf === 'workspace' ? import('../comfy-workspace/index.ts') : leaf === 'model-hub' ? import('../comfy-model-hub/index.ts')
-    : leaf === 'custom-nodes' || leaf === 'updates' ? import('../comfy-manager/index.ts') : import('../comfy-console/index.ts');
+    : leaf === 'custom-nodes' ? import('../comfy-manager/index.ts') : import('../comfy-console/index.ts');
 
 let chosen = '', autoSetupJob = '';
 const finishedJobs = new Set<string>();
@@ -41,7 +41,7 @@ export class ComfyShell extends LitElement {
   declare list: EnvironmentListValue;
   /** The address asked for an environment that is not registered: an error line over the setup page, until one is chosen. */
   declare missing: boolean;
-  /** A new workflow left to prepare something: Launcher, Model hub and Updates show "Continue workflow creation" (old metadataResume). */
+  /** A new workflow left to prepare something: Launcher and Model hub show "Continue workflow creation" (old metadataResume). */
   declare resume: WorkflowResume | null;
   /** The environment the model hub's address asks for (?environmentId), applied once when the list is read. */
   private requested = '';
@@ -119,7 +119,7 @@ export class ComfyShell extends LitElement {
   /** The model hub's arrival address (?environmentId&bundle&components&returnTo). */
   private target() { return readModelHubTarget(`?${this.params}`); }
   private returnTo() {
-    const back = this.leaf !== 'console' && this.leaf !== 'custom-nodes' && this.leaf !== 'updates' ? this.target().returnTo : '';
+    const back = this.leaf !== 'console' && this.leaf !== 'custom-nodes' ? this.target().returnTo : '';
     return back ? { href: `#${back}`, label: tr('returnToWork') } : null;
   }
   private openSetup(entry: SetupContext['entry']) { editing = true; setupEntry = entry; this.place(); }
@@ -174,11 +174,7 @@ export class ComfyShell extends LitElement {
         nodeTools: this.params.get('setup') === 'nodes' };
     }
     if (this.leaf === 'custom-nodes') {
-      return { leaf: this.leaf, environment: () => this.current, environments: () => this.list.items, select: (id: string) => this.select(id), chooseFolder: this.context.chooseFolder, toast: this.context.toast, navigate: this.context.navigate };
-    }
-    if (this.leaf === 'updates') {
-      return { leaf: this.leaf, environment: () => this.current, environments: () => this.list.items, select: (id: string) => this.select(id),
-        toast: this.context.toast, navigate: this.context.navigate };
+      return { environment: () => this.current, environments: () => this.list.items, select: (id: string) => this.select(id), chooseFolder: this.context.chooseFolder, toast: this.context.toast, navigate: this.context.navigate };
     }
     return { environment: () => this.current, toast: this.context.toast };
   }
@@ -221,9 +217,9 @@ export class ComfyShell extends LitElement {
   }
   private hideSetup() { if (this.setupShown) { this.setupModule?.unmount(); this.setupShown = false; this.setupMounted = null; } }
 
-  /** "Continue workflow creation" over Launcher, Model hub and Updates, for the environment on show. */
+  /** "Continue workflow creation" over Launcher and Model hub, for the environment on show. */
   private resumeStrip() {
-    if (!['launcher', 'model-hub', 'updates'].includes(this.leaf) || !this.current || pageOf(this.list, chosen, editing) !== 'leaf') return nothing;
+    if (!['launcher', 'model-hub'].includes(this.leaf) || !this.current || pageOf(this.list, chosen, editing) !== 'leaf') return nothing;
     const view = resumeView(this.resume, this.current.id, this.current.connection === 'connected');
     if (!view) return nothing;
     return html`<section class="resume" aria-label=${tr('resumeWorkflow')}><div><strong>${view.title || tr('resumeWorkflow')}</strong><p>${tr(view.help)}</p></div>

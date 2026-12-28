@@ -4,7 +4,7 @@ export const ACTIVITY_SCOPES = {
   'folder-sync-failures': {domain:'assets',actions:['scan'],statuses:['failed','partial','interrupted']},
   'folder-scans': {domain:'assets',actions:['scan']},
   'model-files': { domain:'assets', actions:['rename','move','quarantine','restore','model-delete'] },
-  'comfy-updates': { domain:'comfy', actions:['core-update','nodes-update','git-update'] },
+  'comfy-updates': { domain:'comfy', actions:['core-update','core-restore','nodes-update','git-update'] },
   'comfy-nodes': { domain:'comfy', actions:['node-git-install','node-local-install','node-registry-install','node-version','node-dependencies','node-enable','node-disable','node-remove','node-restore'] },
   'comfy-runtime': { domain:'comfy', actions:['launch'] },
   'comfy-model-downloads': { domain:'comfy', actions:['model-download'] },

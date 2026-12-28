@@ -131,3 +131,16 @@ export function maintenanceUpdateCheck(value, input = {}) {
   return { environmentId, checkedAt: timestamp(source.checkedAt), rowCount, stateCounts, hasErrors, rowsTruncated,
     operation: operation(source.operation) };
 }
+
+/** ComfyUI's own version (…/core) without addresses, output or raw errors; an accepted change answers with its state alone. */
+export function coreVersion(value, input = {}) {
+  const source = record(value), plain = item => typeof item === 'string' && item ? text(item, 200) : null, whole = item => Number.isFinite(item) && item >= 0 ? Math.round(item) : null;
+  const care = source.care === null || source.care === undefined ? null : record(source.care);
+  const change = care && (care.action !== 'core' ? { action: 'custom-nodes', step: plain(care.step), finished: Boolean(care.finishedAt) } : {
+    action: care.way === 'back' ? 'back' : 'update', from: plain(care.from), to: plain(care.to), step: plain(care.step), finished: Boolean(care.finishedAt), canCancel: care.cancelable === true,
+    outcome: plain(care.outcome), failedAt: plain(care.failedAt), startedAgain: typeof care.started === 'boolean' ? care.started : null,
+    packsNotUp: (Array.isArray(care.lacking) ? care.lacking : []).slice(0, 200).map(pack => ({ name: plain(pack.name), workflows: Array.isArray(pack.flows) ? pack.flows.length : 0 })) });
+  if (!('installed' in source)) return { environmentId: input.environmentId, change };
+  return { environmentId: input.environmentId, installed: plain(source.installed), latest: plain(source.latest), updateAvailable: source.available === true, latestUnread: Boolean(source.unread),
+    previous: source.previous ? { version: plain(source.previous.version), packsChangedSince: (source.previous.since || []).slice(0, 200).map(plain) } : null, usualSeconds: whole(source.typicalSeconds), change };
+}

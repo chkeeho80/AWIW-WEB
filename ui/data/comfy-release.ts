@@ -1,5 +1,4 @@
-// Whether a newer ComfyUI than the installed one is out: a mark in the side menu, and the updates screen looks by itself
-// when it knows less. The server asks the official release list at most every six hours; asking it here is cheap and also
+// Whether a newer ComfyUI than the installed one is out: a mark in the side menu, answered by opening Launcher. The server asks the official release list at most every six hours; asking it here is cheap and also
 // hears an update that just finished. Nothing is downloaded or installed by this.
 import { createLive, keyed, readFrom, type Reading, unread } from './live.ts';
 
@@ -10,7 +9,7 @@ export const comfyReleaseOf = keyed(environmentId => createLive<Reading<ComfyRel
   delay: () => 30 * 60 * 1000, pauseWhenHidden: true,
 }));
 
-/** The version whose mark was answered by opening the updates screen (this browser). */
+/** The version whose mark was answered by opening Launcher (this browser). */
 const SEEN = 'awiw.comfy-release-seen';
 export const comfyReleaseSeen = () => { try { return localStorage.getItem(SEEN) ?? ''; } catch { return ''; } };
 export function sawComfyRelease(environmentId: string, version: string) {

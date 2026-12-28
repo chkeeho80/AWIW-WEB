@@ -7,11 +7,13 @@ import { LitElement, html, render, type PropertyValues } from 'lit';
 import { launchOptionsOf, presetAction, type LaunchOptionsValue } from '../../data/comfy-launch-options.ts';
 import { checkEnvironment } from '../../data/comfy-environments.ts';
 import { launchComfy, recheckEnvironment, runtimeOf, showRun, stopComfy, type RuntimeValue } from '../../data/comfy-runtime.ts';
+import { cancelCore, changeCore, checkCore, clearCoreCopies, closeCore, comfyCoreOf, coreOutput, isCoreCare } from '../../data/comfy-core.ts';
+import { comfyReleaseSeen, sawComfyRelease } from '../../data/comfy-release.ts';
 import { failureOf, isAbort } from '../../data/live.ts';
-import type { LaunchConfig } from '../../data/comfy-types.ts';
+import type { CoreVersion, LaunchConfig } from '../../data/comfy-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
-import type { LogFilter } from '../../parts/log-view/lines.ts';
+import { logLines, type LogFilter } from '../../parts/log-view/lines.ts';
 import type { LogLabels } from '../../parts/log-view/log-view.ts';
 import type { Question } from '../../parts/question/question.ts';
 import { toClipboard } from '../../parts/clipboard.ts';
@@ -24,7 +26,10 @@ import { draftFrom, revertedDraft, selectedPreset, unsaved, type ChoiceField } f
 import { boardStyles, environmentBoard } from './environments.ts';
 import type { LauncherContext } from './index.ts';
 import { launcherStyles } from './styles.ts';
-import { clockText, dayText, say, tr } from './text.ts';
+import './steps.ts';
+import { bytesText, clockText, dayText, say, tr, wordsOf } from './text.ts';
+import { reasonPhrase, versionView, type CoreAct, type Plan, type VersionView } from './version.ts';
+import { versionLine, versionStyles } from './version-line.ts';
 import { environmentView, isRemote, launcherView, powerOf, runPhrases, type ButtonId, type Label, type LauncherView, type MigrationMemory, type Power } from './view.ts';
 import type { Panel } from './windows.ts';
 import './windows.ts';
@@ -46,6 +51,7 @@ export class ComfyLauncher extends LitElement {
     runtime: { state: true }, launch: { state: true }, draft: { state: true }, busy: { state: true }, filter: { state: true },
     openGroups: { state: true }, allOpen: { state: true }, onAt: { state: true }, now: { state: true }, panel: { state: true },
     notice: { state: true }, error: { state: true }, pointed: { state: true }, shellTick: { state: true }, migration: { state: true }, boardOpen: { state: true },
+    core: { state: true }, plan: { state: true }, pastOpen: { state: true }, checking: { state: true }, output: { state: true }, startShown: { state: true },
   };
   declare context: LauncherContext;
   /** The state, for the room and the headline colours (the host attribute). */
@@ -71,6 +77,16 @@ export class ComfyLauncher extends LitElement {
   declare migration: MigrationMemory;
   /** The environment board is open (its word stays lit, as a word whose menu is open). */
   declare boardOpen: boolean;
+  /** ComfyUI's own version, and the change that runs or ended last. */
+  declare core: CoreVersion | null;
+  /** "Update" (or "Go back") was pressed and waits for the yes. */
+  declare plan: Plan;
+  declare pastOpen: boolean;
+  declare checking: boolean;
+  /** The command output of the change, when it is asked for. */
+  declare output: string | null;
+  /** After a change: its start-up output instead of its steps. */
+  declare startShown: boolean;
   #environmentId = '';
   #stops: (() => void)[] = [];
   #clock: ReturnType<typeof setInterval> | undefined;
@@ -84,7 +100,8 @@ export class ComfyLauncher extends LitElement {
   constructor() {
     super();
     this.power = 'none'; this.busy = false; this.allOpen = false; this.onAt = null; this.now = Date.now(); this.panel = '';
-    this.notice = ''; this.error = ''; this.pointed = ''; this.shellTick = 0; this.boardOpen = false; this.openGroups = new Set();
+    this.notice = ''; this.error = ''; this.pointed = ''; this.shellTick = 0; this.boardOpen = false;
+    this.core = null; this.plan = ''; this.pastOpen = false; this.checking = false; this.output = null; this.startShown = false; this.openGroups = new Set();
     this.migration = { open: false, source: '', review: null, selected: new Set(), copy: new Set(), result: null, busy: false };
     this.filter = { level: 'all', stream: 'all', query: '' };
     this.draft = draftFrom();
@@ -92,7 +109,7 @@ export class ComfyLauncher extends LitElement {
     this.#windows.slot = 'windows';
   }
 
-  static styles = [base, controls, launcherStyles, boardStyles];
+  static styles = [base, controls, launcherStyles, boardStyles, versionStyles];
 
   get #environment() { return this.context.environment(); }
 
@@ -103,17 +120,20 @@ export class ComfyLauncher extends LitElement {
     this.#environmentId = environment?.id ?? '';
     this.#actions = new AbortController();
     if (!environment || isRemote(environment)) return;
-    const runtime = runtimeOf(this.#environmentId), options = launchOptionsOf(this.#environmentId);
+    const runtime = runtimeOf(this.#environmentId), options = launchOptionsOf(this.#environmentId), core = comfyCoreOf(this.#environmentId);
     this.#stops = [
       runtime.subscribe(value => this.#runtimeChanged(value)),
       options.subscribe(value => this.#optionsChanged(value)),
+      core.subscribe(value => this.#coreChanged(value.data)),
     ];
     // Another screen may have read these already: show what is known at once, the poll brings the rest.
-    this.runtime = runtime.get(); this.#optionsChanged(options.get());
+    this.runtime = runtime.get(); this.#optionsChanged(options.get()); this.#coreChanged(core.get().data);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    // How the change ended was seen; only one that needs an answer waits for it.
+    if (this.#versionView().ended && !this.#versionView().bad) void closeCore(this.#environmentId).catch(() => {});
     for (const stop of this.#stops) stop();
     this.#stops = [];
     this.#actions.abort();
@@ -137,6 +157,16 @@ export class ComfyLauncher extends LitElement {
     if (value.options && !this.#draftLoaded) { this.#draftLoaded = true; this.draft = draftFrom(value.options.config); }
   }
 
+  #coreChanged(value: CoreVersion | null) {
+    const was = this.core?.care, care = value?.care;
+    if (care?.id !== was?.id) { this.plan = ''; this.output = null; this.startShown = false; }
+    // The connection's own facts (Python, PyTorch) are read again once a change ended.
+    if (isCoreCare(care) && care.finishedAt && was?.id === care.id && !was.finishedAt) void this.#recheck();
+    this.core = value;
+    if (value?.available && value.latest && comfyReleaseSeen() !== value.latest) sawComfyRelease(this.#environmentId, value.latest);
+    if (this.output !== null && isCoreCare(care) && !care.finishedAt) void this.#readOutput();
+  }
+
   /* ---------- state that follows time ---------- */
 
   protected willUpdate() {
@@ -154,10 +184,22 @@ export class ComfyLauncher extends LitElement {
       this.onAt = null; this.allOpen = false; this.openGroups = new Set();
     }
     // While it starts the seconds count every 0.1 s and the room warms up.
-    const ticking = power === 'starting' || power === 'slow';
+    const changing = isCoreCare(this.core?.care) && !this.core.care.finishedAt && !['checking', 'waiting'].includes(this.core.care.step);
+    const ticking = power === 'starting' || power === 'slow' || changing;
     if (ticking && !this.#clock) this.#clock = setInterval(() => { if (!document.hidden) this.now = Date.now(); }, 100);
     if (!ticking && this.#clock) { clearInterval(this.#clock); this.#clock = undefined; }
-    this.power = powerOf({ runtime: this.runtime, options: this.launch, engine: this.context.engine(), onAt: this.onAt, now: this.now });
+    // While its version changes the room stays lit as in a start, whatever the process does meanwhile.
+    this.power = changing ? 'starting' : powerOf({ runtime: this.runtime, options: this.launch, engine: this.context.engine(), onAt: this.onAt, now: this.now });
+  }
+
+  #versionView(): VersionView {
+    const { runtime } = this.runtime, care = isCoreCare(this.core?.care) ? this.core.care : null;
+    // The start-up output of the run this change began: its marks, and the packs it names.
+    const entered = care?.steps.some(step => step.key === 'start'), own = entered && runtime.startedAt && Date.parse(runtime.startedAt) >= Date.parse(care!.startedAt) && this.runtime.logs.runId === runtime.id;
+    const lines = own ? logLines(this.runtime.logs.entries) : [], up = new Set<string>();
+    for (const line of lines) { const pack = /custom_nodes[\\/]([^\\/]+?)(?:\.py)?\s*$/i.exec(line.text)?.[1]; if (pack && !/IMPORT FAILED/i.test(line.text)) up.add(pack); }
+    return versionView({ core: this.core, plan: this.plan, now: this.now, up, startLines: lines.map(line => line.text.length), told: this.#environment?.system?.system?.comfyui_version || '',
+      power: powerOf({ runtime: this.runtime, options: this.launch, engine: this.context.engine(), onAt: this.onAt, now: this.now }) });
   }
 
   #view(): LauncherView {
@@ -175,7 +217,7 @@ export class ComfyLauncher extends LitElement {
     const ask = html`<div class="ask"><awiw-question no-label=${tr('keep')}></awiw-question></div><slot name="windows"></slot>`;
     // The shell shows its setup page instead of this screen while no environment is registered.
     if (!environment) return '';
-    const view = this.#view();
+    const view = this.#view(), version = this.#versionView();
     if (view.mode === 'remote') return html`<div class="room"></div><div class="grain"></div>${this.#top()}<div class="plain">
         <h1>${label(view.name)}</h1>
         <p class="since">${tr('remoteLine', { state: tr(`engine_${view.engine}`), url: view.url })}</p>
@@ -184,8 +226,8 @@ export class ComfyLauncher extends LitElement {
       </div>${ask}`;
     return html`<div class="room" style="--heat:${view.heat || 1}"></div><div class="grain"></div>
       <div class="page">
-        <div class="left">${this.#state(view)}${this.#sentence(view)}${this.#buttons(view)}</div>
-        <div class="right">${this.#output(view)}</div>
+        <div class="left">${this.#state(view, version)}${version.sentence ? html`<p class="say keep">${this.#rich(version.sentence)}</p>` : this.#sentence(view)}${this.#buttons(view, version)}</div>
+        <div class="right">${this.#output(view, version)}</div>
         ${this.#runs(view)}
       </div>
       ${this.#top()}${ask}`;
@@ -211,14 +253,16 @@ export class ComfyLauncher extends LitElement {
       builtinStatus: context.builtinStatus(), migration: this.migration });
   }
 
-  #state(view: LocalView) {
-    const seconds = view.headline.values?.seconds;
-    const facts = view.versions ? [view.versions.comfy && `ComfyUI ${view.versions.comfy}`, view.versions.python && `Python ${view.versions.python}`,
+  #state(view: LocalView, version: VersionView) {
+    const headline = version.headline ?? view.headline, seconds = headline.values?.seconds;
+    const facts = view.versions && !version.running ? [view.versions.python && `Python ${view.versions.python}`,
       view.versions.torch && `PyTorch ${view.versions.torch}`, view.versions.pid && `PID ${view.versions.pid}`, view.versions.port].filter(Boolean).join(' · ') : '';
     const errors = [...view.notices, ...(this.error && !this.panel ? [{ tone: 'error' as const, phrase: { key: 'runError', values: { message: this.error } } }] : [])];
-    return html`<h1 role="status" title=${tr(view.power === 'loading' ? 'status_loading' : this.runtime.runtime.state || 'stopped')}>${tr(view.headline.key)}${seconds !== undefined
+    return html`<h1 role="status" title=${tr(view.power === 'loading' ? 'status_loading' : this.runtime.runtime.state || 'stopped')}>${tr(headline.key)}${seconds !== undefined
         ? html`<span class="sec">${tr('seconds', { seconds })}</span>` : ''}</h1>
-      <p class="since">${phrases(view.subline)}</p>
+      <p class="since">${version.sub ? say(version.sub) : phrases(view.subline)}</p>
+      ${versionLine(version, { open: this.pastOpen, busy: this.busy, checking: this.checking }, {
+        plan: way => { this.plan = way; showRun(this.#environmentId, ''); }, back: () => void this.#change('back'), check: () => void this.#checkNew(), clear: () => void this.#emptyCopies(), toggled: open => { this.pastOpen = open; } })}
       <p class="facts" title=${this.#environment?.root || ''}>${facts}</p>
       ${errors.map(item => html`<p class=${item.tone === 'error' ? 'error' : 'notice'} role=${item.tone === 'error' ? 'alert' : 'status'}>${say(item.phrase)}</p>`)}`;
   }
@@ -250,8 +294,17 @@ export class ComfyLauncher extends LitElement {
         this.context.toast(tr(sentence.startWithApp ? 'startWithAppOff' : 'startWithAppOn'), { kind: 'success' });
       })),
     };
-    // The sentence keeps a word and the mark after it on one line.
-    const parts: unknown[] = [], template = tr('say'), pattern = /\{(\w+)\}([,.!?…]?)/g;
+    return html`<p class="say">${this.#fill(tr('say'), words)}</p>`;
+  }
+
+  /** A sentence with its values in bold. */
+  #rich(phrase: Phrase) {
+    return this.#fill(tr(phrase.key), Object.fromEntries(Object.entries(wordsOf(phrase)).map(([name, value]) => [name, /(?:Ro|Eun|Eul)$/.test(name) ? value : html`<b>${value}</b>`])));
+  }
+
+  /** A sentence keeps a word and the mark after it on one line. */
+  #fill(template: string, words: Record<string, unknown>) {
+    const parts: unknown[] = [], pattern = /\{(\w+)\}([,.!?…]?)/g;
     let at = 0;
     for (const match of template.matchAll(pattern)) {
       parts.push(template.slice(at, match.index));
@@ -260,7 +313,7 @@ export class ComfyLauncher extends LitElement {
       at = match.index + match[0].length;
     }
     parts.push(template.slice(at));
-    return html`<p class="say">${parts}</p>`;
+    return parts;
   }
 
   #manage(event: Event) {
@@ -268,16 +321,22 @@ export class ComfyLauncher extends LitElement {
     this.openWindow('presets');
   }
 
-  #buttons(view: LocalView) {
+  #buttons(view: LocalView, version: VersionView) {
+    const note = version.note && html`<span class="note">${say(version.note)}</span>`;
+    if (version.acts) return html`<div class="acts">${version.acts.map(act => act.href
+      ? html`<a class=${act.look} href=${act.href} target=${act.href.startsWith('#') ? '' : '_blank'} rel="noreferrer">${say(act.label)}</a>`
+      : html`<button type="button" data-core=${act.id} class=${act.look} ?disabled=${this.busy} @click=${() => this.#answer(act.id)}>${say(act.label)}</button>`)}${note}</div>`;
     const names: Record<ButtonId, string> = { start: 'start', startOnce: 'startOnce', restart: 'restart', applyRestart: 'applyRestart', stop: 'stop', revert: 'resetDraft', saveAs: 'saveAs' };
     const primary = new Set<ButtonId>(['start', 'startOnce', 'restart', 'applyRestart']);
     return html`<div class="acts">${view.buttons.map(button => html`<button type="button" data-action=${button.id}
         class=${button.primary ? 'primary' : primary.has(button.id) ? 'word' : 'quiet'} ?disabled=${button.disabled} @click=${() => this.#press(button.id)}>${tr(names[button.id])}</button>`)}
-      ${view.note ? html`<span class=${view.note.key === 'changeNote' ? 'note changed' : 'note'}>${say(view.note)}</span>` : ''}</div>`;
+      ${view.note ? html`<span class=${view.note.key === 'changeNote' ? 'note changed' : 'note'}>${say(view.note)}</span>` : note}</div>`;
   }
 
-  #output(view: LocalView) {
-    const viewing = view.runs.viewing;
+  #output(view: LocalView, version: VersionView) {
+    const viewing = view.runs.viewing ?? (this.startShown ? { key: 'startOutput' } : null);
+    if (version.steps && !viewing) return html`<div class="runline"></div><awiw-core-steps .view=${version} .output=${version.hasOutput ? this.output : null}
+      @awiw-core-output=${() => { if (this.output === null) { this.output = ''; void this.#readOutput(); } else this.output = null; }} @awiw-core-start=${() => { this.startShown = true; }}></awiw-core-steps>`;
     const labels: LogLabels = {
       all: tr('levelAll'), warnings: tr('warnings'), errors: tr('errors'), find: tr('findOutput'), copy: tr('copyShort'), download: tr('downloadShort'),
       expandAll: tr('unfoldAll'), collapseAll: tr('foldAll'), nodeLink: tr('viewNodeWarnings'), output: tr('logs'),
@@ -285,7 +344,7 @@ export class ComfyLauncher extends LitElement {
       older: (count: number) => tr('olderHidden', { count }),
     };
     return html`<div class=${viewing ? 'runline on' : 'runline'}>${viewing ? html`<span>${say(viewing)}</span>
-        <button type="button" class="word" @click=${() => showRun(this.#environmentId, '')}>${tr('backToCurrent')}</button>` : ''}</div>
+        <button type="button" class="word" @click=${() => { this.startShown = false; showRun(this.#environmentId, ''); }}>${tr(view.runs.viewing ? 'backToCurrent' : 'backToSteps')}</button>` : ''}</div>
       <awiw-log-view .log=${view.log} .filter=${this.filter} .labels=${labels} .say=${say} node-href="#comfy/custom-nodes"
         ?dim=${view.power === 'off' || view.power === 'loading' || view.power === 'interrupted'} ?running=${view.power === 'on' || view.power === 'justOn'}
         .streams=${STREAMS.map(id => ({ id, label: tr(id === 'all' ? 'allStreams' : id) }))}
@@ -347,6 +406,34 @@ export class ComfyLauncher extends LitElement {
         action-label=${panel === 'environment' ? tr('checkConnection') : ''} @awiw-action=${this.#checkConnection} @awiw-close=${() => this.closeWindow()}>${inside}</awiw-dialog>`;
   }
 
+  /* ---------- the version of ComfyUI itself ---------- */
+
+  #answer(id: CoreAct['id']) {
+    if (id === 'later') this.plan = '';
+    else if (id === 'go') void this.#change(this.plan === 'back' ? 'back' : 'update');
+    else if (id === 'back') void this.#change('back');
+    else if (id === 'cancel') void this.#act(() => cancelCore(this.#environmentId));
+    else if (id === 'keep') void this.#act(() => closeCore(this.#environmentId));
+  }
+  #change(way: 'update' | 'back') { return this.#act(async () => { 
+    showRun(this.#environmentId, '');
+    try { await changeCore(this.#environmentId, way); } catch (error) { throw isAbort(error) ? error : new Error(say(reasonPhrase(failureOf(error).message))); }
+    this.plan = '';
+  }); }
+  async #checkNew() {
+    this.checking = true;
+    try { await checkCore(this.#environmentId); } catch (error) { if (!isAbort(error)) this.context.toast(say(reasonPhrase(failureOf(error).message)), { kind: 'error' }); }
+    this.checking = false;
+  }
+  async #emptyCopies() {
+    const size = bytesText((this.core?.copies ?? []).reduce((sum, copy) => sum + (copy.bytes ?? 0), 0));
+    if (await this.ask(tr('emptyQuestion', { size }), tr('emptyYes'))) await this.#act(() => clearCoreCopies(this.#environmentId));
+  }
+  async #readOutput() {
+    const text = await coreOutput(this.#environmentId, this.#actions.signal).catch(() => null);
+    if (text !== null && this.output !== null) this.output = text;
+  }
+
   /* ---------- what the person does ---------- */
 
   /** One action at a time; its failure shows on the page (and as a notice where the old screen gave one). */
@@ -368,6 +455,7 @@ export class ComfyLauncher extends LitElement {
     if (id === 'revert') { this.#setDraft(revertedDraft(options, run.owned ? this.runtime.detail?.config : undefined)); return; }
     if (id === 'saveAs') { this.openWindow('presets'); return; }
     void this.#act(async () => {
+      if (this.#versionView().ended) await closeCore(this.#environmentId);
       if (id === 'stop') await stopComfy(this.#environmentId);
       else if (options && run.state !== 'stopping')
         await launchComfy(this.#environmentId, { config: structuredClone(this.draft), presetId: options.selectedPresetId }, id === 'restart' || id === 'applyRestart' ? 'restart' : 'start');

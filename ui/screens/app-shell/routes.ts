@@ -4,7 +4,7 @@ import { koEn } from '../../../shared/i18n.js';
 import type { Place } from '../app-search/places.ts';
 
 type Words = readonly [ko: string, en: string];
-type Leaf = { id: string; name: Words; /** Reached by its address and the search only. */ quiet?: boolean };
+type Leaf = { id: string; name: Words; /** Reached by its address and the search only. */ quiet?: boolean; /** Other words the search finds it by. */ also?: string };
 type Section = {
   id: string; name: Words; icon: string; leaves: readonly Leaf[];
   /** Starts a group of sections in the menu. */
@@ -33,8 +33,8 @@ const sections: readonly Section[] = [
   { id: 'civitai', name: ['Civitai', 'Civitai'], icon: 'compass', caption: ['연결', 'Connect'], leaves: [
     leaf('curate', '큐레이션', 'Curate'), leaf('search', '검색', 'Search'), leaf('studio', '스튜디오', 'Studio'), leaf('updates', '업데이트', 'Updates')] },
   { id: 'comfy', name: ['ComfyUI', 'ComfyUI'], icon: 'network', leaves: [
-    leaf('launcher', '실행 환경', 'Launcher'), leaf('workspace', '작업 공간', 'Workspace'), leaf('model-hub', '모델 허브', 'Model Hub'),
-    leaf('updates', '업데이트', 'Updates'), leaf('custom-nodes', '커스텀 노드', 'Custom Nodes'), leaf('console', '콘솔', 'Console')] },
+    { ...leaf('launcher', '실행 환경', 'Launcher'), also: '업데이트 버전 update version' }, leaf('workspace', '작업 공간', 'Workspace'), leaf('model-hub', '모델 허브', 'Model Hub'),
+    leaf('custom-nodes', '커스텀 노드', 'Custom Nodes'), leaf('console', '콘솔', 'Console')] },
   { id: 'synavique', name: ['시나비크', 'SYNAVIQUE'], icon: 'command', leaves: [leaf('chat', 'SYNAVIQUE', 'SYNAVIQUE')] },
   { id: 'reminique', name: ['레미니크', 'Reminique'], icon: 'reminique', leaves: [leaf('space', '기억 지도', 'Memory map'), leaf('review', 'AI 검토', 'AI review')] },
   // Tasks and Activity are the two halves of the one records page.
@@ -53,6 +53,8 @@ const moved: readonly [RegExp, string][] = [
   [/^(?:composer|director)\/(?:music-video|radio|works|set-studio|blender|ai-influencer)(?=\?|$).*/, 'director/canvas'],
   // The film view and Stories are gone: a film is thought up, made and watched on its canvas.
   [/^director\/(?:film|stories)(?=\?|$)/, 'director/canvas'],
+  // ComfyUI itself is updated where it is started.
+  [/^comfy\/updates(?=\?|$)/, 'comfy/launcher'],
   [/^assets\/canvas(?=\?|$)/, 'assets/film'],
   [/^director\/character-studio(?=\?|$)/, 'composer/character-studio'],
   [/^settings\/stock(?=\?|$)/, 'composer/motion'],
@@ -94,4 +96,4 @@ export function menuItems(tools: boolean, page: PageName) {
 }
 
 /** Every page, for the search window. */
-export const places = (): Place[] => sections.flatMap(section => section.leaves.map(item => ({ route: `${section.id}/${item.id}`, title: nameOf(item), section: nameOf(section) })));
+export const places = (): Place[] => sections.flatMap(section => section.leaves.map(item => ({ route: `${section.id}/${item.id}`, title: nameOf(item), section: nameOf(section), also: item.also })));

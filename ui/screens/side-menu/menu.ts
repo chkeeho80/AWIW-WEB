@@ -53,7 +53,7 @@ export class SideMenu extends LitElement {
   declare private working: boolean;
   /** A new AWIW version waits. */
   declare private newer: boolean;
-  /** The newer ComfyUI version that is out ('' = none), and whether the updates screen was opened for it. */
+  /** The newer ComfyUI version that is out ('' = none), and whether Launcher was opened for it. */
   declare private newerComfy: string;
   declare private comfySeen: boolean;
   private comfyId = '';
@@ -224,6 +224,6 @@ export class SideMenu extends LitElement {
       </div>
       ${beside ? html`<nav class="beside glass" popover="manual" aria-label=${beside.name} @pointerenter=${() => clearTimeout(this.hiding)} @pointerleave=${this.hideSoon}>
         <p>${beside.name}${beside.key ? html`<kbd>${beside.key}</kbd>` : nothing}</p>
-        ${beside.pages.map(page => html`<a href=${page.href} aria-current=${page.current ? 'page' : nothing} @click=${this.hide}>${page.name}${this.newerComfy && page.href.endsWith('comfy/updates') ? html`<small>${this.newerComfy}</small>` : nothing}</a>`)}</nav>` : nothing}`;
+        ${beside.pages.map(page => html`<a href=${page.href} aria-current=${page.current ? 'page' : nothing} @click=${this.hide}>${page.name}${this.newerComfy && page.href.endsWith('comfy/launcher') ? html`<small>${this.newerComfy}</small>` : nothing}</a>`)}</nav>` : nothing}`;
   }
 }

@@ -3,7 +3,7 @@
 // workflow tools) and, for the chosen one, its real ComfyUI capture (or its port and settings
 // diagram), summary, connection rules, steps, notes and related nodes. It never touches the open workflow.
 // Rebuilt from src/comfy-node-guide.js (2026-12-20, round 6); the texts are its three data files, moved here as they
-// were. Opened from the workspace's "Node guide" and from the AWIW node pack window (workspace and Updates).
+// were. Opened from the workspace's "Node guide" and from the AWIW node pack window (workspace and Custom nodes).
 import { LitElement, css, html, nothing } from 'lit';
 import { getLocale } from '../../../../shared/i18n.js';
 import { base, emit } from '../../../parts/base.ts';

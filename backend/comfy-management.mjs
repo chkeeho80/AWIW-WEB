@@ -81,7 +81,7 @@ async function dependencyManifest(packageRoot) {
   await read(join(packageRoot, 'requirements.txt')); return entries;
 }
 export async function createComfyManagement({ dir, recoveryDir = null, getEnv, saveEnvironments, log, isEnvironmentBusy = () => false, getEnvironmentActivity = null, fetchImpl = fetch, createOperations = createComfyManagerOperations, onActivity = () => {},
-  commandRunner = runComfyCommand, createStateStore = createAtomicStateStore, inspectUpdateRuntime = null, stopUpdateRuntime = null }) {
+  commandRunner = runComfyCommand, createStateStore = createAtomicStateStore, inspectUpdateRuntime = null }) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   const path = join(dir, 'management.json'); let saved;
   const recoveryBaseFor = env => recoveryDir ? join(resolve(recoveryDir), createHash('sha256').update(env.id).digest('hex').slice(0, 20)) : join(env.root, 'awiw-backups');
@@ -135,8 +135,11 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   const runCommand = (job, executable, args, cwd, options) => commandRunner(job, executable, args, cwd, { ...options, append, children, terminate: terminateOwned });
   const operations = createOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, fetchImpl, runCommand, append, persist, recoveryBaseFor, initialChecks: updateChecks });
   const targetInfo = env => operations.inventory(env);
-  const extended = kind => ['core-update', 'nodes-update', 'git-update', 'node-registry-install', 'node-version'].includes(kind);
-  const updatePreview = kind => ['core-update', 'nodes-update', 'git-update', 'node-version'].includes(kind);
+  const extended = kind => ['core-update', 'core-restore', 'nodes-update', 'git-update', 'node-registry-install', 'node-version'].includes(kind);
+  const CORE = new Set(['core-update', 'core-restore']);
+  const coreChanges = id => jobs.filter(job => job.environmentId === id && CORE.has(job.kind) && job.status === 'complete');
+  const lastCoreChange = id => { const job = coreChanges(id).at(-1); return job?.sourceRecovery ? structuredClone(job) : null; };
+  const updatePreview = kind => ['core-update', 'core-restore', 'nodes-update', 'git-update', 'node-version'].includes(kind);
   const runtimeActive = runtime => runtime.owned || ['starting', 'starting-slow', 'running', 'stopping'].includes(runtime.state);
   function operation(env, { ignoreInspection = false, externalListening = false } = {}) {
     const activity = getEnvironmentActivity?.(env.id) || {};
@@ -147,20 +150,15 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     else if (activity.consoleBusy) blocker = { kind: 'console', code: 'console_busy', message: 'A console command is running. Wait for it to finish before reviewing or applying updates.' };
     else if (runtimeActive(runtime)) blocker = { kind: 'runtime', code: 'runtime_running', message: 'ComfyUI is running. You can review updates now; stop ComfyUI in Launcher before applying them.' };
     else if (!getEnvironmentActivity && isEnvironmentBusy(env.id) && !(ignoreInspection && inspections.has(env.id))) blocker = { kind: 'management', code: 'management_busy', message: 'Another environment action is running. Wait for it to finish.' };
-    return { runtime, blocker, canReview: !blocker || blocker.kind === 'runtime', canApply: !blocker, canStopForUpdate: false };
+    return { runtime, blocker, canReview: !blocker || blocker.kind === 'runtime', canApply: !blocker };
   }
-  async function updateStopReadiness(env, runtime) {
-    if (!runtime.owned) return { canStopForUpdate: false, blocker: { kind: 'runtime', code: 'runtime_unowned', message: 'This ComfyUI process was not started by AWIW. Stop it yourself before applying updates.' } };
-    if (runtime.state !== 'running') return { canStopForUpdate: false, blocker: { kind: 'runtime', code: 'runtime_transition', message: 'Wait until ComfyUI finishes starting or stopping before applying updates.' } };
-    if (!inspectUpdateRuntime || !stopUpdateRuntime) return { canStopForUpdate: false };
-    try {
-      const result = await inspectUpdateRuntime(env);
-      return result?.canStopForUpdate === true && typeof result.runId === 'string' && result.runId
-        ? { canStopForUpdate: true, runId: result.runId }
-        : { canStopForUpdate: false, ...(result?.blocker ? { blocker: result.blocker } : {}) };
-    } catch {
-      return { canStopForUpdate: false, blocker: { kind: 'runtime', code: 'update_readiness_unavailable', message: 'ComfyUI work could not be checked safely. Refresh its status before applying updates.' } };
-    }
+  /** Why the ComfyUI that runs cannot be stopped for a change right now, more exactly than "it is running" (null when it can). */
+  async function stopBlocker(env, runtime) {
+    if (!runtime.owned) return { kind: 'runtime', code: 'runtime_unowned', message: 'This ComfyUI process was not started by AWIW. Stop it yourself before applying updates.' };
+    if (runtime.state !== 'running') return { kind: 'runtime', code: 'runtime_transition', message: 'Wait until ComfyUI finishes starting or stopping before applying updates.' };
+    if (!inspectUpdateRuntime) return null;
+    try { return (await inspectUpdateRuntime(env))?.blocker || null; }
+    catch { return { kind: 'runtime', code: 'update_readiness_unavailable', message: 'ComfyUI work could not be checked safely. Refresh its status before applying updates.' }; }
   }
   async function liveOperation(env, options = {}) {
     let state = operation(env, options);
@@ -168,8 +166,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     // a port. Only probe when no known operation already prevents applying.
     if (!state.blocker) state = operation(env, { ...options, externalListening: await listening(env) });
     if (state.blocker?.kind !== 'runtime') return state;
-    const readiness = await updateStopReadiness(env, state.runtime);
-    return { ...state, canStopForUpdate: readiness.canStopForUpdate, ...(readiness.blocker ? { blocker: readiness.blocker } : {}) };
+    return { ...state, blocker: await stopBlocker(env, state.runtime) || state.blocker };
   }
   async function verifyDependencyLocation(env, plan, { python = true } = {}) {
     if (await rootFor(env) !== plan.root || await directoryIdentity(plan.root) !== plan.dependencyRootProof) throw fail(409, 'The dependency installation root changed after review.');
@@ -184,7 +181,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     try { if (validate) await validate(); return await prepareReview(env, body); } finally { inspections.delete(env.id); }
   }
   async function prepareReview(env, body) {
-    const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'nodes-update', 'node-registry-install', 'node-version'];
+    const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'core-restore', 'nodes-update', 'node-registry-install', 'node-version'];
     if (kind === 'install') throw fail(410, 'Use the official installation guide in Launcher, then register the existing installation.');
     if (!allowed.includes(kind)) throw fail(400, 'Unknown management action.');
     const plan = { id: randomUUID(), environmentId: env.id, kind, createdAt: new Date().toISOString(), expiresAt: Date.now() + 10 * 60_000, commands: [], warnings: [], environmentSnapshot: JSON.stringify([env.root, env.python, env.url]) };
@@ -192,6 +189,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       const root = await rootFor(env); plan.root = root; plan.recoveryBase = recoveryBaseFor({ ...env, root });
       if (extended(kind)) {
         const occupied = await listening(env);
+        if (kind === 'core-restore') plan.previous = lastCoreChange(env.id);
         if (occupied && !updatePreview(kind)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
         await operations.review(env, body, plan);
         plan.operation = await liveOperation(env, { ignoreInspection: true, externalListening: occupied }); plan.canApply = plan.operation.canApply; plan.applyBlocker = plan.operation.blocker;
@@ -250,15 +248,13 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     if (['node-enable', 'node-disable', 'node-remove', 'node-restore'].includes(plan.kind)) await reviewComfyNodeMove(plan);
     plans.set(plan.id, plan); return plan;
   }
-  async function apply(env, id, { stopRuntime = false, expectedReviewDigest } = {}) {
-    if (typeof stopRuntime !== 'boolean') throw fail(400, 'Choose whether to stop the managed ComfyUI process using a boolean.');
+  async function apply(env, id, { expectedReviewDigest } = {}) {
     const plan = plans.get(id); if (!plan || plan.environmentId !== env.id || plan.expiresAt < Date.now()) throw fail(409, 'This review expired. Review the action again.');
     if (expectedReviewDigest !== undefined) verifyComfySourceReview(plan, env.id, expectedReviewDigest);
-    if (stopRuntime && !updatePreview(plan.kind)) throw fail(400, 'Managed stop is available only for reviewed source updates.');
     if (JSON.stringify([env.root, env.python, env.url]) !== plan.environmentSnapshot) throw fail(409, 'The environment changed after review. Review again.');
-    const state = operation(env); if (!state.canApply && !(stopRuntime && state.blocker?.kind === 'runtime')) throw blocked(state.blocker);
+    const state = operation(env); if (!state.canApply) throw blocked(state.blocker);
     locks.add(env.id);
-    let job, managedRunId = '';
+    let job;
     const assertReviewedEnvironment = async () => {
       if (plan.expiresAt < Date.now()) throw fail(409, 'This review expired. Review the action again.');
       const current = getEnv(env.id);
@@ -268,15 +264,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       if (plan.targetProof && await fingerprint(plan.target) !== plan.targetProof) throw fail(409, 'The target changed after review. Review again.');
     };
     try {
-    // Reserve this environment before checking native work. Generation admission
-    // observes this lock, including while the owned process is being stopped.
-    if (stopRuntime && state.blocker?.kind === 'runtime') {
-      const readiness = await updateStopReadiness(env, state.runtime);
-      if (!readiness.canStopForUpdate) throw blocked(readiness.blocker || state.blocker);
-      managedRunId = readiness.runId;
-    }
     if (await rootFor(env) !== plan.root) throw fail(409, 'The installation folder changed after review.');
-    if (!managedRunId && await listening(env)) throw blocked({ kind: 'runtime', code: 'runtime_running', message: 'The configured address is in use. Stop ComfyUI before applying this action.' });
+    if (await listening(env)) throw blocked({ kind: 'runtime', code: 'runtime_running', message: 'The configured address is in use. Stop ComfyUI before applying this action.' });
     if (plan.targetProof && await fingerprint(plan.target) !== plan.targetProof) throw fail(409, 'The target changed after review. Review again.');
     if (plan.moveBase) await verifyComfyNodeMove(plan, await rootFor(env));
     if (plan.kind === 'node-dependencies') await verifyDependencyLocation(env, plan);
@@ -284,23 +273,14 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     if (plan.destination && await exists(plan.destination)) throw fail(409, 'The destination now exists. Review again.');
     await assertReviewedEnvironment();
     job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install', 'node-version'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands,
-      ...(managedRunId ? { stage: 'stopping-runtime', canCancel: false, runtimeStop: { runId: managedRunId, status: 'requested', automaticRestart: false } } : {}),
+      ...(CORE.has(plan.kind) ? { versions: { from: plan.targets?.[0]?.installedVersion || null, to: plan.targets?.[0]?.latestVersion || null } } : {}),
       ...(plan.maintenance ? { maintenance: structuredClone(plan.maintenance) } : {}) }; jobs.push(job); await persist();
-    if (!managedRunId) plans.delete(id);
+    plans.delete(id);
     } catch (error) { try { await removeUnstartedJob(job); } finally { locks.delete(env.id); } throw error; }
     let dependenciesMutated = false;
     const task = (async () => {
       try {
         job.status = 'running'; await persist();
-        if (managedRunId) {
-          await stopUpdateRuntime(env, { runId: managedRunId });
-          job.runtimeStop.status = 'stopped'; job.runtimeStop.stoppedAt = new Date().toISOString();
-          if (await listening(env)) throw fail(409, 'The configured address is still in use after stopping the owned ComfyUI process. No update was applied.');
-          if (job.cancelRequested) throw fail(409, 'The update was canceled after stopping ComfyUI. No update was applied.');
-          await assertReviewedEnvironment();
-          job.canCancel = true; delete job.stage; plans.delete(id);
-          append(job, 'Stopped the owned ComfyUI process. It will remain stopped after this update; start it again in Launcher when ready.\n'); await persist();
-        }
         if (extended(plan.kind)) await operations.execute(env, plan, job);
         else if (['node-enable', 'node-disable', 'node-remove', 'node-restore'].includes(plan.kind)) {
           await verifyComfyNodeMove(plan, await rootFor(env));
@@ -342,7 +322,9 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
           const now = await repoInfo(plan.target); if (now.dirty || now.head !== plan.head || now.branch !== plan.branch) throw fail(409, 'The repository changed after review.');
           job.backup = `awiw-backup/${plan.id}`; await git(plan.target, ['branch', job.backup, plan.head]); await git(plan.target, ['merge', '--ff-only', plan.commit]); if (await git(plan.target, ['rev-parse', 'HEAD']) !== plan.commit) throw fail(409, 'Updated revision could not be verified.'); append(job, `Updated ${plan.head}\nto ${plan.commit}\nRecovery branch: ${job.backup}\n`);
         }
-        if (plan.targets || ['git-update', 'node-version', 'node-registry-install'].includes(plan.kind)) await renewCheck(env);
+        // ComfyUI waits to be started again after its own change: the nodes are looked up beside it.
+        if (CORE.has(plan.kind)) trackTask(renewCheck(env), env.id);
+        else if (plan.targets || ['git-update', 'node-version', 'node-registry-install'].includes(plan.kind)) await renewCheck(env);
         job.status = 'complete'; job.finishedAt = new Date().toISOString(); log(env.id, 'management', `${plan.description}: complete.`);
       } catch (error) {
         const terminalStatus = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; append(job, `\nERROR: ${error.message}\n`);
@@ -423,7 +405,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     };
   }
   const recoveryBackups = createComfyRecoveryBackups({ baseFor: recoveryBaseFor,
-    jobsFor: env => jobs.filter(job => job.environmentId === env.id), isBusy: id => locks.has(id), saveJobs: () => persist() });
+    jobsFor: env => jobs.filter(job => job.environmentId === env.id), coreFor: env => lastCoreChange(env.id)?.backup || '', isBusy: id => locks.has(id), saveJobs: () => persist() });
   const maintenance = createComfyMaintenanceOperations({ plans, jobs, review, apply, check: checkUpdates, cancel: cancelJob, inventory: targetInfo, liveOperation });
   const diagnosticOperations = createComfyDiagnosticOperations({
     jobs, getEnv, environmentOperation, run: diagnosticRunner, cancel: cancelJob,
@@ -443,7 +425,21 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       const state = await liveOperation(env);
       return { operation: state, runtime: state.runtime, jobs: environmentJobs(env, options) };
     }),
-    getRelease: environmentOperation(env => operations.release(env)),
+    getRelease: environmentOperation((env, body) => operations.release(env, { fresh: body.fresh === true })),
+    /** The core's versions put in here, newest first, and the one that can be put back (null without one). */
+    getCoreHistory: environmentOperation(async env => {
+      const changes = coreChanges(env.id), last = lastCoreChange(env.id), at = last && await git(last.sourceRecovery[0].path, ['rev-parse', 'HEAD']).catch(() => '');
+      const versionOf = job => job.versions?.to || /stable v?(\d+\.\d+\.\d+)/.exec(job.name || '')?.[1] || null;
+      const there = last && at === last.sourceRecovery[0].targetHead && (!last.environmentBackup || await exists(last.environmentBackup));
+      // Packs changed since then: their Python parts are not in the kept environment.
+      const since = there ? jobs.slice(jobs.findIndex(job => job.id === last.id) + 1).filter(job => job.environmentId === env.id && job.status === 'complete' && (job.environmentBackup || job.kind === 'node-dependencies')) : [];
+      const took = changes.filter(job => job.kind === 'core-update' && job.finishedAt).slice(-5).map(job => Date.parse(job.finishedAt) - Date.parse(job.startedAt)).sort((a, b) => a - b);
+      return {
+        past: changes.map(job => ({ version: versionOf(job), at: job.finishedAt || null })).filter(row => row.version).reverse().slice(0, 8),
+        previous: there ? { version: last.versions?.from || versionOf(changes.at(-2) || {}) || last.sourceRecovery[0].originalHead.slice(0, 8), backupId: last.backup ? basename(last.backup) : null, since: [...new Set(since.flatMap(job => job.nodeNames?.length ? job.nodeNames : [job.name]))] } : null,
+        typicalMs: took.length ? took[Math.floor(took.length / 2)] : null,
+      };
+    }),
     checkUpdates: environmentOperation(checkUpdates),
     reviewAction: environmentOperation(review),
     reviewSourceAction: environmentOperation(async (env, body) => {
@@ -457,7 +453,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       if (plan?.environmentSnapshot !== JSON.stringify([env.root, env.python, env.url])) throw fail(409, 'The environment changed after review. Review again.');
       return comfySourceReviewSummary(plan, env.id);
     }),
-    applyAction: environmentOperation((env, body) => apply(env, body.planId, { stopRuntime: body.stopRuntime, expectedReviewDigest: body.expectedReviewDigest })),
+    applyAction: environmentOperation((env, body) => apply(env, body.planId, { expectedReviewDigest: body.expectedReviewDigest })),
     runDiagnostic: environmentOperation(diagnostic),
     cancelJob: environmentOperation(cancelJob),
     getPackVersions: environmentOperation((env, body) => operations.versions(env, body.name)),

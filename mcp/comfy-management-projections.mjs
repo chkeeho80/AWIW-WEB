@@ -18,7 +18,7 @@ const gitRevision = value => value === null || typeof value === 'string' && valu
 const digest = value => typeof value === 'string' && value.length === 64 && /^[a-f0-9]{64}$/.test(value);
 const statuses = ['queued', 'running', 'complete', 'failed', 'canceled', 'interrupted', 'stopped'];
 const kinds = ['launch', 'install', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install',
-  'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'nodes-update', 'node-version', 'node-registry-install', 'diagnostic', 'console'];
+  'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'core-restore', 'nodes-update', 'node-version', 'node-registry-install', 'diagnostic', 'console'];
 const fields = (value, keys) => Object.fromEntries(keys.map(key => [key, value[key]]));
 const booleans = (value, keys) => keys.every(key => typeof value?.[key] === 'boolean');
 
@@ -104,7 +104,7 @@ function job(value, environmentId) {
     || !statuses.includes(value.status) || !date(value.startedAt) || !date(value.finishedAt)
     || !booleans(value, ['canCancel', 'cancelRequested', 'hasError'])
     || value.recovery !== null && !recovery.includes(value.recovery)
-    || stage !== null && !['backing-up-environment', 'installing-package', 'restoring'].includes(stage)
+    || stage !== null && !['backing-up-environment', 'installing-package', 'restoring', 'restoring-version'].includes(stage)
       && !(typeof stage === 'string' && stage.length <= 80 && !controls.test(stage) && /^updating-[0-9]+-of-[0-9]+$/.test(stage))) invalid();
   return fields(value, ['id', 'environmentId', 'kind', 'status', 'startedAt', 'finishedAt',
     'canCancel', 'cancelRequested', 'hasError', 'recovery', 'stage']);

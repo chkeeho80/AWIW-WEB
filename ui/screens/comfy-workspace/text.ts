@@ -78,8 +78,8 @@ registerMessages('comfyLora',{
 });
 // comfy-workflow-templates.js
 registerMessages('comfyTemplates',{
-  en:{prepareModels:'Prepare required models',openUpdates:'Open ComfyUI updates',unsupported_runtime:'This model needs a newer ComfyUI runtime. Update ComfyUI and restart it before creating this workflow.'},
-  ko:{prepareModels:'필요한 모델 준비',openUpdates:'ComfyUI 업데이트 열기',unsupported_runtime:'이 모델은 더 새로운 ComfyUI가 필요해요. ComfyUI를 업데이트하고 다시 실행한 뒤 워크플로를 만드세요.'},
+  en:{prepareModels:'Prepare required models',openUpdate:'Update ComfyUI in Launcher',unsupported_runtime:'This model needs a newer ComfyUI runtime. Update ComfyUI and restart it before creating this workflow.'},
+  ko:{prepareModels:'필요한 모델 준비',openUpdate:'실행 환경에서 ComfyUI 올리기',unsupported_runtime:'이 모델은 더 새로운 ComfyUI가 필요해요. ComfyUI를 업데이트하고 다시 실행한 뒤 워크플로를 만드세요.'},
 });
 registerMessages('comfyTemplates',{
   en:{connectionChecking:'Checking ComfyUI connection…',connectionOffline:'ComfyUI is not running or cannot be reached.',connectionMissing:'Register a ComfyUI installation first.',connectionUnsupported:'This connection cannot host the ComfyUI workspace.',connectionWaiting:'Waiting for the ComfyUI workspace to be ready.',connectionHelp:'Open Launcher to check the selected installation and start ComfyUI, then return here.',connectionMetadataHelp:'Your image metadata and selected settings are kept while you open Launcher. Start ComfyUI there, then continue this workflow.',connectionRetry:'Check connection again'},

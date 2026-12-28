@@ -125,7 +125,7 @@ function subline(power: Power, input: LauncherInput): Phrase[] {
 function versions(environment: EnvironmentRow, pid: number | null | undefined) {
   const info = environment.system?.system ?? {};
   let port = ''; try { port = new URL(environment.url ?? '').port; } catch { /* no address */ }
-  return { comfy: info.comfyui_version || '', python: (info.python_version || '').split(/\s+/)[0], torch: info.pytorch_version || '', pid: pid ?? null, port };
+  return { python: (info.python_version || '').split(/\s+/)[0], torch: info.pytorch_version || '', pid: pid ?? null, port };
 }
 
 /** The start-up output of the run on show, in stretches, filtered as the person asked. */

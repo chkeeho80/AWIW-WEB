@@ -6,7 +6,8 @@ import { LitElement, html, nothing, svg, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { getLocale } from '../../../shared/i18n.js';
-import { checkUpdates, managementOf, nodeChanges, purgeNode, searchRegistry } from '../../data/comfy-management.ts';
+import { checkUpdates, nodeChanges, purgeNode, searchRegistry } from '../../data/comfy-management.ts';
+import { isCoreCare } from '../../data/comfy-core.ts';
 import { changeNodes, closeCare, lookAtWorkflow, nodeBoardOf, nodeCareOf, packVersions, searchCause, stopSearch } from '../../data/comfy-node-board.ts';
 import type { BoardPack, NodeBoard, NodeCare, NodeVersions, RegistryNode, SourceReceipt, WorkflowLook } from '../../data/comfy-types.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
@@ -34,13 +35,14 @@ const NARROWEST = .8, CHECK_AFTER = 12 * 3_600_000, TOP = 26;
 
 export class ComfyNodes extends LitElement {
   static properties = {
-    context: { attribute: false }, board: { state: true }, care: { state: true }, failure: { state: true }, sending: { state: true }, size: { state: true }, talk: { state: true }, hover: { state: true },
+    context: { attribute: false }, board: { state: true }, care: { state: true }, coreMoving: { state: true }, failure: { state: true }, sending: { state: true }, size: { state: true }, talk: { state: true }, hover: { state: true },
     opened: { state: true }, from: { state: true }, versions: { state: true }, twin: { state: true }, pointing: { state: true }, query: { state: true }, found: { state: true }, dropped: { state: true },
     sure: { state: true }, removedOpen: { state: true }, checking: { state: true }, source: { state: true }, packOpen: { state: true },
   };
   declare context: NodesContext;
   declare board: Reading<NodeBoard>;
   declare care: NodeCare | null;
+  declare coreMoving: boolean;
   declare failure: string;
   /** The change just pressed, until the server has taken it. */
   declare sending: string[] | null;
@@ -78,13 +80,13 @@ export class ComfyNodes extends LitElement {
 
   constructor() {
     super();
-    this.board = { data: null, error: null }; this.care = null; this.failure = ''; this.sending = null; this.size = { w: 0, h: 0, k: 1 }; this.talk = 80; this.hover = ''; this.opened = ''; this.from = null; this.versions = null; this.twin = null;
+    this.board = { data: null, error: null }; this.care = null; this.coreMoving = false; this.failure = ''; this.sending = null; this.size = { w: 0, h: 0, k: 1 }; this.talk = 80; this.hover = ''; this.opened = ''; this.from = null; this.versions = null; this.twin = null;
     this.pointing = false; this.query = ''; this.found = null; this.dropped = null; this.sure = ''; this.removedOpen = false; this.checking = false; this.source = null; this.packOpen = false;
   }
   private get where() { return this.context.environment()?.id ?? ''; }
   private get data() { return this.board.data; }
   private get running() { return Boolean(this.care && !this.care.finishedAt); }
-  private get held() { return this.running || Boolean(this.sending); }
+  private get held() { return this.running || this.coreMoving || Boolean(this.sending); }
   private color(name: string) { this.look ??= getComputedStyle(this); return this.look.getPropertyValue(name).trim(); }
 
   connectedCallback() {
@@ -94,8 +96,12 @@ export class ComfyNodes extends LitElement {
     this.stops = [
       nodeBoardOf(id).subscribe(value => { this.board = value; if (value.data) void this.askVersions(value.data); }),
       nodeCareOf(id).subscribe(({ data }) => {
-        const before = this.care; this.care = data?.care ?? null;
-        if (before && !before.finishedAt && this.care?.finishedAt) { nodeBoardOf(id).nudge(); managementOf(id).nudge(); if (this.dropped) void this.lookAgain(); }
+        // A change of ComfyUI itself is told by Launcher; here it only holds the buttons until it ends.
+        const next = data?.care ?? null, core = isCoreCare(next) && !next.finishedAt;
+        if (this.coreMoving && !core) nodeBoardOf(id).nudge();
+        this.coreMoving = core;
+        const before = this.care; this.care = isCoreCare(next) ? null : next;
+        if (before && !before.finishedAt && this.care?.finishedAt) { nodeBoardOf(id).nudge(); if (this.dropped) void this.lookAgain(); }
       }),
     ];
     nodeBoardOf(id).refresh();
@@ -406,7 +412,7 @@ export class ComfyNodes extends LitElement {
     this.pen.font = `600 14.5px ${this.color('font-family') || 'sans-serif'}`;
     this.layout = placeBoard(data, { width: w, room, now, measure: text => this.pen.measureText(text).width, search: this.running && this.care?.action === 'search' });
     this.drawn = dropped?.drawing ?? (zero ? CORE : null); this.lacks = new Set(dropped?.look?.missing);
-    const lines = sentences(data, this.care, { now, korean: getLocale() === 'ko', feature: this.feature, counted: count => say('counted', { count }) });
+    const lines = sentences(data, this.care, { now, core: this.coreMoving, korean: getLocale() === 'ko', feature: this.feature, counted: count => say('counted', { count }) });
     const pack = data.packs.find(item => item.id === this.opened), twin = this.twin === null ? undefined : data.overlaps[this.twin % Math.max(1, data.overlaps.length)], away = Boolean(pack && !this.from || twin);
     const long = !this.drawn && this.layout.height > room + 1 ? 'long' : '';
     return stage(html`<canvas class=${long} aria-hidden="true" style=${`top:${this.top}px;height:${h - this.top}px`}></canvas>

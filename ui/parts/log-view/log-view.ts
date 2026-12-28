@@ -10,6 +10,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { Phrase } from '../../text/phrase.ts';
 import { base, emit, motionReduced } from '../base.ts';
 import { controls } from '../controls.ts';
+import { thread } from './thread.ts';
 import type { MenuOption } from '../word-menu/word-menu.ts';
 import '../word-menu/word-menu.ts';
 import type { LogFilter, LogLine, Segment } from './lines.ts';
@@ -72,57 +73,24 @@ export class LogView extends LitElement {
 
   // Columns of every row: seconds (right-aligned) · the dot on the thread · title · marks · count.
   // The row height comes from the screen (--log-row), which knows how much room the page has.
-  static styles = [base, controls, css`
+  static styles = [base, controls, thread, css`
     :host { display: flex; flex-direction: column; min-height: 0; --row: var(--log-row, 40px); }
-    .scroll {
-      flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
-      mask-image: linear-gradient(var(--color-ink) 0, var(--color-ink) calc(100% - 36px), transparent);
-      transition: opacity var(--duration-slow);
-    }
-    .scroll { --focus-gap: -2px; }
     :host([dim]) .scroll { opacity: .4; }
-    .inner { position: relative; display: grid; grid-template-columns: 56px 40px max-content minmax(0, 1fr) auto; align-content: start; padding: 6px 0 56px; }
-    .thread { position: absolute; left: 75px; top: calc(6px + var(--row) / 2); width: 1px; height: var(--thread, 0px); background: linear-gradient(var(--color-line-strong), var(--color-line)); }
     .thread::after { content: ''; position: absolute; left: -2px; top: 0; width: 5px; height: 38px; border-radius: var(--radius-4); opacity: 0; background: linear-gradient(transparent, var(--color-accent)); }
     :host([running]) .thread::after { animation: run 7s linear infinite; }
-    section, .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-    .row { align-items: center; height: var(--row); width: 100%; text-align: start; white-space: nowrap; }
-    .offset { font: var(--font-size-12) var(--font-family-mono); color: var(--color-ink-faint); text-align: right; }
-    .dot { position: relative; justify-self: start; margin-left: 15px; width: 9px; height: 9px; border-radius: 50%; background: var(--color-accent); transition: background var(--duration-slow), outline-color var(--duration-slow); }
-    section[data-state=live] .dot { outline: 5px solid color-mix(in srgb, var(--color-accent) 18%, transparent); animation: beat 1s ease-in-out infinite; }
     section[data-state=bad] .dot { background: var(--color-danger); }
     :host([dim]) .dot { background: var(--color-raised-3); outline: 0; animation: none; }
-    .title { padding-right: 28px; font-size: var(--font-size-16); font-weight: var(--weight-medium); color: var(--color-ink); transition: color var(--duration-fast); }
     section[data-state=bad] .title { color: var(--color-danger); }
     .row:hover .title { color: var(--color-accent); }
     .count { padding: 0 8px 0 16px; font-size: var(--font-size-12); color: var(--color-ink-faint); opacity: 0; transition: opacity var(--duration-fast); }
     .row:is(:hover, [aria-expanded=true]) .count { opacity: 1; }
-    /* Newest marks at the right; when they do not fit, the oldest go off the left edge. Marks stand on 74% of the row. */
-    .marks { display: flex; flex-direction: row-reverse; justify-content: safe flex-end; align-items: flex-end; gap: 2px; align-self: start;
-      height: calc(var(--row) * .74); overflow: hidden; min-width: 0; }
-    .marks i { flex: none; width: 4px; height: calc(5px + var(--long) * (var(--row) * .5 - 5px)); background: var(--color-ink-subtle); }
-    .marks i.warning { background: var(--color-progress); }
-    .marks i.error { background: var(--color-danger); }
-    .marks i.success { background: var(--color-accent); }
-    .marks i.system { background: var(--color-ink-muted); }
-    .lines { grid-column: 3 / -1; min-width: 0; padding: 0 12px 8px 0; }
-    .line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--font-size-12) var(--font-family-mono); line-height: 21px; color: var(--color-ink-muted); user-select: text; }
     .line.pinned { margin-bottom: 3px; }
-    .line.in { animation: arrive .35s ease-out; }
-    .line.warning { color: var(--color-progress); }
-    .line.error { color: var(--color-danger); }
-    .line.success { color: var(--color-accent); }
-    .line.system { color: var(--color-ink); }
     .line a { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; margin-left: var(--spacing-8); }
     .c-red { color: var(--color-danger); } .c-green { color: var(--color-accent); } .c-yellow { color: var(--color-progress); }
     .c-blue, .c-magenta, .c-cyan { color: var(--color-info); } .c-muted { color: var(--color-ink-faint); } .bold { font-weight: var(--weight-bold); }
     .all { position: absolute; left: 96px; bottom: 24px; font-size: var(--font-size-13); }
     .empty { grid-column: 3 / -1; margin: 8px 0 0; font-size: var(--font-size-14); color: var(--color-ink-muted); }
 
-    .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 26px; min-height: 40px; padding: 4px 0 0 96px; font-size: var(--font-size-13); color: var(--color-ink-muted); }
-    .tools > span { display: flex; align-items: center; gap: 22px; }
-    .tools .word { font-weight: var(--weight-regular); color: var(--color-ink-muted); }
-    .tools .word[aria-pressed=true] { color: var(--color-ink); font-weight: var(--weight-medium); }
     .find {
       width: 170px; height: 32px; padding: 0 var(--spacing-12); border: 0; border-radius: var(--radius-8); outline: 0;
       background: var(--color-line); color: var(--color-ink); font: var(--font-size-13) var(--font-family-mono);
@@ -138,9 +106,7 @@ export class LogView extends LitElement {
       .find { width: 112px; }
       .find:is(:focus, :not(:placeholder-shown)) { width: 150px; }
     }
-    @keyframes beat { 50% { outline-width: 9px; outline-color: transparent; } }
     @keyframes run { 0% { top: 0; opacity: 0; } 6% { opacity: .9; } 38% { opacity: .9; } 46%, 100% { top: calc(100% - 38px); opacity: 0; } }
-    @keyframes arrive { from { opacity: 0; filter: blur(3px); } }
   `];
 
   render() {

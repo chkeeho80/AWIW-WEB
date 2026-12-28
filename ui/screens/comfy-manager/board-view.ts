@@ -84,7 +84,8 @@ const WEEK = 7 * DAY;
 export function flowName(board: NodeBoard | null, id: string | null | undefined, feature: (id: string) => string) { return id?.startsWith('awiw:') ? feature(id.slice(5)) : board?.flows.find(item => item.id === id)?.name ?? ''; }
 
 /** At most two lines: what is wrong first, then what is new and what is there twice. */
-export function sentences(board: NodeBoard, care: NodeCare | null, { now, counted, feature, korean }: { now: number; counted: Counted; feature(id: string): string; korean: boolean }): Say[][] {
+export function sentences(board: NodeBoard, care: NodeCare | null, { now, core = false, counted, feature, korean }: { now: number; core?: boolean; counted: Counted; feature(id: string): string; korean: boolean }): Say[][] {
+  if (core) return [[{ tone: '', key: 'coreMoving', act: { key: 'goLauncher', does: 'launcher' } }]];
   const flow = (id: string | null | undefined) => flowName(board, id, feature);
   if (care && !care.finishedAt && care.action === 'search') {
     return [[{ tone: 'bad', key: care.flow ? 'huntFlow' : 'huntStart', values: { flow: flow(care.flow), eul: jo(`‘${flow(care.flow)}’`, '을', '를') } }], [{ tone: '', key: care.stopping ? 'huntEnding' : (care.round ?? 0) < 2 ? 'huntFirst' : 'huntLeft', values: { count: care.left?.length ?? 0 }, ...(care.stopping ? {} : { act: { key: 'huntStop', does: 'stop' } }) }]];

@@ -201,21 +201,6 @@ export type HubReviewFile = {
 export type HubReview = { reviewId: string; environmentId: string; bundleId: string; expiresAt: string; downloadSize?: number; files: HubReviewFile[]; warnings?: string[] };
 /** GET/POST /api/voice/setup. */
 export type VoiceSetup = { setup?: { id?: string; kind?: string; status?: string; message?: string; error?: string; errorCode?: string; settings?: { modelId?: string } } };
-/** What the server allows now (comfy-management.mjs liveOperation): a blocker stops applying, sometimes reviewing. */
-export type ManagementOperation = {
-  runtime?: { state?: string; owned?: boolean; pid?: number } | null;
-  blocker?: { kind?: string; code?: string; message?: string } | null;
-  canReview?: boolean; canApply?: boolean; canStopForUpdate?: boolean;
-};
-/** One installed custom node package (comfy-management.mjs inventory). */
-export type ManagementNode = {
-  id: string; name: string; path: string; disabled?: boolean; linked?: boolean; conflict?: boolean; git?: boolean;
-  head?: string; branch?: string; remote?: string; version?: string | null; registryId?: string | null; sourceKind?: string;
-  dirty?: boolean; trackedDirty?: boolean; changes?: string[]; trackedChanges?: string[]; untrackedChanges?: string[]; changesTruncated?: boolean;
-  dependencies?: string[]; includedNodes?: (string | RegistryIncluded)[]; nodeTypes?: (string | RegistryIncluded)[];
-  capabilities?: { canEnable?: boolean; canDisable?: boolean; canRemove?: boolean; canUpdate?: boolean };
-};
-type RegistryIncluded = { display_name?: string; name?: string; comfy_node_name?: string; id?: string };
 /** GET …/node-board (comfy-node-board.mjs): every pack with its nodes, the workflows that use them, and what needs a hand. */
 export type BoardNode = { type: string; title: string; in: string[]; out: string[]; old?: boolean; screen?: boolean; flows: string[] };
 type NodeVersion = { version?: string; revision?: string; at: string | null };
@@ -237,30 +222,19 @@ export type NodeBoard = {
 /** One press carried through (comfy-node-care.mjs): what is being done now, or how it ended. */
 export type NodeCare = { id: string; action: string; step: string; stage?: string; at?: number; names?: string[]; ids?: string[]; flow?: string | null; left?: string[]; round?: number;
   stopping?: boolean; startedAt: string; finishedAt: string | null; results: { name: string; id: string; ok: boolean; error?: string }[]; error: string; started?: boolean };
+/** A change of ComfyUI itself (comfy-core-care.mjs): the steps it entered, with the length of each line written during one. */
+export type CoreStep = 'fetch' | 'stop' | 'keep' | 'parts' | 'swap' | 'restore' | 'start' | 'packs';
+export type CoreCare = { id: string; action: 'core'; way: 'update' | 'back'; from: string | null; to: string | null; step: CoreStep | 'checking' | 'waiting' | 'done';
+  steps: { key: CoreStep; at: number; lines: number[] }[]; line: string; cancelable: boolean; canceled: boolean; outputJobId: string | null;
+  lacking: { key: string; name: string; flows: string[] }[]; packs?: string[]; outcome: 'done' | 'failed' | 'canceled' | null; reason?: string; failedAt?: CoreStep;
+  started?: boolean; startError?: string; startedAt: string; finishedAt: string | null; error: string };
+/** GET …/core. `past`: the versions changed to, newest first; `previous`: the one kept, and the packs changed since. */
+export type CoreVersion = { installed: string | null; latest: string | null; available: boolean; url: string | null; unread: string; past: { version: string; at: string | null }[];
+  typicalSeconds: number | null; previous: { version: string; since: string[]; bytes: number | null } | null; copies: { id: string; bytes: number | null }[]; packs: string[];
+  care: CoreCare | NodeCare | null; making?: boolean };
 export type NodeVersions = { via: string; current: string; items: { version: string | null; revision?: string; at: string | null; notes: string }[] };
 /** What a dropped workflow lacks, and the packs that bring it in. */
 export type WorkflowLook = { missing: string[]; packs: { nodeId?: string; repository?: string; name: string; types: string[] }[]; unknown: string[]; off: string[] };
-/** A management job (install, switch, update …) as the jobs list reports it. */
-export type ManagementJob = {
-  id: string; kind?: string; name: string; status: string; target?: string; backup?: string | null; purgedAt?: string | null;
-  startedAt?: string; createdAt?: string; stage?: string; canCancel?: boolean; output?: string; error?: string; errorCode?: string;
-  recovery?: string; nodeNames?: string[];
-  dependencyCheck?: { status?: string; phase?: string; error?: string } & Record<string, unknown>;
-};
-export type ManagementReply = {
-  root?: string; customNodesPath?: string; nodes?: ManagementNode[]; truncated?: boolean;
-  operation?: ManagementOperation; jobs?: ManagementJob[];
-} & Record<string, unknown>;
-export type ManagementJobs = { jobs?: ManagementJob[]; operation?: ManagementOperation };
-/** POST …/review: the reviewed plan, applied by its id within 10 minutes (comfy-management.mjs prepareReview). */
-export type ManagementPlan = {
-  id: string; kind?: string; name?: string; nodeName?: string; description?: string; target?: string; destination?: string; root?: string;
-  version?: string; archiveSha256?: string; archiveBytes?: number; warnings?: string[]; commands?: string[][];
-  dependencies?: string[]; dependencyFiles?: { path: string; text: string }[]; runInstallScript?: boolean;
-  targets?: { name: string; changed?: string[]; runInstallScript?: boolean; dependencyFiles?: { path: string; text: string }[];
-    installedVersion?: string | null; latestVersion?: string | null; installedRevision?: string | null; latestRevision?: string | null }[];
-  operation?: ManagementOperation;
-};
 /** GET …/nodes/:id/changes: a read-only receipt of a node's local source changes. */
 export type SourceReceipt = {
   nodeId: string; name?: string; readOnly: boolean; sourceKind?: string; branch?: string; head?: string;
@@ -270,5 +244,3 @@ export type SourceReceipt = {
 /** Comfy Registry: a search hit, a package with its versions, one version in detail (comfy-manager-operations.mjs registry). */
 export type RegistryNode = { id: string; name?: string; description?: string; repository?: string; publisher?: string | { id?: string; name?: string }; downloads?: number;
   latest_version?: { version?: string; createdAt?: string } | null };
-/** GET …/recovery-backups. */
-export type RecoveryBackups = { measuring?: boolean; removing?: boolean } & Record<string, unknown>;

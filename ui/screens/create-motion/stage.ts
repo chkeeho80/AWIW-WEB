@@ -27,7 +27,7 @@ export function notice(s:MotionSession){
   return html`<div class="notice" role="status" ?data-error=${!!v.error}><span title=${rows.map(row=>row.label+' '+gb(row.bytes||0)).join(' · ')||say}>${say}</span>
     ${!wrong?nothing:rows.length?html`<button data-act="hub" @click=${()=>p.hub(rows.map(r=>r.component).filter(Boolean))}>${tr('nGet',{size:gb(rows.reduce((sum,row)=>sum+(row.bytes||0),0))})}</button>`:
       c.relay?link(c.relay.repository,tr('nRelayOpen')):
-      c.missingNodes?.length?html`<button data-act="updates" @click=${()=>s.ctx.navigate?.('comfy','updates')}>${tr('nUpdate')}</button>`:nothing}
+      c.missingNodes?.length?html`<button data-act="nodes" @click=${()=>s.ctx.navigate?.('comfy','custom-nodes')}>${tr('nUpdate')}</button>`:nothing}
     ${wrong||!c&&!off?html`<button data-act="recheck" @click=${()=>p.recheck().catch(s.fail)}>${tr('nCheck')}</button>`:nothing}</div>`;
 }
 /** One thing it is doing now, how long it still takes, and how far along it is. */

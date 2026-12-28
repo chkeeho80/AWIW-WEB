@@ -2,7 +2,7 @@
 // moving wire (model · LoRA · size · prompt · sampler · save), and the one pressed unfolds upward where it stands. The
 // AWIW extension lists its recipes (discover); Create sends the choices once (apply) and checks the answer. A draft
 // from a picture's record (From a picture, Assets › "Workflow from record") fills the form with its values and notices.
-// Missing models, an old ComfyUI or a stopped one send the person to Model hub, Updates or Launcher with everything kept
+// Missing models, an old ComfyUI or a stopped one send the person to Model hub or Launcher with everything kept
 // ("Continue workflow creation" there brings them back). Rebuilt from src/comfy-workflow-templates.js (2026-12-20,
 // round 6); the channel awiw-comfy-workflow is the contract with resources/awiw-comfy-nodes/web/WorkflowTemplates.
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
@@ -328,8 +328,8 @@ export class ComfyTemplates extends LitElement {
       this.stage = 'ready'; emit(this, 'templates-toast', { text: tt('created', { name: String(result.workflowName) }) }); emit(this, 'templates-close', { created: true });
     } catch (error) { if (own === this.generation && (error as Error).name !== 'AbortError') await this.reportFailure(error as BridgeError, own, true); }
   }
-  /** Model hub, Updates or Launcher, with everything kept: the workspace records "Continue workflow creation". */
-  private prepare(destination: 'models' | 'updates' | 'launcher') {
+  /** Model hub or Launcher, with everything kept: the workspace records "Continue workflow creation". */
+  private prepare(destination: 'models' | 'update' | 'launcher') {
     if (this.busy) return;
     this.generation++; this.bridge.cancel();
     const recipeId = this.form.recipeId;
@@ -415,7 +415,7 @@ export class ComfyTemplates extends LitElement {
     const recipe = rules.recipe, form = this.form, catalog = this.catalog!;
     const chosen = recipe?.available && (!recipe.modelSelection || rules.modelNames.includes(form.modelName));
     const parts = recipe ? html`<div class="summary"><span class="state">${tt(!recipe.available ? 'missing' : recipe.modelSelection ? (chosen ? 'modelSelected' : 'catalogChooseModel') : 'ready')}</span></div>
-      ${recipe.available ? nothing : html`<p class="error">${tt(recipe.reasonCode || 'missingHelp')}</p><div class="recovery">${recipe.reasonCode === 'unsupported_runtime' ? html`<button type="button" class="round" ?disabled=${busy} @click=${() => this.prepare('updates')}>${tt('openUpdates')}</button>`
+      ${recipe.available ? nothing : html`<p class="error">${tt(recipe.reasonCode || 'missingHelp')}</p><div class="recovery">${recipe.reasonCode === 'unsupported_runtime' ? html`<button type="button" class="round" ?disabled=${busy} @click=${() => this.prepare('update')}>${tt('openUpdate')}</button>`
         : ['missing_files', 'catalog_unavailable'].includes(recipe.reasonCode ?? '') ? html`<button type="button" class="round" ?disabled=${busy} @click=${() => this.prepare('models')}>${tt('prepareModels')}</button>` : nothing}</div>`}
       ${recipe.modelSelection ? html`<div class="models">
           <div class="field"><span>${tt('model')}</span>${this.choices(rules.modelNames.map(name => [name, name]), form.modelName, value => this.set('modelName', value), busy)}

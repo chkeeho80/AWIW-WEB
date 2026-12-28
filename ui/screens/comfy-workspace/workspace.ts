@@ -157,12 +157,12 @@ export class ComfyWorkspace extends LitElement {
     if (ready === 'ready' && !await this.nodesReady()) return;
     if (this.isConnected) this.showTemplates(freshForm());
   }
-  /** Model hub, Updates or Launcher with the window's choices kept: those pages show "Continue workflow creation". */
-  private prepare(detail: { destination: 'models' | 'updates' | 'launcher'; bundleId: string; recipeId: string }) {
+  /** Model hub or Launcher with the window's choices kept: those pages show "Continue workflow creation". */
+  private prepare(detail: { destination: 'models' | 'update' | 'launcher'; bundleId: string; recipeId: string }) {
     const form = this.form!;
     workflowResume.set({ name: form.draft?.source?.file || form.draft?.name || '', ...(detail.destination === 'launcher' ? {} : { destination: detail.destination }), environmentId: this.environmentId, form });
     this.open = ''; this.form = null;
-    this.context.navigate('comfy', detail.destination === 'models' ? modelHubTarget({ environmentId: this.environmentId, bundleId: detail.bundleId, returnTo: 'comfy/workspace' }) : detail.destination);
+    this.context.navigate('comfy', detail.destination === 'models' ? modelHubTarget({ environmentId: this.environmentId, bundleId: detail.bundleId, returnTo: 'comfy/workspace' }) : 'launcher');
   }
   /** From a picture: its workflow opens in a new tab, else its record becomes a draft, else a notice (old picturePicker,
    *  src/comfy-workspace.js:38-44): the window stays open when the picture cannot be read (false) or has nothing (null,
@@ -300,7 +300,7 @@ export class ComfyWorkspace extends LitElement {
     if (this.open === 'guide') return nodeGuideWindow(close);
     if (this.open === 'templates' && this.form) return html`<awiw-comfy-templates environment-id=${this.environmentId} .frame=${this.readyFrame} .form=${this.form} .host=${this.templatesHost}
       @templates-close=${() => { this.open = ''; this.form = null; }} @templates-toast=${(event: CustomEvent<{ text: string }>) => this.context.toast(event.detail.text)}
-      @templates-prepare=${(event: CustomEvent<{ destination: 'models' | 'updates' | 'launcher'; bundleId: string; recipeId: string }>) => this.prepare(event.detail)}></awiw-comfy-templates>`;
+      @templates-prepare=${(event: CustomEvent<{ destination: 'models' | 'update' | 'launcher'; bundleId: string; recipeId: string }>) => this.prepare(event.detail)}></awiw-comfy-templates>`;
     return nothing;
   }
 

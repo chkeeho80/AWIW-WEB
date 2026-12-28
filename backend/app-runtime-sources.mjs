@@ -4,7 +4,7 @@ const liveStates = new Set(['starting', 'starting-slow', 'running', 'stopping'])
 const titles = {
   execution: ['ComfyUI generation', 'ComfyUI 생성'], 'model-download': ['Model download', '모델 다운로드'],
   download: ['Civitai download', 'Civitai 다운로드'], sync: ['Model metadata sync', '모델 메타데이터 동기화'],
-  'core-update': ['ComfyUI update', 'ComfyUI 업데이트'], 'nodes-update': ['Custom node update', '커스텀 노드 업데이트'],
+  'core-update': ['ComfyUI update', 'ComfyUI 업데이트'], 'core-restore': ['Going back to the earlier ComfyUI', 'ComfyUI 이전 버전으로 되돌리기'], 'nodes-update': ['Custom node update', '커스텀 노드 업데이트'],
   'asset-move': ['Asset file move', '자산 파일 이동'], 'asset-deletion': ['Asset file deletion', '자산 파일 삭제'],
   'model-operation': ['Model file operation', '모델 파일 변경'],
   ai: ['Prompt generation', '프롬프트 생성'],

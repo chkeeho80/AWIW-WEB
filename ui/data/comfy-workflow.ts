@@ -17,10 +17,10 @@ export const readImage = (id: string): Promise<Record<string, unknown>> =>
 
 /**
  * A new workflow the person left to prepare something (models in the model hub, an update, or ComfyUI in Launcher):
- * its picture's name, where they went ('models' | 'updates'; none = Launcher), the environment it belongs to and the
+ * its picture's name, where they went ('models', or 'update' for a newer ComfyUI in Launcher; none = to start it there), the environment it belongs to and the
  * window's choices, kept whole (the window's own form; this module does not read it).
- * The workspace sets it, Launcher · Model hub · Updates show the strip, the workspace opens the window again from it.
+ * The workspace sets it, Launcher · Model hub show the strip, the workspace opens the window again from it.
  * Memory only, as the old workspace kept it (src/comfy.js metadataResume); null = nothing waits.
  */
-export type WorkflowResume = { name: string; destination?: 'models' | 'updates'; environmentId: string | null; form: unknown };
+export type WorkflowResume = { name: string; destination?: 'models' | 'update'; environmentId: string | null; form: unknown };
 export const workflowResume = createLive<WorkflowResume | null>({ initial: null, read: async current => current, delay: () => null });

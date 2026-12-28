@@ -1,11 +1,9 @@
-// The environment name on the top line of both management screens: with one environment it is the name only (a
-// disabled button), with several it opens the list and choosing one asks the shell to show that environment (the
-// screen is then mounted again for it). One picker for Custom nodes and Updates, as the old screens shared
-// environmentPicker() (src/comfy-manager.js:278, used at src/comfy-manager-layout.js:33 and :77).
+// The environment name on the custom nodes screen's top line: with one environment it is the name only (a disabled
+// button), with several it opens the list and choosing one asks the shell to show that environment (the screen is then
+// mounted again for it).
 import { LitElement, css, html, nothing } from 'lit';
 import type { EnvironmentRow } from '../../data/comfy-types.ts';
 import { base } from '../../parts/base.ts';
-import { managerStyles } from './styles.ts';
 
 export class ComfyEnvPicker extends LitElement {
   static properties = { items: { attribute: false }, current: { attribute: false }, open: { state: true } };
@@ -17,7 +15,8 @@ export class ComfyEnvPicker extends LitElement {
 
   constructor() { super(); this.items = []; this.current = null; this.open = false; }
 
-  static styles = [base, managerStyles, css`
+  static styles = [base, css`
+    :where(button.bare) { all: unset; box-sizing: border-box; cursor: pointer; }
     :host { display: inline-block; position: relative; flex: none; font-size: var(--font-size-13); color: inherit; white-space: nowrap; }
     .name { font-size: var(--font-size-13); color: inherit; }
     .name:disabled { opacity: 1; }
