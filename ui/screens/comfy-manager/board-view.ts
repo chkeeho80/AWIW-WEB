@@ -120,8 +120,8 @@ export const cameIn = (packs: readonly BoardPack[], ids: readonly string[]) => p
 
 /* ---------- what a pack does, in words ---------- */
 const KOREAN = /[가-힣]/;
-/** The maker's own text as one paragraph (some write "\n" into it). */
-export const plainText = (text = '') => text.replace(/\\[nrt]|\s+/g, ' ').trim();
+/** The maker's own text as one paragraph (some write "\n" into it); a line of its own without an end gets one. */
+export const plainText = (text = '') => text.replace(/([\p{L}\d)])\s*(?:\\n|\r?\n\s*\n)\s*(?=\p{L})/gu, '$1. ').replace(/\\[nrt]|\s+/g, ' ').trim();
 export const needsKorean = (text: string) => Boolean(text) && !KOREAN.test(text);
 /** Cut at a sentence, or else at a word, when it is too long to be read at a glance. */
 export function shortened(text: string, most = 300) {
