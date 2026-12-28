@@ -421,9 +421,8 @@ export class ComfyNodes extends LitElement {
   }
   private sourceWindow(source: Source, data: NodeBoard) {
     const pack = data.packs.find(item => item.id === source.nodeId), close = () => { this.source = null; };
-    return html`<awiw-comfy-source .nodeId=${source.nodeId} name=${pack?.name ?? source.nodeId} .receipt=${source.receipt} ?loading=${source.loading} error=${source.error} ?present=${Boolean(pack)} .canRemove=${Boolean(pack?.can?.canRemove)} .operation=${{}}
-      @source-close=${close} @source-refresh=${() => this.openSource(source.nodeId)} @source-recovery=${() => { close(); if (pack) void this.change('remove', [{ id: pack.id }], [pack.id]); }}
-      @source-update=${() => { close(); if (pack) this.do.act('update', pack); }} @review-go=${(event: CustomEvent<{ where: string }>) => { close(); this.context.navigate('comfy', event.detail.where); }}></awiw-comfy-source>`;
+    return html`<awiw-comfy-source .nodeId=${source.nodeId} name=${pack?.name ?? source.nodeId} .receipt=${source.receipt} ?loading=${source.loading} error=${source.error}
+      @source-close=${close} @source-refresh=${() => this.openSource(source.nodeId)}></awiw-comfy-source>`;
   }
 }
 const svgRect = ([x, y, w, h]: readonly [number, number, number, number, string], color?: string) => svg`<rect x=${x} y=${y} width=${w} height=${h} rx="16" style=${color ? `fill:var(${color})` : ''}></rect>`;

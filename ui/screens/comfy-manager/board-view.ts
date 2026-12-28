@@ -46,7 +46,7 @@ export function placeBoard(board: NodeBoard, { width, room, now, measure, search
   const span = width - LEFT - EDGE - (shown.length ? wide + (many ? 90 : 130) : 0), w = Math.min(many ? 400 : 390, (span - (cols - 1) * gap) / cols), least = many ? 0 : main.length < 3 ? 9 : 5;
   const heights = Array<number>(cols).fill(0), wires: Wire[] = [];
   const packs = main.map((pack, index): PlacedPack => {
-    const list = nodesInOrder(pack.nodes), used = list.filter(node => node.flows.length).length, rows = list.slice(0, Math.max(used, Math.min(least, list.length))), rest = least || !rows.length ? pack.nodes.length - rows.length : 0;
+    const list = nodesInOrder(pack.nodes), used = list.filter(node => node.flows.length).length, shown = Math.max(used, Math.min(least, list.length)), rows = list.slice(0, least && list.length - shown === 1 ? list.length : shown), rest = least || !rows.length ? pack.nodes.length - rows.length : 0;
     const foot = Boolean(need.get(pack)), h = HEAD + rows.length * ROW + (rest ? 30 : 4) + (foot ? 54 : 6), column = many ? heights.indexOf(Math.min(...heights)) : index % cols;
     const place = { key: 'p:' + pack.key, pack, need: need.get(pack)!, x: LEFT + column * (w + gap), y: heights[column], w, h, rows, rest, foot };
     heights[column] += h + gap;

@@ -1,14 +1,11 @@
 // The window that shows what was edited in a node's source: revision and branch, the tracked and untracked files, what
-// blocks an automatic update, and the patch coloured line by line; Save patch (only a complete one), Review move to
-// recovery and Update. Read-only: it reads one receipt and changes nothing. Moved from src/comfy-manager.js
-// sourceReview() (2026-12-20).
+// blocks an automatic update, and the patch coloured line by line, which can be saved when it is complete. It only reads.
 import { LitElement, css, html, nothing } from 'lit';
-import type { ManagementOperation, SourceReceipt } from '../../data/comfy-types.ts';
+import type { SourceReceipt } from '../../data/comfy-types.ts';
 import { base, emit } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import '../../parts/dialog/dialog.ts';
-import { canApply, canReview, diffLineKind, patchFileName, patchSavable } from './view.ts';
-import { readiness } from './review.ts';
+import { diffLineKind, patchFileName, patchSavable } from './view.ts';
 import { tr } from './text.ts';
 
 const BLOCKER_WORDS: Record<string, string> = { local_changes: 'sourceLocalChangesBlocker', detached_head: 'sourceDetachedBlocker' };
@@ -16,27 +13,20 @@ const BLOCKER_WORDS: Record<string, string> = { local_changes: 'sourceLocalChang
 export class ComfySource extends LitElement {
   static properties = {
     nodeId: { attribute: false }, name: {}, receipt: { attribute: false }, loading: { type: Boolean }, error: {},
-    present: { type: Boolean }, canRemove: { type: Boolean }, operation: { attribute: false },
   };
   declare nodeId: string;
   declare name: string;
   declare receipt: SourceReceipt | null;
   declare loading: boolean;
   declare error: string;
-  /** The node is still in the environment. */
-  declare present: boolean;
-  declare canRemove: boolean;
-  declare operation: ManagementOperation;
 
   constructor() {
-    super(); this.nodeId = ''; this.name = ''; this.receipt = null; this.loading = false; this.error = ''; this.present = true; this.canRemove = false; this.operation = {};
+    super(); this.nodeId = ''; this.name = ''; this.receipt = null; this.loading = false; this.error = '';
   }
 
   static styles = [base, controls, css`
     :where(button.bare) { all: unset; box-sizing: border-box; cursor: pointer; }
     :where(button.bare:disabled) { opacity: .35; cursor: default; }
-    .go::after { content: ' →'; }
-    .link { color: var(--color-node-git); }
     .body { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 40px; height: min(520px, calc(100dvh - 300px)); }
     @media (max-width: 1400px) { .body { grid-template-columns: minmax(0, 230px) minmax(0, 1fr); gap: 26px; } }
     aside { min-height: 0; overflow-y: auto; scrollbar-width: none; }
@@ -60,13 +50,7 @@ export class ComfySource extends LitElement {
     [data-diff=removed] { color: var(--color-danger); }
     .note, .muted { margin: 8px 0 0; font-size: var(--font-size-13); color: var(--color-ink-subtle); }
     .error { color: var(--color-attention); }
-    footer { display: flex; align-items: center; gap: 28px; margin-top: 18px; }
-    @media (max-width: 1400px) { footer { flex-wrap: wrap; gap: 12px 24px; } }
-    .next { flex: 1; min-width: 0; font-size: var(--font-size-13); line-height: 1.6; color: var(--color-ink-muted); }
-    .next p { margin: 0; }
-    .notice { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--color-attention); }
-    .ready { margin: 0; color: var(--color-success); }
-    .actions { display: flex; align-items: center; gap: 24px; }
+    footer { margin-top: 18px; }
   `];
 
   private save() {
@@ -77,14 +61,6 @@ export class ComfySource extends LitElement {
     link.download = patchFileName(receipt.name || this.name || receipt.nodeId);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-
-  private recoveryNotice() {
-    if (!this.canRemove) return html`<p>${tr('sourceRecoveryUnavailable')}</p>`;
-    if (canApply(this.operation)) return nothing;
-    if (this.operation.blocker?.kind === 'runtime') return html`<div class="notice"><span>${tr('sourceStopFirst')}</span>
-      <button type="button" class="bare link go" @click=${() => emit(this, 'review-go', { where: 'launcher' })}>${tr('goLauncher')}</button></div>`;
-    return readiness(this.operation, null, 'custom-nodes', false, where => emit(this, 'review-go', { where }));
   }
 
   private files(label: string, files: readonly string[], git: boolean) {
@@ -109,18 +85,13 @@ export class ComfySource extends LitElement {
   }
 
   render() {
-    const data = this.receipt, op = this.operation, available = Boolean(data && this.present);
+    const data = this.receipt;
     return html`<awiw-dialog open size="wide" heading=${`${tr('sourceReviewTitle')} · ${data?.name || this.name || this.nodeId}`} close-label=${tr('close')}
         @awiw-close=${(event: Event) => { event.stopPropagation(); emit(this, 'source-close', {}); }}>
       ${this.loading ? html`<p class="muted" role="status">${tr('sourceLoading')}</p>`
         : this.error ? html`<p class="error" role="alert">${this.error}</p><button type="button" class="word" @click=${() => emit(this, 'source-refresh', {})}>${tr('refresh')}</button>`
         : data ? this.body(data) : nothing}
-      <footer><div class="next"><p>${tr('sourceRecoveryHelp')}</p>${this.recoveryNotice()}</div>
-        <div class="actions">
-          <button type="button" class="word" ?disabled=${!available || !data || !patchSavable(data)} @click=${() => this.save()}>${tr('sourceDownloadPatch')}</button>
-          <button type="button" class="word" ?disabled=${!available || !(this.canRemove && canReview(op) && canApply(op))} @click=${() => emit(this, 'source-recovery', {})}>${tr('sourceRecoveryReview')}</button>
-          <button type="button" class="primary" ?disabled=${!available || !data?.canUpdate || !canReview(op)} @click=${() => emit(this, 'source-update', {})}>${tr('update')}</button>
-        </div></footer>
+      <footer><button type="button" class="word" ?disabled=${!data || !patchSavable(data)} @click=${() => this.save()}>${tr('sourceDownloadPatch')}</button></footer>
     </awiw-dialog>`;
   }
 }

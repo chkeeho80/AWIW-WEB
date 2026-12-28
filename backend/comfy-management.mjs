@@ -42,8 +42,10 @@ export function comfyNodeInstallName({ name, repository, source } = {}) {
   token(value); if (/\.disabled$/i.test(value)) throw fail(400, 'Choose a package folder name without the disabled suffix.'); return value;
 }
 const exists = path => lstat(path).then(() => true).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
+// Windows keeps no executable bit, so a folder that came another way than a clone must not look edited because of it.
+const FILE_MODE = process.platform === 'win32' ? ['-c', 'core.fileMode=false'] : [];
 const git = async (cwd, args, timeout = 30_000) => {
-  try { const result = await exec('git', ['-c', 'core.hooksPath=' + join(cwd, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.file.allow=never', ...args], { cwd, windowsHide: true, timeout, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }); return args.includes('-z') ? result.stdout : result.stdout.trim(); }
+  try { const result = await exec('git', ['-c', 'core.hooksPath=' + join(cwd, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.file.allow=never', ...FILE_MODE, ...args], { cwd, windowsHide: true, timeout, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }); return args.includes('-z') ? result.stdout : result.stdout.trim(); }
   catch (error) { throw Object.assign(fail(409, comfyGitDiagnosticDetail(error.stderr || error.message)), {
     code: 'comfy_git_command_failed', gitErrorCode: typeof error.code === 'string' ? error.code : '',
     gitExitCode: Number.isInteger(error.code) ? error.code : null, gitStderr: comfyGitDiagnosticDetail(error.stderr) }); }

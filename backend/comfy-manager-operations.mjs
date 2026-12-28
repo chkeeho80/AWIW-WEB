@@ -517,5 +517,15 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     if (typeof type !== 'string' || !type || type.length > 200) return null;
     try { const node = await json(`https://api.comfy.org/comfy-nodes/${encodeURIComponent(type)}/node`); return ID.test(node?.id || '') ? { id: node.id, name: node.name || node.id } : null; } catch { return null; }
   }
-  return { inventory, check, release, registry, ownerOf, versions, installedSource, review, execute, async search(query) { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.'); return json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: '1', limit: '100', search: query.trim(), include_banned: 'false' })); } };
+  /** What the Registry finds, the most downloaded first. It answers in pages ordered by name, so the pages are read before they are put in order. */
+  async function search(query) {
+    if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.');
+    const page = number => json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: String(number), limit: '100', search: query.trim(), include_banned: 'false' }));
+    const first = await page(1); if (!Array.isArray(first?.nodes)) return first;
+    const more = Math.min(Number(first.totalPages) || 1, 15) - 1;
+    const rest = await Promise.all(Array.from({ length: Math.max(0, more) }, (_, at) => page(at + 2).catch(() => null)));
+    const found = new Map([first, ...rest].flatMap(reply => reply?.nodes || []).map(node => [node.id, node]));
+    return { ...first, nodes: [...found.values()].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 100) };
+  }
+  return { inventory, check, release, registry, ownerOf, versions, installedSource, review, execute, search };
 }

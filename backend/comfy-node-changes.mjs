@@ -31,7 +31,8 @@ async function safeGit(root) {
   Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: empty, GIT_ATTR_NOSYSTEM: '1',
     GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' });
   const settings = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'core.attributesFile=' + empty,
-    '-c', 'core.hooksPath=' + join(root, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.allow=never', '-c', 'protocol.file.allow=never'];
+    '-c', 'core.hooksPath=' + join(root, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.allow=never', '-c', 'protocol.file.allow=never',
+    ...process.platform === 'win32' ? ['-c', 'core.fileMode=false'] : []];
   // Preserve only validated, non-executable EOL scalars from effective user
   // config. Dropping autocrlf would turn an ordinary Windows patch into a
   // whole-file diff. No other global/system configuration reaches source reads.
