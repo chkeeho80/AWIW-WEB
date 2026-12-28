@@ -122,8 +122,6 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   async function apply(id, body) {
     if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100) throw fail(400, 'Provide 1 to 100 canvas steps.');
     const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
-    // (Asked for by itself after the screen measured its cards: there is nothing to lay out here, so nothing is a change.)
-    if (body.ops.every(op => op?.op === 'arrange')) return { refs: {}, added: [], ...outlineOf(owned(id)) };
     const board = owned(id), had = new Set(Object.keys(board.files || {})), brought = new Map(); let done;
     const known = await readSteps(board, body.ops, { step, choices: kind => { if (typeof modelChoices !== 'function') throw fail(409, 'Models cannot be chosen here.'); return modelChoices(board.environmentId, kind); },
       fps: async key => { const card = board.nodes.find(row => row.id === key), item = card && canvasMedia(board, card); return chosenTake(board, key)?.fps || item && item.kind !== 'image' && (await factsOf(board, item))?.fps || 24; } });

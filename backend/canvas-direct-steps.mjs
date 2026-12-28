@@ -5,6 +5,7 @@ import { chosenTake, cleanUse } from './canvas-direct.mjs';
 import { CARE, changeRole, cleanView, DIRECT_ROLES, inputKey, kindOf, LEAST_VIEW, rolesFor, wireRole } from '../shared/canvas-direct.js';
 import { CAPTIONS } from '../shared/canvas-direct-join.js';
 import { KEYS, METERS, SONG_MODELS, SPEECH, SUNG } from '../shared/canvas-direct-sound.js';
+import { placeCards, untouched } from './canvas-placing.mjs';
 import { choiceSettings, CLOSER_WORDS, DIRECT_KINDS, LONG, MOST_LORAS, shapeOf, SHAPES, sizeFor, startingCard } from '../shared/canvas-direct-start.js';
 import { findChoice } from '../shared/model-choice.js';
 
@@ -22,19 +23,6 @@ const VALUES = {
   person: { prompt: words(4000) },
   join: { captions: one(CAPTIONS), titled: yes, levels: (value, idOf) => plain(value) ? Object.fromEntries(Object.entries(value).filter(([, level]) => Number.isFinite(level)).map(([id, level]) => [id === 'own' ? id : idOf(id), Math.min(100, Math.max(0, Math.round(level)))])) : undefined },
 };
-/** How tall a card stands: as what it shows, or as what it is to be (the screen's own shapes, ui/screens/director/direct.ts). */
-function heightOf(board, card, tall = shapeAt(board, card)) { return Math.round(card.w * tall) + 26; }
-function shapeAt(board, card, depth = 0) {
-  const kind = kindOf(card), size = card.size || chosenTake(board, card.id)?.size || board.results?.[card.id]?.size || board.files?.[card.fileId]?.size; if (size) return size[1] / size[0];
-  if (kind === 'song') return .74; if (card.kind === 'audio') return .46; if (kind === 'person') return 1.5;
-  const { settings = {} } = card, into = board.wires.filter(wire => wire.to === card.id && ['base', 'start', 'from', 'clip'].includes(wire.role)), first = !settings.resize && depth < 8 && board.nodes.find(row => row.id === (into.find(wire => wire.role !== 'ref') || into[0])?.from);
-  return first ? shapeAt(board, first, depth + 1) : (settings.height || 9) / (settings.width || 16);
-}
-/** The first free place at or under this one. */
-function clearSpot(board, x, y, w, h, gap = 44) {
-  for (let tries = 0; tries < 400; tries += 1) { const hit = board.nodes.find(card => x < card.x + card.w + gap && x + w + gap > card.x && y < card.y + heightOf(board, card) + gap && y + h + gap > card.y); if (!hit) break; y = hit.y + heightOf(board, hit) + gap; }
-  return [Math.round(x), Math.round(y)];
-}
 const FAMILIES = { image: 'image', person: 'image', video: 'video', song: 'music', sound: 'music' };
 
 /** Puts values on a card; returns the names of those it did not take. */
@@ -83,7 +71,7 @@ export async function readSteps(board, ops, { choices, fps, step }) {
 
 /** Takes the steps on the board. `on` is the canvas: what a card shows, where there is room, what is being made. */
 export function putSteps(next, ops, known, { step, newId, at = null, choose, making, asset, person }) {
-  const refs = {}, added = [], ignored = [], spot = at ? { ...at } : null; let row = spot;
+  const refs = {}, added = [], ignored = [], near = new Map();
   const idOf = key => typeof key === 'string' ? refs[key] || key : '', of = (index, key) => { const card = next.nodes.find(node => node.id === idOf(key)); if (!card) throw step(index, `there is no card "${key}".`); return card; };
   const holds = card => Boolean(card.fileId || card.assetId || card.characterId), told = (card, keys) => { if (keys.length) ignored.push({ id: card.id, title: card.title || kindOf(card), keys, why: 'not something this card takes' }); };
   const frames = (key, use) => { const fps = known.fps.get(key) || 24; return cleanUse(Array.isArray(use) ? use.map(value => Math.round(value * fps)) : null); };
@@ -104,17 +92,16 @@ export function putSteps(next, ops, known, { step, newId, at = null, choose, mak
     if (op.seam !== undefined) { if (['j', 'l'].includes(op.seam)) line.seam = op.seam; else delete line.seam; } if (op.mute !== undefined) { if (op.mute === true) line.mute = true; else delete line.mute; }
     if (op.place !== undefined) { if (op.place === null) delete line.put; else { const cut = plain(op.place) && next.wires.find(one => one.to === to.id && one.role === 'clip' && one.from === idOf(op.place.cut)); if (!cut) throw step(index, '"place" names a cut of the same film ("cut"), with "after" and "seconds".'); line.put = { id: cut.from, off: Math.max(0, Number(op.place.after) || 0), len: Math.max(.5, Number(op.place.seconds) || 5), from: Math.max(0, Number(op.place.from) || 0) }; } }
   }
+  /** The new cards are put in their places once all is wired: a card stands by what it is made from. */
+  const unplaced = [], place = () => { const ids = unplaced.splice(0).filter(id => next.nodes.some(card => card.id === id)); if (ids.length) placeCards(next, ids, { at, near }); };
   function add(index, op) {
     const { kind, mode } = DIRECT_KINDS[op.kind] || {}; if (!kind) throw step(index, `choose ${Object.keys(DIRECT_KINDS).join(', ')}.`);
     const card = { id: newId(), kind, title: String(op.title || '').slice(0, 120), x: 0, y: 0, w: WIDTH[kind] }, values = plain(op.values) ? op.values : {};
     if (op.characterId) { const who = op.kind === 'person' && person(op); if (!who) throw step(index, 'this character was not found or has no approved pictures.'); Object.assign(card, { characterId: op.characterId, pictures: who.pictures }); card.title ||= who.name; }
     else if (op.assetId || op.fileId) { const held = !['person', 'join'].includes(op.kind) && asset(index, op); if (!held) throw step(index, 'this item cannot be put on such a card.'); Object.assign(card, held, mode ? { mode } : {}); }
     else Object.assign(card, startingCard(op.kind)), told(card, [...setValues(card, values, known.models.get(index), idOf, Boolean(op.from?.length)), ...setCare(card, op)]);
-    const from = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(item => typeof item === 'string' ? { card: item } : item), sources = from.map(item => of(index, item?.card)), beside = sources.length ? sources : op.near ? [of(index, op.near)] : null;
-    const start = sources.find((item, at) => ['base', 'start', 'from', 'clip'].includes(from[at].as)) || (['image', 'join'].includes(op.kind) ? sources[0] : null), high = heightOf(next, card, start && !card.size && !card.settings?.resize ? shapeAt(next, start) : undefined);
-    if (beside) [card.x, card.y] = clearSpot(next, Math.max(...beside.map(item => item.x + item.w)) + 120, Math.min(...beside.map(item => item.y)), card.w, high);
-    else { row ||= { x: next.nodes.length ? Math.min(...next.nodes.map(item => item.x)) : 0, y: next.nodes.length ? Math.max(...next.nodes.map(item => item.y + heightOf(next, item))) + 90 : 0 }; [card.x, card.y] = clearSpot(next, row.x, row.y, card.w, high); row.y = card.y + high + 44; }
-    next.nodes.push(card); added.push(card.id); if (op.ref) refs[op.ref] = card.id;
+    const from = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(item => typeof item === 'string' ? { card: item } : item), sources = from.map(item => of(index, item?.card)); if (!sources.length && op.near) near.set(card.id, of(index, op.near).id);
+    next.nodes.push(card); added.push(card.id); unplaced.push(card.id); if (op.ref) refs[op.ref] = card.id;
     for (const [at, item] of from.entries()) wire(index, sources[at], card, { ...item, from: item.card });
     // (A shape asked for by name holds against the picture it is made from.)
     if (values.shape && next.wires.some(one => one.to === card.id) && ['image', 'video'].includes(op.kind)) card.settings.resize = true;
@@ -134,10 +121,11 @@ export function putSteps(next, ops, known, { step, newId, at = null, choose, mak
     remove: (index, op) => { const card = of(index, op.id); if (making(card.id)) throw step(index, 'this card is being made; stop it first.'); next.nodes = next.nodes.filter(one => one !== card); next.wires = next.wires.filter(one => one.from !== card.id && one.to !== card.id); for (const group of next.groups || []) group.nodeIds = group.nodeIds.filter(id => id !== card.id); },
     take: (index, op) => { const card = of(index, op.id); try { choose(next, { nodeId: card.id, takeId: op.take }); } catch (error) { throw step(index, error.message); } },
     group: (index, op) => { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => of(index, key).id); if (!nodeIds.length) throw step(index, 'a group holds at least one card.'); next.groups = [...(next.groups || []).filter(one => one.name !== op.name || !op.name), { id: newId(), name: String(op.name || '').slice(0, 120), nodeIds }]; },
-    arrange: () => {}, // (Cards placed by hand stay where they are.)
+    /** Puts cards in order anew: those named, or all that still stand where they were put. (What a hand has moved stays.) */
+    arrange: (index, op) => { place(); const ids = Array.isArray(op.ids) ? op.ids.map(key => of(index, key).id) : next.nodes.filter(untouched).map(card => card.id), cards = next.nodes.filter(card => ids.includes(card.id)); if (cards.length) placeCards(next, ids, { at: { x: Math.min(...cards.map(card => card.x)), y: Math.min(...cards.map(card => card.y)) } }); },
   };
   for (const [index, op] of ops.entries()) { if (!Object.hasOwn(STEPS, op?.op || '')) throw step(index, `use ${Object.keys(STEPS).join(', ')}.`); STEPS[op.op](index, op); }
-  return { refs, added, ignored };
+  place(); return { refs, added, ignored };
 }
 
 /** The canvas in words: what each card is, holds and shows, and what goes into it and as what. */
@@ -173,5 +161,5 @@ export const DIRECT_STEPS = [
   '{"op":"add","kind":"person","ref":"name","characterId":"one of the characters listed"}   {"op":"add","kind":"image","ref":"name","assetId":"a library item"}   (kind as the item is: image, video, song, voice or sound; such a card takes nothing in)',
   '{"op":"set","id":"card id or ref","title":"…","values":{…},"tick":["…"],"untick":["…"],"own":["…"],"use":[1.5,4]}   (only what changes; "use": the stretch of a made video or sound used by what it goes into, in seconds, null for all of it)',
   '{"op":"wire","from":"id or ref","to":"id or ref","as":"…","view":{"at":4.5,"box":[0.15,0.1,0.5,0.5]},"use":[0,3],"seam":"j","mute":true,"place":{…}}   (also changes a wire that is there)   {"op":"unwire","from":"…","to":"…"}',
-  '{"op":"order","id":"film card","cuts":["card id","card id"]}   {"op":"take","id":"card id","take":"take id"}   {"op":"remove","id":"card id"}   {"op":"group","name":"…","ids":["…"]}   {"op":"arrange"}',
+  '{"op":"order","id":"film card","cuts":["card id","card id"]}   {"op":"take","id":"card id","take":"take id"}   {"op":"remove","id":"card id"}   {"op":"group","name":"…","ids":["…"]}   {"op":"arrange"}   (puts the cards you put down in order anew, what belongs together side by side; those the person moved stay, unless "ids" names them; you place nothing yourself)',
 ];

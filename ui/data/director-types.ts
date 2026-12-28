@@ -7,6 +7,8 @@ export type Card = {
   text?: string; intent?: string; about?: string; wear?: string;
   fileId?: string; assetId?: string; characterId?: string; pictures?: { assetId: string; view: string }[];
   settings?: Settings; care?: string[]; ownCare?: string[]; lock?: boolean; use?: Use;
+  /** Where a step put it (an AI's): standing elsewhere, it was moved by hand. */
+  placed?: [number, number];
 };
 /** What a card keeps: the values it is made with (as Create has them), what is ticked to be minded, and a held seed. */
 export type Settings = {

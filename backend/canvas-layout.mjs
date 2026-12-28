@@ -27,6 +27,8 @@ export function cleanCanvasLayout(body, files = {}) {
     if (!plain(row) || !ID.test(row.id || '') || seen.has(row.id) || !KINDS.has(row.kind)) continue; seen.add(row.id);
     const node = { id: row.id, kind: row.kind, title: words(row.title, 120), x: Math.round(within(row.x, -1e6, 1e6, 0)), y: Math.round(within(row.y, -1e6, 1e6, 0)), w: Math.round(within(row.w, 180, 1600, WIDTHS[row.kind] || 360)) };
     if (Array.isArray(row.size) && row.size.length === 2 && row.size.every(part => Number.isInteger(part) && part > 0 && part < 20000)) node.size = [row.size[0], row.size[1]];
+    // (Where a step put it: a card that stands elsewhere was moved by hand.)
+    if (Array.isArray(row.placed) && row.placed.length === 2 && row.placed.every(Number.isInteger)) node.placed = [row.placed[0], row.placed[1]];
     if (row.kind === 'text') node.text = cardText(row, 'text', LIMITS.text);
     else if (row.kind === 'character') { const about = words(row.about, 2000).trim(); if (about) node.about = about;
       node.pictures = (Array.isArray(row.pictures) ? row.pictures : []).filter(item => plain(item) && ID.test(item.assetId || '')).slice(0, 16).map(item => ({ assetId: item.assetId, view: words(item.view, 40) }));
