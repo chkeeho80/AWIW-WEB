@@ -35,11 +35,11 @@ export function plannedSize(desk: Desk, card: Card): Size | null {
   if (kind === 'join') { const first = materials(desk.board!, card).find(row => row.role === 'clip')?.card; return first ? sizeSeen(desk, first) || plannedSize(desk, first) : null; }
   if (!settings) return null;
   if (card.kind === 'video') {
-    const rows = materials(desk.board!, card), first = !settings.resize && (rows.find(row => ['start', 'from'].includes(row.role)) || VIDEO_MAKERS[makerOf(desk, card) as 'scail-2']?.follow && rows.find(row => row.card.kind !== 'video')), seen = first && sizeSeen(desk, first.card);
+    const rows = materials(desk.board!, card), first = !settings.resize && (rows.find(row => ['start', 'from'].includes(row.role)) || VIDEO_MAKERS[makerOf(desk, card) as 'scail-2']?.follow && rows.find(row => row.card.kind !== 'video')), seen = first && (sizeSeen(desk, first.card) || plannedSize(desk, first.card));
     return videoSize(seen || [settings.width || 16, settings.height || 9], Math.max(settings.width || 1344, settings.height || 0)) as Size;
   }
-  const from = takesSize(desk, card) && (settings.resize || !fromPictures(desk.board!, card)) ? null : desk.media(materials(desk.board!, card).sort((a, b) => Number(b.role === 'base') - Number(a.role === 'base'))[0]?.card || card);
-  return from?.size || (settings.width && settings.height ? [settings.width, settings.height] : null);
+  const base = materials(desk.board!, card).sort((a, b) => Number(b.role === 'base') - Number(a.role === 'base'))[0], from = takesSize(desk, card) && (settings.resize || !fromPictures(desk.board!, card)) ? null : desk.media(base?.card || card), part = base?.wire.view?.box;
+  return from?.size ? part ? [from.size[0] * part[2], from.size[1] * part[3]] : from.size : settings.width && settings.height ? [settings.width, settings.height] : null;
 }
 const sizeSeen = (desk: Desk, card: Card) => { const shown = desk.media(card); return shown && (shown.size || card.size); };
 /** Whether a size can be asked for at all. */

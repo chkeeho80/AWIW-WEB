@@ -137,7 +137,7 @@ export class OpenCard extends DeskPart {
     const room = H - (takes ? 15.5 : 7) * u - under, sideW = Math.min(31 * u, W * .32), gap = 3.6 * u, w = Math.min(44 * u, room / r, Math.max(22 * u, W - least - gap - sideW - 12 * u)), h = w * r, all = w + gap + sideW;
     const x = Math.max(least, Math.min((W - all) / 2 + 2 * u, W - all - 12 * u)), y = Math.max(4 * u, (H - (takes ? 9 * u : 0) - under - h) / 2), big: Box = { x, y, w, h };
     const each = Math.min(13 * u, (H - 12 * u) / Math.max(1, rows.length + floats.length) - 1.6 * u), total = (rows.length + floats.length) * (each + 1.6 * u) - 1.6 * u, top = (H - total) / 2 - (takes ? 3 * u : 0);
-    const mats = rows.map((row, at) => { const shape = this.desk.shape(row.card), mw = Math.min(each / shape, 11 * u), mh = mw * shape; return { row, box: { x: Math.max(edge, x - 11.5 * u - mw), y: top + at * (each + 1.6 * u) + (each - mh) / 2, w: mw, h: mh }, into: y + h * (at + .5) / rows.length }; });
+    const mats = rows.map((row, at) => { const part = row.wire.view?.box, shape = this.desk.shape(row.card) * (part ? part[3] / part[2] : 1), mw = Math.min(each / shape, 11 * u), mh = mw * shape; return { row, box: { x: Math.max(edge, x - 11.5 * u - mw), y: top + at * (each + 1.6 * u) + (each - mh) / 2, w: mw, h: mh }, into: y + h * (at + .5) / rows.length }; });
     // (An earlier picture is a little smaller than what is really wired in, and stands at the edge.)
     const pics = floats.map(({ ratio }, at): Box => { const small = each * .84, pw = Math.min(small * ratio, 11 * u), ph = pw / ratio; return { x: SIDE * u, y: top + (rows.length + at) * (each + 1.6 * u) + (each - ph) / 2, w: pw, h: ph }; });
     // (A line of time under a narrow frame still has room to be read along.)
@@ -197,8 +197,8 @@ export class OpenCard extends DeskPart {
     this.#painting.stop(); await desk.makeByHand(card, { mend: { text, fileId } });
   }
   /** The video stands at the moment it ends, and a frame lies over it: what the next one begins on. */
-  #frame = () => { const line = this.renderRoot.querySelector('awiw-canvas-time-line')!; this.over = null; line.toFrame(line.last); this.#framing.start(); void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.framing')?.focus()); };
-  #goOn = () => { const { frame, last } = this.renderRoot.querySelector('awiw-canvas-time-line')!, { box } = this.#framing; this.#framing.stop(); this.desk.go(Promise.resolve(this.desk.goOn(this.#card, { ...(frame === last ? {} : { at: frame }), ...(box ? { box } : {}) }))); };
+  #frame = () => { const line = this.renderRoot.querySelector('awiw-canvas-time-line')!; this.over = null; line.toFrame(line.last); this.#framing.start(line.media instanceof HTMLVideoElement && line.media.videoWidth / line.media.videoHeight || 1); void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.framing')?.focus()); };
+  #goOn = () => { const { frame, last } = this.renderRoot.querySelector('awiw-canvas-time-line')!, { box, shape } = this.#framing; this.#framing.stop(); this.desk.go(Promise.resolve(this.desk.goOn(this.#card, { ...(frame === last ? {} : { at: frame }), ...(box ? { box } : {}) }, shape))); };
   #seen = (event: Event) => {
     if (this.unfolding) void this.renderRoot.querySelector<CanvasWeave>('.big awiw-canvas-weave')?.unfold(event.target as HTMLImageElement | HTMLVideoElement).then(() => { this.unfolding = false; if (this.media instanceof HTMLVideoElement) this.#play(); });
   };
@@ -235,7 +235,7 @@ export class OpenCard extends DeskPart {
   #acts() {
     const { desk } = this, card = this.#card;
     if (this.#painting.on) { const editor = editorOf(card.settings)?.paint ? modelIn(desk, card, card.settings, true).name : modelIn(desk, card, {}, true).name; return html`<div class="acts on"><p class="tells">${say('mendKeeps')}</p><input class="fix" placeholder=${say('mendWords')} aria-label=${say('mendWords')} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter') desk.go(this.#mend(event.target as HTMLInputElement)); }}><button type="button" title=${say('mendWith', { name: editor })} @click=${() => desk.go(this.#mend(this.renderRoot.querySelector<HTMLInputElement>('.fix')!))}>${say('mendGo')}</button><button type="button" aria-pressed=${this.#painting.erases} @click=${() => this.#painting.swap()}>${say('mendErase')}</button><button type="button" @click=${() => this.#painting.stop()}>${say('mendStop')}</button></div>`; }
-    if (this.#framing.on) return html`<div class="acts on"><p class="tells"><span>${say(this.#framing.box ? 'frameCloser' : 'frameHow')}</span></p><button type="button" @click=${this.#goOn}>${say('frameGo')}</button><button type="button" @click=${() => this.#framing.stop()}>${say('mendStop')}</button></div>`;
+    if (this.#framing.on) return html`<div class="acts on"><p class="tells"><span>${say(!this.#framing.box ? 'frameHow' : this.#framing.same ? 'frameCloser' : 'frameShape')}</span></p><button type="button" @click=${this.#goOn}>${say('frameGo')}</button><button type="button" @click=${() => this.#framing.stop()}>${say('mendStop')}</button></div>`;
     if (kindOf(card) === 'video') return html`<div class="acts">${shownTake(desk.board!, card.id) ? html`<button type="button" @click=${this.#little}>${say('do.again')}</button>` : ''}<button type="button" title=${say('do.fromHint')} @click=${this.#frame}>${say('do.from')}</button></div>`;
     if (kindOf(card) !== 'image') return '';
     return html`<div class="acts"><button type="button" @click=${this.#little}>${say('do.again')}</button><button type="button" @click=${() => this.#make({ enlarge: true })}>${say('do.enlarge')}</button><button type="button" @click=${() => this.#painting.start()}>${say('do.mend')}</button></div>`;

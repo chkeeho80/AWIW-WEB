@@ -98,6 +98,11 @@ export const openStyles = css`
   .held .looks { transition: none; }
   .held .looks.part { cursor: grabbing; }
   .looks i { position: absolute; width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); border: 0 solid var(--canvas-white); }
+  .looks :is(.l, .r) { width: calc(var(--u) * .9); height: 100%; cursor: ew-resize; }
+  .looks :is(.t, .b) { width: 100%; height: calc(var(--u) * .9); cursor: ns-resize; }
+  .looks :is(.l, .t) { left: 0; top: 0; }
+  .looks .r { right: 0; top: 0; }
+  .looks .b { left: 0; bottom: 0; }
   .looks .tl { left: 0; top: 0; border-width: 2px 0 0 2px; cursor: nwse-resize; }
   .looks .tr { right: 0; top: 0; border-width: 2px 2px 0 0; cursor: nesw-resize; }
   .looks .bl { left: 0; bottom: 0; border-width: 0 0 2px 2px; cursor: nesw-resize; }

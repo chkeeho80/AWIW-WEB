@@ -5,7 +5,7 @@ import { DirectorBoards, shownBy, takesFile } from '../../data/director-board.ts
 import { isAbort } from '../../data/live.ts';
 import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, View, Wire } from '../../data/director-types.ts';
 import type { Recall, SavedFile } from '../../data/director-board.ts';
-import { changeRole, wireRole } from '../../../shared/canvas-direct.js';
+import { changeRole, videoSize, wireRole } from '../../../shared/canvas-direct.js';
 import { FarPictures } from './far-pictures.ts';
 import { DIRECT_KINDS, plannedSize, say, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
@@ -261,12 +261,13 @@ export class Desk {
   }
   async makeByHand(card: Card, extra: Record<string, unknown> = {}) { if (!this.view.working(card)) await this.boards.make(card.id, extra); }
   /** A new video that goes on from this moment of a video. Come closer to a part of it, a picture card between them draws that part sharp first. */
-  goOn(card: Card, view: View) {
+  goOn(card: Card, view: View, shape: number) {
+    const [width, height] = videoSize([shape, 1], 1344), shaped = (kind: 'image' | 'video', by = {}) => { const start = startingCard(kind, by); return { ...start, settings: { ...start.settings, width, height } as Settings }; };
     const out = (from: Card) => ({ id: from.id, side: 'out' as const }), look = (made: Card) => { if (view.at !== undefined || view.box) this.board!.wires.find(wire => wire.from === card.id && wire.to === made.id)!.view = view; };
-    if (!view.box) { const next = this.add('video', this.beside(card, 'out', 'video'), { from: out(card), props: startingCard('video') }); if (next) { look(next); this.open(next.id); } return; }
+    if (!view.box) { const next = this.add('video', this.beside(card, 'out', 'video'), { from: out(card), props: shaped('video') }); if (next) { look(next); this.open(next.id); } return; }
     if (this.#full(2)) return;
-    const start = startingCard('image', { prompt: say('closerWords') }), picture = this.add('image', this.beside(card, 'out', 'image'), { from: out(card), props: { ...start, title: say('closerTitle'), care: [] } })!; look(picture);
-    const next = this.add('video', this.beside(picture, 'out', 'video'), { from: out(picture), props: startingCard('video'), keep: true })!;
+    const picture = this.add('image', this.beside(card, 'out', 'image'), { from: out(card), props: { ...shaped('image', { prompt: say('closerWords') }), title: say('closerTitle'), care: [] } })!; look(picture);
+    const next = this.add('video', this.surface.freeSpot(...this.beside(picture, 'out', 'video'), WIDTH.video, Math.round(WIDTH.video * height / width) + 26), { from: out(picture), props: shaped('video'), keep: true })!;
     this.boards.touch(); this.open(next.id); return this.makeByHand(picture);
   }
   /** One of its takes put on a card of its own, wired to the same things. */
