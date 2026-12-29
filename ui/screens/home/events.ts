@@ -36,16 +36,16 @@ export class SkyEvents {
   draw(g:CanvasRenderingContext2D,view:View){
     const {time}=view;
     this.view=view;
-    this.meteorAt||=time+random(8,12);
-    this.eventAt||=time+random(30,40);
+    this.meteorAt||=time+random(3,3);
+    this.eventAt||=time+random(8,5);
     if(view.calm&&time>this.meteorAt&&!this.meteors.length&&this.current?.name!=='shower'){
       this.meteor(view);
-      this.meteorAt=time+random(18,40);
+      this.meteorAt=time+random(14,20);
     }
     if(!this.current&&view.calm&&time>this.eventAt&&!this.show(this.choose()))this.eventAt=time+10;
     if(this.current){
       const age=time-this.current.from;
-      if(age>this.current.life){this.current=undefined;this.eventAt=time+random(70,110);}
+      if(age>this.current.life){this.current=undefined;this.eventAt=time+random(25,25);}
       else this.current.draw?.(g,view,age);
     }
     this.drawMeteors(g,view);
