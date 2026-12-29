@@ -36,10 +36,12 @@ export class Talk {
   }
   close() { this.box = null; }
   reset() { this.box = null; this.starting = ''; }
-  /** The requests a hand is on the board for (ai-hand.ts): those at work, and each after that until its answer was read. */
+  /** The requests a hand is on the board for (ai-hand.ts): those at work, and the last one after that until its answer was read. */
   hands(): Ask[] {
     const { items, running } = this.#boards.asks, now = running.filter(row => !row.preset);
-    if (now.some(row => !this.#unread.has(row.id))) { for (const row of now) this.#unread.add(row.id); this.#keep(); }
+    // (What was said before is in the box of the next request; on the board only the last answer stands.)
+    const over = items.filter(row => this.#unread.has(row.id)), old = now.length ? over : over.slice(0, -1);
+    if (old.length || now.some(row => !this.#unread.has(row.id))) { for (const row of old) this.#unread.delete(row.id); for (const row of now) this.#unread.add(row.id); this.#keep(); }
     return [...this.#unread].flatMap(id => running.find(row => row.id === id) || items.find(row => row.id === id) || []);
   }
   /** Its answer was read: the hand goes. */

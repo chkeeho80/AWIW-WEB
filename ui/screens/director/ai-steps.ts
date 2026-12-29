@@ -37,8 +37,6 @@ export class Steps {
   #watched: string[] = [];
   #turn = 0;
   #since = 0;
-  /** Its tag stands over it even with room below. */
-  #above = false;
   #stood = '';
   constructor(hand: CanvasAiHand) { this.#hand = hand; }
 
@@ -94,7 +92,7 @@ export class Steps {
   async #next(): Promise<boolean> {
     const { item } = this.#hand, desk = this.#desk, todo = this.#todo.shift();
     if (todo) { await this.#act(todo); return true; }
-    if (!desk.board || this.#still) { this.#uncover(); return false; }
+    if (!desk.board || this.#still) { this.#uncover(); return Boolean(desk.board) && ['done', 'failed', 'stopped'].includes(item.status) && !this.#hand.hidden && this.#ends(); }
     if (this.#covered.size) { await this.#act(() => this.#lay()); return true; }
     const changed = (item.changed || []).map(row => row.id).filter(id => !this.#touched.has(id) && !this.#laid.has(id) && this.#box(id));
     for (const [n, id] of changed.entries()) { this.#touched.add(id); const box = this.#box(id); if (n < 6 && box) await this.#to([box.x + box.w * .6, box.y + box.h * .5]); }
@@ -104,25 +102,30 @@ export class Steps {
     if (status === 'making') return this.#stand('by', this.#watched.includes(active) ? [active] : [...this.#watched].reverse(), 1, .3);
     if (status === 'looking') { this.#stood = ''; const id = this.#watched[this.#turn++ % (this.#watched.length || 1)], box = id && this.#box(id); if (!box) return false; for (const [x, y, ms] of [[.26, .6, 0], [.74, .42, 1500]]) await this.#to([box.x + box.w * x, box.y + box.h * y], { bow: .25, ...(ms ? { ms } : {}) }); return true; }
     if (status === 'thinking' || status === 'checking') return false;
-    return this.#stand('end', [...item.made || [], ...item.added || []].reverse(), .9, .9, true);
+    return this.#ends();
   }
+  #ends() { const { item } = this.#hand; return this.#stand('end', [...item.made || [], ...item.added || []].reverse(), .9, .9, true); }
   /** Goes to the first of these cards that is there, once for each reason to. */
   async #stand(why: string, ids: string[], right: number, down: number, clear = false) {
     const id = ids.find(id => this.#box(id)), box = id && this.#box(id), where = why + id;
     if (!box || this.#stood === where) return false;
-    this.#stood = where; this.#above = false;
+    this.#stood = where;
     if (clear) { await this.#to(this.#beside(box)); return true; }
     // (Beside what is being made, unless something stands there already.)
     const aside = 34 / this.#surface.view.k, free = right < 1 || ![...this.#surface.boxes().values()].some(row => row.x < box.x + box.w + 8 * aside && row.x + row.w > box.x + box.w + aside && row.y < box.y + box.h && row.y + row.h > box.y);
     await this.#to([box.x + box.w * (free ? right : .8) + (right < 1 || !free ? 0 : aside), box.y + box.h * down]);
     return true;
   }
-  /** Where its words cover nothing of the card: to its right, under it, or over it, whichever has room on the screen. */
+  /** Where its words cover no card, as near to this one as can be; with no such place on the screen, where they cover least. */
   #beside({ x, y, w, h }: { x: number; y: number; w: number; h: number }): Point {
-    const { width, height, view: { k } } = this.#surface, [right, bottom] = this.#surface.toScreen(x + w, y + h), unit = this.#unit, gap = 14 / k;
-    if (width - right > 460 * unit) return [x + w + gap, y + h * .3];
-    if (height - bottom > 280 * unit) return [x + w * .8, y + h + 3 * gap];
-    this.#above = true; return [x + w * .8, y - gap];
+    const surface = this.#surface, { width, height } = surface, u = this.#unit, [wide, high] = [440 * u, 350 * u], step = 40 * u, near = surface.toScreen(x + w, y + h * .4), foot = 34 * u;
+    const cards = [...surface.boxes().values()].map(row => [...surface.toScreen(row.x, row.y), ...surface.toScreen(row.x + row.w, row.y + row.h)]);
+    let best = Infinity, at: Point = near;
+    for (let left = 110 * u; left < width - wide - 100 * u; left += step) for (let top = 90 * u; top < height - high - 20 * u; top += step) {
+      const covers = cards.reduce((sum, [a, b, c, d]) => sum + Math.max(0, Math.min(c, left + wide) - Math.max(a, left)) * Math.max(0, Math.min(d + foot, top + high) - Math.max(b, top)), 0);
+      const far = Math.hypot(left - near[0], top + high / 2 - near[1]), cost = covers * 10 + far; if (cost < best) { best = cost; at = [left - 24 * u, top - 28 * u]; }
+    }
+    return surface.toCanvas(at);
   }
   async #act(does: () => Promise<void>) { this.acting = true; this.#hand.requestUpdate(); try { await does(); } finally { this.acting = false; this.#hand.requestUpdate(); } }
 
@@ -207,7 +210,7 @@ export class Steps {
     const [px, py] = this.#surface.toScreen(...this.at), sx = px + (Math.sin(time * 1.9) * 15 + Math.sin(time * 3.1) * 6) * sway, sy = py + Math.sin(time * 2.6 + 1) * 10 * sway;
     const x = hold(sx, 84 * unit, width - 46 * unit), y = hold(sy, 84 * unit, height - 60 * unit), edge = Math.hypot(sx - x, sy - y) > 1, room = (name: string, left: number) => hand.toggleAttribute(name, left < (hand.hasAttribute(name) ? 70 : 16) * unit);
     const right = width - x - 24 * unit - this.#tag[0], below = height - y - 28 * unit - this.#tag[1];
-    if (!this.#held) { hand.toggleAttribute('edge', edge); room('left', right); room('up', this.#above && !edge ? -1 : below); }
+    if (!this.#held) { hand.toggleAttribute('edge', edge); room('left', right); room('up', below); }
     // (Grown past the edge while it is held, it is only moved in.)
     root.style.setProperty('--nudge', `${hand.hasAttribute('left') ? Math.max(0, 8 - x - 36 * unit + this.#tag[0]) : Math.min(0, right - 8)}px ${hand.hasAttribute('up') ? Math.max(0, 8 - y + 37 * unit + this.#tag[1]) : Math.min(0, below - 8)}px`);
     root.style.transform = `translate(${x}px, ${y}px)`;

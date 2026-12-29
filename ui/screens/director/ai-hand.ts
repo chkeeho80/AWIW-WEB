@@ -36,6 +36,7 @@ export class CanvasAiHand extends DeskPart {
     .more button { height: calc(var(--f) * 28); margin: calc(var(--f) * 5) 0 calc(var(--f) * 2) calc(var(--f) * -5); }
     .talk { background: var(--canvas-panel); color: var(--canvas-ink); } .talk .in { padding: calc(var(--f) * 12) calc(var(--f) * 18) calc(var(--f) * 13); }
     .say { max-height: calc(var(--f) * 260); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; white-space: pre-wrap; user-select: text; } .bad { color: var(--canvas-bad); }
+    .talk .close { position: absolute; top: calc(var(--f) * 7); right: calc(var(--f) * 7); display: grid; place-items: center; width: calc(var(--f) * 28); height: calc(var(--f) * 28); padding: 0; background: none; color: var(--canvas-soft); } .talk .close:hover { color: var(--canvas-ink); } .close svg { width: calc(var(--f) * 12); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; } .talk .say { padding-right: calc(var(--f) * 22); }
     .talk .row { gap: calc(var(--f) * 7); margin: calc(var(--f) * 9) 0 0 calc(var(--f) * -6); } .talk button { background: var(--canvas-field-lit); } .talk button:hover { background: var(--canvas-hover-lit); } .talk .btn { height: calc(var(--f) * 34); padding: 0 calc(var(--f) * 15); border: 0; border-radius: var(--radius-pill); font-size: var(--font-size-hand-small); font-weight: var(--weight-bold); } .talk button.lead { background: var(--tone); color: var(--canvas-on-hand); } .talk button.lead:hover { filter: brightness(1.1); }
     .talk .ask { gap: calc(var(--f) * 4); margin-top: calc(var(--f) * 6); padding: 0; border: 0; color: inherit; font-size: inherit; line-height: inherit; } .talk .ask ul { padding: 0; list-style: none; color: var(--canvas-soft); font-weight: var(--weight-medium); }
     .offer { width: calc(var(--f) * 380); margin-top: calc(var(--f) * 10); } .talk .offer button { height: auto; padding: 0; border-radius: var(--radius-10); }
@@ -72,7 +73,7 @@ export class CanvasAiHand extends DeskPart {
 
   #answer() {
     const { desk, item } = this, { talk } = desk, bad = item.error || (item.status === 'failed' ? tr('aiFailed') : '');
-    return html`<div class="say" role="status">${item.status === 'stopped' ? tr('aiStopped') : item.say || (bad ? '' : tr('aiAnswered'))}${bad ? html`<p class="bad">${bad}</p>` : ''}</div>${offersOf(item, id => { talk.heard(item); desk.go(talk.take(item, id)); })}
+    return html`<div class="say" role="status">${item.status === 'stopped' ? tr('aiStopped') : item.say || (bad ? '' : tr('aiAnswered'))}${bad ? html`<p class="bad">${bad}</p>` : ''}</div><button type="button" class="close" aria-label=${tr('close')} title=${tr('close')} @click=${() => talk.heard(item)}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5 10.5 10.5M10.5 1.5 1.5 10.5"/></svg></button>${offersOf(item, id => { talk.heard(item); desk.go(talk.take(item, id)); })}
       <div class="row">${talk.canRestore(item) ? html`<button type="button" @click=${() => { talk.heard(item); talk.restore(item); }}>${tr('aiRestore')}</button>` : ''}<button type="button" @click=${this.#goOn}>${tr(item.status === 'done' ? 'aiGoOn' : 'aiAgain')}</button></div>`;
   }
   #doing() {
