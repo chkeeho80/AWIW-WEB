@@ -189,7 +189,9 @@ export class Stage {
     for (const tile of this.tiles.values()) this.mark(tile);
   }
   private captionTop = 0;
-  wallTop() { const { H, posts, adding } = this.scene!; return adding ? H - 318 : posts.length ? Math.max(H * .6, 146 + H * .285 + 182) : H * .27; }
+  wallTop() { const { H, posts, adding } = this.scene!; return adding ? H - 318 : Stage.wall(H, posts.length > 0); }
+  /** Where the recent pictures begin on the first page: under the posts, their three lines and the words between. */
+  static wall(H: number, posts: boolean) { return posts ? Math.max(H * .6, 146 + H * .285 + 200) : H * .27; }
 
   /** The width there is for the open post's pictures, left of the words beside them. */
   static room(W: number, left: number) { const side = Math.min(570, W * .3), at = W - side - Math.max(44, W * .052); return { side, at, width: at - left - W * .06 }; }

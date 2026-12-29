@@ -2269,11 +2269,11 @@
     },
     {
       "path": "ui/screens/civitai-studio/stage.ts",
-      "sha256": "434ed7d0e3a6e45dd552dc3213f2748fcba05d724b04cb7385432c9592709157"
+      "sha256": "13e74248829bc0555131174d3ff4b542cf12f85259de98cd9a12320a8c8b8bc6"
     },
     {
       "path": "ui/screens/civitai-studio/studio.ts",
-      "sha256": "303f114def746443184ed117befbfe07749acb1775f8e72cb0c5dcd5e3ac2d89"
+      "sha256": "69da893c69ae7dd8808c8f67ad4a73401e2a41dc2a9b9afee28c98717090f510"
     },
     {
       "path": "ui/screens/civitai-studio/styles.ts",
@@ -3640,7 +3640,7 @@
     {
       "path": "public/app/app.js",
       "size": 235434,
-      "sha256": "b36f7375304688acf5b63f7dc101cacf8b9864e429c7ad6b53acb7ee23251a03"
+      "sha256": "82b855cb905055d8b3cf663a03423f251f5cf9755bdeab6e54cda1887891b703"
     },
     {
       "path": "public/app/chunks/asset-picker-AABR44IU.js",
@@ -4238,9 +4238,9 @@
       "sha256": "f43999a099be9e15627cb28d7b47214bdc5e62ac482917895d92d9efd30c65b2"
     },
     {
-      "path": "public/app/chunks/civitai-studio-R7ITDKSZ.js",
-      "size": 539151,
-      "sha256": "3b5a88fde18c85a61a721ecbc71b7ca7a4f40e7e3354fd585db0d4e51dfff9d3"
+      "path": "public/app/chunks/civitai-studio-JGCRSW4N.js",
+      "size": 539165,
+      "sha256": "5c334fda75eaf75e099877c5c2b1b93dd0eea9f04d70186136df757a13f645ea"
     },
     {
       "path": "public/app/chunks/civitai-updates-42BD676R.js",
@@ -4504,7 +4504,7 @@
     "/ui/parts/folder-window/folder-window.ts": "/public/app/chunks/folder-window-5TFU7UJA.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-J5WFRLVX.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-4CTO5KTA.js",
-    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-R7ITDKSZ.js",
+    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-JGCRSW4N.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-42BD676R.js",
     "/ui/screens/comfy-console/index.ts": "/public/app/chunks/comfy-console-GO76K4ET.js",
     "/ui/screens/comfy-launcher/index.ts": "/public/app/chunks/comfy-launcher-3LXCR4NM.js",
