@@ -95,8 +95,8 @@ function quiet(s,last){
   const minutes=row?Math.max(1,Math.floor((Date.now()-Date.parse(row.since))/60000)):0;
   return html`<div class="syt-ask" data-quiet ?inert=${s.stopping}>
     ${row?html`<b>${tr(name(from)+' has been quiet for '+minutes+' min.',name(from)+(from==='grok'?'이 ':'가 ')+minutes+'분째 조용해요.')}</b>`:nothing}
-    <span class="syt-ask-acts">${next?button('hand',tr('Hand it to '+name(next),name(next)+'에게 맡기기'),()=>s.hand(next),'syt-go'):nothing}
-      ${row?button('wait',tr('Keep waiting','더 기다리기'),()=>s.wait()):nothing}</span></div>`;
+    <span class="syt-ask-acts">${next?button('hand',tr('Hand to '+name(next),name(next)+'에게 맡기기'),()=>s.hand(next),'syt-go'):nothing}
+      ${row?button('wait',tr('Wait','더 기다리기'),()=>s.wait()):nothing}</span></div>`;
 }
 export function conversation(s){
   const timeline=s.timeline,list=timeline?.messages||[],positions=new Map(s.results.map((v,i)=>[v.messageId,i]));

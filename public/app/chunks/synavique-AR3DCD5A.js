@@ -475,8 +475,8 @@ button.syt-title[data-plain]{cursor:default}
     ${i!==void 0&&e.results.length>1?D("goto",o("See result "+(i+1),i+1+"번째 결과 보기"),()=>e.goto(t.id),"syt-ref"):w}
   </div>`}function us(e,t){let s=e.running?.quiet,i=!e.running&&t?.role==="assistant"&&t.status==="error"&&t.execution?.failure?.handover;if(e.anchor||!s&&!i)return w;let a=s?.provider||t.provider,n=s?s.next:e.providers.after(a);if(!s&&!n)return w;let r=s?Math.max(1,Math.floor((Date.now()-Date.parse(s.since))/6e4)):0;return d`<div class="syt-ask" data-quiet ?inert=${e.stopping}>
     ${s?d`<b>${o(P(a)+" has been quiet for "+r+" min.",P(a)+(a==="grok"?"이 ":"가 ")+r+"분째 조용해요.")}</b>`:w}
-    <span class="syt-ask-acts">${n?D("hand",o("Hand it to "+P(n),P(n)+"에게 맡기기"),()=>e.hand(n),"syt-go"):w}
-      ${s?D("wait",o("Keep waiting","더 기다리기"),()=>e.wait()):w}</span></div>`}function Ee(e){let t=e.timeline,s=t?.messages||[],i=new Map(e.results.map((a,n)=>[a.messageId,n]));return d`${e.unavailable?d`<p class="syt-note">${o("This talk cannot be opened.","이 대화를 열 수 없어요.")} ${D("new",o("New talk","새 이야기"),()=>e.fresh())}</p>`:w}
+    <span class="syt-ask-acts">${n?D("hand",o("Hand to "+P(n),P(n)+"에게 맡기기"),()=>e.hand(n),"syt-go"):w}
+      ${s?D("wait",o("Wait","더 기다리기"),()=>e.wait()):w}</span></div>`}function Ee(e){let t=e.timeline,s=t?.messages||[],i=new Map(e.results.map((a,n)=>[a.messageId,n]));return d`${e.unavailable?d`<p class="syt-note">${o("This talk cannot be opened.","이 대화를 열 수 없어요.")} ${D("new",o("New talk","새 이야기"),()=>e.fresh())}</p>`:w}
     ${e.anchor?d`<button data-latest @click=${()=>e.open(e.id,!0)}>${o("Go to latest messages","최근 대화로 이동")}</button>`:w}
     ${t?.page.hasMoreBefore?d`<button class="syt-word earlier" ?disabled=${t.olderPending} @click=${()=>t.older()}>${o("Earlier messages","이전 대화 더 보기")}</button>`:w}
     ${ut(s,a=>a.id,(a,n)=>hs(e,a,s[n-1],i.get(a.id)))}
