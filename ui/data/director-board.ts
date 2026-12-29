@@ -347,6 +347,9 @@ export class DirectorBoards {
     return ask;
   }
   async answerAsk(askId: string, go: boolean) { await this.request(this.#base() + (go ? '/ask-go' : '/ask-stop'), { askId }); this.#schedule(true); }
+  /** An AI that has gone quiet: another one takes the request over, or the person waits on. */
+  async handAsk(askId: string, provider: string) { await this.request(this.#base() + '/ask-hand', { askId, provider }); await this.readAsks(); }
+  async waitAsk(askId: string) { await this.request(this.#base() + '/ask-wait', { askId }); await this.readAsks(); }
   /** The AI of this board's last request, for when none was chosen in this window. */
   lastWho(): Who {
     const last = [...this.asks.running, ...this.asks.items].filter(row => row.provider).at(-1);

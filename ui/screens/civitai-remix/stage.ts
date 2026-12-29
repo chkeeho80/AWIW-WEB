@@ -177,6 +177,8 @@ export class RemixStage {
     if (this.job && this.job.id !== job.id) this.begin();
     if (this.phase !== 'run') { if (!isRunning(job)) { if (job.status === 'complete' && this.phase === 'idle') this.show(job); return; } this.begin(); }
     const dealt = !!this.job?.hand.length, { times, now } = this;
+    // Another AI took over and chooses anew: what the first one took goes back to the forty.
+    if (this.job?.brain?.provider !== job.brain?.provider && times.picks.length) { times.picks = []; for (const card of this.picks) Object.assign(card, { role: 'hand', pick: -1, mode: 0, front: false }); }
     this.job = job;
     if (!dealt && job.hand.length) {
       times.hand = Math.max(now, this.began + .9);

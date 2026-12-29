@@ -11,12 +11,12 @@ function mutationSummary(query) {
 }
 
 // HTTP envelopes and routes stay outside the shared Activity operations.
-export function createActivityHttpHandler({ operations }) {
+export function createActivityHttpHandler({ operations, aiHandover = () => null }) {
   return async function handle({ method, path = '', query, body = {}, signal }) {
     if (!path.startsWith('/api/activity')) return null;
     const read = method === 'GET' || method === 'HEAD', options = signal === undefined ? {} : { signal };
     if (path === '/api/activity' && read) return { data: await operations.listActivity(queryData(query), options) };
-    if (path === '/api/activity/work' && read) return { data: await operations.listActiveWork(queryData(query), options) };
+    if (path === '/api/activity/work' && read) return { data: { ...await operations.listActiveWork(queryData(query), options), aiHandover: aiHandover() } };
     if (path === '/api/activity/dismiss-completed' && method === 'POST') {
       const summary = mutationSummary(query), result = await operations.dismissCompletedTasks(body, options);
       return { data: summary ? { dismissed: result.dismissed, historyRetained: true } : result };

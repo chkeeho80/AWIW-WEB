@@ -318,6 +318,16 @@ export class Workspace {
       if(this.draft===draft){this.update();await this.element.updateComplete;this.grow()}
     }
   }
+  /** Another AI answers the last message, or the person waits on. */
+  async hand(provider){
+    if(this.stopping||this.anchor)return;
+    const scope=this.scope;
+    this.stopping=true;this.update();
+    try{await talks.hand(this.id,provider);if(scope===this.scope)await this.timeline.refresh()}
+    catch(error){if(scope===this.scope)this.problem(error)}
+    finally{if(scope===this.scope){this.stopping=false;this.update()}}
+  }
+  async wait(){try{await talks.wait(this.id)}catch(error){this.problem(error)}}
   async stop(){
     if(this.draft.pending&&!this.draft.submitted){this.draft.cancelPreparation();return}
     if(!this.running||this.stopping)return;

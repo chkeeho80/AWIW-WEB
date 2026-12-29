@@ -82,6 +82,10 @@ export type Ask = {
   id: string; at: string; status: string; text: string; say?: string; error?: string; provider?: string; model?: string; reasoning?: string; took?: number;
   cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[];
   record?: { cards?: RecordCard[]; notDone?: { title: string; keys: string[] }[] };
+  /** It has been silent for too long (`since`), or could not answer at all; `next`: the AI that could take over, if one is connected. */
+  quiet?: { why: 'quiet' | 'limit' | 'login' | 'failed'; since?: string; next: string };
+  /** Words of its answer are coming in. */
+  writing?: boolean;
   wants?: { op: string; id?: string; title?: string; from?: string; to?: string }[];
   /** Where on the board it was asked. `lasting`: it took something away or wired cards that were there, which putting back does not undo. */
   spot?: { x: number; y: number }; lasting?: boolean;

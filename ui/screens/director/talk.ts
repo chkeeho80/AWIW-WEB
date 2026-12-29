@@ -12,6 +12,8 @@ type Box = { cardIds: string[]; at: Point | null; text: string };
 const UNREAD = 'awiw.director.canvas.unread.v1', KEPT = 40;
 const BUSY = ['thinking', 'checking', 'making', 'looking'];
 export const isBusy = (item: Ask) => BUSY.includes(item.status);
+/** It cannot go on without the person: it asks leave, or it has gone quiet. */
+export const needsPerson = (item: Ask) => item.status === 'waiting' || !!item.quiet;
 
 const spotOf = ([x, y]: Point) => ({ x: Math.round(x), y: Math.round(y) });
 export class Talk {

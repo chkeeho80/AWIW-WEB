@@ -122,7 +122,9 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
     const { data } = await ask({ system: system(language), schema: PICKS_SCHEMA, signal, maxTokens: 2200,
       prompt: (ideas.length ? `You made these lately. Do not come back to their subjects, their people or their events:\n${ideas.map(idea => '- ' + idea).join('\n')}\n\n` : '')
         + hand.map((picture, at) => `#${at + 1}\n${picture.prompt.slice(0, length)}`).join('\n\n'),
-      onText: piece => { written += piece; take(current, readAsWritten(written), hand); } });
+      onText: piece => { written += piece; take(current, readAsWritten(written), hand); },
+      // Another AI chooses anew: what the first one took so far goes back.
+      onHandover: ({ to, name }) => { written = ''; current.picks = []; current.idea = undefined; current.shape = undefined; Object.assign(current.brain, { provider: to, name }); } });
     signal.throwIfAborted();
     take(current, data, hand);
     if (current.picks.length < 2) throw fail(422, 'The AI did not choose its materials.', 'invalid-ai-output');
@@ -152,7 +154,7 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
   }
   async function lookAt(made, current, signal) {
     const { dataUrl } = await readAiPicture({ buffer: await viewPicture(made) }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
-    return (await ask({ system: LOOK, schema: LOOK_SCHEMA, signal, provider: current.brain.provider, prompt: `The idea: ${current.idea}\n\nThe prompt: ${current.prompt}`,
+    return (await ask({ system: LOOK, schema: LOOK_SCHEMA, signal, prompt: `The idea: ${current.idea}\n\nThe prompt: ${current.prompt}`,
       attachments: [{ id: 'picture-1', kind: 'image', mime: 'image/jpeg', name: 'remix.jpg', size: bytes.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') }] })).data;
   }
 

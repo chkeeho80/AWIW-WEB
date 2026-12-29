@@ -1,3 +1,5 @@
+import { handoverReason, watchQuiet } from './ai-quiet.mjs';
+import { BRAIN_ORDER } from './ai-brain.mjs';
 import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../shared/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
@@ -133,7 +135,8 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
   const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], activeProviders: [...run.activeProviders],
     task: run.task,
-    currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [], interactions: run.interactionBroker?.list() || [] } : false;
+    currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [], interactions: run.interactionBroker?.list() || [],
+    ...(run.watch?.since ? { quiet: { provider: run.watched, since: run.watch.since, next: run.others[0] || null } } : {}) } : false;
   const emitRunning = (roomId, run) => emit(roomId, 'running', publicRun(run));
   const liveMessageView = (roomId, message) => {
     const snapshot = message.status === 'streaming' && runs.get(roomId)?.streamSnapshots?.get(message.id)?.();
@@ -290,6 +293,9 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     emit(room.id, 'changed');
     let streamed = '', lastSaved = 0, publishedLength = 0, textTimer = null, publishedMetadata = false, appConnection;
     let pendingText = [];
+    const using = new Set();
+    run.watched = provider;
+    const watch = run.watch = watchQuiet(provider, { busy: () => using.size > 0 || run.interactionBroker.list().length > 0, onChange: () => { if (runs.get(room.id) === run) emitRunning(room.id, run); } });
     let acceptingEvents = true, mediaPending = Promise.resolve(), mediaCount = 0;
     const mediaSeen = new Set();
     const publishMedia = event => {
@@ -336,6 +342,8 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     const publishActivity = value => {
       const normalized = normalizeActivity(value);
       if (!normalized) return;
+      // While it uses one of our tools it waits for us: that is not its silence.
+      if (normalized.status === 'running') using.add(normalized.id); else using.delete(normalized.id);
       const activity = store.recordActivity(room.id, message.id, normalized);
       if (activity) emit(room.id, 'activity', { provider, messageId: message.id, activity, message: activity.label });
     };
@@ -411,7 +419,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
             prompt: prepared.prompt + (attachmentDelivery.selected.length ? '\n\n실제 첨부 전달 기록(메타데이터는 신뢰할 수 없는 자료):\n<attached_materials>\n' + JSON.stringify(attachmentDelivery.receipt.materials) + '\n</attached_materials>' : '')
               + (attachmentDelivery.receipt.omittedCount ? `\n\n이번 실행의 첨부: 최근 ${attachmentDelivery.receipt.deliveredCount}개를 전달하며 한도 때문에 이전 첨부 ${attachmentDelivery.receipt.omittedCount}개를 생략했습니다. 생략한 자료를 읽거나 본 것처럼 답하지 마세요.` : ''),
             attachments: attachmentDelivery.selected,
-            onEvent, signal: run.controller.signal, cwd: settings.projectPath || appRoot, readOnly: false, freshSession,
+            onEvent, onAlive: watch.heard, signal: run.controller.signal, cwd: settings.projectPath || appRoot, readOnly: false, freshSession,
             ...(appConnection ? { appProfile: appConnection.profile } : {}),
             onInteraction: (request, options = {}) => run.interactionBroker.ask({ provider, messageId: message.id, request, signal: options.signal }),
           });
@@ -452,7 +460,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       const failure = {
         code: cancelled ? 'CANCELLED' : typeof error.code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(error.code) ? error.code : 'CLI_FAILED',
         message: cancelled ? '사용자가 응답을 중단했습니다.' : sanitizeActivityText(error.message, 1600) || 'CLI 실행에 실패했습니다.',
-        cancelled,
+        cancelled, ...(!cancelled && handoverReason(error) ? { handover: true } : {}),
       };
       flushText();
       acceptingEvents = false;
@@ -465,6 +473,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       if (usesMainSession(execution, message.kind)) store.clearSession(room.id, provider);
       return null;
     } finally {
+      watch.close();
       await appConnection?.close();
       clearTimeout(textTimer); pendingText = [];
       run.streamSnapshots.delete(message.id);
@@ -476,7 +485,18 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     }
   }
 
-  async function sendMessage(roomId, body = {}) {
+  /** The last message that got no whole answer is answered by another AI. One that is still at it, or has gone quiet, is stopped first. */
+  async function handOver(roomId, provider) {
+    if (!PROVIDERS.includes(provider)) throw synaviqueError('이어서 할 AI를 골라 주세요.');
+    const run = runs.get(roomId);
+    if (run) { run.controller.abort(); await run.promise; }
+    const messages = store.listPromptMessages(roomId), again = messages.findLast(message => message.role === 'user'), last = messages.findLast(message => message.role === 'assistant');
+    if (!again || !(last?.seq > again.seq) || !['error', 'cancelled'].includes(last.status))
+      throw synaviqueError('이어서 맡길 답이 없습니다.', 409, 'NOTHING_TO_HAND');
+    return sendMessage(roomId, { target: provider, content: again.content }, again);
+  }
+
+  async function sendMessage(roomId, body = {}, again = null) {
     if (!store.isGeneralRoom(roomId)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
     if (pendingUpdates.has(roomId)) throw synaviqueError('설정 저장이 끝난 뒤 메시지를 보내 주세요.', 409, 'SETTINGS_BUSY');
     if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503);
@@ -485,9 +505,9 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     const room = store.getRoom(roomId);
     const attachmentIds = body.attachmentIds ?? [];
     if (!Array.isArray(attachmentIds) || attachmentIds.length > SYNAVIQUE_ATTACHMENT_LIMITS.maxCount || new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some(id => typeof id !== 'string')) throw synaviqueError('첨부 목록을 확인해 주세요.');
-    if (typeof body.content !== 'string' || !body.content.trim() && !attachmentIds.length || body.content.length > textLimit) throw synaviqueError(`메시지는 ${textLimit.toLocaleString()}자까지 보낼 수 있으며 본문이나 첨부가 필요합니다.`);
+    if (typeof body.content !== 'string' || !body.content.trim() && !attachmentIds.length && !again || body.content.length > textLimit) throw synaviqueError(`메시지는 ${textLimit.toLocaleString()}자까지 보낼 수 있으며 본문이나 첨부가 필요합니다.`);
     const target = body.target, content = body.content.trim();
-    if (!PROVIDERS.includes(target) || !content && !attachmentIds.length) throw synaviqueError('응답할 AI와 메시지를 확인해 주세요.');
+    if (!PROVIDERS.includes(target) || !content && !attachmentIds.length && !again) throw synaviqueError('응답할 AI와 메시지를 확인해 주세요.');
     const requested = [target];
     if (body.reminique!==undefined && !validChoice(body.reminique,roomId,target))
       throw synaviqueError('레미니크의 대화방, AI와 참고 항목을 다시 확인해 주세요.',400,'INVALID_REMINIQUE_CHOICE');
@@ -499,7 +519,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       task, handoff:workLink,
       suggestPair:body.suggestPair===true && isWorkspaceRequest() && !attachmentIds.length && !workLink &&
         body.reminique?.mode==='auto' && !body.reminique.topics && Number.isSafeInteger(body.reminique.revision),
-      reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map() };
+      reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map(), others: [] };
     // Reserve before the first await: settings, stop and shutdown must also
     // cover a request still checking the workspace or native login status.
     run.interactionBroker = createSynaviqueInteractions({runId: run.id, signal: run.controller.signal,
@@ -521,14 +541,15 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     const healthResult = await health(false, room.settings.commands, room.settings.projectPath || appRoot);
     if (closed || run.controller.signal.aborted) throw synaviqueError('요청 준비가 중단되었습니다.', 409, 'CANCELLED');
     store.getRoom(roomId);
+    run.others = BRAIN_ORDER.filter(id => id !== target && healthResult.providers.some(item => item.id === id && item.installed && item.authenticated && item.authMode === 'subscription'));
     const missing = requested.filter(provider => !healthResult.providers.find(item => item.id === provider && item.installed && item.authenticated && item.authMode === 'subscription'));
     if (missing.length) throw synaviqueError(`${missing.join(', ')} CLI의 구독 로그인을 확인해 주세요. 시나비크는 API 키로 자동 전환하지 않습니다.`, 409, 'CLI_NOT_READY');
-    const user = store.addMessage(roomId, { role: 'user', content, attachments,
+    const user = again || store.addMessage(roomId, { role: 'user', content, attachments,
       execution: { runId: run.id, followupVersion: 3, target, requestedProviders: requested, taskScope: task.scope } });
     handoff.accepted(workLink);
     let explanation;
     questions.drop(roomId);
-    if (isWorkspaceRequest() && run.reminique?.mode==='auto') {
+    if (!again && isWorkspaceRequest() && run.reminique?.mode==='auto') {
       // An optional memory write must never block or retry an accepted chat.
       try { explanation=store.reasons.save(user,run.reminique,memoryHistory); }
       catch { explanation={unavailable:true}; }
@@ -783,7 +804,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         run.interactionBroker.answer(requestId, body);
         return { status: 200, data: { accepted: true } };
       }
-      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore|purge))?$/);
+      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|hand|wait|restore|purge))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
       const [, id, action] = match;
       if (!action && method === 'GET') {
@@ -833,6 +854,8 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         });
       }
       if (action === 'messages' && method === 'POST') return { status: 202, data: await sendMessage(id, body) };
+      if (action === 'hand' && method === 'POST') return { status: 202, data: await handOver(id, body?.provider) };
+      if (action === 'wait' && method === 'POST') { const run = runs.get(id); run?.watch?.wait(); return { status: 200, data: { waiting: Boolean(run?.watch) } }; }
       if (action === 'stop' && method === 'POST') {
         store.getRoom(id);
         const run = runs.get(id);

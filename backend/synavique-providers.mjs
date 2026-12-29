@@ -1,3 +1,4 @@
+import { silence } from './ai-quiet.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -109,7 +110,7 @@ export function terminateProviderProcess(child) {
 }
 
 // idle: timeout counts from the CLI's last output (a run), not from its start (a quick status check).
-function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, idle = false, onLine, onInput, env = subscriptionEnvironment() } = {}) {
+function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, idle = false, onAlive, onLine, onInput, env = subscriptionEnvironment() } = {}) {
   if (signal?.aborted) return Promise.reject(error('CANCELLED', 'AI request was cancelled.'));
   return new Promise((resolve, reject) => {
     let child;
@@ -124,7 +125,7 @@ function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, i
     const abort = () => stop(error('CANCELLED', 'AI request was cancelled.'));
     signal?.addEventListener('abort', abort, { once: true });
     let timer;
-    const still = () => { clearTimeout(timer); if (settled) return; timer = setTimeout(() => stop(idle ? error('TIMEOUT', `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.`)
+    const still = () => { clearTimeout(timer); if (settled) return; onAlive?.(); timer = setTimeout(() => stop(idle ? error('TIMEOUT', silence(timeout))
       : error('TIMEOUT', 'The AI CLI did not answer in time.')), timeout); timer.unref?.(); };
     still();
     const consume = text => {
@@ -493,15 +494,14 @@ export async function runProvider(options) {
   try { const result = await runProviderNow(options); if (refusedLogins.delete(options?.provider)) for (const listener of refusalListeners) listener(options.provider); return result; }
   catch (err) { if (err?.code === 'AUTH_REQUIRED' && options?.provider) { refusedLogins.set(options.provider, { at: Date.now(), files: loginFileTimes(options.provider) }); for (const listener of refusalListeners) { try { listener(options.provider); } catch { /* a listener's own trouble */ } } } throw err; }
 }
-async function runProviderNow({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, appProfile }) {
+async function runProviderNow({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, appProfile, quiet: timeout = RUN_TIMEOUT, onAlive }) {
   checkProvider(provider);
   if (appProfile && readOnly) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to an isolated reviewer run.');
   if (provider === 'grok' || provider === 'gemini') {
-    return runAcpConversation({ provider, settings, prompt, attachments, onEvent, signal, cwd, appProfile, onInteraction, readOnly });
+    return runAcpConversation({ provider, settings, prompt, attachments, onEvent, signal, cwd, appProfile, onInteraction, readOnly, timeout, onAlive });
   }
   const appTools = appProfile ? await import('./synavique-app-tools.mjs') : null;
   const appConfig = appTools ? appTools.synaviqueAppProfileConfiguration(appProfile) : null;
-  const timeout = RUN_TIMEOUT;
   if (appConfig && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
@@ -548,7 +548,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
       onEvent({type:'activity',message:'Starting Codex with native subscription authentication · per-call MCP approvals'});
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
-        timeout,
+        timeout,onAlive,
         sessionId:sess,prompt:material.text,images,settings,readOnly:true,ephemeral:disposable,appProfile,appConfig});
     }
     if (provider === 'codex') {
@@ -613,8 +613,8 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = interactive && provider === 'claude'
       ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, appProfile, localReadOnly: true,
-        onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,timeout})
-      : await execute(spec, args, { cwd, input, signal, timeout, idle: true, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
+        onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,timeout,onAlive})
+      : await execute(spec, args, { cwd, input, signal, timeout, idle: true, onAlive, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));
     let text = parser.state.finalText || parser.state.text;
     if (tempDir) {
@@ -631,7 +631,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
   }
 }
 
-async function runAcpConversation({provider,settings,prompt,attachments,onEvent,signal,cwd,appProfile,onInteraction,readOnly}) {
+async function runAcpConversation({provider,settings,prompt,attachments,onEvent,signal,cwd,appProfile,onInteraction,readOnly,timeout,onAlive}) {
   if (!path.isAbsolute(cwd || '') || !fs.statSync(cwd).isDirectory()) throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.');
   if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
   const material = attachmentInput(attachments, prompt);
@@ -650,7 +650,7 @@ async function runAcpConversation({provider,settings,prompt,attachments,onEvent,
   const mcpServers = config ? [{ name: SYNAVIQUE_APP_SERVER, command: config.command,
     args: [path.join(path.dirname(config.args[0]), 'synavique-acp-stdio.mjs'),...config.args],
     env: Object.entries({...config.env,...approval.env}).map(([name,value]) => ({name,value})) }] : [];
-  const client = connectSynaviqueAcp({ provider, spec, cwd, env: subscriptionEnvironment(), signal, terminate: terminateProviderProcess,
+  const client = connectSynaviqueAcp({ provider, spec, cwd, env: subscriptionEnvironment(), signal, terminate: terminateProviderProcess, onAlive,
     onUpdate(params) {
       if (activeSession && params.sessionId !== activeSession) return;
       const update = params.update;
@@ -689,7 +689,7 @@ async function runAcpConversation({provider,settings,prompt,attachments,onEvent,
     },
   });
   try {
-    await runSynaviqueAcp({client,provider,cwd,material,settings,readOnly,mcpServers,onEvent,onPermissionReady:id=>{activeSession=id;}});
+    await runSynaviqueAcp({client,provider,cwd,material,settings,readOnly,mcpServers,timeout,onEvent,onPermissionReady:id=>{activeSession=id;}});
     if (!text.trim()) throw error('EMPTY_RESPONSE', 'The AI returned no response.');
     if (/^\s*⚠?\s*agent executor error:/i.test(text)) throw error('ACP_TURN_FAILED', 'The CLI could not initialize its tools. Check the native CLI version.');
     return {text,sessionId:null,usage:null,tools:tools.size};

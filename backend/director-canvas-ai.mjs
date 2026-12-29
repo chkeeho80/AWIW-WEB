@@ -11,6 +11,7 @@ import { isObject as plain } from './plain-values.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { directWork } from './canvas-direct-ai.mjs';
+import { handoverReason, watchQuiet } from './ai-quiet.mjs';
 import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -33,12 +34,16 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
   // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
   // request that takes long can be told apart from one that goes round in circles (the last 30, with when they began).
-  const noteActivity = (entry, event) => { if (event?.type === 'text' && typeof event.text === 'string') { entry.written = (entry.written || 0) + event.text.length; entry.wroteAt = now(); return; }
+  const noteActivity = (entry, event) => { if (event?.type === 'text' && typeof event.text === 'string') { entry.writing = true; entry.written = (entry.written || 0) + event.text.length; entry.wroteAt = now(); return; }
     const row = event?.type === 'activity' && event.activity; if (!row) return; entry.activity ||= [];
     const found = entry.activity.find(item => item.id === row.id), next = { id: String(row.id || '').slice(0, 80), label: String(row.label || '').slice(0, 160), ...(row.detail ? { detail: String(row.detail).slice(0, 160) } : {}), status: String(row.status || ''), at: found?.at || now() };
     if (found) Object.assign(found, next); else { entry.activity.push(next); if (entry.activity.length > 30) entry.activity.shift(); } };
+  // It has been silent for too long, or could not answer at all: the person may hand the request to the next AI. The one they
+  // chose is never swapped without them.
+  const nextOf = entry => entry.others.find(id => id !== entry.provider && !entry.tired.has(id)) || '';
+  const troubleOf = entry => entry.stuck ? { quiet: { why: entry.stuck, next: nextOf(entry) } } : entry.watch?.since ? { quiet: { why: 'quiet', since: entry.watch.since, next: nextOf(entry) } } : {};
   const open = entry => ({ id: entry.id, at: entry.at, text: entry.text, cardIds: entry.cardIds, provider: entry.provider, model: entry.model, reasoning: entry.reasoning, status: entry.status,
-    say: entry.say, ...(entry.spot ? { spot: entry.spot } : {}), ...(entry.lasting ? { lasting: true } : {}), ...(entry.record ? { record: entry.record } : {}), added: entry.added, made: entry.made, changed: entry.changed, offer: entry.offer, wants: entry.wants, saw: entry.saw, looked: entry.looks || 0, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
+    say: entry.say, ...(entry.spot ? { spot: entry.spot } : {}), ...(entry.lasting ? { lasting: true } : {}), ...(entry.record ? { record: entry.record } : {}), added: entry.added, made: entry.made, changed: entry.changed, offer: entry.offer, wants: entry.wants, saw: entry.saw, looked: entry.looks || 0, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), ...(entry.writing ? { writing: true } : {}), ...troubleOf(entry), error: entry.error, took: entry.took,
     ...(Object.keys(entry.wrote || {}).length ? { wrote: entry.wrote } : {}), ...(entry.wired?.length ? { wired: entry.wired } : {}), ...(entry.rounds > 1 ? { rounds: entry.rounds } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}) });
   const past = board => Array.isArray(board.asks) ? board.asks : [];
   const running = id => [...live.values()].filter(entry => entry.boardId === id).map(open);
@@ -62,10 +67,25 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
   }
   /** One answer of the chosen AI, shown these pictures. */
   async function consult(entry, prompt, pictures) {
-    entry.controller.signal.throwIfAborted();
-    const text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt, signal: entry.controller.signal, onEvent: event => noteActivity(entry, event),
-      attachments: pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') })) });
-    entry.controller.signal.throwIfAborted(); return text;
+    const attachments = pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') }));
+    for (;;) {
+      entry.controller.signal.throwIfAborted();
+      const run = new AbortController(), watch = entry.watch = watchQuiet(entry.provider); let to = '';
+      entry.writing = false; entry.hand = provider => { to = provider; run.abort(); };
+      try {
+        const text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt, attachments, signal: AbortSignal.any([entry.controller.signal, run.signal]), onEvent: event => noteActivity(entry, event), onAlive: watch.heard });
+        entry.controller.signal.throwIfAborted(); return text;
+      } catch (error) {
+        entry.controller.signal.throwIfAborted(); entry.tired.add(entry.provider);
+        if (!to) {
+          const reason = handoverReason(error); if (!reason || !nextOf(entry)) throw error;
+          const was = entry.status; entry.stuck = reason; entry.status = 'stuck';
+          to = await new Promise(resolve => { entry.hand = resolve; entry.controller.signal.addEventListener('abort', () => resolve(''), { once: true }); });
+          entry.stuck = ''; entry.controller.signal.throwIfAborted(); entry.status = was;
+        }
+        Object.assign(entry, { provider: to, model: '', reasoning: '' });
+      } finally { watch.close(); entry.watch = entry.hand = null; entry.writing = false; }
+    }
   }
   /** Waits for the person's yes to steps that take something away; a stop is a no. */
   async function leave(entry, steps) {
@@ -98,11 +118,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     // can all work at once (each on something else) without one of them being started again and again by a double click.
     if ([...live.values()].filter(entry => THINKING.includes(entry.status) && entry.provider === body.provider).length >= CANVAS_AI_EACH) throw fail(429, `${({ codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' })[body.provider] || 'This AI'} is still working on ${CANVAS_AI_EACH} requests. Wait for one to finish, stop one, or ask another AI.`, 'canvas_ai_busy');
     // An old question nobody answered does not stay in the way.
-    for (const entry of [...live.values()].filter(entry => entry.status === 'waiting').slice(0, -5)) entry.controller.abort();
+    for (const entry of [...live.values()].filter(entry => ['waiting', 'stuck'].includes(entry.status)).slice(0, -5)) entry.controller.abort();
     const spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null, began = Date.now();
     const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use,
-      provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, log: [], watching: [], decide: null, controller: new AbortController() };
+      provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, log: [], watching: [], others: [], tired: new Set(), decide: null, controller: new AbortController() };
     live.set(entry.id, entry);
+    void Promise.resolve().then(() => ai.connected?.()).then(ids => { entry.others = ids || []; }, () => {});
     entry.promise = work(entry,text).then(() => { entry.status = 'done';
       // The AI still meant to go on when its rounds ran out: what it started is made, but it did not look at it — said, not left silent.
       if (entry.roundsOut) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`);
@@ -121,6 +142,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     // Stopping a request the AI watches also stops what it had asked to be made and is still waiting for.
     stop(id, body) { const entry = mine(id, body); if (!entry) return { stopped: false }; const waiting = [...entry.watching]; entry.controller.abort(); if (waiting.length && halt) Promise.resolve().then(() => halt(id, waiting)).catch(() => {}); return { stopped: true }; },
     go(id, body) { const entry = mine(id, body); if (!entry?.decide) throw fail(409, 'This question is no longer open.', 'canvas_ai_decided'); entry.decide(true); return { going: true }; },
+    /** The person hands it to another connected AI, which answers the same question; what is on the canvas already stays. */
+    hand(id, body) { const entry = mine(id, body), to = body?.provider || (entry && nextOf(entry)); if (!entry?.hand) throw fail(409, 'This AI is not being waited for any more.', 'canvas_ai_decided'); if (to === entry.provider || !entry.others.includes(to)) throw fail(409, 'That AI is not connected.', 'canvas_ai_unavailable'); entry.hand(to); return { provider: to }; },
+    wait(id, body) { const entry = mine(id, body); entry?.watch?.wait(); return { waiting: Boolean(entry?.watch) }; },
     list: id => ({ items: past(owned(id)), running: running(id) }),
     brief: id => ({ running: running(id).map(item => ({ id: item.id, status: item.status, cardIds: item.cardIds, at: item.at })), last: past(owned(id)).at(-1)?.id || '' }),
     busy: () => [...live.values()].some(entry => THINKING.includes(entry.status)), count: () => live.size,

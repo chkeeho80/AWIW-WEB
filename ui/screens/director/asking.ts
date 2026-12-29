@@ -27,7 +27,15 @@ export const toneOf = ({ provider }: Ask) => `var(--ai-${provider || 'claude'})`
 /** Which AI and model did it. */
 export const whoOf = (desk: Desk, { provider, model }: Ask) => [aiName(provider), desk.ai.providers?.find(row => row.id === provider)?.models.find(row => row.id === model)?.name || model].filter(Boolean).join(' · ');
 export function doingOf(item: Ask) {
-  return item.status === 'checking' ? tr('aiChecking') : item.status === 'making' ? tr('aiMaking', { count: item.watching?.length || 1 }) : item.status === 'looking' ? tr('aiWatching') : item.status === 'waiting' ? tr('aiWaits') : tr('aiThinking');
+  return item.status === 'checking' ? tr('aiChecking') : item.status === 'making' ? tr('aiMaking', { count: item.watching?.length || 1 }) : item.status === 'looking' ? tr('aiWatching') : item.status === 'waiting' ? tr('aiWaits') : tr(item.writing ? 'aiWriting' : 'aiThinking');
+}
+/** It has gone quiet, or could not answer: the person hands the request on, waits, or stops it. */
+export function quietOf(desk: Desk, { id, provider, quiet }: Ask) {
+  if (!quiet) return '';
+  const { boards } = desk, { why, since, next } = quiet, name = aiName(provider), minutes = since ? Math.max(1, Math.floor((Date.now() - Date.parse(since)) / 60000)) : 0;
+  const act = (label: string, does: () => Promise<unknown>, lead = false) => html`<button type="button" class="btn small ${lead ? 'lead' : ''}" @click=${() => desk.go(does())}>${label}</button>`;
+  return html`<div class="ask"><p role="status">${tr(since ? 'aiQuiet' : 'aiStuck_' + why, { name, who: name + (provider === 'grok' ? '이' : '가'), minutes })}${next ? html`<br>${tr('aiHandNote')}` : ''}</p>
+    <div class="row">${next ? act(tr('aiHandTo', { name: aiName(next) }), () => boards.handAsk(id, next), true) : ''}${since ? act(tr('aiWaitOn'), () => boards.waitAsk(id)) : ''}${act(tr('aiStop'), () => boards.answerAsk(id, false))}</div></div>`;
 }
 /** Library things it found that fit: a press takes one. */
 export const offersOf = ({ offer }: Ask, take: (assetId: string) => void) => offer?.length ? html`<div class="offer">${offer.map(row => html`<button type="button" title=${row.name || ''} @click=${() => take(row.assetId)}>${row.kind === 'audio' ? html`<span class="heard">${ICON.audio}<span class="cut">${row.name || tr('audio')}</span></span>` : html`<img src=${assetUrl(row.assetId, 'thumbnail')} alt=${row.name || ''} loading="lazy">`}<em>${tr('aiUse')}</em></button>`)}</div>` : '';

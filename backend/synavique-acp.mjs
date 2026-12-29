@@ -5,7 +5,7 @@ const failure = (code, message) => Object.assign(new Error(message), { code });
 const MAX_LINE = 1024 * 1024;
 
 /** One owned ACP process. No shell, persistent approvals or arbitrary client RPC. */
-export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminate, onUpdate = () => {}, onPermission, additionalDirectories = [] }) {
+export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminate, onAlive, onUpdate = () => {}, onPermission, additionalDirectories = [] }) {
   const args = provider === 'grok' ? ['agent', '--no-leader', 'stdio'] : ['acp', ...additionalDirectories.flatMap(directory => ['--add-dir', directory])];
   const child = spawn(spec.executable, [...spec.prefix, ...args], {
     cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'],
@@ -31,7 +31,7 @@ export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminat
   child.stdout.on('data', chunk => {
     bytes += chunk.length;
     if (bytes > 16 * MAX_LINE) { finish(failure('OUTPUT_LIMIT', 'CLI output limit exceeded.')); return; }
-    rearm();
+    rearm(); onAlive?.();
     buffer += decoder.write(chunk);
     if (buffer.length > MAX_LINE && !buffer.includes('\n')) { finish(failure('OUTPUT_LIMIT', 'ACP message limit exceeded.')); return; }
     let index;
@@ -135,7 +135,7 @@ function effortName(option) {
   return (name.toLowerCase() === id.toLowerCase() || name.toLowerCase() === 'extra high') && EFFORT_NAMES[id.toLowerCase()] ? EFFORT_NAMES[id.toLowerCase()] : name.slice(0, 80);
 }
 
-export async function runSynaviqueAcp({ client, provider, cwd, material, settings, readOnly = false, mcpServers, onEvent, onPermissionReady }) {
+export async function runSynaviqueAcp({ client, provider, cwd, material, settings, readOnly = false, mcpServers, timeout = 10 * 60 * 1000, onEvent, onPermissionReady }) {
   const { initialize, session } = await initializeSynaviqueAcp(client, provider, cwd, mcpServers);
   onPermissionReady?.(session.sessionId);
   // Grok accepts the standard request but currently omits availableModes.
@@ -156,7 +156,7 @@ export async function runSynaviqueAcp({ client, provider, cwd, material, setting
   if (material.images.length && initialize.agentCapabilities?.promptCapabilities?.image !== true) throw failure('ATTACHMENT_UNSUPPORTED', 'This CLI does not support image input.');
   const prompt = [{ type: 'text', text: material.text }, ...material.images.map(image => ({ type: 'image', mimeType: image.mime, data: image.bytes.toString('base64') }))];
   onEvent({ type: 'input-submitted' });
-  const result = await client.request('session/prompt', { sessionId: session.sessionId, prompt }, 10 * 60 * 1000, true);
+  const result = await client.request('session/prompt', { sessionId: session.sessionId, prompt }, timeout, true);
   if (!['end_turn', 'max_tokens'].includes(result.stopReason)) throw failure(result.stopReason === 'cancelled' ? 'CANCELLED' : 'ACP_TURN_FAILED', 'The AI did not complete its response.');
   return result;
 }

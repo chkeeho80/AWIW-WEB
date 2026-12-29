@@ -101,7 +101,7 @@ export class Steps {
     if (status === 'waiting') return this.#stand('ask', (item.wants || []).map(row => row.id || ''), .72, .62);
     if (status === 'making') return this.#stand('by', this.#watched.includes(active) ? [active] : [...this.#watched].reverse(), 1, .3);
     if (status === 'looking') { this.#stood = ''; const id = this.#watched[this.#turn++ % (this.#watched.length || 1)], box = id && this.#box(id); if (!box) return false; for (const [x, y, ms] of [[.26, .6, 0], [.74, .42, 1500]]) await this.#to([box.x + box.w * x, box.y + box.h * y], { bow: .25, ...(ms ? { ms } : {}) }); return true; }
-    if (status === 'thinking' || status === 'checking') return false;
+    if (['thinking', 'checking', 'stuck'].includes(status)) return false;
     return this.#ends();
   }
   #ends() { const { item } = this.#hand; return this.#stand('end', [...item.made || [], ...item.added || []].reverse(), .9, .9, true); }
@@ -200,7 +200,7 @@ export class Steps {
       this.at = [ax + dx * share - dy * off, ay + dy * share + dx * off]; trip.each?.(share);
       if (part === 1) { this.#trip = null; trip.done(); }
     }
-    const { status } = this.#hand.item, want = motionReduced() || this.#busy || this.#held ? 0 : ['thinking', 'checking'].includes(status) ? 1 : status === 'making' ? .45 : 0;
+    const { status, quiet } = this.#hand.item, want = motionReduced() || this.#busy || this.#held || quiet ? 0 : ['thinking', 'checking'].includes(status) ? 1 : status === 'making' ? .45 : 0;
     if (!this.#held) { this.#time += passed; this.#sway += (want - this.#sway) * Math.min(1, passed * 3); }
     if (this.#draw(passed) || this.#trip || want || !this.#held && this.#sway > .01) this.moved();
   };

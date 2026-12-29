@@ -11,6 +11,7 @@ type RemixPick = { n: number; id: number; kind: RemixKind; taken: string; why: s
 export type RemixJob = {
   id: string; status: 'gathering' | 'choosing' | 'drawing' | 'checking' | 'redrawing' | 'saving' | 'complete' | 'failed' | 'stopped';
   total?: number; hand: Material[]; picks: RemixPick[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape';
+  brain?: { kind: string; provider?: string; name?: string };
   image?: { url: string; width: number; height: number; assetId?: string | null; assetUrl?: string | null };
   error?: { code: string | null; message: string };
 };

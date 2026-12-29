@@ -30,9 +30,9 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
   const store=await createActivityStore({dataDir,clock});
   const stamp=()=>new Date(clock()).toISOString();
   try { store.interruptActive(); } catch (error) { store.close(); throw error; }
-  let providers={},timer=null,closed=false,closing=null,taskController=null;
+  let providers={},timer=null,closed=false,closing=null,taskController=null,aiHandover=()=>null;
   const boundary=createActivityOperations({store,getTaskController:()=>taskController,refreshActiveWork:observe});
-  const handle=createActivityHttpHandler({operations:boundary.operations});
+  const handle=createActivityHttpHandler({operations:boundary.operations,aiHandover:()=>aiHandover()});
   function captureUnsafe(event){
     if(closed||!event)return;
     const j=event.data||event;
@@ -243,5 +243,5 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     return closing;
   }
   function setTaskController(callback){if(callback!==null&&typeof callback!=='function')throw Object.assign(new Error('Use a task controller callback.'),{statusCode:400});taskController=callback;}
-  return {capture,seedSources,connect,observe,handle,store,operations:boundary.operations,setTaskController,stopObserving,stop,drainOperations,close};
+  return {capture,seedSources,connect,observe,handle,store,operations:boundary.operations,setTaskController,setAiHandover(read){aiHandover=read;},stopObserving,stop,drainOperations,close};
 }

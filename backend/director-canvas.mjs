@@ -229,7 +229,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (moment && ['GET', 'HEAD'].includes(method)) { const asked = key => query?.get?.(key) || ''; return { file: await files.openMoment(moment[1], moment[2], cleanView({ ...(asked('at') ? { at: Number(asked('at')) } : {}), ...(asked('box') ? { box: asked('box').split(',').map(Number) } : {}) })) }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await files.openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask-hand|ask-wait|ask))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -243,6 +243,8 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
     if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };
     if (id && action === 'ask-stop' && method === 'POST') return { data: asks.stop(id, body) };
+    if (id && action === 'ask-hand' && method === 'POST') return { data: asks.hand(id, body) };
+    if (id && action === 'ask-wait' && method === 'POST') return { data: asks.wait(id, body) };
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'take' && method === 'POST') { if (!plain(body)) throw fail(400, 'Say which take of which card.'); await direct.choose(owned(id), body); return { data: view(owned(id)) }; }

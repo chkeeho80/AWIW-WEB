@@ -53,6 +53,8 @@ export class Providers {
     // Only a known negative should prevent sending. The server authenticates each request.
     return row?!!(row.installed&&row.authenticated&&row.authMode==='subscription'):undefined;
   }
+  /** Who takes over from this one, in the app's own order. */
+  after(from){return ['claude','gemini','codex'].find(id=>id!==from&&this.ready(id))||''}
   get unchecked(){return this.healthError?tr('Status unavailable','상태 확인 실패'):tr('Checking…','확인하는 중…')}
   get settings(){
     const defaults=this.config.defaults||{},local=this.s.room?.settings||this.s.draft?.settings||{};

@@ -1,3 +1,4 @@
+import { silence } from './ai-quiet.mjs';
 import { isObject as object } from './plain-values.mjs';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
@@ -98,7 +99,7 @@ function questionsFor(input) {
 
 /** Native Claude stream-json control transport. It never changes persisted permissions. */
 export function runInteractiveClaude({ spec, args, material, env, cwd, signal, parseLine = () => {}, onInput = () => {},
-  onInteraction, terminate = child => child.kill(), timeout = 600000, appProfile, localReadOnly = false }) {
+  onInteraction, terminate = child => child.kill(), timeout = 600000, onAlive, appProfile, localReadOnly = false }) {
   if (appProfile && (appProfile.serverName !== SYNAVIQUE_APP_SERVER
     || !Array.isArray(appProfile.toolNames) || appProfile.toolNames.length !== 7 || new Set(appProfile.toolNames).size !== 7
     || !Array.isArray(appProfile.toolAccess) || appProfile.toolAccess.length !== 7))
@@ -142,8 +143,8 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     // timeout is how long the CLI may send nothing at all: a long answer that keeps streaming is never cut off, and the time
     // a tool call waits for the person's yes does not count (the clock starts again once it is answered).
     let timer;
-    const still = () => { clearTimeout(timer); if (settled || stopError || waiting.size) return;
-      timer = setTimeout(() => stop(fail('TIMEOUT', `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.`)), timeout); timer.unref?.(); };
+    const still = () => { clearTimeout(timer); onAlive?.(); if (settled || stopError || waiting.size) return;
+      timer = setTimeout(() => stop(fail('TIMEOUT', silence(timeout))), timeout); timer.unref?.(); };
     still();
     const write = value => {
       if (settled || stopError || inputEnded || child.stdin.destroyed) return false;

@@ -1,3 +1,4 @@
+import { silence } from './ai-quiet.mjs';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import fs from 'node:fs';
@@ -87,7 +88,7 @@ export function normalizeSynaviqueCodexItem(item, appProfile) {
 
 /** One app-server process and native turn; decisions never persist permission rules. */
 export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = () => {}, onInput = () => {}, onInteraction,
-  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false,
+  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, onAlive, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false,
   appProfile, appConfig }) {
   if (ephemeral && sessionId) return Promise.reject(failure('INVALID_SESSION_MODE', 'A disposable Codex turn cannot resume a persistent thread.'));
   if (appProfile && (!appConfig || !ephemeral || sessionId || appProfile.serverName !== SYNAVIQUE_APP_SERVER
@@ -105,8 +106,8 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     // timeout is how long Codex may send nothing at all: a long turn that keeps streaming is never cut off, and the time a
     // request waits for the person's answer does not count (the clock starts again once it is answered).
     let timer;
-    const still = () => { clearTimeout(timer); if (settled || closing || requests.size) return;
-      timer = setTimeout(() => stop(failure('TIMEOUT', `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.`)), timeout); timer.unref?.(); };
+    const still = () => { clearTimeout(timer); onAlive?.(); if (settled || closing || requests.size) return;
+      timer = setTimeout(() => stop(failure('TIMEOUT', silence(timeout))), timeout); timer.unref?.(); };
     still();
     const activity = (label, status = 'declined', id = null) => parseLine(JSON.stringify({ type: 'item.completed', item: { id: id || `synavique:native-${++activitySequence}`, type: 'tool_call', tool: clean(label, 160), status } }));
     const cancelRequests = () => { for (const controller of requests.values()) controller.abort(); requests.clear(); };

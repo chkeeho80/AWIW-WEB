@@ -2,6 +2,7 @@
 // apps ask for. index.html holds the places; page.css draws them. src/app.js starts it.
 import { getLocale, koEn } from '../../../shared/i18n.js';
 import { mountCivitaiVisitLinks } from '../../../shared/civitai-visit-links.js';
+import { activeWork } from '../../data/active-work.ts';
 import { aiRequests, recordsBroken } from '../../data/ai-requests.ts';
 import { followServerLanguage } from '../../data/app-language.ts';
 import { contentRatings } from '../../data/civitai-settings.ts';
@@ -92,6 +93,20 @@ export function startApp(guests: Guests) {
     told = new Set(items.map(item => item.id));
     if (fresh[0]) notices.show(koEn(`${fresh[0].connectionLabel}이(가) 승인을 기다려요: ${fresh[0].title}`, `${fresh[0].connectionLabel} is waiting for your approval: ${fresh[0].title}`), { kind: 'info' });
     if (shown) name(shown);
+  });
+
+  // ---------- one AI took over from another ----------
+  const opened = Date.now();
+  let handed = 0;
+  activeWork.subscribe(work => {
+    const row = work?.handover;
+    if (!row || row.id === handed || Date.parse(row.at) < opened) return;
+    handed = row.id;
+    const { from, to } = row, why = {
+      quiet: koEn(`${from}가 답이 없어`, `${from} stopped answering`), limit: koEn(`${from} 사용 한도가 차서`, `${from} reached its limit`),
+      login: koEn(`${from} 로그인이 풀려서`, `${from} is signed out`), failed: koEn(`${from}가 답하지 못해`, `${from} could not answer`),
+    }[row.reason];
+    notices.show(koEn(`${why} ${to}가 이어서 해요.`, `${why}, so ${to} is taking over.`), { kind: 'info' });
   });
 
   // ---------- the menu, the search and the page around them ----------

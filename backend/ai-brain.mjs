@@ -1,6 +1,7 @@
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
 import { referenceFor } from './reminique-assist.mjs';
 import { fail } from './app-error.mjs';
+import { handoverReason, quietLimit } from './ai-quiet.mjs';
 
 // Picks the AI that answers app features. A paid AI signed in on this PC
 // answers first, in the order the canvas uses too; without one, the small
@@ -25,7 +26,12 @@ export function readJsonAnswer(text, schema) {
   throw fail(422, 'The AI answer had no readable result.', 'invalid-ai-output');
 }
 
-export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSettings }) {
+// An AI that stopped, ran out of its limit or lost its login is asked last for this long.
+const REST = 10 * 60_000;
+
+export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSettings, now = Date.now }) {
+  const resting = new Map();
+  let handed = null;
   async function local() {
     let status = null;
     try { status = localRuntime ? await localRuntime.status() : null; } catch { status = null; }
@@ -43,7 +49,8 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
     let providers = [];
     try { providers = (await providerHealth(force))?.providers || []; } catch { providers = []; }
     const signedIn = new Set(providers.filter(item => item.installed && item.authenticated).map(item => item.id));
-    const connected = [...BRAIN_ORDER, ...Object.keys(PAID_NAMES).filter(id => !BRAIN_ORDER.includes(id))].filter(id => signedIn.has(id));
+    const rests = id => (resting.get(id) || 0) > now();
+    const connected = [...BRAIN_ORDER.filter(id => !rests(id)), ...BRAIN_ORDER.filter(rests), ...Object.keys(PAID_NAMES).filter(id => !BRAIN_ORDER.includes(id))].filter(id => signedIn.has(id));
     const onPc = await local();
     if (BRAIN_ORDER.includes(connected[0])) return { kind: 'paid', provider: connected[0], name: PAID_NAMES[connected[0]], connected, local: onPc };
     if (onPc.ready) return { kind: 'local', modelId: onPc.modelId, name: 'local', connected, local: onPc };
@@ -52,7 +59,10 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
   // One question with a JSON answer, from whichever AI choose() picks. A feature that lets the person pick among
   // the signed-in paid AIs names one with provider; a name that is not signed in falls back to the first.
   // onText hears a paid AI's answer as it is written, piece by piece.
-  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer, attachments, onText } = {}) {
+  // When the app itself picked the AI and it stops, is at its limit or lost its login, the next connected one answers the
+  // same question from its beginning (onHandover: what onText heard so far is void). One that a person picked, or whose
+  // answer must come from it (expectedBrain), is never swapped.
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer, attachments, onText, onHandover } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
     // Drafting and optional pair reviews pass a server-built router.
@@ -63,7 +73,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
       const pc=await local();
       brain={kind:pc.ready?'local':'none',modelId:pc.modelId,local:pc,connected:[]};
     } else brain=await choose();
-    let chosen = brain.connected.includes(provider) ? provider : brain.provider;
+    let chosen = brain.connected.includes(provider) ? provider : brain.provider, mayHand = chosen !== provider && expectedBrain === undefined;
     if (expectedBrain!==undefined && expectedBrain!==(brain.kind==='paid'?chosen:brain.kind==='local'?'local/'+brain.modelId:null))
       throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
     if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
@@ -82,26 +92,40 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
           chosen=undefined;
           brain={kind:'local',modelId:pick.id,name:'local',connected:brain.connected,local:brain.local};
         } else if (brain.connected.includes(pick.id)) {
-          chosen=pick.id;
+          chosen=pick.id;mayHand=pick.reason!=='chosen';
         } else throw fail(409,'The writer is no longer available.','writer-changed');
         brain.writerReason=pick.reason;
       }
     }
     // Only after choosing the actual writer and resolving this request's defaults.
     // A local brief must never change the provider or trigger a second call.
-    if (brain.kind!=='none' && typeof creativeTask?.prepareDraft==='function') {
-      const adjusted=creativeTask.prepareDraft({kind:brain.kind,provider:chosen,modelId:brain.modelId},system,schema);
-      if (adjusted) ({system,schema}=adjusted);
-    }
+    const drafted=()=>brain.kind!=='none' && typeof creativeTask?.prepareDraft==='function'
+      && creativeTask.prepareDraft({kind:brain.kind,provider:chosen,modelId:brain.modelId},system,schema) || {system,schema};
     if (brain.kind === 'paid') {
+      const tried = [], others = mayHand ? brain.connected.filter(id => id !== chosen && BRAIN_ORDER.includes(id)) : [];
+      for (;;) {
+        try { return await askPaid(drafted()); }
+        catch (error) {
+          const reason = signal?.aborted ? '' : handoverReason(error);
+          if (reason) resting.set(chosen, now() + REST);
+          if (!reason) throw error;
+          tried.push(PAID_NAMES[chosen]);
+          if (!others.length) throw tried.length > 1 ? fail(503, `None of the connected AIs could answer: ${tried.join(', ')}.`, 'no-ai-answered') : error;
+          const from = chosen; chosen = others.shift();
+          handed = { id: (handed?.id || 0) + 1, from: PAID_NAMES[from], to: PAID_NAMES[chosen], reason, at: new Date(now()).toISOString() };
+          onHandover?.({ from, to: chosen, name: PAID_NAMES[chosen], reason });
+        }
+      }
+    }
+    async function askPaid({ system, schema }) {
       // (The small AI on this PC reads words only.)
-      const text = await runPaid({ provider: chosen, signal, ...(attachments?{attachments}:{}), ...(onText?{onText}:{}), ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
+      const text = await runPaid({ provider: chosen, signal, quiet: quietLimit(chosen), ...(attachments?{attachments}:{}), ...(onText?{onText}:{}), ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
       return { brain: publicBrain({ ...brain, provider: chosen, name: PAID_NAMES[chosen] }), data: readJsonAnswer(text, schema) };
     }
     if (brain.kind === 'local') {
-      const data = await localRuntime.generate({ modelId: brain.modelId, schema, maxTokens, signal,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] });
+      const draft = drafted(), data = await localRuntime.generate({ modelId: brain.modelId, schema: draft.schema, maxTokens, signal,
+        messages: [{ role: 'system', content: draft.system }, { role: 'user', content: prompt }] });
       return { brain: publicBrain(brain), data };
     }
     throw fail(409, 'No AI is available: sign in to a paid AI on this PC or prepare the small local AI.', 'no-ai');
@@ -115,5 +139,6 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
     const refresh = (query instanceof URLSearchParams ? query.get('refresh') : query?.refresh) === '1';
     return publicBrain(await choose({ force: refresh }));
   }
-  return { choose, ask, handle };
+  /** The last time one AI took over from another, for the app to say so. */
+  return { choose, ask, handle, handover: () => handed };
 }

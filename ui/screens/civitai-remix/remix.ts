@@ -12,12 +12,11 @@ import { say } from './text.ts';
 import { styles } from './styles.ts';
 
 type RemixContext = {
-  /** Create › Image with these words. */
   /** The picture's own window. */
   openPicture(assetId: string): void;
 };
 /** Where a problem is solved; the rest are only told. */
-const WAY_OUT: Record<string, string> = { 'no-ai': '#settings/ai-connections', 'no-engine': '#comfy/launcher', 'engine-off': '#comfy/launcher', 'engine-starting': '', 'no-model': '#comfy/model-hub', 'no-materials': '#civitai/curate' };
+const WAY_OUT: Record<string, string> = { 'no-ai': '#settings/ai-connections', 'no-ai-answered': '', 'no-engine': '#comfy/launcher', 'engine-off': '#comfy/launcher', 'engine-starting': '', 'no-model': '#comfy/model-hub', 'no-materials': '#civitai/curate' };
 
 export class CivitaiRemix extends LitElement {
   static override styles = [base, styles];

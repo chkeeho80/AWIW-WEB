@@ -536,9 +536,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     lipsync:(()=>{let runtime;const load=async()=>runtime||=(await import('./backend/lipsync-runtime.mjs')).createLipsyncRuntime({appRoot:resolve(appRoot),ffmpegPath:(await import('ffmpeg-static')).default,getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')});return{status:async()=>(await load()).status(),prepare:async()=>(await load()).prepare(),separate:async value=>(await load()).separate(value),lipsync:async value=>(await load()).lipsync(value)};})(),
     voice:{catalog:()=>voice.catalog(),voices:()=>voice.voices(),putSource:body=>voice.putSource(body),submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id)},musicGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.music.generate(id,body)),musicJob:(id,promptId)=>comfy.music.getJob(id,promptId),editAssist:(id,body)=>imageEditPromptAssist.prepare(id,body),
     // Asked in place on a canvas, an AI answers once and touches nothing itself: the signed-in AI, model and thinking depth the person chose.
-    ai:{ask:input=>aiBrain.ask(input),think:async({provider,model,reasoning,prompt,attachments,signal,onEvent})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+    ai:{ask:input=>aiBrain.ask(input),connected:async()=>(await aiBrain.choose()).connected,think:async({provider,model,reasoning,prompt,attachments,signal,onEvent,onAlive})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
         const defaults=store.getDefaults(),cwd=resolve(dataDir,'director-canvas','ai');await mkdir(cwd,{recursive:true});
-        return (await runProvider({provider,cwd,prompt,attachments,signal,...(typeof onEvent==='function'?{onEvent}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:model||defaults.models?.[provider]},
+        return (await runProvider({provider,cwd,prompt,attachments,signal,onAlive,...(typeof onEvent==='function'?{onEvent}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:model||defaults.models?.[provider]},
           reasoning:{[provider]:reasoning||defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
       characters:async()=>(await import('./mcp/app-canvas-tools.mjs')).canvasCharacterList((await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data),
       // The person's library, as the AI may look through it: a search by words, or items by id; and a small picture of one item.
@@ -617,15 +617,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const {models,reasoning}=(await synavique.directorConversationStore()).getDefaults();
       return {models:{...models},reasoning:{...reasoning}};
     },
-    runPaid:async({provider,prompt,attachments,signal,draftSettings,onText})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+    runPaid:async({provider,prompt,attachments,signal,quiet,draftSettings,onText})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const defaults=store.getDefaults(),cwd=resolve(dataDir,'ai-brain');await mkdir(cwd,{recursive:true});
       if(draftSettings && (draftSettings.model!==defaults.models?.[provider] ||
           draftSettings.reasoning!==defaults.reasoning?.[provider]))
         throw failure(409,'The AI settings changed. Check the draft again.','writer-changed');
-      return (await runProvider({provider,cwd,prompt,attachments,signal,...(onText?{onEvent:event=>{if(event?.type==='text'&&typeof event.text==='string')onText(event.text);}}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
+      return (await runProvider({provider,cwd,prompt,attachments,signal,quiet,...(onText?{onEvent:event=>{if(event?.type==='text'&&typeof event.text==='string')onText(event.text);}}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
         reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
     localRuntime:promptAi.runtime||null,
   });
+  activity.setAiHandover(aiBrain.handover);
   const imageRequest=async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;};
   const firstPicture=createFirstPicture({stateFile:resolve(dataDir,'first-picture.json'),modelExperience:memoryHistory.modelExperience,ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
     readPicture:id=>gallery.readImageForEdit(id,{original:true}),pictureEditor:imagePostprocessing,visionRuntime:promptAi.runtime,
