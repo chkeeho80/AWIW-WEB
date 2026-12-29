@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { drawPicture, savePicture, viewPicture } from './draw-picture.mjs';
@@ -150,9 +150,9 @@ export function createRemix({ materials, fetchPicture = async () => {}, ask, cho
     Object.assign(current.image, await savePicture(made));
   }
   async function lookAt(made, current, signal) {
-    const { dataUrl, picture } = await readAiPicture({ buffer: await viewPicture(made) }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
+    const { dataUrl } = await readAiPicture({ buffer: await viewPicture(made) }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
     return (await ask({ system: LOOK, schema: LOOK_SCHEMA, signal, provider: current.brain.provider, prompt: `The idea: ${current.idea}\n\nThe prompt: ${current.prompt}`,
-      attachments: [{ id: 'picture-1', kind: 'image', mime: 'image/jpeg', name: 'remix.jpg', size: bytes.length, bytes, sha256: picture.sha256 }] })).data;
+      attachments: [{ id: 'picture-1', kind: 'image', mime: 'image/jpeg', name: 'remix.jpg', size: bytes.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') }] })).data;
   }
 
   /** Starts one. What it cannot do without is asked before anything is spread out: an AI, a drawing engine, an image model. */
