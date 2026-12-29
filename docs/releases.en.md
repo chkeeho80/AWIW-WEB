@@ -4,6 +4,90 @@
 
 Reviewed changes are grouped into versioned releases. Each GitHub release fixes its source and downloads to a specific version; later fixes receive a new version.
 
+## 0.3.0 · 2026-12-29
+
+Seven weeks of changes since 0.2.0 (2026-11-09). Almost every screen was rebuilt, Director became a single Canvas, and Reminique arrived: a companion that speaks up while you work.
+
+### New
+
+**Canvas**
+
+- Lay out text, pictures, video, sound and people as cards, join them with wires and carry one piece through to the end. Work by hand or ask an AI in words.
+- When you ask an AI, its hand moves over the board, placing and joining cards. Ask for a whole film and it first tells you the concept and the order of cuts. It looks at what it made and corrects it.
+- Continue filming from any moment of a video, join clips (order, trim, part of the frame, fades), lay a chosen part of a song underneath, and place lyrics at the time they are sung.
+- What a canvas makes stays with that canvas. It goes to Assets only when you send it.
+
+**Reminique**
+
+- Remembers, on this PC, what you made and what you chose. It brings up similar earlier pictures and speaks first when you pause. "Stay quiet" lets it rest.
+- Press the star to ask about the work in front of you. Reminique also has its own taste and its own look.
+- A connected AI writes its words. When it speaks first, only text is sent; the AI on this PC looks at pictures and passes on a description. When you ask the star yourself, the picture on screen can also go to the connected AI. What is sent is listed under the question box and can be switched off item by item.
+
+**Civitai**
+
+- **Remix**: one press, and an AI takes one thing each (subject, composition, light and so on) from featured pictures and your collections to make one new picture. Past remixes can be seen again.
+- **Studio**: choose pictures and videos and upload them as a private draft. Everything that will leave this PC is shown first, and you can see whether a post has been published. Publishing is done on Civitai.
+
+**Create and Edit**
+
+- **Motion**: give a person in a picture the movement of a video, or replace the person in a video.
+- **Edit by words**: point at the part to change and say it in one sentence. The rest of the picture is kept.
+- **Model mixing**: mix two or three models of the same family by ratio and draw at once. No new model file is made.
+- **Voice**: describe who is speaking and how they feel to make a new voice. Name the ones you like and keep them.
+- **Sound effects**: made from one sentence in Home and Canvas.
+- **Video editing**: subtitle lettering, subtitles from song lyrics, and RelayVSR upscaling (2× and 4K).
+- **Signature**: make one from text, a logo or AI handwriting and stamp it on pictures and videos.
+
+**AI and connections**
+
+- SYNAVIQUE talks with Gemini and Grok as well as Codex and Claude.
+- You are told when an AI stops or reaches its limit. If the app picked the AI, the next one takes over; if you picked it, you are asked first.
+- Text written in Korean is translated to English before it goes to a model. Dialogue in quotation marks is kept.
+- Private YouTube uploads, scheduled publishing and channel analytics.
+- AIs connected through MCP can do much more, and external connections survive an app restart.
+
+**ComfyUI and updates**
+
+- Update ComfyUI from the launcher and go straight back to the previous version if something breaks. A dot marks a new version.
+- The custom nodes screen says in one line what each pack does, finds and installs packs, and tracks down the one causing trouble.
+- AWIW nodes now look like ComfyUI's own, and the sampler supports Chroma, FLUX.2 Klein, Ideogram 4 and 4.6.
+- The Node.js used by the app can be updated by itself.
+
+### Rebuilt screens
+
+- **Home**: a night sky of everything you have made. One sentence makes a picture, video, music, sound effect or voice.
+- **Library**: pictures spread on one table, videos on a film reel, models as a dial with LoRAs around the base, characters on a stage, music and voices as waves.
+- **Create and Edit**: the result stands large in the middle and everything you do is in one box below. Saved work is chosen by picture.
+- **SYNAVIQUE, Records, Settings, ComfyUI, Civitai**, the side menu and search were rebuilt too.
+- Model Hub adds Ideogram 4.6, RelayVSR, SCAIL-2, H3 Character Swap, VoxCPM2 and Stable Audio 3 sound effects.
+
+### Improved
+
+- Library pictures, videos and models, Canvas and SYNAVIQUE open faster and move more smoothly.
+- Saved work moved to a database, which reduces the pause when saving. A fault that could remove saved work after a failed read was fixed.
+- The same file is no longer stored several times, so less disk space is used.
+- App updates no longer stop at databases over 2 GB, and the previous app starts again after an early failure.
+- Motion follows only the app's "Reduce motion" setting. Server errors are shown in Korean on a Korean screen.
+
+### Removed
+
+- AI Influencer, Music Video, Radio Drama and the former Film in Director. Canvas replaces them. Work saved in those screens cannot be opened in this version.
+- Create › Prompt and Library › Prompts.
+- The Qwen3-TTS and CosyVoice3 voice models, replaced by VoxCPM2.
+- The Kromoss entries in Model Hub. Only the makers' own models are offered by default.
+- The light theme. There is one dark theme.
+
+### Install and update
+
+- This release has no installation ZIP attached. It records the source and the changes.
+- The app's Node.js moved from 24 to 26, so **Settings → Updates in 0.2.0 cannot install this version.** It needs a fresh install in a new folder.
+
+### Known limits
+
+- AWIW is in development. Results of each model and every hardware combination are not guaranteed.
+- The full app update and ComfyUI version changes were checked only in test environments.
+- Handing over when an AI truly stops was checked only with simulated stops.
+
 ## 0.2.0 · 2026-11-09
 
 ### Included

@@ -537,7 +537,7 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "8e40520a942a688cfae7b5a4ee0ed76512c7641125668a7afbbd271335f9338e"
+      "sha256": "ab43e9362f4f72d729a525d5c5313a08024ba8adaf50ec20bd29c88f63d67506"
     },
     {
       "path": "resources/awiw-comfy-nodes/web/_awiw_core/official_presets.js",
