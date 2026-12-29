@@ -43,7 +43,7 @@ export class JoinLine extends DeskPart {
     .late { background: color-mix(in srgb, var(--canvas-ink) 5%, transparent); }
     .late span { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 calc(var(--u) * .9); font-weight: var(--weight-medium); }
     .late small { color: var(--canvas-warm); font-size: var(--font-size-open-note); }
-    .mute { position: absolute; left: calc(var(--u) * .6); bottom: calc(var(--u) * .4); padding: 0 calc(var(--u) * .5); border-radius: var(--radius-pill); background: var(--canvas-glass-lit); font-size: var(--font-size-open-note); pointer-events: none; }
+    .mute { position: absolute; left: calc(var(--u) * .6); bottom: calc(var(--u) * .4); overflow: hidden; max-width: calc(100% - var(--u) * 1.2); padding: 0 calc(var(--u) * .5); border-radius: var(--radius-pill); background: var(--canvas-glass-lit); font-size: var(--font-size-open-note); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
     .edge { position: absolute; top: 0; bottom: 0; width: calc(var(--u) * .95); cursor: ew-resize; opacity: 0; transition: opacity .15s; }
     .edge::after { content: ''; position: absolute; top: 18%; bottom: 18%; left: calc(var(--u) * .32); width: calc(var(--u) * .3); border-radius: var(--radius-pill); background: var(--canvas-white); box-shadow: var(--shadow-canvas-float); }
     .edge.a { left: 0; } .edge.b { right: 0; }
