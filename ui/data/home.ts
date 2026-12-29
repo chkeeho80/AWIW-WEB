@@ -47,15 +47,21 @@ const soundOf=(row?:Row):Pick<SkyEntry,'says'|'by'|'seconds'>|undefined=>row?.au
   {says:row.title||row.audioCreation.hook?.replace(/[,،、]$/,''),by:[row.name,row.audioCreation.description].join(' '),seconds:row.duration};
 const fromLibrary=(row:Row):SkyEntry=>({assetId:row.id,kind:mediaKind(row),idea:'',model:row.audioCreation?.model||'',at:row.modified,fromHome:false,name:row.name||row.file||'',...soundOf(row)});
 
-/** The results of the sky, newest first: what Home made, then the library a page at a time until it runs out. */
+/** The results of the sky, newest first: the library a page at a time until it runs out, with what Home made at its own date among them. */
 export function skyPages(signal:AbortSignal){
   const PAGE=48,seen=new Set<string>();
-  let offset=0,ended=false,reading=false;
+  let offset=0,ended=false,reading=false,waiting:SkyEntry[]=[];
   const fresh=(id:string)=>!seen.has(id)&&!!seen.add(id);
   async function page(){
     const rows=(await images({limit:PAGE,offset},signal)).items||[];
     offset+=rows.length;ended=rows.length<PAGE;
     return rows;
+  }
+  /** A page of the library with what Home made in that time; what is older waits for its page. */
+  function inOrder(rows:Row[]){
+    const oldest=ended?-Infinity:Date.parse(rows[rows.length-1].modified),due=waiting.filter(entry=>Date.parse(entry.at)>=oldest);
+    waiting=waiting.filter(entry=>!due.includes(entry));
+    return [...due,...rows.filter(row=>present(row)&&fresh(row.id)).map(fromLibrary)].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   }
   return {
     async first(){
@@ -63,16 +69,15 @@ export function skyPages(signal:AbortSignal){
       signal.throwIfAborted();
       const known=new Map(rows.map(row=>[row.id,row]));
       const mine=((made.items||[]) as (Omit<SkyEntry,'at'>&{createdAt:string})[]).filter(row=>fresh(row.assetId)&&present(known.get(row.assetId)));
-      return [
-        ...mine.map((row):SkyEntry=>({assetId:row.assetId,kind:mediaKind(row),idea:row.idea||'',model:row.model||'',at:row.createdAt,
-          fromHome:true,name:known.get(row.assetId)?.name||'',lyrics:row.lyrics,...soundOf(known.get(row.assetId))})),
-        ...rows.filter(row=>present(row)&&fresh(row.id)).map(fromLibrary)];
+      waiting=mine.map((row):SkyEntry=>({assetId:row.assetId,kind:mediaKind(row),idea:row.idea||'',model:row.model||'',at:row.createdAt,
+          fromHome:true,name:known.get(row.assetId)?.name||'',lyrics:row.lyrics,...soundOf(known.get(row.assetId))}));
+      return inOrder(rows);
     },
     async older(){
       if(ended||reading)return [];
       reading=true;
-      try{return (await page()).filter(row=>present(row)&&fresh(row.id)).map(fromLibrary)}
-      catch{ended=true;return []}
+      try{return inOrder(await page())}
+      catch{ended=true;return inOrder([])}
       finally{reading=false}
     },
     /** A result that just joined the sky: the library must not bring it in a second time. */
