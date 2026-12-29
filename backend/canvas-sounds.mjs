@@ -7,9 +7,9 @@ import { chosenTake } from './canvas-direct.mjs';
 import { binding, fileIndex, mark, sourceId, stopped } from './canvas-jobs.mjs';
 import { canvasMedia, canvasPlaceLine, ID, words } from './canvas-layout.mjs';
 import { judgeSound, soundtrack } from './director-canvas-frames.mjs';
-import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
+import { probeClip, runFfmpeg, soundSamples } from './director-canvas-join.mjs';
 import { measureSong } from './director-canvas-song.mjs';
-import { SOUND_MUSIC_BELOW, soundFlatness } from './director-canvas-sound-measure.mjs';
+import { SOUND_MUSIC_BELOW, soundCourse, soundFlatness } from './director-canvas-sound-measure.mjs';
 import { voiceRunMoved, waitForJob } from './job-wait.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { isObject as plain } from './plain-values.mjs';
@@ -106,6 +106,20 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? judgeSound({ lines, heard: run.result.text }) : null;
     } catch (error) { if (signal?.aborted) throw stopped(); return null; }
   }
+  /** What can be told of a sound without ears, in words for an AI: how loud it is along its length, where it is still or stops all at
+   *  once, and — `spoken` — the words heard in its first two minutes. '' when it has no sound or cannot be read. */
+  const told = new Map();
+  async function tell(board, item, spoken, signal) {
+    const key = `${board.environmentId}:${item.key}:${spoken}`; if (told.has(key)) return told.get(key);
+    let heard = null, course;
+    try { await inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const input = await put(item, 'heard'); course = soundCourse(await soundSamples(ffmpeg, input, 16000, { signal }));
+      if (!spoken || typeof voice?.putSource !== 'function') return; const wav = join(folder, 'heard.wav'); await runFfmpeg(ffmpeg, ['-i', input, '-t', '120', '-vn', '-ac', '1', '-ar', '16000', wav], { signal }); heard = await songHear({ inputPath: wav, signal }); }); }
+    catch (error) { if (signal?.aborted) throw error; return ''; }
+    if (!course.levels.length) return '';
+    const said = heard?.trim(), text = [`${course.seconds} s of sound`, !spoken ? '' : heard === null ? 'whether words are heard in it could not be checked' : said ? `words heard in it: ${JSON.stringify(said.slice(0, 500))} (written down by a machine that mishears)` : 'no words are heard in it',
+      ...course.quiet.map(([from, to]) => `nearly silent from ${from} to ${to} s`), ...course.drops.map(row => `stops all at once at ${row.at} s (${row.from} to ${row.to} dB)`), `loudness, ${course.every > 1 ? `every ${course.every} seconds` : 'second by second'}, in dB: ${course.levels.join(' ')}`].filter(Boolean).join('; ') + '.';
+    if (!spoken || heard !== null) told.set(key, text); return text;
+  }
   // How long a made song is, in seconds (null when it cannot be measured: the song is then used as it is).
   async function lengthOfSong(board, item, signal) {
     if (typeof songLength === 'function') return songLength(item);
@@ -159,5 +173,5 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       return lines.map(line => { const at = timed.findIndex((row, index) => index >= from && row.text?.trim() === line); if (at < 0) return null; from = at + 1; return timed[at].about ? null : [timed[at].from, timed[at].to]; }); }); }
     catch (error) { if (signal?.aborted) throw error; console.warn('AWIW canvas: the lines could not be timed:', error?.message || error); return []; }
   }
-  return { ownVoice, own, line, stretchFor, ownVoiceFor, measure, hear, musicByHand, speechByHand, linesHeard };
+  return { ownVoice, own, line, stretchFor, ownVoiceFor, measure, hear, tell, musicByHand, speechByHand, linesHeard };
 }

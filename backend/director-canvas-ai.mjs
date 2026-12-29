@@ -31,7 +31,7 @@ export const canvasAiChoice = ({ provider, model = '', reasoning = '' }) => prov
 const PNG = bytes => bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
 
-export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline, readPicture, readStrip = async () => null, readTake = async () => null, songsWritten = null, changed = null, lessons = null, pollMs = 1500, now = () => new Date().toISOString() }) {
+export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline, readPicture, readStrip = async () => null, readTake = async () => null, listen = async () => '', songsWritten = null, changed = null, lessons = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
   // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
@@ -42,7 +42,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     if (found) Object.assign(found, next); else { entry.activity.push(next); if (entry.activity.length > 30) entry.activity.shift(); } };
   const open = entry => ({ id: entry.id, at: entry.at, text: entry.text, cardIds: entry.cardIds, provider: entry.provider, model: entry.model, reasoning: entry.reasoning, status: entry.status,
     ...(entry.preset ? { preset: entry.preset } : {}), ...(Number.isInteger(entry.pick) ? { pick: entry.pick } : {}), ...(entry.others ? { others: true } : {}), say: entry.say, ...(entry.spot ? { spot: entry.spot } : {}), ...(entry.lasting ? { lasting: true } : {}), ...(entry.record ? { record: entry.record } : {}), added: entry.added, made: entry.made, changed: entry.changed, offer: entry.offer, wants: entry.wants, saw: entry.saw, looked: entry.looks || 0, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
-    ...(entry.rounds > 1 ? { rounds: entry.rounds } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}) });
+    ...(Object.keys(entry.wrote || {}).length ? { wrote: entry.wrote } : {}), ...(entry.wired?.length ? { wired: entry.wired } : {}), ...(entry.rounds > 1 ? { rounds: entry.rounds } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}) });
   const past = board => Array.isArray(board.asks) ? board.asks : [];
   const running = id => [...live.values()].filter(entry => entry.boardId === id).map(open);
   // A picture as an AI is shown it: small, PNG or JPEG.
@@ -89,7 +89,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
   const planning = (board, preset) => board.short ? !board.short.laid : Boolean(preset);
   async function work(entry, requestText) {
     if (planning(owned(entry.boardId), entry.preset)) return writePlan(entry, { owned, update, consult, shown, readPicture, songsWritten: id => songsWritten?.(id), characters: await Promise.resolve().then(() => ai.characters?.()).then(rows => (rows || []).filter(row => !row.canvasId).slice(0, 40), () => []) });
-    return directWork(entry, { ai, owned, apply, run, outline, settle, shown, leave, lookThrough, readPicture, readStrip, readTake, past, keyOf: thingKey, lessons: () => typeof lessons === 'function' ? lessons() : [],
+    return directWork(entry, { ai, owned, apply, run, outline, settle, shown, leave, lookThrough, readPicture, readStrip, readTake, listen, past, keyOf: thingKey, lessons: () => typeof lessons === 'function' ? lessons() : [],
       consult: async (entry, prompt, pictures, first) => consult(entry, first ? await referenceFor(prompt, { task: 'film', text: requestText, preset: false, cards: owned(entry.boardId).nodes.filter(node => entry.cardIds.includes(node.id)).map(node => node.kind === 'audio' && node.mode === 'music' ? 'music' : node.kind) }, entry.controller.signal) : prompt, pictures) });
   }
   async function start(id, body) {

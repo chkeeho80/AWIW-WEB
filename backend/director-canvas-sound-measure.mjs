@@ -12,5 +12,16 @@ export function flatnessOf(samples, rate = 16000) { const N = 1024, lo = Math.ro
   for (let start = 0; start + N <= samples.length; start += N) { const re = new Float64Array(N), im = new Float64Array(N); let energy = 0; for (let i = 0; i < N; i += 1) { re[i] = samples[start + i] * win[i]; energy += re[i] * re[i]; } if (energy < 1e-7) continue;
     fft(re, im); let logs = 0, sum = 0; for (let k = lo; k < hi; k += 1) { const p = re[k] * re[k] + im[k] * im[k] + 1e-12; logs += Math.log(p); sum += p; } const n = hi - lo; values.push(Math.exp(logs / n) / (sum / n)); }
   if (!values.length) return null; values.sort((a, b) => a - b); return Math.round(values[Math.floor(values.length / 2)] * 1000) / 1000; }
+/** How loud a sound is along its length (dB, a quarter second at a time), where it is nearly silent for two seconds or more, and
+ *  where an even sound stops all at once — a cut from a loud place to a still one, a sound that ends too early. */
+export function soundCourse(samples, rate = 16000) {
+  const size = Math.round(rate / 4), steps = [], db = power => Math.round(10 * Math.log10(power + 1e-9)), mean = rows => rows.reduce((sum, value) => sum + value, 0) / (rows.length || 1);
+  for (let start = 0; start + size / 2 <= samples.length; start += size) { const part = samples.subarray(start, start + size); let sum = 0; for (const value of part) sum += value * value; steps.push(sum / part.length); }
+  const levels = steps.map(db), loud = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.9)] ?? -90, still = Math.min(-40, loud - 25), quiet = [], drops = [], each = Math.max(1, Math.ceil(levels.length / 240));
+  for (let from = 0, at = 0; at <= levels.length; at += 1) if (!(levels[at] < still)) { if (at - from >= 8) quiet.push([from / 4, at / 4]); from = at + 1; }
+  for (let at = 8; at + 8 <= levels.length; at += 1) { const before = levels.slice(at - 8, at), after = levels.slice(at, at + 8), from = mean(before), to = mean(after);
+    if (from - to >= 10 && Math.max(...before) - Math.min(...before) <= 10 && levels[at - 1] - levels[at] >= 8) { drops.push({ at: at / 4, from: Math.round(from), to: Math.round(to) }); at += 8; } }
+  return { seconds: Math.round(samples.length / rate * 10) / 10, every: each, levels: Array.from({ length: Math.ceil(steps.length / 4 / each) }, (_, index) => db(mean(steps.slice(index * 4 * each, (index + 1) * 4 * each)))), quiet, drops };
+}
 // The first thirty seconds of a sound file, mono at 16 kHz, measured.
 export const soundFlatness = async (ffmpegPath, input, signal) => flatnessOf(await soundSamples(ffmpegPath, input, 16000, { signal, seconds: 30 }));

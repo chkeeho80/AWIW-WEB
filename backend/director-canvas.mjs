@@ -172,7 +172,9 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   async function run(id, body) {
     const nodeId = plain(body) && body.nodeId, card = owned(id).nodes.find(row => row.id === nodeId); if (!card) throw fail(404, 'This card was not found.'); if (making(id, nodeId)) throw fail(409, 'This card is already being made.');
     const mend = plain(body.mend) ? { text: words(body.mend.text, 4000), fileId: Array.isArray(body.mend.box) ? await pictures.paintedBox(id, card, body.mend.box) : String(body.mend.fileId || '') } : null, sing = plain(body.sing) ? { from: Number(body.sing.from), to: Number(body.sing.to), more: Number(body.sing.more) || 0 } : null, build = typeof body.build === 'string' ? body.build : '';
-    await direct.check(owned(id), nodeId, { enlarge: body.enlarge === true, mend, sing, build });
+    // (While the engine loads a model it may miss a call: with something being made it is there, and is asked again.)
+    for (let tries = 0; ; tries += 1) { try { await direct.check(owned(id), nodeId, { enlarge: body.enlarge === true, mend, sing, build }); break; } catch (error) { if (!isEngineOffline(error) || !active || tries >= 6 || closed) throw error; await delay(pollMs * 2); } }
+    if (making(id, nodeId)) throw fail(409, 'This card is already being made.');
     queue.push({ boardId: id, nodeId, ...(build ? { build } : sing ? { sing } : mend ? { mend } : body.enlarge === true ? { enlarge: true } : { count: Math.min(Math.max(Number(body.count) || 1, 1), 8) }) });
     await update(id, next => { next.results[nodeId] = { status: 'queued', kind: card.kind, ...(build ? { build } : {}) }; }); start(); return { ...view(owned(id)), madeCardId: nodeId };
   }
@@ -198,6 +200,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
+    listen: async (board, node, spoken, signal) => { const item = canvasMedia(board, node); return item && item.kind !== 'image' ? sounds.tell(board, item, spoken, signal) : ''; },
     readTake: async (board, take) => bytesOf(board, { kind: take.kind, promptId: take.promptId, index: take.index }),
     readPicture: async (board, node) => { const item = node.kind === 'character' && node.pictures[0] ? { assetId: node.pictures[0].assetId } : canvasMedia(board, node);
       return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); } });
