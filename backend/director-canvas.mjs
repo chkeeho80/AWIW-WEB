@@ -200,7 +200,9 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
-    listen: async (board, node, spoken, signal) => { const item = canvasMedia(board, node); return item && item.kind !== 'image' ? sounds.tell(board, item, spoken, signal) : ''; },
+    listen: async (board, node, spoken, signal) => { const item = canvasMedia(board, node); if (!item || item.kind === 'image') return ''; const text = await sounds.tell(board, item, spoken, signal);
+      // (When each line of a song is sung is measured with it: the outline tells it from then on.)
+      if (node.kind === 'audio' && node.mode === 'music') await sounds.measure(board.id, node.id, signal).catch(error => { if (signal?.aborted) throw error; }); return text; },
     readTake: async (board, take) => bytesOf(board, { kind: take.kind, promptId: take.promptId, index: take.index }),
     readPicture: async (board, node) => { const item = node.kind === 'character' && node.pictures[0] ? { assetId: node.pictures[0].assetId } : canvasMedia(board, node);
       return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); } });
