@@ -15,7 +15,7 @@ import { hold, pointsApart, viewOf } from './surface.ts';
 import type { Point, View } from './surface.ts';
 import { tr } from './words.ts';
 
-const SORT_KEY = 'awiw.canvas.boardSort', DAY = 864e5, AGAIN = 4000, FADE = 220;
+const SORT_KEY = 'awiw.canvas.boardSort', DAY = 864e5, AGAIN = 4000, FADE = 140, FLIGHT = 380;
 /** What it looks at: the middle of the screen in the overview's own places, and how near (1: before all of them). */
 type Eye = { x: number; y: number; z: number };
 type Flight = { from: Eye; to: () => Eye; at: number; ms: number; done: () => void };
@@ -41,7 +41,7 @@ export class CanvasBoards extends DeskPart {
     canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; outline: none; }
     canvas.on { cursor: pointer; }
     button { padding: 0; border: 0; background: none; cursor: pointer; }
-    header { position: absolute; z-index: var(--layer-canvas-2); inset: 0 0 auto; display: flex; align-items: center; gap: calc(var(--f) * 14); height: calc(var(--f) * 84); padding: 0 calc(var(--f) * 56) 0 calc(var(--f) * 48); font-size: var(--font-size-far-tool); animation: line .5s var(--ease-short) both; transition: opacity .2s; }
+    header { position: absolute; z-index: var(--layer-canvas-2); inset: 0 0 auto; display: flex; align-items: center; gap: calc(var(--f) * 14); height: calc(var(--f) * 84); padding: 0 calc(var(--f) * 56) 0 calc(var(--f) * 48); font-size: var(--font-size-far-tool); animation: line .25s var(--ease-short) both; transition: opacity .2s; }
     /* Clear of the floating menu, where the menu floats. */
     @media (min-width: 721px) and (min-height: 860px) { header { padding-left: max(88px, calc(var(--f) * 104)); } }
     header.off { opacity: 0; pointer-events: none; }
@@ -79,6 +79,8 @@ export class CanvasBoards extends DeskPart {
   #eye: Eye = { x: 0, y: 0, z: 1 };
   #flight: Flight | null = null;
   #scroll = 0; #most = 0;
+  /** How much light runs on the lines: none while it flies, so that nothing else moves then. */
+  #light = 0;
   #frame = 0; #last = 0; #time = 0; #width = 0;
   #unused = new Map<string, { at: string; count: number }>();
   #counting?: ReturnType<typeof setTimeout>;
@@ -142,14 +144,14 @@ export class CanvasBoards extends DeskPart {
       if (!motionReduced()) this.#eye = this.#as(one, live);
       this.#scroll = hold(y + h - surface.height + 160 * this.#u, 0, this.#most);
     } else this.#eye = this.#before();
-    void this.#fly(this.#before, 900);
+    void this.#fly(this.#before, FLIGHT);
   }
   async #goIn(id: string) {
     const { desk } = this, { surface } = desk, one = this.#all.get(id), same = id === desk.board?.id; if (this.leaving || this.#flight && this.#going) return;
     this.#going = true; this.over = ''; this.naming = ''; this.told = null; one?.quiet();
     try {
       const view = () => same ? surface.view : viewOf(one!.cards, surface);
-      const flight = one?.slot ? this.#fly(() => this.#as(one, view()), 900) : Promise.resolve();
+      const flight = one?.slot ? this.#fly(() => this.#as(one, view()), FLIGHT) : Promise.resolve();
       if (same) await flight; else await desk.boards.openBoard(id, false, flight);
       this.#here = id;
       // The canvas itself stands under this one now: it is seen just as it is there, and this one goes.
@@ -157,7 +159,7 @@ export class CanvasBoards extends DeskPart {
       desk.arriving = true; desk.paint(); this.leaving = true; this.toggleAttribute('leaving', true);
       if (one?.slot) void this.#fly(() => this.#as(one, surface.view), 120);
       setTimeout(() => { if (this.isConnected) desk.closeBoards(); }, motionReduced() ? 0 : FADE);
-    } catch (error) { this.#going = false; desk.report(error); void this.#fly(this.#before, 500); }
+    } catch (error) { this.#going = false; desk.report(error); void this.#fly(this.#before, FLIGHT); }
   }
   #going = false;
   #back() { if (this.desk.board) void this.#goIn(this.desk.board.id); }
@@ -169,13 +171,13 @@ export class CanvasBoards extends DeskPart {
     const still = motionReduced(), dt = still ? 9 : Math.min(.05, (now - this.#last) / 1000 || .016); this.#last = now; if (!still) this.#time += dt;
     const flight = this.#flight, eye = this.#eye;
     if (flight) {
-      const t = hold((now - flight.at) / flight.ms, 0, 1), e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, { from } = flight, to = flight.to();
+      const t = hold((now - flight.at) / flight.ms, 0, 1), e = 1 - (1 - t) ** 3, { from } = flight, to = flight.to();
       eye.z = from.z * (to.z / from.z) ** e;
       // The middle moves as fast as the nearness lets it, so that what is flown to stays in sight.
       const share = Math.abs(1 / from.z - 1 / to.z) < 1e-6 ? e : (1 / from.z - 1 / eye.z) / (1 / from.z - 1 / to.z); eye.x = mix(from.x, to.x, share); eye.y = mix(from.y, to.y, share);
       if (t === 1) { this.#flight = null; flight.done(); this.#rest(); }
     } else if (!this.#going) { const to = this.#before(); eye.x = to.x; eye.z = 1; eye.y = toward(eye.y, to.y, dt, 14); }
-    this.#draw(dt);
+    this.#light = flight || this.#going ? 0 : toward(this.#light, 1, dt, 3); this.#draw(dt);
     if (!still || this.#flight) this.#look();
   };
   #draw(dt: number) {
@@ -189,7 +191,7 @@ export class CanvasBoards extends DeskPart {
       one.shown = toward(one.shown, slot ? 1 : 0, dt, slot ? 7 : 11); one.lit = toward(one.lit, lit ? 1 : 0, dt, lit ? 8 : 12); one.clear = toward(one.clear, this.over && !lit ? .32 : 1, dt, 8);
       if (lit && !one.since) { one.since = this.#time; if (!this.bin && !motionReduced()) one.play(); } else if (!lit && one.since) { one.since = 0; one.quiet(); }
       const k = one.scale * eye.z, x = (one.x - eye.x) * eye.z + width / 2, y = (one.y - eye.y) * eye.z + height / 2, under = y + one.bh * k + 16 * u, clear = one.shown * one.clear * (one === here ? 1 : 1 - near);
-      if (clear > .01 && x < width && y < height && x + Math.max(one.bw * k, (slot?.w || 0)) > 0 && y + one.bh * k > 0) one.draw(pen, pictures, { x, y, k, clear, u, dots, time: this.#time, making }, one.larger(eye.z));
+      if (clear > .01 && x < width && y < height && x + Math.max(one.bw * k, (slot?.w || 0)) > 0 && y + one.bh * k > 0) one.draw(pen, pictures, { x, y, k, clear, u, dots, time: this.#time, light: this.#light, making }, one.larger(eye.z));
       if (!label) continue;
       const seen = clear * (1 - smooth(1, 1.7, eye.z)) * smooth(56 * u, 100 * u, under); label.style.opacity = seen.toFixed(3); label.style.visibility = seen > .02 && under < height ? '' : 'hidden';
       label.style.transform = `translate(${lit ? Math.min(x, width - 20 * u - label.offsetWidth) : x}px, ${under}px)`;

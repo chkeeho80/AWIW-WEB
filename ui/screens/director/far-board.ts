@@ -11,8 +11,8 @@ import type { Box } from './surface.ts';
 type Pen = CanvasRenderingContext2D;
 type Seen = Box & { card: SketchCard };
 type Line = { from: Seen; to: Seen; deep: number; phase: number };
-/** Where it is drawn: its corner, how large, how clearly, and the time that light runs on. */
-type Place = { x: number; y: number; k: number; clear: number; u: number; dots: number; time: number; making: string };
+/** Where it is drawn: its corner, how large, how clearly, the time that light runs on, and how much of it there is. */
+type Place = { x: number; y: number; k: number; clear: number; u: number; dots: number; time: number; light: number; making: string };
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (low: number, high: number, value: number) => { const t = hold((value - low) / (high - low), 0, 1); return t * t * (3 - 2 * t); };
 const SHAPES: Record<string, number> = { song: .62, voice: .62, sound: .62, text: .8, person: 1.25 };
@@ -51,18 +51,18 @@ export class Far {
   }
   quiet() { this.film?.pause(); this.film?.removeAttribute('src'); this.film?.load(); this.film = undefined; }
 
-  draw(pen: Pen, pictures: FarPictures, { x, y, k, clear, u, dots, time, making }: Place, larger: number) {
+  draw(pen: Pen, pictures: FarPictures, { x, y, k, clear, u, dots, time, light: glow, making }: Place, larger: number) {
     const left = (at: number) => x + (at - this.bx) * k, top = (at: number) => y + (at - this.by) * k, thin = hold(k * 4.2, .7, 2), { lit, row } = this;
     const faceOf = ({ card, w, h }: Seen, wide = w * k) => pictures.of(row, card, h / w, wide * dots);
     pen.lineCap = 'round';
     for (const { from, to, deep, phase } of this.#lines) {
       const [a, b, c, d] = bend([from.x + from.w, from.y + from.h / 2], [to.x, to.y + to.h / 2]).map(([px, py]) => [left(px), top(py)]), long = Math.hypot(d[0] - a[0], d[1] - a[1]) * 1.15 + 10;
       const line = () => { pen.beginPath(); pen.moveTo(a[0], a[1]); pen.bezierCurveTo(b[0], b[1], c[0], c[1], d[0], d[1]); pen.stroke(); };
-      pen.strokeStyle = faceOf(from).lit; pen.lineWidth = thin; pen.globalAlpha = clear * (.2 + .25 * lit); line();
+      pen.strokeStyle = faceOf(from).lit; pen.lineWidth = thin; pen.globalAlpha = clear * (.2 + .25 * lit); line(); if (glow < .02) continue;
       // Light goes by now and then; on the one pointed at, from what it began with to its result, over and over.
       const wave = this.since ? (time - this.since - .28 * deep) % 3.2 : -1, bright = lit > .3 && wave >= 0, t = bright ? wave / .75 : (time * .13 + phase) % 1.6; if (t > 1.15) continue;
       const light = Math.min(70 * u, long * .35); pen.globalCompositeOperation = 'lighter'; pen.setLineDash([light, long * 3]); pen.lineDashOffset = light - t * (long + light);
-      pen.globalAlpha = clear * (lit > .3 ? .95 : .55); pen.lineWidth = thin * (1.3 + .5 * lit); line(); pen.setLineDash([]); pen.globalCompositeOperation = 'source-over';
+      pen.globalAlpha = clear * glow * (lit > .3 ? .95 : .55); pen.lineWidth = thin * (1.3 + .5 * lit); line(); pen.setLineDash([]); pen.globalCompositeOperation = 'source-over';
     }
     const hero = larger > .01 ? this.#hero : undefined;
     for (const card of this.cards) {

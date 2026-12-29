@@ -7,6 +7,7 @@ import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, View, Wire }
 import type { Recall, SavedFile } from '../../data/director-board.ts';
 import { changeRole, videoSize, wireRole } from '../../../shared/canvas-direct.js';
 import { FarPictures } from './far-pictures.ts';
+import { sharpness } from './pen.ts';
 import { DIRECT_KINDS, plannedSize, say, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
@@ -133,6 +134,7 @@ export class Desk {
     const opened = await this.boards.load({ board: link.get('board') || '', card }, number => tr('boardName', { number }));
     if (opened === 'gone') this.toast(tr('referenceGone'), { kind: 'error' });
     if (opened === 'linked' && !this.show(card, to)) this.toast(tr('referenceGone'));
+    this.#lookAhead();
   }
   stop() {
     this.boards.stop();
@@ -350,6 +352,12 @@ export class Desk {
   // --- the boards ----------------------------------------------------------
   /** Has the other canvases, and the pictures of this one as they are seen from there, ready. */
   async seeBoards() { await this.boards.readFar(); await this.pictures.hold(this.boards.far!.items.find(row => row.id === this.board?.id)); }
+  /** The same for all of them, once the canvas itself has come to rest. */
+  #lookAhead() {
+    setTimeout(() => requestIdleCallback(() => {
+      if (this.boards.open && !this.boardsOpen) void this.boards.readFar().then(() => this.pictures.ahead(this.boards.far!.items, sharpness() * Math.max(1, this.surface.height / 1080))).catch(() => { /* read when they are looked at */ });
+    }, { timeout: 4000 }), 1500);
+  }
   /** Steps back until the other canvases are in sight (boards.ts). */
   async openBoards() {
     if (this.boardsOpen || this.#opening || !this.boards.open) return;

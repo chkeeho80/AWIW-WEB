@@ -6,7 +6,7 @@ import { coloursIn } from './strands.ts';
 
 /** How round a picture's corners are, a share of its width. */
 export const ROUND = .045;
-const SIZES = [96, 192, 320, 480], LEAST = 12, AT_ONCE = 6, PATIENCE = 200;
+const SIZES = [96, 192, 320, 480], LEAST = 12, AT_ONCE = 6, AHEAD = 2, PATIENCE = 200;
 type Face = { picture: CanvasImageSource; lit: string };
 /** A picture at its full size and at every half of it: shrinking a hundred of them well in each frame would be too much for it. */
 type Kept = { sizes: ImageBitmap[]; wide: number; lit: string };
@@ -47,6 +47,11 @@ export class FarPictures {
     }
     return fitting(this.#plainFace(card.kind, shape), dots);
   }
+  /** Reads the small pictures of every canvas ahead of time, a few at once, so that they are there when one steps back. */
+  ahead(boards: FarBoard[], dots: number) {
+    const wide = SIZES.find(size => size >= SIZES[0] * dots) || SIZES.at(-1)!;
+    for (const board of boards) for (const card of board.sketch.cards) { const url = farMedia(board, card)?.thumb; if (url && !this.#faces.has(url) && !this.#bad.has(url)) this.#ask(url, wide); }
+  }
   /** Waits, for a moment at most, until the pictures of one canvas are there. */
   async hold(board?: FarBoard) {
     const urls = (board?.sketch.cards || []).map(card => farMedia(board!, card)?.thumb).filter(url => url && !this.#faces.has(url)) as string[];
@@ -55,7 +60,7 @@ export class FarPictures {
   }
   #ask(url: string, wide: number) { if ((this.#waiting.get(url) || 0) >= wide) return; this.#waiting.set(url, wide); this.#next(); }
   #next() {
-    while (this.#reading < AT_ONCE) {
+    while (this.#reading < (this.heard ? AT_ONCE : AHEAD)) {
       const next = [...this.#waiting].find(([url, wide]) => !this.#busy.has(url) && wide > (this.#faces.get(url)?.wide || 0)); if (!next) return;
       this.#reading += 1; this.#busy.add(next[0]);
       void this.#read(...next).finally(() => { this.#reading -= 1; this.#busy.delete(next[0]); if (this.#waiting.get(next[0]) === next[1]) this.#waiting.delete(next[0]); this.heard?.(); this.#next(); });
