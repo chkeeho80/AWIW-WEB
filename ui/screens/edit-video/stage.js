@@ -7,7 +7,9 @@ import {signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
 import {videoEditAudioGain,videoEditColourTable,videoEditCutSize,videoEditPreviewGeometry,videoEditMediaUrl,videoEditShapeWindow,videoEditWindow,moveVideoEditCrop,videoEditCaptionCues,
   COLORS,RATIOS,RATIO_NAMES,ratioOf} from '../../../shared/edit-video-state.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
+import {CAPTION_LOOKS,CAPTION_TINTS,captionLinger,captionLook,withCaptionLook} from '../../../shared/caption-looks.js';
 import {Film} from './film.js';
+import {CaptionWords} from './caption-words.js';
 import {clock,colourNames,pickShape,putStamp,removeCue,stampState,writeCue} from './rows.js';
 
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -27,6 +29,9 @@ export class Stage {
   /** The shape under the hand, on the picture or in the row. */
   over='';
   told=new Set();
+  words=new CaptionWords();
+  /** A look being tried on the picture: which one, and since when. */
+  trying=null;
   constructor(view){this.v=view;this.film=new Film(this)}
   get w(){return this.v.w}
   get root(){return this.v.shadowRoot}
@@ -98,7 +103,7 @@ export class Stage {
     }
     if(!foot)return;
     if(this.last!==this.owner){
-      this.last=this.owner;this.original=false;this.drag=null;this.resume=null;this.place=null;this.over='';this.v.sound.drop();
+      this.last=this.owner;this.original=false;this.trying=null;this.drag=null;this.resume=null;this.place=null;this.over='';this.v.sound.drop();
       clearTimeout(this.hold);
       this.film.frames.open(this.w.work.source,this.owner.signal);
     }
@@ -135,7 +140,7 @@ export class Stage {
     this.say();
     this.film.paint();
     if(this.point)this.lens();
-    if(moving||framing||this.drag||!m.paused||m.seeking||this.film.busy)this.frameId=requestAnimationFrame(this.frame);
+    if(moving||framing||this.drag||this.trying&&now-this.trying.since<3200||!m.paused||m.seeking||this.film.busy)this.frameId=requestAnimationFrame(this.frame);
   };
   play(m){
     const {start,end}=this.draft.trim,stop=end??this.w.work.source.duration,{sound}=this.v,{audio}=this.draft;
@@ -153,9 +158,37 @@ export class Stage {
   say(){
     const el=this.root.querySelector('.caption');
     if(!el||this.writing)return;
-    const time=this.time,line=this.cues.filter(cue=>time>=cue.start&&time<cue.end).map(cue=>cue.text).join('\n');
-    if(el.textContent!==line)el.textContent=line;
-    el.hidden=!line;
+    const {time,cues,trying}=this,look=captionLook(this.captions);
+    if(look==='plain'){
+      const line=cues.filter(cue=>time>=cue.start&&time<cue.end).map(cue=>cue.text).join('\n')||(trying?this.sample.text:'');
+      this.words.clear(el);
+      if(el.textContent!==line)el.textContent=line;
+      el.hidden=!line;return;
+    }
+    const at=this.cueAt(time),cue=cues[at]||trying&&this.sample;
+    el.hidden=!cue;
+    if(!cue)return;
+    // Tried: it is written once in front of the eyes. At rest every word is there, to be read, changed and moved; the film running, they come as they are sung.
+    const long=cue.end-cue.start,quick=Math.min(long,2.6);
+    if(trying)this.words.draw(el,look,cue.text,motionReduced()?Infinity:(performance.now()-trying.since)/1000,quick);
+    else if(this.media.paused)this.words.draw(el,look,cue.text,Infinity,long);
+    else this.words.draw(el,look,cue.text,time-cue.start,long,captionLinger(cues,at));
+  }
+  /** Which caption stands in the picture at this time, one that lingers after its end too. */
+  cueAt(time){
+    const {cues}=this,said=cues.findLastIndex(cue=>time>=cue.start&&time<cue.end);
+    return said>=0||captionLook(this.captions)==='plain'?said:cues.findIndex((cue,i)=>time>=cue.start&&time<cue.end+captionLinger(cues,i));
+  }
+  /** What a look is tried on where no caption stands: the nearest one, or a few words. */
+  get sample(){return this.cues.findLast(cue=>cue.start<=this.time)||this.cues[0]||{start:0,end:2.6,text:tr('이렇게 써집니다','This is how it is written')}}
+  /** The settings of the captions as they are shown, with the look being tried. */
+  get captions(){const {subtitles}=this.draft;return this.trying?{...withCaptionLook(subtitles,this.trying.look,this.output),enabled:true}:subtitles}
+  /** The size of the finished picture. */
+  get output(){const {frame}=videoEditPreviewGeometry(this.w.work.source,this.draft,{width:1,height:1});return {width:frame.outputWidth,height:frame.outputHeight}}
+  /** Shows a look on the picture while the hand rests on its name ('' when it leaves). */
+  tryLook(look){
+    this.writing?.blur();
+    this.trying=look?{look,since:performance.now()}:null;this.w.paint();
   }
 
   // ---------- the picture's place ----------
@@ -214,7 +247,7 @@ export class Stage {
     const {w}=this;
     if(e.button||this.drag||w.locked||e.target.closest('.stamp')||this.writing&&e.target.closest('.caption'))return;
     this.writing?.blur();this.hint();
-    const before=structuredClone(w.draft),{source}=w.work,key=e.target.dataset.drag||'',{panel,color}=w,rule=COLORS[color];
+    const before=structuredClone(w.draft),{source}=w.work,key=e.target.closest('[data-drag]')?.dataset.drag||'',{panel,color}=w,rule=COLORS[color];
     const shown=e.currentTarget.getBoundingClientRect(),film=this.root.querySelector('.shapes')?.getBoundingClientRect(),shape=this.over,held=this.whole;
     const corner=held&&w.crop&&CORNERS.includes(key)?key:'',framed=held&&(w.crop||before.canvas.width);
     if(this.active&&key!=='caption'&&!held)this.hold=setTimeout(()=>{if(!this.drag?.moved){this.original=true;w.paint()}},280);
@@ -237,7 +270,7 @@ export class Stage {
       clearTimeout(this.hold);
       if(this.original)this.original=false;
       else if(!done||tap.moved)return;
-      else if(key==='caption')this.write(this.cues.findIndex(cue=>this.time>=cue.start&&this.time<cue.end));
+      else if(key==='caption')this.write(this.cueAt(this.time));
       else if(held&&shape&&!w.crop&&!before.canvas.width)pickShape(w,event,shape);
       else this.toggle();
     });
@@ -279,7 +312,7 @@ export class Stage {
     void this.v.updateComplete.then(()=>{
       const el=this.root.querySelector('.caption');
       if(!el||w.closed)return;
-      this.writing=el;el.hidden=false;el.textContent=cue.text;el.contentEditable='plaintext-only';el.focus();
+      this.writing=el;el.hidden=false;this.words.clear(el);el.textContent=cue.text;el.contentEditable='plaintext-only';el.focus();
       getSelection()?.selectAllChildren(el);
     });
   }
@@ -337,7 +370,7 @@ export class Stage {
   }
   /** What is laid over the picture, at its final size; the layer grows and shrinks along with the picture. */
   overlays(g){
-    const w=this.w,d=this.draft,s=d.subtitles,mark=d.watermark;
+    const w=this.w,d=this.draft,s=this.captions,look=captionLook(s),mark=d.watermark;
     const style=p=>({fontFamily:this.font(p.font),fontSize:px(p.fontSize*g.scale),opacity:p.opacity,color:p.color,
       '--back':(p.backgroundOpacity||0)*100+'%',
       left:pct(p.x),top:pct(p.y),translate:-100*p.x+'% '+-100*p.y+'%'});
@@ -350,8 +383,8 @@ export class Stage {
       ${d.title.enabled?html`<div class="words title" style=${styleMap({...style(d.title),'--padding':px(8*g.scale)})}>${d.title.text}</div>`:nothing}
       ${mark.enabled&&mark.type!=='signature'?html`<div class="words" style=${styleMap({...style(mark),width:img?pct(mark.width):null})}>
         ${img?html`<img src=${img} alt="">`:mark.text}</div>`:nothing}
-      ${s.enabled?html`<div class="words caption" role="textbox" aria-label=${tr('자막','Caption')} spellcheck="false" data-drag="caption" @input=${this.written.input} @keydown=${this.written.keydown} @blur=${this.written.blur}
-        style=${styleMap({...style({...s,...anchor}),translate:'-50% -100%',webkitTextStrokeWidth:px(s.outline*2*g.scale)})}></div>`:nothing}
+      ${s.enabled?html`<div class="words caption" role="textbox" aria-label=${tr('자막','Caption')} spellcheck="false" data-drag="caption" data-look=${look} @input=${this.written.input} @keydown=${this.written.keydown} @blur=${this.written.blur}
+        style=${styleMap({...style({...s,...anchor,font:look==='plain'?s.font:CAPTION_LOOKS[look].font}),translate:'-50% -100%','--tint':CAPTION_TINTS.hand,webkitTextStrokeWidth:look==='plain'?px(s.outline*2*g.scale):'0'})}></div>`:nothing}
       ${surface?signatureLayer(signatureFrame(stampState(w),w.stamps,surface,this.probe,{x:0,y:0,width:g.width,height:g.height},lum=>this.lit?this.lit[Math.round(lum*256)]:lum),state=>putStamp(w,state)):nothing}</div>`;
   }
   /** The shapes the picture can take, drawn on the whole of it. */

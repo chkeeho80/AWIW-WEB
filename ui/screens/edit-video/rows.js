@@ -2,6 +2,7 @@ import {html,nothing} from 'lit';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {RATIOS,RATIO_NAMES,ratioOf,COLORS,changeVideoEditCaption,videoEditCaptionCues,videoEditCutSize,videoEditWindow,
  videoEditFingerprint as fingerprint} from '../../../shared/edit-video-state.js';
+import {CAPTION_LOOKS,captionLook,captionLookOwn,withCaptionLook} from '../../../shared/caption-looks.js';
 import {readVideoCaptions,VIDEO_EDIT_LIMITS} from '../../../shared/edit-video-captions.js';
 import {videoEditUpscaleWithDefaults as upscale,videoEditUpscaleStatus} from '../../../shared/edit-video-upscale.js';
 import {signaturePlacement,signatureDefaults} from '../../../shared/signature-shape.js';
@@ -93,8 +94,16 @@ export const writeCue=(w,index,patch)=>w.run(()=>{
   setSrt(w,result,videoEditCaptionCues(result).findIndex(c=>Math.abs(c.start-next.start)<.00051&&c.text===next.text.trim()),'cue-'+Object.keys(patch).join()+'-'+index);
 });
 export const removeCue=(w,index)=>w.run(()=>{const result=changeVideoEditCaption(w.draft.subtitles.srt,index,null);if(result!==null)setSrt(w,result,-1,'cue-remove')});
+const lookNames=()=>({plain:tr('기본','Plain'),film:tr('필름','Film'),hand:tr('손글씨','Handwriting'),light:tr('불빛','Lamplight')});
+/** The looks, each name in its own letters: the hand on one writes the caption in the picture that way, a press keeps it. */
+function looks({stage},w){
+  const names=lookNames(),now=captionLook(w.draft.subtitles);
+  return Object.keys(CAPTION_LOOKS).map(look=>html`<button type="button" class="look" data-look=${look} aria-pressed=${now===look} style=${'font-family:'+(stage.font(CAPTION_LOOKS[look].font)||'inherit')}
+    @pointerenter=${()=>{if(look!==captionLook(w.draft.subtitles))stage.tryLook(look)}} @pointerleave=${()=>stage.tryLook('')}
+    @click=${()=>{if(look!==now)w.set('subtitles',withCaptionLook(w.draft.subtitles,look,stage.output),'look');stage.tryLook(stage.media?.paused?look:'')}}>${names[look]}</button>`);
+}
 function captions(v,w){
-  const {stage}=v,s=stage.draft.subtitles,list=stage.cues;
+  const {stage}=v,s=stage.draft.subtitles,list=stage.cues,look=captionLook(s),own=captionLookOwn(look,stage.output);
   const here=async()=>{
     const time=stage.time,{duration}=w.work.source,standing=list.findIndex(cue=>time>=cue.start&&time<cue.end);
     if(standing>=0)return stage.write(standing);
@@ -102,11 +111,12 @@ function captions(v,w){
     await writeCue(w,-1,{start,end:Math.max(start+.2,Math.min(next,start+2)),text:tr('새 자막','Caption')});
     await v.updateComplete;stage.write(w.selected);
   };
-  return html`${act(tr('여기에 자막 쓰기','Write a caption here'),here)}${act(tr('SRT 불러오기','Bring in an SRT file'),()=>v.file('srt'))}
-    ${list.length?html`${gap}${dragWord({label:tr('크기','Size'),value:s.fontSize,min:8,max:256,rest:w.capabilities.defaults.subtitles.fontSize,change:n=>w.patch('subtitles','fontSize',n)})}
-      ${dragWord({label:tr('외곽선','Outline'),value:s.outline,min:0,max:8,rest:w.capabilities.defaults.subtitles.outline,change:n=>w.patch('subtitles','outline',n)})}
+  return html`${looks(v,w)}<i class="break"></i>${act(tr('여기에 자막 쓰기','Write a caption here'),here)}
+    ${w.capabilities.features.songCaptions&&v.lyrics.sounds.length?act(tr('노래 가사로 넣기','From the lyrics'),()=>v.lyrics.show()):nothing}${act(tr('SRT 불러오기','Bring in an SRT file'),()=>v.file('srt'))}
+    ${list.length?html`${gap}${dragWord({label:tr('크기','Size'),value:s.fontSize,min:8,max:256,rest:own.fontSize,change:n=>w.patch('subtitles','fontSize',n)})}
+      ${look==='plain'?dragWord({label:tr('외곽선','Outline'),value:s.outline,min:0,max:8,rest:w.capabilities.defaults.subtitles.outline,change:n=>w.patch('subtitles','outline',n)}):nothing}
       ${colourWell(tr('글자색','Colour'),s.color,c=>w.patch('subtitles','color',c.toUpperCase()))}
-      ${s.position?act(tr('가운데 아래로','Back to bottom centre'),()=>w.patch('subtitles','position',null)):nothing}`:nothing}
+      ${JSON.stringify(s.position)!==JSON.stringify(own.position)?act(own.position?tr('가운데 위로','Back to top centre'):tr('가운데 아래로','Back to bottom centre'),()=>w.patch('subtitles','position',own.position)):nothing}`:nothing}
     ${list[w.selected]?html`${gap}${act(tr('이 자막 지우기','Remove this caption'),()=>removeCue(w,w.selected))}`:nothing}`;
 }
 

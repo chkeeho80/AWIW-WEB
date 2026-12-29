@@ -1,4 +1,5 @@
 import {readVideoCaptions, VIDEO_EDIT_LIMITS} from '../shared/edit-video-captions.js';
+import {CAPTION_LOOKS} from '../shared/caption-looks.js';
 import { isObject as object } from './plain-values.mjs';
 import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 import {VIDEO_EDIT_UPSCALE_DEFAULTS,normalizeVideoEditUpscale} from './edit-video-upscale.mjs';
@@ -34,7 +35,7 @@ export const VIDEO_EDIT_DEFAULTS = Object.freeze({
   color: { brightness: 0, contrast: 1, saturation: 1, gamma: 1 }, colorTransform: null,
   title: { enabled: false, text: '', font: 'default', fontSize: 48, color: '#FFFFFF', x: 0.5, y: 0.1, backgroundOpacity: 0.5 },
   watermark: { enabled: false, type: 'text', text: '', imageSourceId: null, signature: null, width: 0.18, x: 0.95, y: 0.95, opacity: 0.75, font: 'default', fontSize: 28, color: '#FFFFFF' },
-  subtitles: { enabled: false, srt: '', font: 'default', fontSize: 36, color: '#FFFFFF', margin: 0.06, outline: 2, position: null },
+  subtitles: { enabled: false, srt: '', look: 'plain', font: 'default', fontSize: 36, color: '#FFFFFF', margin: 0.06, outline: 2, position: null },
   audio: { muted: false, gainDb: 0, fadeIn: 0, fadeOut: 0 }, sound: null, output: { format: 'mp4', quality: 'balanced', fps: null },
   upscale: VIDEO_EDIT_UPSCALE_DEFAULTS,
 });
@@ -50,7 +51,7 @@ export function normalizeVideoEditSettings(value = {}) {
   const grade = section(value.color, ['brightness', 'contrast', 'saturation', 'gamma'], 'colour');
   const title = section(value.title, ['enabled', 'text', 'font', 'fontSize', 'color', 'x', 'y', 'backgroundOpacity'], 'title');
   const mark = section(value.watermark, ['enabled', 'type', 'text', 'imageSourceId', 'signature', 'width', 'x', 'y', 'opacity', 'font', 'fontSize', 'color'], 'watermark');
-  const subs = section(value.subtitles, ['enabled', 'srt', 'font', 'fontSize', 'color', 'margin', 'outline', 'position'], 'subtitles');
+  const subs = section(value.subtitles, ['enabled', 'srt', 'look', 'font', 'fontSize', 'color', 'margin', 'outline', 'position'], 'subtitles');
   const position = subs.position === undefined || subs.position === null ? null : exact(subs.position, ['x', 'y'], 'subtitle position');
   if (position && (position.x === undefined || position.y === undefined)) throw fail('Choose both subtitle position coordinates.');
   const audio = section(value.audio, ['muted', 'gainDb', 'fadeIn', 'fadeOut'], 'audio'), output = section(value.output, ['format', 'quality', 'fps'], 'output');
@@ -67,7 +68,7 @@ export function normalizeVideoEditSettings(value = {}) {
     colorTransform: value.colorTransform === undefined || value.colorTransform === null ? null : normalizeVideoColorTransform(value.colorTransform) || null,
     title: { enabled: bool(title.enabled), text: text(title.text, '', 1000, 'title'), font: font(title.font), fontSize: number(title.fontSize, 48, 8, 256, 'title size', true), color: color(title.color, '#FFFFFF'), x: number(title.x, 0.5, 0, 1, 'title x'), y: number(title.y, 0.1, 0, 1, 'title y'), backgroundOpacity: number(title.backgroundOpacity, 0.5, 0, 1, 'title background') },
     watermark: { enabled: bool(mark.enabled), type: choice(mark.type, 'text', ['text', 'image', 'signature'], 'watermark type'), signature: watermarkSignature(mark), text: text(mark.text, '', 400, 'watermark'), imageSourceId: mark.imageSourceId === undefined || mark.imageSourceId === null ? null : text(mark.imageSourceId, '', 100, 'watermark image identifier'), width: number(mark.width, 0.18, 0.02, 1, 'watermark width'), x: number(mark.x, 0.95, 0, 1, 'watermark x'), y: number(mark.y, 0.95, 0, 1, 'watermark y'), opacity: number(mark.opacity, 0.75, 0, 1, 'watermark opacity'), font: font(mark.font), fontSize: number(mark.fontSize, 28, 8, 256, 'watermark size', true), color: color(mark.color, '#FFFFFF') },
-    subtitles: { enabled: bool(subs.enabled), srt: text(subs.srt, '', VIDEO_EDIT_LIMITS.srtCharacters, 'SRT subtitles'), font: font(subs.font), fontSize: number(subs.fontSize, 36, 8, 256, 'subtitle size', true), color: color(subs.color, '#FFFFFF'), margin: number(subs.margin, 0.06, 0, 0.4, 'subtitle margin'), outline: number(subs.outline, 2, 0, 8, 'subtitle outline', true), position: position ? { x: number(position.x, 0.5, 0, 1, 'subtitle x'), y: number(position.y, 0.94, 0, 1, 'subtitle y') } : null },
+    subtitles: { enabled: bool(subs.enabled), srt: text(subs.srt, '', VIDEO_EDIT_LIMITS.srtCharacters, 'SRT subtitles'), look: choice(subs.look, 'plain', Object.keys(CAPTION_LOOKS), 'caption look'), font: font(subs.font), fontSize: number(subs.fontSize, 36, 8, 256, 'subtitle size', true), color: color(subs.color, '#FFFFFF'), margin: number(subs.margin, 0.06, 0, 0.4, 'subtitle margin'), outline: number(subs.outline, 2, 0, 8, 'subtitle outline', true), position: position ? { x: number(position.x, 0.5, 0, 1, 'subtitle x'), y: number(position.y, 0.94, 0, 1, 'subtitle y') } : null },
     audio: { muted: bool(audio.muted), gainDb: number(audio.gainDb, 0, -60, 24, 'audio gain'), fadeIn: number(audio.fadeIn, 0, 0, 30, 'audio fade in'), fadeOut: number(audio.fadeOut, 0, 0, 30, 'audio fade out') },
     sound: sound && { sourceId: sound.sourceId, at: number(sound.at, 0, 0, 3600, 'the place of the sound'), start: number(sound.start, 0, 0, 3600, 'the start of the sound'), end: sound.end === undefined || sound.end === null ? null : number(sound.end, null, 0.01, 3600, 'the end of the sound'),
       gainDb: number(sound.gainDb, 0, -60, 24, 'sound volume'), fadeIn: number(sound.fadeIn, 0, 0, 30, 'sound fade in'), fadeOut: number(sound.fadeOut, 0, 0, 30, 'sound fade out') },

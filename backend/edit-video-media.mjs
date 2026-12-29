@@ -3,6 +3,7 @@ import path from 'node:path';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { runMedia } from './media-run.mjs';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
+import { captionDocument, captionFont } from './edit-video-captions.mjs';
 import { videoEditSoundSpan } from '../shared/edit-video-state.js';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { fail } from './app-error.mjs';
@@ -10,25 +11,6 @@ import { fail } from './app-error.mjs';
 const fraction = value => { const [a, b = 1] = String(value || '').split('/').map(Number); return a / b; };
 const hex = value => value.replace('#', '0x');
 export const escapeVideoFilterPath = value => String(value).replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "'\\''").replaceAll('[', '\\[').replaceAll(']', '\\]');
-
-// Only this owner emits ASS syntax. Literal backslashes are separated from
-// following text (as in FFmpeg's plain-text ASS encoder), and braces use
-// libass literal escapes. User SRT cannot introduce styling or positioning.
-const literalAssText = value => value.replaceAll('\\', '\\\u2060').replaceAll('{', '\\{').replaceAll('}', '\\}').replaceAll('\n', '\\N');
-function subtitleDocument(cues, subs, face, size, start, duration) {
-  const stamp = value => { const cs = Math.round(Math.max(0, value) * 100); return `${Math.floor(cs / 360000)}:${String(Math.floor(cs / 6000) % 60).padStart(2, '0')}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`; };
-  const rgb = subs.color.slice(1), colour = '&H00' + rgb.slice(4, 6) + rgb.slice(2, 4) + rgb.slice(0, 2);
-  const family = String(face.family || face.name).replace(/[\r\n,]/g, ' ');
-  const position = subs.position ? `{\\an2\\pos(${Math.round(subs.position.x * size.width)},${Math.round(subs.position.y * size.height)})}` : '';
-  const events = cues.flatMap(cue => {
-    const from = Math.max(0, cue.start - start), to = Math.min(duration, cue.end - start);
-    return to <= from ? [] : [`Dialogue: 0,${stamp(from)},${stamp(to)},Default,,0,0,0,,${position}${literalAssText(cue.text)}`];
-  });
-  if (!events.length) return null;
-  // Script dimensions, font size, outline and margins all use output pixels.
-  // With no explicit position this matches the prior bottom-centred SRT style.
-  return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${size.width}\nPlayResY: ${size.height}\nScaledBorderAndShadow: yes\nYCbCr Matrix: None\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,${family},${subs.fontSize * (face.assScale || 1)},${colour},${colour},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,${subs.outline},0,2,10,10,${Math.round(subs.margin * size.height)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${events.join('\n')}\n`;
-}
 
 // FreeType drawtext sizes the EM; libass sizes the ascender/descender line box.
 // Reading the registered font's own metrics keeps one UI pixel size consistent
@@ -51,12 +33,13 @@ export async function readVideoEditFontInfo(filename) {
     const base = tables.name.offset, count = buffer.readUInt16BE(base + 2), stringBase = base + buffer.readUInt16BE(base + 4), names = [];
     if (6 + count * 12 <= tables.name.length) for (let i = 0; i < count; i++) {
       const at = base + 6 + i * 12, platform = buffer.readUInt16BE(at), language = buffer.readUInt16BE(at + 4), nameId = buffer.readUInt16BE(at + 6), length = buffer.readUInt16BE(at + 8), offset = stringBase + buffer.readUInt16BE(at + 10);
-      if (![1, 16].includes(nameId) || offset + length > base + tables.name.length || length > 512) continue;
+      if (nameId !== 1 || offset + length > base + tables.name.length || length > 512) continue;
       let value;
       if ([0, 3].includes(platform) && length % 2 === 0) value = Buffer.from(buffer.subarray(offset, offset + length)).swap16().toString('utf16le');
       else if (platform === 1) value = buffer.toString('latin1', offset, offset + length);
-      if (value && !/[\x00-\x1f,='\\]/.test(value)) names.push({ value, score: (nameId === 16 ? 10 : 0) + (language === 0x409 ? 5 : platform === 0 ? 3 : 0) });
+      if (value && !/[\x00-\x1f,='\\]/.test(value)) names.push({ value, score: (platform === 3 ? 10 : 0) + (language === 0x409 ? 5 : platform === 0 ? 3 : 0) });
     }
+    // libass finds a font by its Windows family name (name 1), not by the typographic one (name 16).
     family = names.sort((a, b) => b.score - a.score)[0]?.value;
   }
   return { assScale, ...(family ? { family } : {}) };
@@ -168,9 +151,9 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (settings.watermark.enabled && settings.watermark.type === 'text' && settings.watermark.text.trim()) await drawText(settings.watermark.text, settings.watermark);
     if (settings.subtitles.enabled) {
       const cues = parseVideoEditSrt(settings.subtitles.srt), subs = settings.subtitles;
-      const face = fonts.find(item => item.id === subs.font) || (subs.font === 'default' ? fonts[0] : null);
+      const wanted = captionFont(subs), face = fonts.find(item => item.id === wanted) || (wanted === 'default' ? fonts[0] : null);
       if (!face) throw fail(503, 'The selected subtitle font is unavailable.');
-      const document = subtitleDocument(cues, subs, face, size, selection.start + offset, seconds);
+      const document = captionDocument(cues, subs, face, size, selection.start + offset, seconds);
       if (document) {
         const filename = path.join(scratchDirectory, 'subtitles.ass'); await fs.writeFile(filename, document, { flag: 'wx', mode: 0o600 });
         filters.push(`subtitles=filename='${escapeVideoFilterPath(filename)}':charenc=UTF-8:fontsdir='${escapeVideoFilterPath(path.dirname(face.path))}'`);

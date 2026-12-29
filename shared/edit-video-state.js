@@ -75,8 +75,9 @@ export function changeVideoEditCaption(srt,index,caption){
     const next={start:caption.start,end:caption.end,text:String(caption.text).trim()};
     if(index<0)cues.push(next);else cues[index]=next;
   }else if(index>=0)cues.splice(index,1);else return null;
-  return cues.sort((a,b)=>a.start-b.start).map((cue,at)=>(at+1)+'\n'+videoEditSrtTimestamp(cue.start)+' --> '+videoEditSrtTimestamp(cue.end)+'\n'+cue.text).join('\n\n');
+  return videoEditCaptionSrt(cues);
 }
+export const videoEditCaptionSrt=cues=>[...cues].sort((a,b)=>a.start-b.start).map((cue,at)=>(at+1)+'\n'+videoEditSrtTimestamp(cue.start)+' --> '+videoEditSrtTimestamp(cue.end)+'\n'+cue.text).join('\n\n');
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const even=value=>Math.max(2,Math.floor(value/2)*2);

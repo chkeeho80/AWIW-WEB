@@ -17,6 +17,7 @@ import {environmentForNewWork} from '../../../shared/composer-execution-environm
 import {rows,toolNames,outputSize,setSrt,changedTool,stampState,putStamp} from './rows.js';
 import {Stage} from './stage.js';
 import {AddedSound} from './sound.js';
+import {LyricsWindow} from './lyrics.js';
 import {VideoWork} from './work.js';
 import {style} from './style.ts';
 
@@ -26,6 +27,7 @@ class EditVideo extends LitElement {
   w!:VideoWork;
   stage=new Stage(this);
   sound=new AddedSound(this);
+  lyrics=new LyricsWindow(this);
   private menu=new WorkMenu(()=>this.requestUpdate(),{sentence:row=>row.title,known:row=>this.w!.known(row.id)});
   private picker?:ReturnType<typeof createImageEditSourcePicker>;
   private purpose='';
@@ -124,6 +126,7 @@ class EditVideo extends LitElement {
     if(this.sound.recording)return;
     this.stage.writing?.blur();
     if(panel!=='captions')w.selected=-1;
+    this.stage.trying=null;
     w.compare='edit';w.panel=panel;w.crop=false;this.stage.over='';w.paint();
     if(panel==='text')void w.run(()=>w.signatures());
     if(panel==='upscale')void w.catalog();
@@ -210,7 +213,7 @@ class EditVideo extends LitElement {
       if(file&&w.work&&await this.allowReplace())await w.import(file)}}>
       ${w.work?html`${this.menu.view(w)}
         ${w.work.sourceId?html`${this.stage.picture()}${this.box()}`:this.landing()}`:w.loading?html`<div class="message" role="status">${tr('불러오는 중','Loading')}</div>`:nothing}
-      ${this.notices()}
+      ${this.notices()}${w.work?.sourceId?this.lyrics.view():nothing}
       <div class="assets"></div>
       <dialog class="confirm" @cancel=${(event:Event)=>{
         event.preventDefault();

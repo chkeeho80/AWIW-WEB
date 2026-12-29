@@ -456,7 +456,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const editVideo=defer('editVideo','edit-video','/api/edit-video',featureFactory('editVideo','./backend/edit-video.mjs','createVideoEditService',()=>({memoryHistory,
     directory:resolve(dataDir,'edit-video'),worksDirectory:resolve(dataDir),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Edit','Video'),
     resolveAssetFile:videoAssets.resolve,resolveAudioFile:audioAssets.resolve,readImageAsset:id=>gallery.readImageForEdit(id),signatureLayer:(placement,frame)=>imagePostprocessing.signatures.layerOnFrames(placement,frame),
-    indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),fontsDirectory:resolve(appRoot,'resources','fonts'),colorMatch:matchVideoColor,upscale:comfy.videos.upscale,onActivity,
+    indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),fontsDirectory:resolve(appRoot,'resources','fonts'),colorMatch:matchVideoColor,songLines,songHeard,songWords:songText,upscale:comfy.videos.upscale,onActivity,
   })));
   const mcpImageEditSave=await start('mcpImageEditSave',createMcpImageEditSave,{outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,imageEdits:comfy.imageEdits,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   const saveComposerAsset=kind=>async(environmentId,promptId,body)=>{
@@ -499,6 +499,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   comfy.memory.register('voice-character',()=>voiceCharacter.busy());
   comfy.memory.register('canvas',()=>directorCanvas.busy());
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
+  // When each line of a song's words is sung, with the app's own lyric aligner (a canvas, and captions in Edit › Video), and what is heard in it.
+  const songLines=async({inputPath,text,duration,signal})=>{const {lyricAlignmentText,alignRecordedLyricsToWords,LYRIC_ALIGNMENT_MODEL,lyricLanguage}=await import('./backend/song-lyrics.mjs');
+    const inventory=await voiceRuntime.inspect(),profile=inventory?.aligner||inventory;if(profile?.ready!==true)throw failure(409,typeof profile?.reason==='string'&&profile.reason?profile.reason.slice(0,200):'The lyric alignment model is not ready. Prepare it in Model Hub.');
+    const limit=Number.isFinite(profile.maxDurationSeconds)&&profile.maxDurationSeconds>0?profile.maxDurationSeconds:180;if(duration>limit)throw failure(413,`Lines can be timed in songs up to ${limit} seconds long; this one is ${Math.round(duration)}.`);
+    const result=await voiceRuntime.alignLyrics({inputPath,text:lyricAlignmentText(text),language:lyricLanguage(text)||'Korean',modelId:LYRIC_ALIGNMENT_MODEL},{signal});
+    return alignRecordedLyricsToWords(text,result.words,Math.max(duration,Number.isFinite(result.duration)?result.duration:0));};
+  const songHeard=async({inputPath,every,text,signal})=>{const {lyricLanguage}=await import('./backend/song-lyrics.mjs');
+    return (await voiceRuntime.transcribe({inputPath,every,language:lyricLanguage(text)||'Auto'},{signal})).pieces;};
   // A song's lyrics, its length, and the shared lyric aligner (Home's songs, canvases and Library › Music use the same ones).
   const songText=async assetId=>{const detail=await gallery.detail(assetId);const words=detail?.musicGeneration?.settings?.lyrics??detail?.metadata?.music?.settings?.lyrics;return typeof words==='string'?words.slice(0,20000):'';};
   const songLength=async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;};
@@ -543,14 +551,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // (once more on a clash with a save made meanwhile).
     characterAssets:keepCharacterAssets,
     readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
-    // A song on a canvas is put on the clock with the app's own lyric aligner (the one the Music Video page uses): when each line is sung.
-    songLines:async({inputPath,text,duration,signal})=>{const {lyricAlignmentText,alignRecordedLyricsToWords,LYRIC_ALIGNMENT_MODEL,lyricLanguage}=await import('./backend/song-lyrics.mjs');
-      const inventory=await voiceRuntime.inspect(),profile=inventory?.aligner||inventory;if(profile?.ready!==true)throw failure(409,typeof profile?.reason==='string'&&profile.reason?profile.reason.slice(0,200):'The lyric alignment model is not ready. Prepare it in Model Hub.');
-      const limit=Number.isFinite(profile.maxDurationSeconds)&&profile.maxDurationSeconds>0?profile.maxDurationSeconds:180;if(duration>limit)throw failure(413,`Lines can be timed in songs up to ${limit} seconds long; this one is ${Math.round(duration)}.`);
-      const result=await voiceRuntime.alignLyrics({inputPath,text:lyricAlignmentText(text),language:lyricLanguage(text)||'Korean',modelId:LYRIC_ALIGNMENT_MODEL},{signal});
-      return alignRecordedLyricsToWords(text,result.words,Math.max(duration,Number.isFinite(result.duration)?result.duration:0));},
-    songHeard:async({inputPath,every,text,signal})=>{const {lyricLanguage}=await import('./backend/song-lyrics.mjs');
-      return (await voiceRuntime.transcribe({inputPath,every,language:lyricLanguage(text)||'Auto'},{signal})).pieces;},
+    songLines,songHeard,
     songWords:songText,
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'What the voice said is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A video on a canvas is kept in the library as a copy in the Director output folder, indexed like a saved film.

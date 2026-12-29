@@ -15,6 +15,13 @@ main {display:block;background:var(--color-on-accent)}
 .words img {display:block;width:100%}
 .title {box-shadow:0 0 0 var(--padding) var(--fill)}
 .caption {cursor:move;min-width:1ch;outline:none;border-radius:var(--radius-8)}
+.caption:is([data-look=film],[data-look=light]) {line-height:1.345}
+/* A soft dark under the letters, so they are read on a bright picture too; one for the whole caption, or a letter would darken the one before it. */
+.caption:is([data-look=film],[data-look=hand],[data-look=light]) {filter:drop-shadow(0 0 .06em color-mix(in srgb,var(--color-stage) 65%,transparent)) drop-shadow(0 0 .14em color-mix(in srgb,var(--color-stage) 55%,transparent))}
+.caption[data-look=film] {font-style:italic;font-synthesis:style}
+.caption[data-look=hand] {line-height:1.3;text-shadow:0 0 .22em color-mix(in srgb,var(--tint) 85%,transparent),0 0 .4em color-mix(in srgb,var(--tint) 45%,transparent)}
+.caption span {display:inline-block}
+.caption span span {display:inline}
 .caption:focus {cursor:text;user-select:text;outline:1.5px solid var(--create-word);outline-offset:.25em}
 .bars {inset:0;border-block-style:solid;pointer-events:none}
 .shapes>i {border:1.5px solid var(--create-paper);opacity:.8;pointer-events:none}
@@ -43,6 +50,22 @@ main {display:block;background:var(--color-on-accent)}
 .row .part[data-kind=rec] {color:var(--create-rose)}
 .row .fine {text-align:center}
 .row .break {flex-basis:100%;height:0}
+.row .look {margin:0 9px;font-size:var(--font-size-20);font-weight:400}
+.row .look[data-look=plain] {font-size:var(--font-size-18)}
+.row .look[data-look=film] {font-style:italic;font-synthesis:style}
+.row .look[data-look=hand] {font-size:var(--font-size-28)}
+.lyrics p {margin:0 0 var(--spacing-24);color:var(--color-ink-muted)}
+.lyrics .ear {display:flex;gap:var(--spacing-24);margin-bottom:var(--spacing-16);color:var(--color-ink-muted)}
+.lyrics .ear [aria-pressed=true] {color:var(--create-word)}
+.lyrics .two {display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-16)}
+.lyrics label span {display:block;margin:0 0 9px 4px;font-weight:650}
+.lyrics small {margin-left:8px;font-size:var(--font-size-13);font-weight:500;color:var(--color-ink-muted)}
+.lyrics textarea {width:100%;height:min(300px,36dvh);resize:none;padding:16px 20px;border:none;outline:none;border-radius:var(--radius-14);background:color-mix(in srgb,var(--create-paper) 6%,transparent);color:inherit;font:inherit;font-size:var(--font-size-16);line-height:2;scrollbar-width:thin;transition:background .2s}
+.lyrics textarea:focus {background:color-mix(in srgb,var(--create-paper) 9%,transparent)}
+.lyrics .end {display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-24);margin-top:var(--spacing-24);color:var(--color-ink-muted)}
+.lyrics .end [data-error] {color:var(--create-rose)}
+.lyrics .go {flex:none;height:46px;padding:0 28px;border-radius:var(--radius-pill);background:var(--color-accent);color:var(--color-on-accent);font-weight:680}
+.lyrics .go:disabled {opacity:.5}
 .row p {margin:0;flex-basis:100%;text-align:center;font-size:var(--font-size-create-body)}
 .row a {color:inherit;text-decoration:none;transition:color .2s}
 .row a:hover {color:var(--create-paper)}

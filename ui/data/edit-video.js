@@ -30,6 +30,8 @@ export class EditVideos {
       !Array.isArray(row.peaks)||!row.peaks.length||row.peaks.length>512||row.peaks.some(n=>!Number.isFinite(n)||n<0||n>1))return [];
     return row.peaks;
   }
+  /** When the lines of a song are sung in this source; without words, the ones it was made with. */
+  lyrics(sourceId,words,signal){return this.request('/sources/'+sourceId+'/lyrics',words,{signal})}
   async list(trash,signal=this.signal){
     return (await this.request('/works'+(trash?'?trash=true':''),undefined,{signal})).items.filter(row=>valid(row.id));
   }

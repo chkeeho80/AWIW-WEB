@@ -10,6 +10,9 @@ import { createWorksStore } from './works-store.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.mjs';
 import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
+import { songCaptions } from './edit-video-captions.mjs';
+import { CAPTION_LOOKS } from '../shared/caption-looks.js';
+import { mediaToolPath } from './media-tools.mjs';
 import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit-video-upscale.mjs';
 import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-video-waveform.mjs';
 import { fileSignature as signature, caseKey as key } from './file-paths.mjs';
@@ -49,7 +52,7 @@ async function anchor(directory, create = true) {
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.
 export async function createVideoEditService({ directory, worksDirectory, memoryHistory, outputDirectory, resolveAssetFile, resolveAudioFile, readImageAsset, signatureLayer, indexVideoAsset, onActivity = () => {}, fontsDirectory,
-  colorMatch, upscale, waveformOptions={}, media: providedMedia, clock = () => Date.now(), stateBytesLimit = VIDEO_EDIT_STATE_MAX_BYTES, ...mediaOptions } = {}) {
+  colorMatch, songLines, songHeard, songWords, upscale, waveformOptions={}, media: providedMedia, clock = () => Date.now(), stateBytesLimit = VIDEO_EDIT_STATE_MAX_BYTES, ...mediaOptions } = {}) {
   // The trusted factory may lower the ceiling for bounded installations/tests;
   // neither HTTP nor MCP can raise it beyond the durable reader's hard limit.
   if (!Number.isSafeInteger(stateBytesLimit) || stateBytesLimit < 4096 || stateBytesLimit > VIDEO_EDIT_STATE_MAX_BYTES) throw fail(500, 'Invalid video editing history size limit.');
@@ -85,7 +88,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   }
   const fileState = () => works ? { ...state, works: [] } : state;
   const store = createAtomicStateStore({ path: stateFile, initialState: fileState() });
-  const media = providedMedia || createVideoEditMedia(mediaOptions), pending = new Set(), controllers = new Map(), matchingControllers = new Set(), fontCache = new Map(), jobQueue = [];
+  const media = providedMedia || createVideoEditMedia(mediaOptions), pending = new Set(), controllers = new Map(), measuring = new Set(), fontCache = new Map(), jobQueue = [];
   const waveformScratch=await anchor(storage.owned('waveforms'));
   const waveforms=createVideoEditWaveforms({resolveSource,scratchDir:waveformScratch.root,validateScratch:waveformScratch.guard,waveformOptions});
   let closed = false, running = null, serial = Promise.resolve(), closing;
@@ -142,7 +145,10 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     const folder = fontsDirectory || fileURLToPath(new URL('../resources/fonts/', import.meta.url));
     const candidates = [{ id: 'default', name: 'Noto Sans Korean', family: 'Noto Sans CJK KR', path: path.join(folder, 'NotoSansCJKkr-Regular.otf') },
       ...(process.platform === 'win32' ? [{ id: 'malgun', name: 'Malgun Gothic', family: 'Malgun Gothic', path: path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'malgun.ttf') }] : []),
-      { id: 'sans', name: 'DejaVu Sans', family: 'DejaVu Sans', path: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf' }, { id: 'system', name: 'Arial', family: 'Arial', path: '/System/Library/Fonts/Supplemental/Arial.ttf' }];
+      { id: 'sans', name: 'DejaVu Sans', family: 'DejaVu Sans', path: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf' }, { id: 'system', name: 'Arial', family: 'Arial', path: '/System/Library/Fonts/Supplemental/Arial.ttf' },
+      // The letters of the caption looks (shared/caption-looks.js).
+      { id: 'maruburi', name: 'MaruBuri', family: 'MaruBuriOTF SemiBold', path: path.join(folder, 'mv-subtitles', 'faces', 'MaruBuri-SemiBold.otf') },
+      { id: 'kimjungchul', name: 'Kimjungchul Script', family: 'Kim jung chul Script Regular', path: path.join(folder, 'mv-subtitles', 'faces', 'KimjungchulScript-Regular.ttf') }];
     const found = [];
     for (const item of candidates) try {
       const info = await fs.lstat(item.path);
@@ -151,9 +157,10 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     if (found.length && found[0].id !== 'default') found.unshift({ ...found[0], id: 'default' });
     return found;
   }
-  const bundledFontPath = path.join(fontsDirectory || fileURLToPath(new URL('../resources/fonts/', import.meta.url)), 'NotoSansCJKkr-Regular.otf');
+  // Only the shipped open-licensed fonts are given to the browser.
+  const shipped = path.join(fontsDirectory || fileURLToPath(new URL('../resources/fonts/', import.meta.url)), path.sep), isShipped = filename => path.join(filename).startsWith(shipped);
   async function catalog() { open(); return { schemaVersion: 1, defaults: structuredClone(VIDEO_EDIT_DEFAULTS), limits: VIDEO_EDIT_LIMITS, outputDirectory: output.root,
-    fonts: (await fonts()).map(({ id, name, family, assScale, path: filename }) => ({ id, name, family, assScale, ...(id === 'default' && filename === bundledFontPath ? { url: '/api/edit-video/fonts/default/file' } : {}) })), features: { crop: true, letterbox: true, title: true, watermark: true, subtitles: true, srt: true, color: true, colorTransform: true, colorMatch: typeof colorMatch === 'function', automaticSubtitles: false, audio: true, waveform:true, upscale:typeof upscale?.prepare==='function'&&typeof upscale?.process==='function', preview: true, export: true, originalPreserved: true } }; }
+    fonts: (await fonts()).map(({ id, name, family, assScale, path: filename }) => ({ id, name, family, assScale, ...(isShipped(filename) ? { url: `/api/edit-video/fonts/${id}/file` } : {}) })), captionLooks: CAPTION_LOOKS, features: { crop: true, letterbox: true, title: true, watermark: true, subtitles: true, srt: true, color: true, colorTransform: true, colorMatch: typeof colorMatch === 'function', automaticSubtitles: false, songCaptions: typeof songLines === 'function', audio: true, waveform:true, upscale:typeof upscale?.prepare==='function'&&typeof upscale?.process==='function', preview: true, export: true, originalPreserved: true } }; }
   async function copyAsset(resolved, destination, maxBytes) {
     await resolved.assertCurrent(); const handle = await fs.open(resolved.path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); let target;
     try {
@@ -452,16 +459,27 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     const referenced = new Set([...state.works, ...state.jobs.filter(active)].flatMap(item => [item.sourceId, item.settings.watermark.imageSourceId, item.settings.sound?.sourceId]).filter(Boolean));
     return { assetIds: new Set(state.sources.filter(source => referenced.has(source.id) && source.assetId).map(source => source.assetId)), complete: true };
   }
+  /** Work done while the caller waits: it ends when the caller leaves or the app closes. */
+  const stoppable = (signal, work) => track(async () => { const controller = new AbortController(); measuring.add(controller);
+    try { return await work(signal ? AbortSignal.any([signal, controller.signal]) : controller.signal); } finally { measuring.delete(controller); } });
+  async function lyricCaptions(source, body, signal) {
+    strict(body, ['sung', 'shown']);
+    for (const text of [body.sung, body.shown ?? '']) if (typeof text !== 'string' || text.length > 20000) throw fail(400, 'Write the words of the song, up to 20,000 characters.');
+    if (typeof songLines !== 'function') throw fail(503, 'The lyric aligner is unavailable.');
+    if (!source.hasAudio) throw fail(409, 'This video has no sound to find the words in.');
+    const folder = path.join(waveformScratch.root, 'lyrics-' + randomUUID()); await waveformScratch.guard(); await fs.mkdir(folder);
+    try { return await songCaptions({ ffmpegPath: mediaToolPath('ffmpeg'), input: source.path, folder, sung: body.sung, shown: body.shown, align: songLines, hearAll: songHeard, signal }); }
+    finally { await fs.rm(folder, { recursive: true, force: true }).catch(() => {}); }
+  }
   async function handle({ method = 'GET', path: pathname, body = {}, query = new URLSearchParams(), signal } = {}) {
     if (!pathname?.startsWith('/api/edit-video')) return null;
     const base = '/api/edit-video', tail = pathname.slice(base.length); let match;
     if (method === 'GET' && tail === '/capabilities') return { data: await catalog() };
     if (method === 'GET' && (match = /^\/fonts\/([^/]+)\/file$/.exec(tail))) {
-      // Only the shipped open-licensed font is downloadable. System fonts keep
-      // their local family name; a caller cannot turn this into a font/path API.
-      const face = match[1] === 'default' && (await fonts()).find(item => item.id === 'default' && item.path === bundledFontPath);
+      // System fonts keep their local family name; a caller cannot turn this into a font/path API.
+      const face = (await fonts()).find(item => item.id === match[1] && isShipped(item.path));
       if (!face) throw fail(404, 'This preview font is not bundled with AWIW.');
-      return { file: await openFile(face.path, 'font/otf') };
+      return { file: await openFile(face.path, face.path.endsWith('.ttf') ? 'font/ttf' : 'font/otf') };
     }
     if (tail === '/works' && method === 'GET') return { data: await listWorks({ trash: query.get('trash') === 'true' }) };
     if (tail === '/works' && method === 'POST') return { status: 201, data: await createWork(body) };
@@ -483,17 +501,20 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     if ((match = /^\/sources\/([^/]+)\/waveform$/.exec(tail)) && method === 'GET') return {data:await track(()=>waveforms.read(match[1],{...normalizeVideoEditWaveformQuery(query),signal}))};
     if ((match = /^\/jobs\/([^/]+)\/(file|poster)$/.exec(tail)) && method === 'GET') return { file: await jobFile(match[1], match[2] === 'poster') };
     if ((match = /^\/jobs\/([^/]+)\/before$/.exec(tail)) && method === 'GET') return {file:await beforeFile(match[1])};
+    if ((match = /^\/sources\/([^/]+)\/lyrics$/.exec(tail))) {
+      const source = await resolveSource(match[1]);
+      // The words a song from the library was made with, when they are known.
+      if (method === 'GET') return { data: { sung: source.assetId && await Promise.resolve(songWords?.(source.assetId)).catch(() => '') || '' } };
+      if (method === 'POST') return { data: await stoppable(signal, inner => lyricCaptions(source, body, inner)) };
+    }
     if (tail === '/color-match' && method === 'POST') {
       if (typeof colorMatch !== 'function') throw fail(503, 'Colour matching is unavailable.');
-      return { data: { match: await track(async () => { const controller = new AbortController(); matchingControllers.add(controller);
-        try { return await colorMatch(body, { resolveSource, signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal }); }
-        finally { matchingControllers.delete(controller); }
-      }) } };
+      return { data: { match: await stoppable(signal, inner => colorMatch(body, { resolveSource, signal: inner })) } };
     }
     return null;
   }
   const busy = () => pending.size > 0 || state.jobs.some(active);
-  async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...matchingControllers]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); works?.close(); })(); return closing; }
+  async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...measuring]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); works?.close(); })(); return closing; }
   void dropSavedRenders();
   return { reminiqueWorks(collect) { open(); collect(state); },
     catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,
