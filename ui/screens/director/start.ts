@@ -17,7 +17,7 @@ class CanvasStart extends DeskPart {
     .ai { width: min(680px, calc(100% - 64px)); margin-top: -4vh; pointer-events: auto; }
     .glow { position: absolute; left: 50%; top: 46%; width: 150%; height: 260px; transform: translate(-50%, -50%); background: radial-gradient(closest-side, color-mix(in srgb, var(--canvas-accent) 13%, transparent), transparent); pointer-events: none; animation: breathe 7s ease-in-out infinite; }
     h2 { margin: 0 0 10px; font-size: var(--font-size-canvas-title); font-weight: var(--weight-bold); letter-spacing: -.02em; }
-    .lead { margin-bottom: 26px; color: var(--canvas-soft); font-size: var(--font-size-canvas-lead); }
+    .lead { margin-bottom: 26px; text-wrap: balance; color: var(--canvas-soft); font-size: var(--font-size-canvas-lead); }
     .field { display: flex; align-items: flex-end; gap: 12px; width: 100%; padding: 18px 12px 12px 20px; border: 1px solid var(--canvas-line); border-radius: var(--radius-18); background: color-mix(in srgb, var(--canvas-panel) 88%, transparent); box-shadow: var(--shadow-canvas-panel); transition: border-color .25s, transform .25s; }
     .field:focus-within { border-color: color-mix(in srgb, var(--canvas-accent) 55%, transparent); transform: translateY(-2px); }
     .field > svg { align-self: flex-start; width: 20px; height: 20px; margin-top: 3px; color: var(--canvas-accent); }
