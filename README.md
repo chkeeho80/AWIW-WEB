@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/10867a35-50f0-4ed3-97cb-519016e8243b
 
 AWIW is a creative app that runs on your own Windows PC and opens in your browser. Make things with local models through a built-in ComfyUI, keep everything you own in one library, and let an AI you already use (Claude, Codex, Gemini or Grok) lend a hand.
 
-[See it](#see-it) · [Requirements](#requirements) · [Install](#install-and-first-run) · [Your data](#where-your-data-lives) · [Guides](#guides) · [Why I built it](#why-i-built-it)
+[See it](#see-it) · [Models](#models-it-works-with) · [Requirements](#requirements) · [Install](#install-and-first-run) · [Your data](#where-your-data-lives) · [Guides](#guides) · [Why I built it](#why-i-built-it)
 
 ## See it
 
@@ -35,7 +35,7 @@ Home asks one question: **What shall we make?** Type a sentence, and it becomes 
 
 <img src="docs/media/create.webp" alt="Create: shaping a character, choosing a song, trying voices and copying a movement" width="100%">
 
-A stage for each kind: **Image**, **Video**, **Motion**, **Music**, **Voice** and **Character**. [More about Create](docs/composers.en.md)
+A stage for each kind: **Image**, **Video**, **Motion**, **Music**, **Voice** and **Character**. Point at the hair, the jacket or the background of a picture and say what it should be: Ideogram 4.6 changes that and keeps the rest. Mix two or three models without making a new file. [More about Create](docs/composers.en.md)
 
 ### Direct on the Canvas
 
@@ -47,7 +47,7 @@ Lay out cards and wire them together by hand, or tell the AI what you want and w
 
 <img src="docs/media/edit.webp" alt="Edit: a caption written on a video by hand lettering, then upscaling to 4K" width="100%">
 
-Trim, reframe, caption, colour and upscale videos to 4K. Crop, retouch and change pictures by describing the change. Your originals are never overwritten. [More about Edit](docs/editing.en.md)
+Trim, reframe, caption, colour and upscale videos to 4K. Touch up pictures by hand: light, filters, crop, size and your signature. Your originals are never overwritten. [More about Edit](docs/editing.en.md)
 
 ### Library
 
@@ -64,6 +64,20 @@ Pictures, videos, music, models and characters, each shown in its own way. Files
 <sub>The scenes are shortened and use prepared examples. How long making takes depends on your graphics card and the model.</sub>
 
 **And also:** [Reminique](docs/synavique.en.md), a companion that remembers what you made and speaks up while you work · [SYNAVIQUE](docs/synavique.en.md), a place to keep talking and making with one AI · [MCP](docs/local-mcp.en.md), so outside AI apps can use AWIW with the permission you give. The app is in English and Korean.
+
+## Models it works with
+
+| | |
+| --- | --- |
+| **Pictures** | Krea2 Turbo · Ideogram 4 and 4.6 · Qwen Image and 2.1 · FLUX.1 Dev · FLUX.2 Klein 9B · FLUX.3 Image Klein · SDXL, Pony, Illustrious · SD 1.5 · Z-Image and Turbo · Anima · Chroma · MOSS-Image |
+| **Changing pictures by words** | Ideogram 4.6 · Qwen Image 2.1 · FLUX.3 |
+| **Video** | FastH3 Omni · MiniMax H3 · Wan 2.2 · LTX 2.3 |
+| **Motion** | SCAIL-2 · MiniMax H3 character swap |
+| **Music and sounds** | YuE2 · ACE-Step 1.5 Turbo · Stable Audio 3 |
+| **Voice** | VoxCPM2, with Qwen3-ASR and Whisper large-v3-turbo for transcription |
+| **Upscaling video** | RelayVSR · RTX VSR · SeedVR2 |
+
+Models are not included. The Model Hub shows what each one needs, how big it is and downloads what is missing; each keeps its own licence.
 
 ## Requirements
 

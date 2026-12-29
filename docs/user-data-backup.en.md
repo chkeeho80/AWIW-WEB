@@ -14,8 +14,8 @@ This guide explains how to keep a manual copy and its limits.
 | Data | Location | What to keep in mind |
 | --- | --- | --- |
 | Library records: registrations, categories, tags, links, generation and activity records | Several SQLite databases in DATA | Records are separate from the files themselves. Copying a live `.sqlite3` file can miss recent changes held in WAL files. |
-| Drafts and saved work from Create and Edit | `composer-works.json`, the `composer-work-archive` folder, `edit-video` and `image-postprocessing` in DATA | Keep the whole data folder, including archived work. |
-| Director canvases and character voices | `DATA/director-canvas` (voices in `director-canvas/voices`) | Cards refer to files in the output folders below; keep both. |
+| Saved work from Create and Edit, and characters | `works.sqlite3` in DATA, with the `composer-work-archive`, `character-studio`, `edit-video` and `image-postprocessing` folders and your model presets in `model-presets` | Close AWIW before copying, as with every `.sqlite3` file. Before December 2026 works were kept in `composer-works.json`; the old file is set aside and no longer read. |
+| Canvases and character voices | `DATA/director-canvas` (voices in `director-canvas/voices`) | Cards refer to files in the output folders below; keep both. |
 | SYNAVIQUE talks and Reminique memory | Server-managed data and attachments in DATA | Treat talks and attachments as private. |
 | ComfyUI registrations, workflows and runs | `DATA/comfy`, `execution-environments.json` | Environment IDs, referenced media and settings are linked. Restoring a few JSON files alone can break those links. |
 | Uploads, references and internal copies | Folders such as `DATA/comfy`, `image-postprocessing` and `studio-attachments` | Do not assume a folder holds only disposable thumbnails because of its name. |

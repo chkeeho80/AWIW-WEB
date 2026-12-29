@@ -16,15 +16,15 @@
 | 안내 | 다루는 내용 |
 | --- | --- |
 | [라이브러리](assets.md) | 폴더, 이미지, 영상, 음악·음성, 모델, 캐릭터, 필름 |
-| [만들기](composers.md) | 이미지, 영상, 동작 따라하기, 음악, 음성, 캐릭터와 작업·결과 |
-| [편집](editing.md) | 이미지 기본 편집과 AI 편집, 영상 마무리와 내보내기 |
-| [디렉터](director.md) | 캔버스 카드와 프리셋 |
+| [만들기](composers.md) | 이미지 모델, 말로 고치기, 모델 섞기, 영상, 동작 따라하기, 음악, 음성, 캐릭터 |
+| [편집](editing.md) | 그림 다듬기, 영상 마무리, 자막, 4K 업스케일 |
+| [캔버스](director.md) | 카드, 선으로 잇기, 컷을 한 편으로 만들기, AI에게 말하기 |
 | [ComfyUI](comfy.md) | 실행 환경, 작업 공간, 모델 허브, 커스텀 노드, 콘솔 |
-| [Civitai](civitai.md) | 큐레이션, 검색과 다운로드, 스튜디오 초안, 업데이트 |
-| [시나비크와 레미니크](synavique.md) | AI와 이야기하며 만들기, 창작 기억 |
+| [Civitai](civitai.md) | 큐레이션, 리믹스, 검색과 다운로드, 스튜디오의 글과 아티클, 업데이트 |
+| [시나비크와 레미니크](synavique.md) | AI와 이야기하며 만들기, 기억하고 말을 거는 별 |
 | [AI 파트너와 MCP](local-mcp.md) | 바깥 AI 앱 연결과 권한 고르기 |
 
-**작업**에는 지금 진행 중이거나 확인이 필요한 일이 나오고, **활동 기록**에는 지난 기록이 남아요. 다른 화면으로 옮겨도 접수된 작업은 취소되지 않지만, AWIW 서버를 끄면 백그라운드 작업도 멈춰요.
+**작업**에는 지금 진행 중이거나 확인이 필요한 일이 나오고, **활동 기록**에는 지난 기록이 남아요. **Ctrl+K**로 화면, 그림, 영상, 소리를 찾아요. 다른 화면으로 옮겨도 접수된 작업은 취소되지 않지만, AWIW 서버를 끄면 백그라운드 작업도 멈춰요.
 
 ## 설치와 관리
 
@@ -37,4 +37,4 @@
 ## 참고 문서
 
 - [API 참고](api.md): YouTube 연결, 편집 계약과 그 밖의 로컬 경로.
-- 세부 설명: [MOSS 이미지 편집](moss-image.md), [Music Repaint](music-repaint.md), [받아쓰기 시간 정보](voice-transcription-timing.md), [MCP 실행 이력](mcp-execution-history.md), [MCP 결과 읽기](mcp-media-results.md).
+- 세부 설명: [MOSS-Image](moss-image.md), [Music Repaint](music-repaint.md), [받아쓰기 시간 정보](voice-transcription-timing.md), [MCP 실행 이력](mcp-execution-history.md), [MCP 결과 읽기](mcp-media-results.md).

@@ -2,51 +2,89 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](composers.md)
 
-**Create** has six tabs: **Image**, **Video**, **Motion**, **Music**, **Voice** and **Character**. To change a file you already have, use [Edit](editing.en.md). To make a film from many cuts, use the [Director](director.en.md) canvas.
+**Create** has six tabs: **Image**, **Video**, **Motion**, **Music**, **Voice** and **Character**. To touch up a picture or finish a video you already have, use [Edit](editing.en.md). To make a film from many cuts, use the [Canvas](director.en.md). For something quick, one sentence on **Home** is enough: it makes a picture, video, song, sound or voice, and **Adjust draft** lets you change the draft before it is made.
 
 ## How every tab works
 
-Each tab is a stage. The result you are making fills the middle. A floating box at the bottom holds what you ask for, with small chips that show the model and main settings. **All settings** opens one drawer with everything else. Results you made appear under **Takes**, so you can step back to an earlier one.
+Each tab is a stage. What you are making fills the middle, and one box at the bottom holds what you ask for. The coloured words in the box can be turned with the wheel or pressed to open a list. The small line under it shows the model and main settings; press it for all of them.
 
-- **Works.** Your inputs and settings are a *work*. Use **New work**, **Open saved work** and **Save work** in the work bar. A work is not a file; a result is a file in the Library.
-- **Engine.** Image, Video, Motion and Music use ComfyUI. If the engine is off or a model is missing, the tab says so and points to **ComfyUI → Launcher** or **Model Hub**. Voice has its own runtime.
+- **Works.** What you make is kept as a *work*, by itself, as soon as there is a result. The strip on the left holds **New work**, the results of this work and your other works; **See all** opens them as a wall of pictures. Writing you left unfinished waits at the bottom of that wall.
+- **Korean words.** What you write in Korean is put into English before it goes to a picture, video or music model, by an AI you are signed in to or the small AI on this PC. Text in quotation marks stays as it is, and the result's details show what was sent.
+- **Engine.** Image, Video, Motion and Music use ComfyUI. If it is off or a model is missing, the tab says so and takes you to the right place. Voice has its own runtime.
 - **From the Library.** Pictures, videos and sounds can be sent here from the Library; the tab opens with them already in place.
 
-A blank work you never touched is not saved. After a lost connection, check whether the job finished before you press the button again.
+After a lost connection, check whether the job finished before you press the button again.
 
 ## Image
 
-1. Choose a model. Supported families are Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image and MOSS-Image.
-2. Write the prompt in the floating box. Add LoRAs and set their strength, choose the shape and size, and change sampling in **All settings**.
-3. Press **Generate image**. The result is saved in the Library automatically.
-4. Use **Upscale** on a result when its model is prepared.
+### Models
 
-**AI Remix** starts from a reference picture: an AI reads its subject, framing, light or style, proposes prompts, and you generate a new picture from the one you pick. It writes a new prompt; it does not change the reference itself. To change a picture's pixels, open it in **Edit → Image**.
+| Family | Good to know |
+| --- | --- |
+| **Krea2 Turbo** | Fast; also the default on the Canvas |
+| **Ideogram 4** and **Ideogram 4.6** | Your words are turned into the form the model reads by a signed-in AI, so one is needed. 4.6 also changes pictures by words |
+| **Qwen Image** and **Qwen Image 2.1** | 2.1 also changes pictures by words |
+| **FLUX.1 Dev**, **FLUX.2 Klein 9B**, **FLUX.3 Image Klein** | FLUX.3 also changes pictures by words |
+| **SDXL, Pony, Illustrious** and **SD 1.5** | Your own checkpoints and LoRAs |
+| **Z-Image** and **Z-Image Turbo**, **Anima**, **Chroma**, **MOSS-Image** | |
+
+Models are not included; get them from the [Model Hub](comfy.en.md#model-hub) or use files you already have. In the model window, **New preset** starts from a model file with the values its maker recommends. The same presets appear on the AWIW Model node in ComfyUI.
+
+### Make a picture
+
+1. Write what you want to see. **Add** brings in materials such as light, angle or mood, which read on as a sentence.
+2. Choose the model, size, steps, LoRAs and seed in the line under the box.
+3. Press **Generate image**. The result is saved in the Library automatically.
+
+When you stop writing for a moment, similar pictures you made before may come up; you can reuse their settings or start from one of them.
+
+On a result you can **Upscale**, **Touch up** (Edit → Image), send it to Video, **Remix** it or change it by words.
+
+<a name="change-by-words"></a>
+
+### Change by words
+
+Press **Change this picture by words** on a result, or **Change by words** on a picture in the Library, on a character or in Edit → Image. **From a picture** brings in a photo of your own.
+
+- **Point and say.** Move over the picture and the hair, eyes, expression, top, bottom, shoes, hat, glasses or background lights up. Press it and say what it should be: "platinum blond", "a black leather jacket", "a window over a city at night". You can also just write the change.
+- **Keep the rest** is on: everything outside the changed place goes back to the original pixels. Turn it off to **Let all of it change**, for example the mood of the whole picture.
+- **Paint the spot** when a word is not enough, and **Take from another picture** to borrow the clothes or hair from another photo.
+- **Order of changes** keeps every step. Go back to any of them, or to the first picture, and carry on from there.
+
+**Ideogram 4.6** does this by default. **Qwen Image 2.1** and **FLUX.3** can be chosen under the box. Faces or small details can still shift, so compare with the original.
+
+### Remix and photo analysis
+
+**Remix** on a result, or **Analyze photo** after **From a picture**, has an AI read the subject, framing, light and style and suggest new ideas. **Create three pictures** makes three from them. When a model that can look at pictures is ready, the original is used as a reference too. For a remix out of many pictures at once, see [Civitai → Remix](civitai.en.md#remix).
+
+### Mix models
+
+**Mix with other models** draws with two or three models of the same family at once, in the ratio you choose. **Show the ratios** lays out small pictures of each ratio to pick from: 11 for two models, 66 for three. No new model file is made.
 
 ## Video
 
 1. Choose a model: Wan 2.2, LTX 2.3, MiniMax H3 or FastH3 Omni. What each accepts (start picture, end picture, references, sound) depends on the model.
 2. Write what happens in one line. Put a picture in and the video starts from it; without one it starts from the words alone.
 3. Out of ideas? **Ideas** suggests three. **Split by seconds** turns your line into three timed moves. Each move can be changed, and **One sentence again** goes back. The **Writing AI** in the settings does both. Even with a signed-in AI, a picture is read on this PC and only the words are sent.
-4. Set length, size, sound and LoRAs, then press **Generate video**.
+4. Set length, size, sound and LoRAs, then press **Make it**. **Finish in Edit** takes the result to Edit → Video for trimming, captions, sound and 4K.
 
-A model that accepts a long length does not promise good results at that length. Upscaling a finished video is offered after generation; it can also be done later in **Edit → Video**.
+A model that accepts a long length does not promise good results at that length.
 
 ## Motion
 
-Motion makes the person in a picture move like the person in a reference video. Choose a **Way**:
+Motion puts the person in a picture into the movement of a video. The sentence in the box says how; turn its last word to choose the way:
 
-- **Move my picture** keeps your person, outfit and place and copies only the movement and expression from the video. It runs on SCAIL-2 in **Speed (6 steps)** or **Quality (40 steps)**.
-- **Swap the person** keeps the video's stage and music and puts your person in. It runs on MiniMax H3 with a character swap LoRA and needs the H3 Relay custom nodes. It needs a lot of graphics memory (about 32 GB is recommended).
+- **follows** keeps your person, outfit and place and copies only the movement and expression from the video. It runs on SCAIL-2, **Quickly (6 steps)** or **With care (40 steps)**.
+- **steps into** keeps the video's stage and music and puts your person in. It runs on MiniMax H3 with a character swap LoRA and needs the H3 Relay custom nodes. It needs a lot of graphics memory (about 32 GB is recommended).
 
-Choose the **Base picture** and the **Reference video** from **Assets**, **This computer** or **Stock search**. Stock search looks on free stock sites (Pexels, Pixabay, Coverr, Mixkit); save their keys in **Key settings**. Imported videos keep their source, uploader and licence.
+Bring the picture and the video from the Library or this PC, or look for a movement on free video sites (Pexels, Pixabay, Coverr, Mixkit). Some sites need a free key, which **Where to look** asks for. Imported videos keep their source, uploader and licence.
 
-Before making, local AI does the hard parts and shows each step: cutting out the person, checking the face size, framing the reference, blurring the original face, removing people at the edge. You can turn these off. Long clips are made in pieces and joined. Press **Make**. The result is saved in **Library → Videos**, folder `video/Motion`.
+Before making, local AI does the hard parts and shows each step: cutting out the person, checking the face size, framing the reference, blurring the original face, removing people at the edge. You can turn these off. Long clips are made in pieces and joined. The result is saved in **Library → Videos**, folder `video/Motion`.
 
 ## Music
 
 1. Choose a story beside the record, or write your own in the box. A story brings a fitting genre, voice and mood; words you chose yourself stay. **Have AI write some** gives new stories with their lyrics.
-2. Press **Have them written** for lyrics by an AI, or **Write them** to open the notebook. The writing AI and the model (YuE2 or ACE-Step 1.5 Turbo) are in **All settings**. Empty lyrics give an instrumental.
+2. Press **Have them written** for lyrics by an AI, or **Write them** to open the notebook. The writing AI and the model (YuE2 or ACE-Step 1.5 Turbo) are in the settings. Empty lyrics give an instrumental.
 3. Press **Make it** and listen. The stage can show the lyrics while it plays.
 
 YuE's length is a maximum; ACE-Step's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
@@ -55,7 +93,7 @@ With a compatible ACE-Step setup, **Repaint** in the settings makes a section ag
 
 ## Voice
 
-**Speak.** Type the line, set who speaks and how on the stage or write the direction yourself, and make up to four voices to choose from. Keep the one you like and it says your next lines. You can also begin from a recording or from one of your characters. The speech model is VoxCPM2; models of your own made from it, and LoRAs, appear in the list when they are in `models/tts`. A direction in Korean is put into English by the connected AI before it is sent.
+**Speak.** Type the line, set who speaks and how on the stage or write the direction yourself, and make up to four voices to choose from. Keep the one you like and it says your next lines. You can also begin from one of the 16 voices on the stage, from a recording or from one of your characters. The speech model is VoxCPM2; models of your own made from it, and LoRAs, appear in the list when they are in `models/tts`. A direction in Korean is put into English by the connected AI before it is sent.
 
 **Transcribe.** Press **Record now** (up to 2 minutes), **Choose a file** (WAV, MP3, FLAC, M4A, OGG) or **From assets**, then take it down with Qwen3-ASR or Whisper large-v3-turbo. Edit the text and save it as a Voice work. Timing covers only the whole recording, not each word; see [Voice transcription timing](voice-transcription-timing.md) (Korean).
 
@@ -65,19 +103,14 @@ Voice uses its own Python environment. The first preparation borrows the built-i
 
 A character is a person you can use again and again, in videos and on the canvas.
 
-1. **Describe them.** One sentence says who they are; press an underlined word to change it (age, build, hair and so on). **More details** opens the finer features.
-2. **Choose a face.** Press **Make face candidates**, or bring a picture in with **From Assets**. The candidates stand in the light; tap one behind to bring them forward, then press **This face**. The chosen face is what every later picture is held to.
-3. **Make the views.** The person now stands in a room. The reference views are how near you stand (face, upper body, whole body, and an optional bare body) and which side you see (front, back). Use the wheel to walk closer and drag sideways to turn them round. Press **Make the pictures still missing**, or **Make only this one** for a single view.
-4. **Check the likeness.** Each view gets up to three tries; the one most like the chosen face is put in use. A view that is not alike enough waits for you to confirm it. The similarity score is a hint, not proof; you decide.
+1. **Describe them.** One sentence says who they are; turn or press a word to change it (age, build, hair, clothes and so on). **More of the face** adds the finer features, and **Surprise me** mixes them.
+2. **Choose a face.** Press **Meet the faces**, or **Start from a face you have**. The faces stand in the light; press one behind to bring them forward, meet more, then press **This face**. The chosen face is what every later picture is held to.
+3. **Take the pictures.** The person now stands in a room. Walk closer with the wheel and drag sideways to turn them round: face, upper body, whole body, and an optional bare body, from the front and the back. The sentence in the box says what to do with the picture you are looking at: take the missing ones, take it again, use your own, **change it by words** or touch up its colour and size.
+4. **Check the likeness.** Each picture shows how alike it is to the chosen face. The score is a hint, not proof; you decide which one to use. Earlier pictures stay.
 
-More you can do:
+**Voice.** Walk close to the face, write one line and hear it in three voices. Keep one, and every later video of them speaks in that voice.
 
-- **Voice.** Walk close to the face to hear the person say one line in three voices, and keep one. Every later video of them speaks in that voice.
-- **Places.** A place made on the canvas can be kept as the character's own place.
-- **New version.** **Edit as a new version** starts from the chosen face only; old views and approvals are not copied.
-- **Export character** saves the settings or a pack with the original pictures.
-
-Walk videos and the trash are in [Library → Characters](assets.en.md#characters).
+The settings, or a pack with the original pictures, can be exported to a file. Walk videos and the trash are in [Library → Characters](assets.en.md#characters).
 
 ## Where results go
 

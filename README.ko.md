@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/10867a35-50f0-4ed3-97cb-519016e8243b
 
 AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이에요. 내장된 ComfyUI와 내 PC의 모델로 만들고, 가진 것을 한 라이브러리에 모아 두고, 이미 쓰는 AI(Claude, Codex, Gemini, Grok)의 도움도 받을 수 있어요.
 
-[둘러보기](#see-it) · [필요한 것](#requirements) · [설치](#install-and-first-run) · [데이터가 있는 곳](#where-your-data-lives) · [안내 문서](#guides) · [만든 이유](#why-i-built-it)
+[둘러보기](#see-it) · [모델](#models) · [필요한 것](#requirements) · [설치](#install-and-first-run) · [데이터가 있는 곳](#where-your-data-lives) · [안내 문서](#guides) · [만든 이유](#why-i-built-it)
 
 <a name="see-it"></a>
 
@@ -37,7 +37,7 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 
 <img src="docs/media/create.webp" alt="만들기: 캐릭터를 빚고, 노래를 고르고, 목소리를 바꿔 보고, 움직임을 따라 하는 모습" width="100%">
 
-**이미지**, **영상**, **동작 따라하기**, **음악**, **음성**, **캐릭터**마다 무대가 하나씩 있어요. [만들기 자세히](docs/composers.md)
+**이미지**, **영상**, **동작 따라하기**, **음악**, **음성**, **캐릭터**마다 무대가 하나씩 있어요. 그림의 머리나 재킷, 배경을 짚고 어떻게 바꿀지 말하면 Ideogram 4.6이 거기만 바꾸고 나머지는 그대로 둬요. 새 파일을 만들지 않고 모델 두세 개를 섞어 그릴 수도 있어요. [만들기 자세히](docs/composers.md)
 
 ### 캔버스에서 연출하기
 
@@ -49,7 +49,7 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 
 <img src="docs/media/edit.webp" alt="편집: 영상에 손글씨 자막을 넣고 4K로 키우는 모습" width="100%">
 
-영상을 자르고, 화면 비율과 색을 바꾸고, 자막을 넣고, 4K로 키워요. 그림은 바꿀 내용을 말로 설명해서 고칠 수 있어요. 원본은 덮어쓰지 않아요. [편집 자세히](docs/editing.md)
+영상을 자르고, 화면 비율과 색을 바꾸고, 자막을 넣고, 4K로 키워요. 그림은 빛, 필터, 자르기, 크기, 서명을 손으로 다듬어요. 원본은 덮어쓰지 않아요. [편집 자세히](docs/editing.md)
 
 ### 라이브러리
 
@@ -66,6 +66,22 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 <sub>장면은 짧게 줄였고, 미리 준비한 예시를 썼어요. 만드는 데 걸리는 시간은 그래픽카드와 모델에 따라 달라요.</sub>
 
 **그리고:** 만든 것을 기억하고 작업 중에 말을 걸어 주는 [레미니크](docs/synavique.md) · 한 AI와 계속 이야기하며 만드는 [시나비크](docs/synavique.md) · 바깥 AI 앱이 허락한 만큼 AWIW를 쓰게 하는 [MCP](docs/local-mcp.md). 앱은 영어와 한국어로 쓸 수 있어요.
+
+<a name="models"></a>
+
+## 쓸 수 있는 모델
+
+| | |
+| --- | --- |
+| **그림** | Krea2 Turbo · Ideogram 4와 4.6 · Qwen Image와 2.1 · FLUX.1 Dev · FLUX.2 Klein 9B · FLUX.3 Image Klein · SDXL, Pony, Illustrious · SD 1.5 · Z-Image와 Turbo · Anima · Chroma · MOSS-Image |
+| **말로 고치기** | Ideogram 4.6 · Qwen Image 2.1 · FLUX.3 |
+| **영상** | FastH3 Omni · MiniMax H3 · Wan 2.2 · LTX 2.3 |
+| **동작 따라하기** | SCAIL-2 · MiniMax H3 캐릭터 교체 |
+| **음악과 효과음** | YuE2 · ACE-Step 1.5 Turbo · Stable Audio 3 |
+| **음성** | VoxCPM2, 받아쓰기는 Qwen3-ASR과 Whisper large-v3-turbo |
+| **영상 업스케일** | RelayVSR · RTX VSR · SeedVR2 |
+
+모델은 앱에 들어 있지 않아요. 모델 허브가 모델마다 필요한 파일과 크기를 보여 주고 빠진 것을 받아 줘요. 라이선스는 모델마다 달라요.
 
 <a name="requirements"></a>
 

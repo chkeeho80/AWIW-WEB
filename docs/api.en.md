@@ -60,7 +60,7 @@ These detailed references are in Korean.
 
 ## Shared Edit contracts
 
-**Create → Image** creates new images; **Edit → Image** edits existing images; **Edit → Video** finishes existing videos. Separating the screens does not duplicate existing image assets, saved work, presets, or editing ownership. Existing `/api/image-postprocessing/*` and native image-edit MCP routes remain available. Opening an editor does not start generation or rendering.
+**Create → Image** creates new images and changes pictures by words; **Edit → Image** touches up existing images; **Edit → Video** finishes existing videos. Separating the screens does not duplicate existing image assets, saved work, presets, or editing ownership. Existing `/api/image-postprocessing/*` and native image-edit MCP routes remain available. Opening an editor does not start generation or rendering.
 
 For basic image transforms, prepare a registered asset with `awiw_app_postprocess_source_create`, then use `awiw_app_postprocess_transform_preview` or `awiw_app_postprocess_transform_save`. Ordered operations support cropping, resizing, 90-degree rotations, flipping, and basic color adjustment. Crop coordinates refer to pixels in the current intermediate image. Reuse the same `requestId` to recover an uncertain save; originals are not overwritten. Arbitrary browser editor state and FFmpeg expressions are not accepted through MCP.
 

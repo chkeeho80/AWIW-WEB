@@ -20,7 +20,7 @@ Large folders take time. Work keeps going while AWIW runs, even if you change sc
 
 Images is one large table of pictures. The first view shows recent pictures large; **See them all on the table** steps back to the whole collection. Use the wheel to walk closer or step back and drag to move. Sort the table by **Time**, **Model**, **Folder** or **Shape**, and type a name, model or folder to find a picture.
 
-Walk up to a picture to open it where it lies. Its details show the prompt, model, LoRAs and settings it was made with, when the file holds them. From there you can send it to **Create → Image** (to reuse its settings or remix it), **Create → Video**, **Create → Motion**, **Edit → Image**, **ComfyUI** (as a workflow) or Civitai **Studio**, and mark it as a favourite.
+Walk up to a picture to open it where it lies. Its details show the prompt, model, LoRAs and settings it was made with, when the file holds them. From there you can **Remix** it, **Change by words** (Create → Image), **Touch up** (Edit → Image) or turn it **To video**. **More** has the rest: make with the same settings, follow a movement, open it as a ComfyUI workflow, send it to Civitai Studio, download, export its information or save a clean copy without it. Notes, tags, collections and favourites are kept here too. A picture made with mixed models shows each model and its share.
 
 **Model links.** A picture's model is linked only when the file's identity confirms it. When only the file name matches a model in your library or on Civitai, the picture shows the candidate and asks; it is linked after you press **Yes, it is**. **No** keeps it unlinked, and **Take back** undoes your answer.
 
@@ -50,7 +50,7 @@ Model files used by ComfyUI and model folders registered here are separate thing
 Characters is a stage. One person stands in a dark room at their real height. A strip of faces picks who; when it rests, that person walks out of the dark, or rises out of it as a still picture. Click to bring them near; step back to see the whole cast standing in rows. These are the same people you make in [Create → Character](composers.en.md#character).
 
 - **Make a walk** creates a short walking video, cut out from its background. The first walk installs the BEN3 cut-out model into ComfyUI (about 465 MB, then ComfyUI restarts). **Remove the walk** returns the character to a still; the video stays in the Library.
-- **Move to trash** hides a character. In the trash you can bring it back or **Delete for good**. **Delete the pictures too** also removes the character's own generated pictures; pictures another work still uses, your own originals and shared files are kept.
+- Only people whose face you have chosen stand here. **Move to trash** hides a character. In the trash you can bring it back or **Delete for good**. **Delete the pictures too** also removes the character's own generated pictures; pictures another work still uses, your own originals and shared files are kept.
 
 Pictures made only for a character (candidates, views) are kept out of the ordinary Images list.
 
@@ -58,7 +58,7 @@ Pictures made only for a character (candidates, views) are kept out of the ordin
 
 Film shows what each canvas of the [Director](director.en.md) made, as the film it made. The film plays in the middle; the cut that is playing is named beside it, with its place, people and props wired in. Under it the film lies as its cuts. Turn the wheel to go to the next canvas. Step back to see all canvases as posters; step in to see everything one canvas made, by kind, including earlier takes.
 
-What a canvas makes is saved under `output/comfy/Canvas` and is not mixed into the general Images and Videos lists.
+What a canvas makes is saved under `output/comfy/Canvas`. It is not mixed into the general Images and Videos lists unless you press **To Assets** on the canvas.
 
 ## Removing things
 

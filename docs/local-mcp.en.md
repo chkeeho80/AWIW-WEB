@@ -17,9 +17,9 @@ All connections are set up in **Settings**. Each one is a name on the **AIs from
 | --- | --- | --- |
 | Claude Desktop, Codex app or CLI, Gemini CLI, another desktop app | **Claude Desktop**, **Codex**, **Gemini CLI**, **Another app** | The app starts AWIW's MCP program on your PC (STDIO). No tunnel or online service. |
 | ChatGPT on the web | **ChatGPT · Codex** | OpenAI's official Secure MCP Tunnel, managed from AWIW (Windows x64) |
-| Claude on the web | **Claude web** | Remote MCP with sign-in, through a temporary Cloudflare address or a Tailscale address (Windows x64) |
-| Grok on the web | **Grok web** | Reuses the Claude web connection; approval is separate |
-| Gemini on the web | **Gemini web** | Reuses the same connection; approval is separate |
+| Claude on the web | **Claude** | Remote MCP with sign-in, through a temporary Cloudflare address or a Tailscale address (Windows x64) |
+| Grok on the web | **Grok** | Reuses the Claude web connection; approval is separate |
+| Gemini on the web | **Gemini** | Reuses the same connection; approval is separate |
 
 AWIW's own address, `http://127.0.0.1:4173`, is the app's internal address, **not** an MCP endpoint. Remote connections open a separate, restricted listener and expose only that.
 
@@ -94,7 +94,7 @@ AWIW runs the local tunnel; you set up the OpenAI side.
 3. In **Settings → ChatGPT · Codex**, install the official client, enter the tunnel ID and key, run the check and start the tunnel. **Connection guide** at the top right walks through first setup and key replacement.
 4. In **ChatGPT Plugins**, add a custom MCP, choose **Tunnel**, enter the same ID and name it **AWIW**. Then call a read tool in a chat.
 
-The key stays **in memory for this session only** unless you choose to remember it; then it is encrypted for your Windows account. **Auto-connect when AWIW starts** needs a remembered key. **Key expiry record** is only a note of the date OpenAI showed you; AWIW cannot check it. When a key expires, stop the tunnel, enter a new key and start again; the tunnel ID and the ChatGPT registration stay.
+The key stays **in memory for this session only** unless you turn on **Save connection key on this PC**; then it is encrypted for your Windows account. **Connect when AWIW starts** needs a saved key. **Key expiry record** is only a note of the date OpenAI showed you; AWIW cannot check it. When a key expires, stop the tunnel, enter a new key and start again; the tunnel ID and the ChatGPT registration stay.
 
 To allow image creation, stop the tunnel, turn on the image option, save, start again, then **Refresh** the connection in ChatGPT and open a new chat. See the [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 
@@ -102,12 +102,12 @@ Three things are separate: *the app responds*, *the tunnel is ready*, and *a rea
 
 ## Claude on the web
 
-In **Settings → Claude web**, choose how to connect:
+In **Settings → Claude**, choose how to connect:
 
 | Option | What you need | After AWIW restarts |
 | --- | --- | --- |
-| **Temporary address** (Cloudflare Quick Tunnel) | Nothing extra | A new address; register and approve again |
-| **Same address** (Tailscale Funnel) | The Tailscale app, signed in, with HTTPS/Funnel allowed for this PC | The same address; approvals return only if **save external-service approval on this PC** is on |
+| **Temporary** (Cloudflare Quick Tunnel) | Nothing extra | A new address; register and approve again |
+| **Same address** (Tailscale Funnel) | The Tailscale app, signed in, with HTTPS/Funnel allowed for this PC | The same address; approvals return only if **Save external-service approvals on this PC** is on |
 
 Only the MCP and sign-in listener is exposed, never AWIW's screens. **You grant access by approving the request on your local AWIW screen**; check that it is the one you just started. You never type a password into AWIW or copy a token. Saved approvals last **at most 30 days**.
 
@@ -118,7 +118,7 @@ Only the MCP and sign-in listener is exposed, never AWIW's screens. **You grant 
 5. For image creation or full app use, stop, choose the permission, save and start again. Register the **`/mcp-image`** address as its own connector and approve it. Some Claude plans allow only one custom connector; you can then replace the read-only one.
 6. Press **Stop** when done.
 
-The Tailscale steps: install the Tailscale app and sign in (AWIW notices on its own), choose **Same address**, start, and if asked, allow HTTPS/Funnel on the Tailscale page that opens. AWIW never overwrites a Tailscale share you already use on port 443. With saved approval and automatic start on, a dropped connection retries a few times by itself; it never repeats a generation or upload. **Clear all saved external-service approvals** removes the approvals for every web service at once.
+The Tailscale steps: install the Tailscale app and sign in (AWIW notices on its own), choose **Same address**, start, and if asked, allow HTTPS/Funnel on the Tailscale page that opens. AWIW never overwrites a Tailscale share you already use on port 443. With saved approval and automatic start on, a dropped connection retries a few times by itself; it never repeats a generation or upload. **Revoke all saved external-service approvals** removes the approvals for every web service at once.
 
 Use Node.js 26 LTS for this feature.
 
@@ -133,17 +133,17 @@ Both reuse the Claude web connection; a working connection does not need restart
 
 With full app use, the AI can do what you do on the screens. Some examples:
 
-- **Create:** pictures, videos, motion, music, sound effects, voice and characters, then save them to the Library.
-- **Director canvas** (`awiw_canvas_*`): list, make and read films, make cards, apply edits (cut part of a video, sharpen a picture, go back to an earlier result, tidy, clear unused cards), lip sync, find library items and characters, and manage the trash. Approving preset stages and accepting results stay with you. Deleting for good first counts what will go and needs `confirm: true`.
-- **Edit:** colour adjustments, LUT, resize, signature, video edits (trim, added sound, subtitles) and upscaling.
+- **Create:** pictures, changing a picture by words, videos, motion, music, sound effects, voice and characters, then save them to the Library.
+- **Director canvas** (`awiw_canvas_*`): list, make and read films, make cards, apply edits (cut part of a video, sharpen a picture, go back to an earlier result, tidy, clear unused cards), lip sync, find library items and characters, and manage the trash. Deleting for good first counts what will go and needs `confirm: true`.
+- **Edit:** crop, turn, straighten, colour, LUT, resize and signature; video edits (trim, frame, added sound, captions) and upscaling.
 - **Characters:** reading, new versions, face candidates, reference views and likeness scores. Delete for good needs your approval.
-- **ComfyUI:** start with AWIW, release model memory, read node changes, retry failed Model Hub downloads.
-- **Civitai:** browse Featured Images, your feeds and collections; reorder collections. Use `awiw_civitai_image_results_get` to look at the actual pictures.
+- **ComfyUI:** start with AWIW, release model memory, read, change and search for node packs, retry failed Model Hub downloads.
+- **Civitai:** browse Featured Images, your feeds and collections; reorder collections. Use `awiw_civitai_image_results_get` to look at the actual pictures. Make a Remix, follow it, stop it and read past ones.
 - **SYNAVIQUE:** read conversations, change the default model, read AI usage and check AI CLI updates. Sending messages and folder or permission settings stay on the screen.
 - **Settings → New version:** check for updates; installing needs your approval. Node.js is checked and changed the same way.
 - **Reminique:** `awiw_reminique_context` reads a short summary of your creative patterns (see [SYNAVIQUE and Reminique](synavique.en.md#reminique)).
 
-Some things stay on the screen only: exporting and importing character packs, text signatures (they need the browser's fonts) and the filter presets in Edit → Image.
+Some things stay on the screen only: exporting and importing character packs, text signatures (they need the browser's fonts) and the ready-made filters in Edit → Image.
 
 ## YouTube
 

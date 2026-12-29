@@ -57,7 +57,7 @@ ComfyUI does not include model weights. An existing ComfyUI of your own can be a
 You do not need every model at once. Open the Create tab you want to use. If its model is missing, the tab offers to open **Model Hub** with the right bundle already chosen.
 
 1. Check which files are needed and which are already on this PC (a model can also need text encoders, a VAE or a LoRA).
-2. Press **Review selected files** to see the download size and folders.
+2. Press **Review files** to see the download size and folders.
 3. Press **Download missing files**, then **Return to your work**.
 
 Some files need you to accept terms on the provider's page first; Model Hub links to it. A finished download is not proof that generation will work on your GPU.

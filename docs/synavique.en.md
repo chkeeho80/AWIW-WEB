@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](synavique.md)
 
-**SYNAVIQUE** is the page where you keep talking with an AI and keep making pictures and videos. Say what you want; the AI uses AWIW's features to make it, and you carry on from the result. **Reminique** is the memory beside it: it notices your creative patterns and lets the AI take them into account.
+**SYNAVIQUE** is the page where you keep talking with an AI and keep making pictures and videos. Say what you want; the AI uses AWIW's features to make it, and you carry on from the result. **Reminique** is a companion across the whole app: a small star that remembers what you made, has its own taste and speaks up while you work.
 
 > [!NOTE]
 > SYNAVIQUE runs the official CLIs installed on your PC with your own subscription accounts. No API key is used, and requests count against each account's limits.
@@ -17,7 +17,7 @@
 
 - Type in the box at the bottom and press Enter. Shift+Enter adds a line.
 - **One AI answers each message.** Choose which one in **Connected AIs**; you can change it at any time within the same talk.
-- **Stop** ends an answer that is under way.
+- **Stop** ends an answer that is under way. If an AI goes quiet, reaches its limit or is signed out, you can hand the question to another one or keep waiting; it is never switched without asking.
 - **Attach a file** takes pictures, videos or text files from your PC; **From assets** takes pictures and videos from the Library. Up to 6 per message.
   - Pictures: PNG/JPEG/WebP/AVIF, up to 64 MiB each. Videos: MP4/WebM/MOV, up to 256 MiB each. Text files: up to 1 MiB each.
   - Only the first frame of a video is given to the AI. It has not watched the whole clip.
@@ -65,15 +65,26 @@ Talks are stored in the app data folder on this PC. Attached files are kept as c
 <a name="reminique"></a>
 ## Reminique
 
-**Reminique** has its own menu with one tab, **Memory map**. It shows what you tend to make (picture and video shapes, lengths, sounds and so on) as a map of light, and lets you decide what the AI may use.
+**Reminique** is the small star at the edge of the screen. It also has its own menu with two tabs: **Memory map** shows what you made and tend to make as a map of light and holds the switches below, and **AI review** decides whether an AI double-checks its suggestions.
 
-### Call Reminique while you work
+### When the star speaks first
 
-Press the small star at the right edge of the screen, or **Alt+Shift+R**, to open Reminique over what you are doing. Drag the star to either edge, or hide it in the chat settings; bring it back with the same shortcut or **Memory map → Creative patterns → Call Reminique**.
+- **You come back** after two days or more: it remembers what you were making.
+- **You pause while writing** in Create → Image or on an open canvas card: it recalls a similar picture you made and may suggest something.
+- **A second picture comes from the same words:** it says which one it likes. You can agree, disagree and say why.
+- Now and then it offers to make one picture to its own taste. It makes it only when you press **Go on**.
 
-Enter sends and Shift+Enter adds a line. Esc or the fold button folds the chat; the draft and the talk stay while you move between screens in the same tab. A small dot on the star means an answer came in while folded. Reloading or closing the tab ends this talk.
+Type or press anything and it steps back. **Stay quiet for now** stops it from speaking first until you press **You can speak up again**.
 
-The companion sends your message, up to the last four exchanges with the same AI, the kind of screen you are on and the language. It talks and suggests ideas; it does not read your screen or files, or run anything. **See my creative patterns** shows the summary on this PC without any AI.
+### Ask the star
+
+Press the star, or **Alt+Shift+R**. In Create → Image and on an open canvas card it answers right there: it sees the words, picture and values you are working on, finds earlier pictures, and can change your words, with **Undo**. You see what is shown to the AI and can turn each part off. On other screens a chat opens instead.
+
+- **What do you know about me?** tells what it noticed, season by season, with the pictures it saw that in. Say **That is right** or **That is not so**.
+- **What do you like?** shows its own taste. Drag a picture to it to hear what it thinks.
+- From time to time it makes a new look for itself and asks what you think. Nothing changes until you agree.
+
+**What is sent.** Reminique speaks through an AI you are signed in to, or the small AI on this PC if there is none. The signed-in AI gets words only: what you wrote and the prompts of earlier pictures. Pictures are looked at by the AI on this PC, and only its description is passed on.
 
 ### Automatic AI references
 

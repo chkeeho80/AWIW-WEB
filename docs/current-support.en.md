@@ -34,20 +34,21 @@ Some files need approval or licence acceptance at their provider; that is up to 
 
 | Area | What is available | Good to know |
 | --- | --- | --- |
-| Pictures | Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image, MOSS-Image; optional upscaling | The model, encoders, VAE and nodes must be ready. Not every listed file fits every job. |
+| Pictures | Krea2 Turbo, Ideogram 4 and 4.6, Qwen Image and Qwen Image 2.1, FLUX.1 Dev, FLUX.2 Klein 9B, FLUX.3 Image Klein, SD 1.5, SDXL/Pony/Illustrious, Z-Image and Z-Image Turbo, Anima, Chroma, MOSS-Image; mixing models of one family; optional upscaling | The model, encoders, VAE and nodes must be ready. Not every listed file fits every job. Ideogram 4 and 4.6 also need a signed-in AI to put your words into their form. |
+| Changing pictures by words | Ideogram 4.6 (default), Qwen Image 2.1, FLUX.3, in Create → Image and on the Canvas | The rest of the picture is kept, but faces and small details can still shift. Pointing at a part uses SAM 3.1. |
 | Videos | Wan 2.2, LTX 2.3, MiniMax H3, FastH3 Omni | Length, inputs and memory differ by model. One clip per work; old multi-clip works open read-only to play and export. |
-| Motion | **Move my picture** (SCAIL-2) and **Swap the person** (MiniMax H3 with a character swap LoRA and the H3 Relay nodes) | Swap needs a lot of graphics memory (about 32 GB recommended). |
+| Motion | The person in your picture **follows** a movement (SCAIL-2) or **steps into** a video (MiniMax H3 with a character swap LoRA and the H3 Relay nodes) | Stepping in needs a lot of graphics memory (about 32 GB recommended). |
 | Music | YuE2, ACE-Step 1.5 Turbo; Repaint with ACE-Step | Lyrics placement and endings are not guaranteed; listen before keeping. |
-| Sound effects | Stable Audio 3 small, from Home | Short effects; quality varies. |
+| Sound effects | Stable Audio 3 small, on Home and the Canvas | Short effects; quality varies. |
 | Speech | VoxCPM2, with models and LoRAs of your own made from it; transcription with Qwen3-ASR and Whisper large-v3-turbo | Runs in its own Python environment. Live transcription and translation are not offered. |
 | Characters | Face candidates, reference views by distance and side, voice, walk | Likeness is not guaranteed; check the views. |
-| Image editing | Basic tools (crop, colour, filters, LUT, resize, signature) and AI methods (FLUX.3 reference, Qwen reference, Fun Union, MOSS) | AI edits can change areas you did not ask for. Keeping HDR while editing is not offered; edits save as SDR. |
-| Video editing | Trim, frame, captions, sound, colour, signature, upscale | Basic editing does not need ComfyUI. Captions are manual or SRT. |
-| Director | Canvas cards, asking the canvas AI in words | Faces, acting, lip sync and sound are not guaranteed. |
+| Touching up pictures | Light and colour, filters and LUT, crop, size, signature | Does not need ComfyUI. Saves as PNG, JPEG or WEBP, and as HDR where the picture and environment allow it. |
+| Video editing | Trim, frame, captions, sound, colour, signature, upscale | Basic editing does not need ComfyUI. Captions are written by hand, timed from song lyrics, or brought in as SRT. |
+| Canvas | Cards for pictures, videos, people, songs, voices and sounds, joined into one film; by hand or by asking an AI | Faces, acting, lip sync and sound are not guaranteed. |
 
 The table shows what is connected, not a quality rating for every model and GPU. Automatic checks, a real run, saving and reusing, and a person accepting the result are separate pieces of evidence.
 
-[MOSS generation and editing](moss-image.md) (Korean) has been run for real. Its edits sometimes changed the face, pose, layout or props along with the requested change.
+[MOSS generation and editing](moss-image.md) (Korean) has been run for real. Its own way of editing sometimes changed the face, pose, layout or props along with the requested change.
 
 ## Model limits, advice and real records
 

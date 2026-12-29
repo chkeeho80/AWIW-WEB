@@ -16,15 +16,15 @@ These guides describe the app as it is now. Each model and outside service has i
 | Guide | What it covers |
 | --- | --- |
 | [Library](assets.en.md) | Folders, Images, Videos, Music & voice, Models, Characters and Film |
-| [Create](composers.en.md) | Image, Video, Motion, Music, Voice and Character; works and results |
-| [Edit](editing.en.md) | Image editing with basic tools and AI, video finishing and export |
-| [Director](director.en.md) | Canvas cards and presets |
+| [Create](composers.en.md) | The image models, changing a picture by words, mixing models; Video, Motion, Music, Voice and Character |
+| [Edit](editing.en.md) | Touching up pictures, finishing videos, captions, upscaling to 4K |
+| [Canvas](director.en.md) | Cards, wiring, joining cuts into a film, asking the AI |
 | [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Custom Nodes, Console |
-| [Civitai](civitai.en.md) | Curate, Search and downloads, Studio drafts, Updates |
-| [SYNAVIQUE and Reminique](synavique.en.md) | Talking with an AI while making, creative memory |
+| [Civitai](civitai.en.md) | Curate, Remix, Search and downloads, Studio posts and articles, Updates |
+| [SYNAVIQUE and Reminique](synavique.en.md) | Talking with an AI while making; the star that remembers and speaks up |
 | [AI partners and MCP](local-mcp.en.md) | Connecting outside AI apps and choosing their permission |
 
-**Tasks** shows work that is running or needs your attention; **Activity** keeps the history. Moving to another screen does not cancel accepted work, but stopping the AWIW server stops background work too.
+**Tasks** shows work that is running or needs your attention; **Activity** keeps the history. **Ctrl+K** finds any screen, picture, video or sound. Moving to another screen does not cancel accepted work, but stopping the AWIW server stops background work too.
 
 ## Running the app
 
@@ -37,4 +37,4 @@ These guides describe the app as it is now. Each model and outside service has i
 ## Reference
 
 - [API reference](api.en.md): YouTube connection, editing contracts and other local routes.
-- Detailed notes in Korean: [MOSS image editing](moss-image.md), [Music Repaint](music-repaint.md), [Voice transcription timing](voice-transcription-timing.md), [MCP execution history](mcp-execution-history.md), [MCP media results](mcp-media-results.md).
+- Detailed notes in Korean: [MOSS-Image](moss-image.md), [Music Repaint](music-repaint.md), [Voice transcription timing](voice-transcription-timing.md), [MCP execution history](mcp-execution-history.md), [MCP media results](mcp-media-results.md).

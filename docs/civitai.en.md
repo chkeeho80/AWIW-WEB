@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](civitai.md)
 
-The **Civitai** menu brings Civitai's pictures, models and news into AWIW. It has four tabs: **Curate**, **Search**, **Studio** and **Updates**. Registering your own folders works without Civitai. For account features, save your API key in **Settings → Civitai** (the welcome conversation on Home can also save it). Keep the key private.
+The **Civitai** menu brings Civitai's pictures, models and news into AWIW. It has five tabs: **Curate**, **Remix**, **Search**, **Studio** and **Updates**. Registering your own folders works without Civitai. For account features, save your API key in **Settings → Civitai** (the welcome conversation on Home can also save it). Keep the key private.
 
 **Content ratings** decide which remote pictures are shown. The choice applies to Curate, Search and previews; it does not filter your own files or Studio drafts.
 
@@ -18,6 +18,19 @@ Open **About this picture** to see its prompt and the models it used, when Civit
 
 Saved pages can show before a refresh finishes; the refresh state tells you whether you are looking at saved or fresh results.
 
+## Remix
+
+Remix makes one new picture out of several that inspire. Press **Remix** and watch:
+
+1. Forty pictures are drawn from Featured Images and the collections you registered, and laid out on a table.
+2. An AI you are signed in to looks them over and takes one thing from each of a few: the subject of one, the composition, light, colour, mood or treatment of others.
+3. It joins them into one idea and an image model draws it.
+4. The AI looks at the result. If part of the idea is missing, it is drawn once more.
+
+The finished picture stands among its materials, each with what was taken from it; press one for **See it on Civitai**. It is saved in the Library by itself. **Remix again** draws another, and **Past remixes** turns through everything made so far.
+
+Remix needs a signed-in AI (Claude, Codex, Gemini or Grok), ComfyUI running, and one of these image models: Krea 2, Z-Image Turbo or MOSS-Image. If too few pictures are found, add a collection in Curate. To remix one particular picture instead, use **Remix** on that picture in the Library.
+
 ## Search and downloads
 
 Search finds models and opens their versions, files and example pictures. Check the exact version and file before downloading; a similar name is not the same file. Download lists separate the model from its extra parts and show purpose, precision, format and size.
@@ -26,9 +39,13 @@ Downloads have their own review and destination. Opening a model does not downlo
 
 ## Studio
 
-Studio is a desk for your own posts. A post is a bundle of pictures with their prompts and models on the back; an article is a letter with a cover, body pictures, categories and templates. Add pictures from the Library, check the prompts and settings, and choose which models to credit.
+Studio prepares what you post on Civitai. It has two sides.
 
-Edits are saved locally as you go. Opening, editing, previewing or exporting a draft does not upload anything. Sending is a separate, reviewed step and creates an **unpublished draft** on Civitai, not a public post. Check the pictures, details and destination before you send.
+**Image posts.** Press recent pictures or videos, up to 20, and they gather into a post. Drag to change the order; the first is the cover. Press one to see it large with the models, strengths and prompt that go with it. A model that was not recorded can be looked up on Civitai, and the prompt and settings can be hidden. A title, words and up to 5 tags are optional.
+
+**Articles.** Your titles stand in a list beside the page you are writing. Start on an empty sheet or from a template. The editor has headings, quotes, lists, links, pictures and attached files, and **/** opens the list of blocks.
+
+Everything is saved on this PC as you go, and nothing is uploaded while you edit. Before sending, one page shows what stays here and what goes to Civitai. Sending creates an **unpublished draft**; making it public is done on Civitai. If the connection breaks, only the pictures that did not arrive are sent again. Afterwards the post shows whether it is still a draft or published, with its reactions and comments.
 
 ## Updates
 
