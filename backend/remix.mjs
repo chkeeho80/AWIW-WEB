@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { drawPicture, savePicture } from './draw-picture.mjs';
+import { drawPicture, savePicture, viewPicture } from './draw-picture.mjs';
 import { FIRST_PICTURE_MODELS, SHAPES } from './first-picture.mjs';
 import { readAiPicture } from './ai-picture.mjs';
 import { fail } from './app-error.mjs';
@@ -142,16 +142,15 @@ export function createRemix({ materials, fetchPicture = async () => {}, ask, cho
     if (!small) {
       current.status = 'checking';
       // The picture is there already: when it cannot be looked at, it stays as it is.
-      const look = await lookAt(made, current, signal).catch(error => { if (signal.aborted) throw error; return null; });
+      const look = await lookAt(made, current, signal).catch(error => { if (signal.aborted) throw error; current.notLookedAt = error.message; return null; });
       signal.throwIfAborted();
       if (look && !look.seen && look.prompt.trim()) { Object.assign(current, { status: 'redrawing', missing: look.missing }); made = await draw(look.prompt.trim()); }
     }
     current.status = 'saving';
     Object.assign(current.image, await savePicture(made));
   }
-  async function lookAt({ environmentId, requestId, index }, current, signal) {
-    const { preview } = await comfyRequest('GET', `/api/comfy/environments/${encodeURIComponent(environmentId)}/mcp-image/jobs/${requestId}/outputs/${index}/preview`);
-    const { dataUrl, picture } = await readAiPicture({ buffer: Buffer.from(preview.data, 'base64') }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
+  async function lookAt(made, current, signal) {
+    const { dataUrl, picture } = await readAiPicture({ buffer: await viewPicture(made) }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
     return (await ask({ system: LOOK, schema: LOOK_SCHEMA, signal, provider: current.brain.provider, prompt: `The idea: ${current.idea}\n\nThe prompt: ${current.prompt}`,
       attachments: [{ id: 'picture-1', kind: 'image', mime: 'image/jpeg', name: 'remix.jpg', size: bytes.length, bytes, sha256: picture.sha256 }] })).data;
   }

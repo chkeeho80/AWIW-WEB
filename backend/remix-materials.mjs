@@ -16,21 +16,24 @@ export function materialOf(item) {
 /** The pictures a remix is made from: Civitai's featured ones and the person's registered collections, kept on this PC and
  *  read again when they are older than six hours. */
 export function createRemixMaterials({ operations, file = null, now = Date.now }) {
-  let kept = { at: 0, places: '', items: [] }, reading = null;
+  let kept = { at: 0, places: '', items: [] }, reading = null, soFar = [];
+  /** Those who wait for a few pictures while a round is read. */
+  const waiters = new Set();
   if (file) try { const saved = JSON.parse(readFileSync(file, 'utf8')); if (Array.isArray(saved?.items)) kept = saved; } catch { /* Nothing was kept yet. */ }
   const keep = () => {
     if (!file) return;
     try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file + '.tmp', JSON.stringify(kept)); renameSync(file + '.tmp', file); } catch { /* It is read again next time. */ }
   };
 
-  async function readAll(collections, places, enough) {
+  async function readAll(collections, places) {
     const found = new Map(); let refused = null;
     const read = async (query, pages) => {
       let cursor = null;
       for (let page = 0; page < pages && refused?.statusCode !== 429; page++) {
         const result = await query({ limit: PAGE, ...(cursor ? { cursor } : { refresh: true }) });
         for (const item of result.items || []) { const material = materialOf(item); if (material) found.set(material.id, material); }
-        enough([...found.values()]);
+        soFar = [...found.values()];
+        for (const waiter of waiters) if (soFar.length >= waiter.least) { waiters.delete(waiter); waiter.resolve(soFar); }
         if (!(cursor = result.nextCursor)) return;
       }
     };
@@ -51,11 +54,10 @@ export function createRemixMaterials({ operations, file = null, now = Date.now }
     const collections = (await operations.listCollections()).items || [];
     const places = collections.map(item => item.id).sort((a, b) => a - b).join(), have = kept.places === places && kept.items.length >= least;
     if (have && now() - kept.at < FRESH_MS) return kept.items;
-    let enough = () => {};
-    const first = new Promise(resolve => { enough = items => { if (items.length >= least) resolve(items); }; });
-    reading ??= readAll(collections, places, items => enough(items)).finally(() => { reading = null; });
+    reading ??= readAll(collections, places).finally(() => { reading = null; soFar = []; waiters.clear(); });
     if (have) { reading.catch(() => {}); return kept.items; }
-    return Promise.race([first, reading]);
+    if (soFar.length >= least) return soFar;
+    return Promise.race([new Promise(resolve => waiters.add({ least, resolve })), reading]);
   }
   return { read };
 }
