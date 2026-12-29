@@ -160,9 +160,9 @@ AI 사용 표시는 `syntheticMedia` 입력이에요(예/아니요, 빼면 보�
 - 데스크톱 STDIO 연결은 보호된 작업에 AWIW 자체 승인을 그대로 써요.
 - 응답이 끊기면 같은 일을 다시 시키기 전에 원래 ID로 원래 결과부터 확인해요. 기다리기를 취소해도 이미 받아들인 작업은 취소되지 않아요.
 
-## 작업과 활동 기록
+## 기록
 
-**작업**에는 지금 하는 일과 내가 봐야 할 일(복구, 이어 받을 다운로드, 확인 안 된 결과)이 나와요. 지난 실패는 **활동 기록**에서 상태·날짜·종류로 걸러 봐요. AI도 둘 다 읽을 수 있고(`activity_list`, `activity_get`), `--allow-task-control`이 있으면 작업을 다룰 수 있어요. [MCP 실행 이력과 복구](mcp-execution-history.md), [MCP 미디어 결과](mcp-media-results.md)도 보세요.
+**기록** 화면 위쪽에는 지금 하는 일과 내가 봐야 할 일(복구, 이어 받을 다운로드, 확인 안 된 결과)이 나와요. AI가 한 일은 **외부 AI가 한 일**에서, 지난 실패는 **문제**에서 걸러 봐요. AI도 둘 다 읽을 수 있고(`activity_list`, `activity_get`), `--allow-task-control`이 있으면 작업을 다룰 수 있어요. [MCP 실행 이력과 복구](mcp-execution-history.md), [MCP 미디어 결과](mcp-media-results.md)도 보세요.
 
 ## 문제가 생기면
 

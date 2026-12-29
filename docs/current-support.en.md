@@ -64,7 +64,7 @@ Video length advice uses the chosen ComfyUI's real device and memory, not a gues
 
 ### NVIDIA RTX VSR
 
-The first time, read the install note and NVIDIA's runtime terms in the same window, then download and restart ComfyUI. Automatic preparation needs a local Windows x64 ComfyUI with its own Python 3.12+ environment, PyTorch with CUDA 13 or newer and a supported RTX GPU. AWIW does not replace your Torch or upgrade CUDA 12 or CPU setups. Progress continues in **Tasks** if you close the window.
+The first time, read the install note and NVIDIA's runtime terms in the same window, then download and restart ComfyUI. Automatic preparation needs a local Windows x64 ComfyUI with its own Python 3.12+ environment, PyTorch with CUDA 13 or newer and a supported RTX GPU. AWIW does not replace your Torch or upgrade CUDA 12 or CPU setups. Progress continues in **Records** if you close the window.
 
 The NVIDIA runtime has its own licence and is not shipped with AWIW. If RTX is not ready or fails, AWIW says so and does not switch to another engine on its own. RTX keeps the original FPS. **2×** is an exact double (sides multiple of 4); **4K** is 3840×2160 with the shape kept and black bars if needed. Limits: SDR, input up to 4 MP, output up to 4096 px a side or 16 MP, up to one hour at 60 FPS, 1–4× scale. SeedVR2 keeps its whole-clip, 2048 px / 2 MP limit.
 

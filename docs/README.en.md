@@ -24,7 +24,7 @@ These guides describe the app as it is now. Each model and outside service has i
 | [SYNAVIQUE and Reminique](synavique.en.md) | Talking with an AI while making; the star that remembers and speaks up |
 | [AI partners and MCP](local-mcp.en.md) | Connecting outside AI apps and choosing their permission |
 
-**Tasks** shows work that is running or needs your attention; **Activity** keeps the history. **Ctrl+K** finds any screen, picture, video or sound. Moving to another screen does not cancel accepted work, but stopping the AWIW server stops background work too.
+**Records** shows work that is running or needs your attention, and keeps the history below it. **Ctrl+K** finds any screen, picture, video or sound. Moving to another screen does not cancel accepted work, but stopping the AWIW server stops background work too.
 
 ## Running the app
 

@@ -62,4 +62,4 @@ On means set up to load, not proof that every node in it works. A pack runs its 
 
 Console sends commands to the chosen local environment and shows each command's output. It is separate from Launcher's startup output. Commands change the real environment, so check the target and the command before running it.
 
-Follow status and history in **Tasks** and **Activity**. Progress is the amount of work reported, not an exact time left. After a lost connection, check the original result before sending the same command again.
+Follow status and history in **Records**. Progress is the amount of work reported, not an exact time left. After a lost connection, check the original result before sending the same command again.

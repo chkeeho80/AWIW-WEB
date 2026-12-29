@@ -38,7 +38,7 @@ serialization/restoration lookup rather than introducing new filter names.
 
 The application uses this read-only catalog to build current crop/color
 thumbnails and apply its own strength wrapper. Strength blending and its work
-sidecar live in `src/image-postprocessing-filters.js`, outside the vendor
+sidecar live in `shared/image-filter.js`, outside the vendor
 bundle. They do not change the catalog's native functions.
 
 Reproduce or verify from the repository root:
@@ -46,7 +46,6 @@ Reproduce or verify from the repository root:
 ```powershell
 node scripts/patch-filerobot-crop-zoom.mjs
 node scripts/patch-filerobot-crop-zoom.mjs --check
-node --test tests/filerobot-crop-zoom.test.mjs
 ```
 
 The script refuses an unknown baseline, requires exactly one match per patch,

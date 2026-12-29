@@ -38,7 +38,7 @@ This is a map of the important parts, not a complete file list. Copying the whol
 5. **Check and protect the copy.** Compare file counts and sizes and keep the copy private.
 
 > [!WARNING]
-> An empty **Tasks** list does not prove everything has stopped; background scans and hashing also need to finish. Do not start AWIW on these folders again until copying is done.
+> No running work in **Records** does not prove everything has stopped; background scans and hashing also need to finish. Do not start AWIW on these folders again until copying is done.
 
 A copy taken while AWIW is running is not guaranteed to be consistent. A finished copy and matching file counts are also not proof that a restore will work.
 

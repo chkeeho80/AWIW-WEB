@@ -100,6 +100,6 @@ Analytics는 요약·일별·영상별 비교·시청자 유지율·유입 경�
 
 ## 디렉터 캔버스
 
-디렉터 캔버스는 화면과 MCP가 같은 저장소(`/api/canvas`)를 써요. 캔버스·휴지통·라이브러리 찾기·립싱크·장소·얼굴 확인 경로가 그 아래에 있어요. 외부 AI는 `awiw_canvas_*` 도구를 써요. `awiw_canvas_guide`로 카드 종류와 순서를 읽고, `awiw_canvas_boards_list`·`board_create`·`board_get`으로 영화를 다루고, `awiw_canvas_make`로 카드를 만들고, `awiw_canvas_apply`로 편집을 적용해요. 결과 확정은 사람이 해요. 화면 사용법은 [디렉터](director.md)를 보세요.
+디렉터 캔버스는 화면과 MCP가 같은 저장소(`/api/canvas`)를 써요. 캔버스·휴지통·라이브러리 찾기·목소리·립싱크 경로가 그 아래에 있어요. 외부 AI는 `awiw_canvas_*` 도구를 써요. `awiw_canvas_guide`로 카드 종류와 순서를 읽고, `awiw_canvas_boards_list`·`board_create`·`board_get`으로 영화를 다루고, `awiw_canvas_make`로 카드를 만들고, `awiw_canvas_apply`로 편집을 적용해요. 결과 확정은 사람이 해요. 화면 사용법은 [디렉터](director.md)를 보세요.
 
 도구 호출이 성공했다고 화면이나 소리의 품질까지 확인된 것은 아니에요. 실제로 본 자료, 고친 버전, 확인하지 못한 것을 나눠서 기록하세요.

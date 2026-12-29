@@ -55,7 +55,7 @@ The connection decides **how** the AI reaches AWIW; the permission decides **wha
 
 - **Planning, read-only (`planning-readonly`).** Reads environments and runtime state, Model Hub bundles, nodes and workflow checks. It cannot generate, save, download, install or change settings. The ChatGPT tunnel and the Claude web `/mcp` address start here.
 - **Image create.** An optional switch (off by default) adds tools to check the image recipe, make **one** picture, check the job, look at the result and save it to the Library. No downloads, installs, arbitrary workflows or file paths, deleting or overwriting.
-- **Full app use (`app-use`).** Everything the screens can do: Create, Library, Characters, the Director canvas, Edit, ComfyUI management, Civitai, YouTube, Tasks and Settings. A few gateway tools find and run these operations; the small tool count is not the number of features.
+- **Full app use (`app-use`).** Everything the screens can do: Create, Library, Characters, the Director canvas, Edit, ComfyUI management, Civitai, YouTube, Records and Settings. A few gateway tools find and run these operations; the small tool count is not the number of features.
 
 A desktop connection without a profile starts with read tools, and you add write permissions as flags. Each flag is independent:
 
@@ -160,9 +160,9 @@ The AI-use declaration is the `syntheticMedia` input (yes or no; left out means 
 - Desktop STDIO connections keep AWIW's own approval for protected actions.
 - If a reply is lost, check the original item with its original ID before starting again. Cancelling a wait does not undo work already accepted.
 
-## Tasks and Activity
+## Records
 
-**Tasks** shows current work and things that need you (recovery, resumable downloads, unconfirmed results). Past failures are in **Activity**, with status, date and category filters. The AI can read both (`activity_list`, `activity_get`) and control tasks with `--allow-task-control`. See [MCP execution history](mcp-execution-history.md) and [MCP media results](mcp-media-results.md).
+The top of the **Records** screen shows current work and things that need you (recovery, resumable downloads, unconfirmed results). **What an outside AI did** lists the AI's calls and **Problems** the past failures. The AI can read both (`activity_list`, `activity_get`) and control tasks with `--allow-task-control`. See [MCP execution history](mcp-execution-history.md) and [MCP media results](mcp-media-results.md).
 
 ## Troubleshooting
 

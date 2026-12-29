@@ -101,6 +101,6 @@ Discover the currently connected `awiw_app_video_edit_*` tools and inspect their
 
 ## Director canvas
 
-The Director canvas screen and MCP share the same store under `/api/canvas`, with routes for canvases, the trash, library lookup, lip sync, places and face checks. Outside AIs use the `awiw_canvas_*` tools: `awiw_canvas_guide` for the card kinds and order, `awiw_canvas_boards_list`, `board_create` and `board_get` for films, `awiw_canvas_make` to make a card and `awiw_canvas_apply` to apply edits. Accepting results stays with the person. For the screen, see [Director](director.en.md).
+The Director canvas screen and MCP share the same store under `/api/canvas`, with routes for canvases, the trash, library lookup, voices and lip sync. Outside AIs use the `awiw_canvas_*` tools: `awiw_canvas_guide` for the card kinds and order, `awiw_canvas_boards_list`, `board_create` and `board_get` for films, `awiw_canvas_make` to make a card and `awiw_canvas_apply` to apply edits. Accepting results stays with the person. For the screen, see [Director](director.en.md).
 
 A successful call does not prove the picture or sound is good. Keep what was actually inspected, the revised version and what was not checked apart.

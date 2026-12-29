@@ -38,7 +38,7 @@ The first time you open the app, Home asks a few questions, one at a time. Every
 4. **AI partner.** If you are signed in to a paid AI's CLI (Claude, Codex, Grok, Gemini), it answers first. Otherwise you can **Download the small AI** that runs on this PC, or **Go on without AI**. Everything else works without AI.
 5. **First picture.** Describe a scene in a sentence or two. With an AI, it writes the prompt and picks a model. If the model is not on this PC yet, **Download and draw** fetches it first. You can **Go Home without waiting**; the picture is saved to the Library when done.
 
-Bringing in large folders takes time. It keeps going while AWIW runs, even if you change screens or close the tab. Follow it in **Tasks**. Stopping the AWIW server pauses it; starting again resumes.
+Bringing in large folders takes time. It keeps going while AWIW runs, even if you change screens or close the tab. Follow it in **Records**. Stopping the AWIW server pauses it; starting again resumes.
 
 You can add or remove folders later in the Library: open **Folders** on Images, Videos, Music & voice or Models and use **Add a folder**. See [Library](assets.en.md).
 

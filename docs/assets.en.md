@@ -10,7 +10,7 @@ Registering a folder builds a catalogue; it does not copy or move your files.
 
 1. Open **Folders** on Images, Videos, Music & voice or Models.
 2. Press **Add a folder** and choose it. Subfolders are included, so do not register a folder and one of its subfolders separately.
-3. Files appear as they are read. Previews, generation details and Civitai matches are filled in in the background. Follow progress in **Tasks**.
+3. Files appear as they are read. Previews, generation details and Civitai matches are filled in in the background. Follow progress in **Records**.
 
 Images, videos and sounds share the same media folders: one folder shows its pictures on Images, its videos on Videos and its sounds on Music & voice. Model folders are registered on Models. **Unregister** removes a folder from the catalogue without touching the folder.
 

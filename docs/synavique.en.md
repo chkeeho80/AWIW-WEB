@@ -104,4 +104,4 @@ When a pattern clearly changes, Reminique may now and then ask why, below an ans
 
 ### Share with an outside AI
 
-**Share with external AI via MCP** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read the same summary with `awiw_reminique_context`, one area at a time (video, image, music, character or medium). It never includes conversation text, work titles, files or paths, and hidden or excluded items are left out. Turn this switch off to keep the summary inside AWIW only. Search **Activity** for `Reminique` to see whether an outside AI actually read it.
+**Share with external AI via MCP** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read the same summary with `awiw_reminique_context`, one area at a time (video, image, music, character or medium). It never includes conversation text, work titles, files or paths, and hidden or excluded items are left out. Turn this switch off to keep the summary inside AWIW only. Search **Records** for `Reminique` to see whether an outside AI actually read it.
