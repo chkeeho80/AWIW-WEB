@@ -38,7 +38,7 @@ function installedModels(catalog) {
 
 // Recipe operations are independent of HTTP and share Comfy's owned execution
 // lifecycle. Callers provide settings and opaque source IDs, never a raw graph.
-export function createComfyVideoService({ videoModelName = async () => '', getEnvironment, request, check, submit, listJobs, listDurationJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding, filterModelInputs, askAi = null }) {
+export function createComfyVideoService({ videoModelName = async () => '', getEnvironment, request, readTogether = request, check, submit, listJobs, listDurationJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding, filterModelInputs, askAi = null }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Video generation is shutting down.'));
@@ -53,15 +53,15 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
     };
     promise.then(finish, finish); return promise;
   }
-  async function inspect(environmentId) {
+  async function inspect(environmentId, read = request) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     requireEngine(connection);
-    let schemas = await request(environment, 'object_info');
+    let schemas = await read(environment, 'object_info');
     if (filterModelInputs) ({ schemas } = await filterModelInputs(environmentId, { schemas, purpose: 'video' }));
     return { environment, connection, schemas };
   }
   async function catalog(environmentId) {
-    const { environment, connection, schemas } = await inspect(environmentId);
+    const { environment, connection, schemas } = await inspect(environmentId, readTogether);
     const value = inspectVideoCatalog({ schemas, connection });
     // Check the small initial selection, not every installed file. The storage
     // operation below resolves custom selections when a scene changes.

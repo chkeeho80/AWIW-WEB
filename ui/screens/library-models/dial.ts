@@ -31,6 +31,8 @@ interface ModelContext{
 }
 type Position={family:string;base?:string;at:number;id?:string};
 let last:Position|undefined;
+/** The models read the last time: they stand at once on the next visit, and are set again only if something changed. */
+let known:Model[]|undefined;
 export class ModelLibrary extends LitElement {
   static styles=[base,styles,titleStyle,fileStyle];
   context!:ModelContext;
@@ -85,31 +87,37 @@ export class ModelLibrary extends LitElement {
   private reload=async()=>{
     const revision=++this.revision;
     clearTimeout(this.timer);
+    const {door}=this.context,standing=!this.loaded&&!door.want&&!door.aux?known:undefined;
+    if(standing)this.stand(standing);
     try{
       const {items,refreshing}=await catalog(this.signal);if(this.signal.aborted||revision!==this.revision)return;
-      const first=!this.loaded,at=first?last:this.place();
-      this.panel.reset();this.loaded=true;this.failed=false;
-      this.selected.clear();this.choosing=false;this.data=arrange(items);
-      this.family=this.baseModel=this.detail=undefined;
-      const {groups,fams,byId}=this.data;
-      const keep=at&&fams.get(at.family),family=keep||groups[0];
-      if(family)this.browse(family,keep&&at?.base?byId.get(at.base):undefined,undefined,keep?at?.at:undefined);
-      else {this.arc.set([],'lora');this.arc.count.textContent='';}
-      this.match();
-      if(at?.id){
-        const m=byId.get(at.id);
-        if(m&&!isAux(m))this.show(m,undefined,true);else this.context.onDetailChange?.(null);
-      }
-      const {door}=this.context,want=door.want;door.want='';
-      if(door.aux){door.aux=false;this.auxiliary();}
-      if(want)this.open(want);
-      else if(first&&/[?&]civitai=sync\b/.test(location.hash))this.shed();
+      if(!standing||JSON.stringify(items)!==JSON.stringify(standing))this.stand(items);
+      known=this.data.items;
       if(refreshing){
         const check=()=>{this.timer=window.setTimeout(()=>{if(this.choosing)check();else void this.reload();},3000);};check();
       }
     }catch(e){if(!this.loaded)this.failed=true;else if(!this.signal.aborted)this.context.toast((e as Error).message,{kind:'error'});}
     this.refresh();
   };
+  private stand(items:Model[]){
+    const first=!this.loaded,at=first?last:this.place();
+    this.panel.reset();this.loaded=true;this.failed=false;
+    this.selected.clear();this.choosing=false;this.data=arrange(items);
+    this.family=this.baseModel=this.detail=undefined;
+    const {groups,fams,byId}=this.data;
+    const keep=at&&fams.get(at.family),family=keep||groups[0];
+    if(family)this.browse(family,keep&&at?.base?byId.get(at.base):undefined,undefined,keep?at?.at:undefined);
+    else {this.arc.set([],'lora');this.arc.count.textContent='';}
+    this.match();
+    if(at?.id){
+      const m=byId.get(at.id);
+      if(m&&!isAux(m))this.show(m,undefined,true);else this.context.onDetailChange?.(null);
+    }
+    const {door}=this.context,want=door.want;door.want='';
+    if(door.aux){door.aux=false;this.auxiliary();}
+    if(want)this.open(want);
+    else if(first&&/[?&]civitai=sync\b/.test(location.hash))this.shed();
+  }
   private browse(f:Family,b?:Model,r?:Rect,at?:number,silent=false){
     const base=b&&f.bases.includes(b)?b:f.bases[0];
     const changed=this.family!==f||this.baseModel!==base||!!this.detail;

@@ -14,7 +14,9 @@ const EDITS = [{ engine: '', recipe: '' }, { engine: 'flux3-reference-edit', rec
 
 export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, listModels, presets }) {
   /** The library's files of the kinds a thing is made with, found by the name ComfyUI gives them. */
-  async function shelf() {
+  let reading = null;
+  const shelf = () => reading ||= readShelf().finally(() => { reading = null; });
+  async function readShelf() {
     const rows = [];
     for (const group of ['diffusion', 'checkpoints']) for (let offset = 0; ;) {
       const page = await listModels({ group, offset, limit: 120 });
@@ -58,8 +60,8 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
       return { ...look, ...made, standard: false, steps: row.steps, cfg: row.cfg, ...(row.sampler ? { sampler: row.sampler } : {}), ...(row.scheduler ? { scheduler: row.scheduler } : {}), loras: row.loras, ...(Object.keys(files).length ? { files } : {}), ...(file ? {} : { why: 'file-gone' }) }; });
     return { items, mine, recipes: catalog.recipes.map(row => { const { steps, cfg, sampler, scheduler } = row.defaults || {}; return { id: row.id, name: called(row), steps, cfg, sampler, scheduler }; }), samplers: catalog.options?.samplers || [], schedulers: catalog.options?.schedulers || [] };
   }
-  async function edits(env) {
-    const { items } = await pictures(env);
+  async function edits(env, _create, made = pictures(env)) {
+    const { items } = await made;
     return { items: EDITS.map(({ engine, recipe }) => { const model = items.find(row => row.standard && row.recipe === recipe);
       return { id: 'engine:' + engine, engine, recipe, file: model?.file || '', name: model?.name || '', version: model?.version || '', family: model?.family || '', bytes: model?.bytes || 0, picture: model?.picture || '', ...(engine && (!model || model.why) ? { why: 'not-ready', reason: model?.reason || '' } : {}) }; }), mine: [] };
   }
@@ -90,6 +92,13 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
   }
   const lists = { image: pictures, edit: edits, video: videos, music: songs };
   return {
+    /** Every kind at once, as a canvas needs them; a kind that cannot be read is left out. */
+    async all(env) {
+      const image = pictures(env), kinds = Object.entries({ image, edit: edits(env, false, image), video: videos(env), music: songs(env) });
+      const read = await Promise.allSettled(kinds.map(([, list]) => list)), here = kinds.flatMap(([kind], index) => read[index].status === 'fulfilled' ? [[kind, { kind, ...read[index].value }]] : []);
+      if (!here.length) throw read[0].reason;
+      return Object.fromEntries(here);
+    },
     /** `create`: for the Create screens, which make with more ways of video than a card does and can open a way that is not ready. */
     async list(env, kind, create = false) { if (!lists[kind]) throw fail(400, 'Choose image, edit, video or music models.'); return { kind, ...await lists[kind](env, create) }; },
   };

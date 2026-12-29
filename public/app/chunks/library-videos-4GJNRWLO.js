@@ -77,7 +77,9 @@ import{a as rt,b as ot}from"./chunk-MLVR6BVC.js";import{a as at,b as st}from"./c
   .lr-stage{ position:absolute; left:0; top:0; height:1080px; transform-origin:0 0; touch-action:none; }
   .lr-glow{ position:absolute; top:452px; width:1300px; height:760px; margin:-380px 0 0 -650px; background:center/cover no-repeat; filter:blur(120px) saturate(1.5); opacity:.38; transition:background-image .5s; pointer-events:none; }
 
-  .lr-film{ position:absolute; left:0; top:0; width:100%; height:747px; perspective:2300px; -webkit-box-reflect:below 6px linear-gradient(transparent 76%,var(--color-reel-6)); }
+  /* The mirrored film fades here: a gradient inside the reflection itself costs the browser about 17 ms in every frame. */
+  .lr-fade{ position:absolute; inset:0; mask-image:linear-gradient(var(--color-search-video) 747px,var(--color-reel-6) 753px,transparent 932px); }
+  .lr-film{ position:absolute; left:0; top:0; width:100%; height:747px; perspective:2300px; -webkit-box-reflect:below 6px; }
   .lr-ribbon,.lr-frames{ position:absolute; left:0; top:0; transform-style:preserve-3d; }
   .lr-ribbon{ pointer-events:none; }
   .lr-ribbon i{ --dim:1; position:absolute; left:0; top:-241px; width:34px; height:482px; transform-origin:0 50%; background:var(--color-reel-7); backface-visibility:hidden; }
@@ -269,7 +271,7 @@ import{a as rt,b as ot}from"./chunk-MLVR6BVC.js";import{a as at,b as st}from"./c
       <button data-lr-act="folders" @click=${()=>this.layer(!1)}>${o("폴더","Folders")}</button>
       <button data-lr-act="far" @click=${()=>this.setFar(!this.far)}>${this.far?o("가까이 보기","Near view"):o("멀리 보기","Far view")}</button></div></header>
       <div class="lr-stage"><div class="lr-glow" ></div>
-      <div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div>
+      <div class="lr-fade"><div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div></div>
       <div class="lr-cap" @click=${this.action}>${e?ct(e,this.shown,this.context,this.notes.get(e.id)):y}</div>
       <div class="lr-all"><div class="lr-segs">${i.map(n=>d`<i style=${"left:"+n.from/r*100+"%;width:"+n.list.length/r*100+"%"}></i>`)}</div>
       <div class="lr-months">${i.map(n=>{if(n.month===p)return y;p=n.month;let g=n.from/r;return c>=0&&g-c<.09?y:(c=g,d`<span style=${"left:"+g*100+"%"}>${I(n.month)}</span>`)})}</div><i class="lr-now"></i><div class="lr-tip"></div></div>

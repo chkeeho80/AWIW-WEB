@@ -48,12 +48,12 @@ export function imageOutputLocation(environment, connection) {
 
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
-export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs, askAi = null }) {
+export function createComfyImageService({ getEnvironment, request, readTogether = request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs, askAi = null }) {
   const catalogReads = new Map(), layOut = createPromptJson({ ask: askAi }), english = createPromptEnglish({ ask: askAi });
-  async function inspect(environmentId) {
+  async function inspect(environmentId, read = request) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     requireEngine(connection);
-    let schemas = await request(environment, 'object_info');
+    let schemas = await read(environment, 'object_info');
     let snapshot;
     try { snapshot = await request(environment, 'anythingwhatiwant/model-studio'); }
     catch (error) {
@@ -70,7 +70,7 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     if (previous?.identity === identity) return structuredClone(await previous.pending);
     const record = { identity, pending: null };
     record.pending = (async () => {
-      const { environment, connection, schemas, snapshot } = await inspect(environmentId);
+      const { environment, connection, schemas, snapshot } = await inspect(environmentId, readTogether);
       if (comfyEnvironmentIdentity(getEnvironment(environmentId)) !== identity)
         throw fail(409, 'The ComfyUI environment changed while its catalog was being read. Refresh the current environment.');
       return { environment: connection, recipes: listImageRecipes(snapshot, schemas),

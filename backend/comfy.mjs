@@ -813,7 +813,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     getLocalModels: query => library?.findModelIdentityCandidates?.(query) || [],
     getPurposeCandidates: query => library?.findModelPurposeCandidates?.(query) || [],
   });
-  const imageService = factories.image({ askAi, getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listImageJobs, getJob: getImageJob,
+  const imageService = factories.image({ askAi, getEnvironment: env, request, readTogether: transport.shared, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listImageJobs, getJob: getImageJob,
     filterModelInputs: async (environmentId, input) => {
       const schema = input.schemas?.Anythingwhatiwant_ModelStudio;
       const inspection = modelPurposeFilter.inspection();
@@ -839,7 +839,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return indexImageAsset(filename, options);
     } }));
   const musicSources = await lifecycle.start('music-sources', () => factories.musicSources({ directory: join(dir, 'music-sources'), resolveAsset: resolveGalleryAudio }));
-  const musicService = await lifecycle.start('music', () => factories.music({ askAi, getEnvironment: env, request, check, validateExecutionBinding, sources: musicSources, submit: submitWorkflow, listJobs: listMusicJobs, getJob: getMusicJob }));
+  const musicService = await lifecycle.start('music', () => factories.music({ askAi, getEnvironment: env, request, readTogether: transport.shared, check, validateExecutionBinding, sources: musicSources, submit: submitWorkflow, listJobs: listMusicJobs, getJob: getMusicJob }));
   async function readImageJobFile(environmentId, promptId, index) {
     if (!Number.isSafeInteger(index) || index < 0) throw fail(400, 'Choose a recorded generated image.');
     const job = await getImageJob(environmentId, promptId), file = job.files?.[index];
@@ -875,7 +875,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
-  const videoService = await lifecycle.start('video', () => factories.video({ askAi, getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,
+  const videoService = await lifecycle.start('video', () => factories.video({ askAi, getEnvironment: env, request, readTogether: transport.shared, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,
     filterModelInputs: async (environmentId, input) => {
       const spec = input.schemas?.UNETLoader?.input?.required?.unet_name;
       const names = Array.isArray(spec?.[0]) ? spec[0] : Array.isArray(spec?.[1]?.options) ? spec[1].options : [];

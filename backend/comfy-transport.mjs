@@ -33,7 +33,7 @@ export async function validateComfyUrl(value, { resolveDns = true, lookupImpl = 
 // Timeout overrides are only dependency seams; production keeps the old limits.
 export function createComfyTransport({ isClosing = () => false, log = () => {}, fetchImpl = (...args) => fetch(...args),
   lookupImpl = lookup, requestTimeoutMs = 15_000, transferTimeoutMs = 60_000 } = {}) {
-  const controllers = new Set();
+  const controllers = new Set(), sharedReads = new Map();
   let closed = false;
   const closing = () => closed || isClosing();
 
@@ -112,10 +112,22 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
     finally { clearTimeout(timer); signal?.removeEventListener('abort', onCallerAbort); controller.signal.removeEventListener('abort', onValidationAbort); controllers.delete(controller); }
   }
 
+  // ComfyUI answers one call at a time and its node list is megabytes, so lists read for looking at (never for making)
+  // that ask for it at the same moment get one reading. It is one object for all of them: read it, do not change it.
+  function shared(item, path) {
+    const key = JSON.stringify([item.id, item.url, item.token || '', path]);
+    let reading = sharedReads.get(key);
+    if (!reading) {
+      reading = request(item, path).finally(() => { if (sharedReads.get(key) === reading) sharedReads.delete(key); });
+      sharedReads.set(key, reading);
+    }
+    return reading;
+  }
+
   function close() {
     closed = true;
     for (const controller of controllers) controller.abort();
   }
 
-  return { request, close };
+  return { request, shared, close };
 }

@@ -17,12 +17,15 @@ export type ModelChoice = {
   why?: string; reason?: string; ways?: string[]; open?: boolean;
 };
 export type ModelList = { kind: ChoiceKind; items: ModelChoice[]; mine: ModelChoice[]; recipes?: { id: string; name: string; steps?: number; cfg?: number; sampler?: string; scheduler?: string }[]; samplers?: string[]; schedulers?: string[] };
+export type ModelLists = Partial<Record<ChoiceKind, ModelList>>;
 export type ModelValues = { steps?: number; cfg?: number };
 
 export class ModelChoices {
   readonly #fetcher?: typeof fetch;
   constructor(fetcher?: typeof fetch) { this.#fetcher = fetcher; }
   #ask(url: string, method?: string, body?: unknown) { return appRequest(url, { fetcher: this.#fetcher, method, body, describe: reply => composerHint(reply?.error, 'message') }); }
+  /** Every kind at once; a kind that could not be read is left out. */
+  all(environmentId: string): Promise<ModelLists> { return this.#ask(`/api/model-choices/${encodeURIComponent(environmentId)}`); }
   list(environmentId: string, kind: ChoiceKind, create = false): Promise<ModelList> { return this.#ask(`/api/model-choices/${encodeURIComponent(environmentId)}/${kind}${create ? '?create=1' : ''}`); }
   #values(kind: ChoiceKind, choice: ModelChoice, values: ModelValues, loras: string[]) {
     const steps = values.steps ?? choice.steps, added = [...(choice.loras || []), ...loras.map(file => ({ name: file, strengthModel: 1 }))];
@@ -52,5 +55,7 @@ export class KinChoices extends ModelChoices {
 const FOLLOWERS: ModelChoice[] = [['scail-2', 'SCAIL-2'], ['h3-swap', 'H3 Character Swap']].map(([id, name]) => ({ id: 'maker:' + id, name, file: '', recipes: [id], standard: true }));
 /** The same without "chosen for you": what makes a card made by hand always has its name. */
 export class NamedChoices extends ModelChoices {
-  async list(...asked: Parameters<ModelChoices['list']>) { const list = await super.list(...asked); return { ...list, items: [...list.items.filter(row => row.engine !== ''), ...(asked[1] === 'video' ? FOLLOWERS : [])] }; }
+  async list(...asked: Parameters<ModelChoices['list']>) { return this.#named(await super.list(...asked)); }
+  async all(environmentId: string) { return Object.fromEntries(Object.entries(await super.all(environmentId)).map(([kind, list]) => [kind, this.#named(list)])); }
+  #named(list: ModelList): ModelList { return { ...list, items: [...list.items.filter(row => row.engine !== ''), ...(list.kind === 'video' ? FOLLOWERS : [])] }; }
 }

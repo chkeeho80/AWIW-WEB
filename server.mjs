@@ -960,6 +960,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         // The models a person can make with (backend/model-choices.mjs), and those saved with their values (backend/model-presets.mjs).
         const choices=pathname.match(/^\/api\/model-choices\/([^/]+)\/([a-z]+)$/);
+        const everyChoice=pathname.match(/^\/api\/model-choices\/([^/]+)$/);
+        if(everyChoice){if(method!=='GET')throw failure(405,'Method not allowed');send(request,response,200,await modelChoices.all(decodeURIComponent(everyChoice[1])));return;}
         if(choices){if(method!=='GET')throw failure(405,'Method not allowed');send(request,response,200,await modelChoices.list(decodeURIComponent(choices[1]),choices[2],url.searchParams.get('create')==='1'));return;}
         if(pathname==='/api/model-presets'||pathname.startsWith('/api/model-presets/')){
           const presetId=pathname.slice('/api/model-presets'.length).replace(/^\//,'');

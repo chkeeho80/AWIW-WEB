@@ -17,7 +17,7 @@ async function preflightMusicOutput(prefix, location, beforeMutation) {
 }
 
 // HTTP, browser Composer, and future API/MCP adapters share these operations.
-export function createComfyMusicService({ getEnvironment, request, check, submit, listJobs, getJob, validateExecutionBinding, sources, askAi = null }) {
+export function createComfyMusicService({ getEnvironment, request, readTogether = request, check, submit, listJobs, getJob, validateExecutionBinding, sources, askAi = null }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Music generation is shutting down.'));
@@ -32,15 +32,15 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
     };
     promise.then(finish, finish); return promise;
   }
-  async function inspect(environmentId) {
+  async function inspect(environmentId, read = request) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     requireEngine(connection);
-    const schemas = await request(environment, 'object_info');
+    const schemas = await read(environment, 'object_info');
     if (!plain(schemas)) throw withComposerHint(fail(409, 'The ComfyUI node catalog is unavailable. Refresh the selected environment.'), { reasonCode: 'refreshCatalog' });
     return { environment, connection, schemas };
   }
   async function catalog(environmentId) {
-    const { environment, connection, schemas } = await inspect(environmentId);
+    const { environment, connection, schemas } = await inspect(environmentId, readTogether);
     const catalog = inspectMusicCatalog({ schemas, connection }), sourceReadiness = sources?.readiness
       ? await sources.readiness(environment, connection) : { ready: false, reason: 'Registered Music source access is unavailable.' };
     return { ...catalog, recipes: catalog.recipes.map(recipe => recipe.repaint ? { ...recipe, repaint: { ...recipe.repaint,

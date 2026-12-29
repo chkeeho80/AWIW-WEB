@@ -1,7 +1,7 @@
 // One Director board and the list of boards: reading, saving, one step back, and every request made for it.
 // The layout is saved a moment after it was last touched; results are read again while something is being made.
 import { NamedChoices } from './model-choices.ts';
-import type { ChoiceKind, ModelChoice, ModelList } from './model-choices.ts';
+import type { ModelChoice, ModelLists } from './model-choices.ts';
 import { createLoraSource, forModel } from './create-loras.ts';
 import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
@@ -15,6 +15,8 @@ import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Sett
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
 const enc = encodeURIComponent;
+/** The models read the last time, by environment: a canvas opened again has its cards' names at once. */
+const lastModels = new Map<string, ModelLists>();
 const opaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const FILE_TYPES = /^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/;
 export const takesFile = (file: File) => FILE_TYPES.test(file.type);
@@ -84,7 +86,7 @@ export class DirectorBoards {
   board: Board | null = null;
   environments: Environment[] = [];
   /** What a card can be made with, by kind (backend/model-choices.mjs). */
-  models: Partial<Record<ChoiceKind, ModelList>> = {};
+  models: ModelLists = {};
   /** What a voice card can choose: the speech models with their LoRAs, and the voices kept under a name. */
   speech: Record<'models' | 'loras' | 'kept', { id: string; name: string }[]> = { models: [], loras: [], kept: [] };
   asks: { items: Ask[]; running: Ask[]; known: boolean } = { items: [], running: [], known: false };
@@ -409,10 +411,13 @@ export class DirectorBoards {
   get modelChoices() { return new NamedChoices(this.#options.fetcher); }
   async readModels(board = this.board!) {
     this.#modelsAt = Date.now();
-    await Promise.all((['image', 'edit', 'video', 'music'] as const).map(async kind => {
-      const list = await this.modelChoices.list(board.environmentId, kind).catch(() => null);
-      if (list && this.#is(board.id)) { this.models = { ...this.models, [kind]: list }; this.#changed('setup'); }
-    }));
+    // Those read the last time stand here at once, and the ones of now take their place.
+    const known = lastModels.get(board.environmentId);
+    if (known && !this.models.image) { this.models = known; this.#changed('setup'); }
+    const lists = await this.modelChoices.all(board.environmentId).catch(() => null);
+    if (!lists) return;
+    lastModels.set(board.environmentId, { ...lastModels.get(board.environmentId), ...lists });
+    if (this.#is(board.id)) { this.models = { ...this.models, ...lists }; this.#changed('setup'); }
   }
   /** What the LoRA picker asks of the library: a model's family (a chosen model's is known), its LoRAs, and putting one on this computer's engine. */
   loraSource(models: () => string[], owner: () => object, model?: ModelChoice | null) {

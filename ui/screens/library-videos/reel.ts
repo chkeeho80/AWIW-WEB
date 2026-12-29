@@ -292,7 +292,7 @@ export class VideoLibrary extends MediaLibrary{
       <button data-lr-act="folders" @click=${()=>this.layer(false)}>${L('폴더','Folders')}</button>
       <button data-lr-act="far" @click=${()=>this.setFar(!this.far)}>${this.far?L('가까이 보기','Near view'):L('멀리 보기','Far view')}</button></div></header>
       <div class="lr-stage"><div class="lr-glow" ></div>
-      <div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div>
+      <div class="lr-fade"><div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div></div>
       <div class="lr-cap" @click=${this.action}>${v?caption(v,this.shown,this.context,this.notes.get(v.id)):nothing}</div>
       <div class="lr-all"><div class="lr-segs">${days.map(g=>html`<i style=${'left:'+g.from/total*100+'%;width:'+g.list.length/total*100+'%'}></i>`)}</div>
       <div class="lr-months">${days.map(g=>{

@@ -22,7 +22,9 @@ export const styles = css`
   .lr-stage{ position:absolute; left:0; top:0; height:1080px; transform-origin:0 0; touch-action:none; }
   .lr-glow{ position:absolute; top:452px; width:1300px; height:760px; margin:-380px 0 0 -650px; background:center/cover no-repeat; filter:blur(120px) saturate(1.5); opacity:.38; transition:background-image .5s; pointer-events:none; }
 
-  .lr-film{ position:absolute; left:0; top:0; width:100%; height:747px; perspective:2300px; -webkit-box-reflect:below 6px linear-gradient(transparent 76%,var(--color-reel-6)); }
+  /* The mirrored film fades here: a gradient inside the reflection itself costs the browser about 17 ms in every frame. */
+  .lr-fade{ position:absolute; inset:0; mask-image:linear-gradient(var(--color-search-video) 747px,var(--color-reel-6) 753px,transparent 932px); }
+  .lr-film{ position:absolute; left:0; top:0; width:100%; height:747px; perspective:2300px; -webkit-box-reflect:below 6px; }
   .lr-ribbon,.lr-frames{ position:absolute; left:0; top:0; transform-style:preserve-3d; }
   .lr-ribbon{ pointer-events:none; }
   .lr-ribbon i{ --dim:1; position:absolute; left:0; top:-241px; width:34px; height:482px; transform-origin:0 50%; background:var(--color-reel-7); backface-visibility:hidden; }
