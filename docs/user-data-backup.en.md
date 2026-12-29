@@ -14,7 +14,7 @@ This guide explains how to keep a manual copy and its limits.
 | Data | Location | What to keep in mind |
 | --- | --- | --- |
 | Library records: registrations, categories, tags, links, generation and activity records | Several SQLite databases in DATA | Records are separate from the files themselves. Copying a live `.sqlite3` file can miss recent changes held in WAL files. |
-| Saved work from Create and Edit, and characters | `works.sqlite3` in DATA, with the `composer-work-archive`, `character-studio`, `edit-video` and `image-postprocessing` folders and your model presets in `model-presets` | Close AWIW before copying, as with every `.sqlite3` file. Before December 2026 works were kept in `composer-works.json`; the old file is set aside and no longer read. |
+| Saved work from Create and Edit, and characters | `works.sqlite3` in DATA, with the `composer-work-archive`, `character-studio`, `edit-video` and `image-postprocessing` folders, past remixes in `image-remix.sqlite3` and `remixes`, and your model presets in `model-presets` | Close AWIW before copying, as with every `.sqlite3` file. Before December 2026 works were kept in `composer-works.json`; the old file is set aside and no longer read. |
 | Canvases and character voices | `DATA/director-canvas` (voices in `director-canvas/voices`) | Cards refer to files in the output folders below; keep both. |
 | SYNAVIQUE talks and Reminique memory | Server-managed data and attachments in DATA | Treat talks and attachments as private. |
 | ComfyUI registrations, workflows and runs | `DATA/comfy`, `execution-environments.json` | Environment IDs, referenced media and settings are linked. Restoring a few JSON files alone can break those links. |
@@ -32,7 +32,7 @@ This is a map of the important parts, not a complete file list. Copying the whol
 ## Make a manual copy
 
 1. **Save your work in every browser** and check that saving finished without errors. Let downloads, uploads, generations, moves, deletions and maintenance finish.
-2. **Shut AWIW down properly**, with **Stop server** in **Settings → This AWIW**. Closing a browser tab does not stop the server. Also stop any ComfyUI or other AWIW writing to the same folders.
+2. **Shut AWIW down properly**, with **Stop server** in **Settings → Server**. Closing a browser tab does not stop the server. Also stop any ComfyUI or other AWIW writing to the same folders.
 3. **When it has stopped, copy all of DATA to another folder.** Do not pick only databases or JSON files.
 4. **Copy outputs and your own folders separately**: `APP/output/comfy` and the folders you registered. Note their original paths and the app, engine, node and model versions you rely on.
 5. **Check and protect the copy.** Compare file counts and sizes and keep the copy private.

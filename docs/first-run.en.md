@@ -24,9 +24,9 @@ The first `start.cmd` opens a small setup window. It lists each step with a prog
 - If the Visual C++ runtime is missing, AWIW downloads Microsoft's official installer, checks its signature and runs it. Windows may ask for administrator permission. AWIW never restarts Windows by itself; the window tells you if a restart is needed.
 - When everything answers, press **Open AWIW**. Your browser opens at `http://127.0.0.1:4173`. The browser does not open before you press it.
 
-Closing the window does not cancel setup. Run `start.cmd` again to reconnect to it. If something stops, the same window turns into **Environment Recovery**: read **Setup logs**, then use **Continue setup** or **Check again**. Recovery does not download working files again and does not start a second Windows installer over one that is still running.
+Closing the window does not cancel setup. Run `start.cmd` again to reconnect to it. If something stops, the same window turns into **Environment Recovery**: read **Recovery logs**, then use **Continue recovery** or **Check again**. Recovery does not download working files again and does not start a second Windows installer over one that is still running.
 
-Later starts show a short **Starting** window, check the installed files, and offer **Open AWIW** when ready. Closing that window leaves the server running.
+Later starts show a short start window, check the installed files, and offer **Open AWIW** when ready. Closing that window leaves the server running.
 
 ## 3. The welcome conversation on Home
 

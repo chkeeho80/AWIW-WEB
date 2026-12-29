@@ -10,13 +10,13 @@ The built-in ComfyUI is prepared automatically on Windows x64 and lives in `runt
 
 - **ComfyUI's own version.** The version stands under the headline. When a new one is out, a dot appears in the side menu and **Update** beside the version. The one you used is kept whole; if the update fails it comes back by itself, and **Go back** returns to it later. After an update AWIW checks that your node packs came up.
 - **Environments.** You can add an existing ComfyUI of your own as another environment. It does not replace the built-in one. Choose which environment new work uses.
-- **Presets.** Choose a launch preset and start the environment. Save changed options as a preset to reuse them.
-- **Start with AWIW.** Turn this on to start this ComfyUI whenever AWIW starts, with the preset it last used.
-- **Model folders.** Connect extra model folders so ComfyUI uses weights where they already are. Replacing the main model folder is different from adding a search path; check which paths are in effect.
+- **Launch settings.** The preset, memory, attention, preview, Manager, model folders and extra arguments are written as a short text. Press the word you want to change. Save changed settings as a preset to reuse them.
+- **Starting together with AWIW.** Press **Starts together with AWIW** at the end of that text to turn it on or off. When on, it starts this ComfyUI whenever AWIW starts, with the preset it last used.
+- **Model folders.** Press the number of **model folders** in the text. Connect extra model folders so ComfyUI uses weights where they already are. Replacing the main model folder is different from adding a search path; check which paths are in effect.
 
 Starting is shown in stages, with ComfyUI's own messages underneath, and past runs can be looked at again. An environment you started outside AWIW may not be fully managed by it.
 
-When ComfyUI is idle it may still hold models in memory. **Release models** in Create → Video and Music unloads them.
+When ComfyUI is idle it may still hold models in memory. **Release models** in the settings of Create → Music unloads them.
 
 ## Workspace
 
@@ -37,7 +37,7 @@ A matching name, a finished download and a working generation are three differen
 
 ### Download folders
 
-Model Hub saves into the chosen environment's model folders. Civitai model downloads use the built-in ComfyUI's model folders. Folders you set in **Settings → Downloads** (also by type or family) come first. Changing them does not move files you already have.
+Model Hub saves into the chosen environment's model folders. Civitai model downloads use the built-in ComfyUI's model folders. Folders you set in **Settings → Model downloads** (also by type or family) come first. Changing them does not move files you already have.
 
 Use **Browse…** in the download review for a one-time folder, or **Use default location** to go back. New download folders are registered in the Library. A folder outside ComfyUI's search paths has to be added as a model path, and a running ComfyUI may need a restart to see it; follow the next step shown.
 
@@ -45,7 +45,7 @@ Use **Browse…** in the download review for a one-time folder, or **Use default
 
 ComfyUI itself is updated in **Launcher**, and each node pack in **Custom Nodes**. An update waits until what is being made is finished, then turns ComfyUI off and on. If an update fails, read the output before trying again, and do not delete your own files just to clear a warning.
 
-This is separate from updating AWIW itself, which is **Settings → New version**. See [App updates](app-updates.en.md).
+This is separate from updating AWIW itself, which is **Settings → Version**. See [App updates](app-updates.en.md).
 
 ## Custom Nodes
 

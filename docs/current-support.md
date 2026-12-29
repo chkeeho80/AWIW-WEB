@@ -60,7 +60,7 @@ AWIW가 무엇을 지원하고, 무엇이 필요하고, 어디까지 되는지 �
 
 ## 영상 업스케일
 
-**편집 › 영상 › 업스케일**의 처음 값은 **RelayVSR**이에요. ComfyUI의 RelayVSR 노드와 모델 허브의 RelayVSR 2×·4× 파일로 2×와 4K를 만들고, 원래 FPS와 소리를 지켜요. 긴 영상은 나누어 처리해서 길이 때문에 메모리가 차지 않아요. **SeedVR2**와 **NVIDIA RTX VSR**로 바꿀 수 있어요.
+**편집 › 영상 › 확대**의 처음 값은 **RelayVSR**이에요. ComfyUI의 RelayVSR 노드와 모델 허브의 RelayVSR 2×·4× 파일로 2×와 4K를 만들고, 원래 FPS와 소리를 지켜요. 긴 영상은 나누어 처리해서 길이 때문에 메모리가 차지 않아요. **SeedVR2**와 **NVIDIA RTX VSR**로 바꿀 수 있어요.
 
 ### NVIDIA RTX VSR
 

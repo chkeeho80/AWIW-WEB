@@ -6,7 +6,7 @@ Start with [MCP connections](local-mcp.en.md) to use AWIW from an external AI cl
 
 ## YouTube account and channel management
 
-Open **Settings → YouTube**, import a Google OAuth **Web application** client JSON, then choose **Connect Google account**. The selected JSON is transferred once; client credentials and account tokens use Windows current-user DPAPI protection. Keep the original outside source control. Alternatively set both `AWIW_GOOGLE_CLIENT_ID` and `AWIW_GOOGLE_CLIENT_SECRET` in the server environment; these take precedence over JSON import. `start.cmd` does not automatically load `.env` files.
+Open **Settings → YouTube**, import a Google OAuth **Web application** client JSON, then choose **Connect a Google account**. The selected JSON is transferred once; client credentials and account tokens use Windows current-user DPAPI protection. Keep the original outside source control. Alternatively set both `AWIW_GOOGLE_CLIENT_ID` and `AWIW_GOOGLE_CLIENT_SECRET` in the server environment; these take precedence over JSON import. `start.cmd` does not automatically load `.env` files.
 
 Register exactly `http://127.0.0.1:4173/api/auth/google/callback`. Begin at `http://127.0.0.1:4173/#settings/youtube` and finish in the same browser. `localhost`, another port or another PC address is not this callback. Code exchange is server-side; no Google browser SDK or authorized JavaScript origin is needed.
 
@@ -85,7 +85,7 @@ The manual editor, SYNAVIQUE, and external MCP clients use the same `/api/edit-v
 
 Paths in the table follow `/api/edit-video`. Use the exact source/result `/file` and `/poster` URLs returned by the owner. Arbitrary input paths and remote URLs are not accepted. File ingestion transfers media to the local AWIW server, not to an external service.
 
-Updates require `expectedRevision` to detect changes saved by another window. A supplied `settings` object replaces the full settings object; read the saved work and retain unrelated options. Creating a project and rendering it are separate requests. SRT timestamps use the **original source timeline**, while preview `start` is relative to the **trimmed edit**. Rendering accounts for both offsets. This release supports manual captions/SRT, not automatic transcription or word alignment.
+Updates require `expectedRevision` to detect changes saved by another window. A supplied `settings` object replaces the full settings object; read the saved work and retain unrelated options. Creating a project and rendering it are separate requests. SRT timestamps use the **original source timeline**, while preview `start` is relative to the **trimmed edit**. Rendering accounts for both offsets. Captions can be written by hand, imported as SRT, or placed line by line where given lyrics are sung (`awiw_app_video_edit_song_captions`). Automatic transcription of speech and word alignment are not run.
 
 `settings.subtitles.position` accepts omission, `null`, or `{x, y}`. Each coordinate is 0–1 and identifies the subtitle block's **bottom-center anchor on the output canvas**. For example, `{x: 0.5, y: 0.9}` centers it horizontally at 90% of the canvas height. Omission or `null` preserves legacy bottom-center alignment and `subtitles.margin`. SRT content is plain text; embedded ASS position/style commands are not executed. The interactive browser preview is a placement aid, separate from the encoded `/render` result.
 

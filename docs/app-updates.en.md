@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](app-updates.md)
 
-Open **Settings → New version** to see the installed version and whether a newer one is out. **Look for a new version** checks now. When a newer public release is available, read its notes and choose **Update and restart**. Checking never installs anything. While an update is waiting, the Settings gear in the side menu carries a small badge and turns slowly; it keeps turning even with reduced motion, so the update is not missed.
+Open **Settings → Version** to see the installed version and whether a newer one is out. **Look for a new version** checks now. When a newer public release is available, read its notes and choose **Update and restart**. Checking never installs anything. While an update is waiting, the Settings gear in the side menu carries a small badge and turns slowly; it keeps turning even with reduced motion, so the update is not missed.
 
 AWIW reads public releases from the official `chkeeho80/AWIW-WEB` repository. It does not install every change on main, use your connection keys or upload anything. Checks are cached and spaced out. A private repository, no published release, a network failure or a GitHub rate limit is reported without changing your installation. Stable installations move to newer stable versions; preview installations can also move to newer previews.
 
@@ -25,7 +25,7 @@ Your library, models, outputs, settings, keys, local tests and tools and `.devel
 
 Before replacing anything, AWIW keeps the previous source and packages, and a copy of its JSON and SQLite data taken while the app is closed. If replacing or starting fails before the switch is confirmed, these are restored and the previous version starts. This is not a backup of your pictures, videos or models.
 
-After the new version has started and accepted work, a lost reply or a later connection problem does not roll back your live data. Check the status in **Settings → New version** instead of pressing the button again.
+After the new version has started and accepted work, a lost reply or a later connection problem does not roll back your live data. Check the status in **Settings → Version** instead of pressing the button again.
 
 If the power fails in the middle of replacing files, the records and backups stay, and the next start is blocked so that two versions are never mixed. Automatic recovery from any point is not promised. The material is kept in the installation's `runtimes/app-updates` folder.
 
@@ -35,7 +35,7 @@ Match the package version to the release tag. Stage the reviewed product changes
 
 ## Updating Node.js by itself
 
-Node.js is the program AWIW runs on. So that a security fix does not wait for a new AWIW, the **Node.js** line under **Settings › New version** updates it on its own. This works in installations that use the Node.js prepared by `start.cmd`.
+Node.js is the program AWIW runs on. So that a security fix does not wait for a new AWIW, the **Node.js** line under **Settings → Version** updates it on its own. This works in installations that use the Node.js prepared by `start.cmd`.
 
 - Only newer versions of the same major (26 now) are offered. A new major comes with an AWIW made for it.
 - With **When AWIW starts: Look for a new version** on, opening Settings reads the version list of nodejs.org at most once a day. Nothing about this computer is sent.

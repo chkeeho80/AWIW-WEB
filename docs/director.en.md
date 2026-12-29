@@ -8,7 +8,7 @@ One canvas holds one piece of work. Press its name at the top, or zoom far out, 
 
 ## Put cards down
 
-Double-click empty ground and the cards you can place fan out around that spot. You can also write one line there and press Enter: it goes to the AI.
+Double-click empty ground and the cards you can place fan out around that spot. You can also write one line there and press Enter: it goes to the AI. On an empty canvas, write one line and send it to the AI, or press **Make it yourself**.
 
 | Card | What it makes |
 | --- | --- |

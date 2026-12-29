@@ -16,7 +16,7 @@ All connections are set up in **Settings**. Each one is a name on the **AIs from
 | You use | Settings item | How it connects |
 | --- | --- | --- |
 | Claude Desktop, Codex app or CLI, Gemini CLI, another desktop app | **Claude Desktop**, **Codex**, **Gemini CLI**, **Another app** | The app starts AWIW's MCP program on your PC (STDIO). No tunnel or online service. |
-| ChatGPT on the web | **ChatGPT · Codex** | OpenAI's official Secure MCP Tunnel, managed from AWIW (Windows x64) |
+| ChatGPT on the web | **ChatGPT** | OpenAI's official Secure MCP Tunnel, managed from AWIW (Windows x64) |
 | Claude on the web | **Claude** | Remote MCP with sign-in, through a temporary Cloudflare address or a Tailscale address (Windows x64) |
 | Grok on the web | **Grok** | Reuses the Claude web connection; approval is separate |
 | Gemini on the web | **Gemini** | Reuses the same connection; approval is separate |
@@ -26,7 +26,7 @@ AWIW's own address, `http://127.0.0.1:4173`, is the app's internal address, **no
 ## Desktop apps
 
 1. In **Settings**, choose your app on the **AIs on this PC** line (**Claude Desktop**, **Codex**, **Gemini CLI** or **Another app**).
-2. Copy the configuration it shows. AWIW fills in the real program path, MCP file, working folder and port for your running copy.
+2. Under **What this app may do**, choose **Look only** (seven read tools) or **All of AWIW**, then copy the configuration AWIW wrote. AWIW fills in the real program path, MCP file, working folder and port for your running copy.
 3. Add it to the app's MCP settings. **Add an entry; do not overwrite the whole settings file.**
 
 The generic shape is:
@@ -54,7 +54,7 @@ Command-line options: `--url` (AWIW's loopback address only), `--timeout-ms` (de
 The connection decides **how** the AI reaches AWIW; the permission decides **what** it may do.
 
 - **Planning, read-only (`planning-readonly`).** Reads environments and runtime state, Model Hub bundles, nodes and workflow checks. It cannot generate, save, download, install or change settings. The ChatGPT tunnel and the Claude web `/mcp` address start here.
-- **Image create.** An optional switch (off by default) adds tools to check the image recipe, make **one** picture, check the job, look at the result and save it to the Library. No downloads, installs, arbitrary workflows or file paths, deleting or overwriting.
+- **One picture (`image-create`).** Not in Settings; only for a desktop app command where you write `--profile image-create` yourself. It adds tools to check the image recipe, make **one** picture, check the job, look at the result and save it to the Library. No downloads, installs, arbitrary workflows or file paths, deleting or overwriting.
 - **Full app use (`app-use`).** Everything the screens can do: Create, Library, Characters, the Director canvas, Edit, ComfyUI management, Civitai, YouTube, Records and Settings. A few gateway tools find and run these operations; the small tool count is not the number of features.
 
 A desktop connection without a profile starts with read tools, and you add write permissions as flags. Each flag is independent:
@@ -91,12 +91,12 @@ AWIW runs the local tunnel; you set up the OpenAI side.
 
 1. On the OpenAI Platform **Tunnels** page, create or choose a tunnel and check the organization and ChatGPT workspace.
 2. Make a **Tunnels Read + Use** key. Do not use an Admin key.
-3. In **Settings → ChatGPT · Codex**, install the official client, enter the tunnel ID and key, run the check and start the tunnel. **Connection guide** at the top right walks through first setup and key replacement.
+3. In **Settings → ChatGPT**, install the official client, enter the tunnel ID and key, run the check and start the tunnel. **Connection guide** at the top right walks through first setup and key replacement.
 4. In **ChatGPT Plugins**, add a custom MCP, choose **Tunnel**, enter the same ID and name it **AWIW**. Then call a read tool in a chat.
 
-The key stays **in memory for this session only** unless you turn on **Save connection key on this PC**; then it is encrypted for your Windows account. **Connect when AWIW starts** needs a saved key. **Key expiry record** is only a note of the date OpenAI showed you; AWIW cannot check it. When a key expires, stop the tunnel, enter a new key and start again; the tunnel ID and the ChatGPT registration stay.
+The key stays in memory only until AWIW is closed, unless you turn on **Save connection key on this PC**; then it is encrypted for your Windows account. **Connect when AWIW starts** needs a saved key. **Key expiry record** is only a note of the date OpenAI showed you; AWIW cannot check it. When a key expires, stop the tunnel, enter a new key and start again; the tunnel ID and the ChatGPT registration stay.
 
-To allow image creation, stop the tunnel, turn on the image option, save, start again, then **Refresh** the connection in ChatGPT and open a new chat. See the [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
+It starts with reading only. To let it make and edit things too, stop the tunnel, choose **All of AWIW** under **What it may do**, save, start again, then **Refresh** the connection in ChatGPT and open a new chat. See the [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 
 Three things are separate: *the app responds*, *the tunnel is ready*, and *a real tool call worked in ChatGPT*. A ready tunnel does not prove the last one.
 
@@ -115,7 +115,7 @@ Only the MCP and sign-in listener is exposed, never AWIW's screens. **You grant 
 2. In Claude's connector settings, add the displayed **`/mcp`** address as a custom connector and choose OAuth / sign-in.
 3. Keep the sign-in page open, go back to AWIW, check the request and approve it. Then finish in Claude.
 4. Make a real read call, such as listing environments.
-5. For image creation or full app use, stop, choose the permission, save and start again. Register the **`/mcp-image`** address as its own connector and approve it. Some Claude plans allow only one custom connector; you can then replace the read-only one.
+5. For more than reading, stop, choose **All of AWIW** under **What it may do**, save and start again. Register the **App features URL** (it ends in `/mcp-image`) as its own connector and approve it. Some Claude plans allow only one custom connector; you can then replace the read-only one.
 6. Press **Stop** when done.
 
 The Tailscale steps: install the Tailscale app and sign in (AWIW notices on its own), choose **Same address**, start, and if asked, allow HTTPS/Funnel on the Tailscale page that opens. AWIW never overwrites a Tailscale share you already use on port 443. With saved approval and automatic start on, a dropped connection retries a few times by itself; it never repeats a generation or upload. **Revoke all saved external-service approvals** removes the approvals for every web service at once.
@@ -140,7 +140,7 @@ With full app use, the AI can do what you do on the screens. Some examples:
 - **ComfyUI:** start with AWIW, release model memory, read, change and search for node packs, retry failed Model Hub downloads.
 - **Civitai:** browse Featured Images, your feeds and collections; reorder collections. Use `awiw_civitai_image_results_get` to look at the actual pictures. Make a Remix, follow it, stop it and read past ones.
 - **SYNAVIQUE:** read conversations, change the default model, read AI usage and check AI CLI updates. Sending messages and folder or permission settings stay on the screen.
-- **Settings → New version:** check for updates; installing needs your approval. Node.js is checked and changed the same way.
+- **Settings → Version:** check for updates; installing needs your approval. Node.js is checked and changed the same way.
 - **Reminique:** `awiw_reminique_context` reads a short summary of your creative patterns (see [SYNAVIQUE and Reminique](synavique.en.md#reminique)).
 
 Some things stay on the screen only: exporting and importing character packs, text signatures (they need the browser's fonts) and the ready-made filters in Edit → Image.

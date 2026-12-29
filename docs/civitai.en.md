@@ -4,7 +4,7 @@
 
 The **Civitai** menu brings Civitai's pictures, models and news into AWIW. It has five tabs: **Curate**, **Remix**, **Search**, **Studio** and **Updates**. Registering your own folders works without Civitai. For account features, save your API key in **Settings → Civitai** (the welcome conversation on Home can also save it). Keep the key private.
 
-**Content ratings** decide which remote pictures are shown. The choice applies to Curate, Search and previews; it does not filter your own files or Studio drafts.
+**Showing**, at the top right, sets the content ratings and with them which remote pictures are shown. The choice applies to Curate, Search and previews; it does not filter your own files or Studio drafts.
 
 ## Curate
 
@@ -35,7 +35,7 @@ Remix needs a signed-in AI (Claude, Codex, Gemini or Grok), ComfyUI running, and
 
 Search finds models and opens their versions, files and example pictures. Check the exact version and file before downloading; a similar name is not the same file. Download lists separate the model from its extra parts and show purpose, precision, format and size.
 
-Downloads have their own review and destination. Opening a model does not download it. Files that need approval on Civitai link to their page. Downloads go into the built-in ComfyUI's model folders unless **Settings → Downloads** says otherwise; see [ComfyUI](comfy.en.md#download-folders).
+Downloads have their own review and destination. Opening a model does not download it. Files that need approval on Civitai link to their page. Downloads go into the built-in ComfyUI's model folders unless **Settings → Model downloads** says otherwise; see [ComfyUI](comfy.en.md#download-folders).
 
 ## Studio
 
@@ -49,6 +49,6 @@ Everything is saved on this PC as you go, and nothing is uploaded while you edit
 
 ## Updates
 
-Updates is a front page of Civitai news: what is new since your last visit on one sheet, older items as lists by month. An article opens as a reading column; **Read the latest text** refreshes it. The text is Civitai's original, not a translation.
+Updates is a front page of Civitai news: what is new since your last visit on one sheet, older items as lists by month. An article opens as a reading column; **Fetch new posts** brings the news in, and **Fetch this post again** renews one article. When a saved article changes on Civitai, AWIW says so and **Read the latest text** shows the new one. The text is Civitai's original, not a translation.
 
 In **Settings → Civitai**, the visit-domain choice sets which Civitai address links open. It does not change downloads or image addresses.

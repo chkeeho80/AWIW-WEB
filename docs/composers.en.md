@@ -38,13 +38,13 @@ Models are not included; get them from the [Model Hub](comfy.en.md#model-hub) or
 
 When you stop writing for a moment, similar pictures you made before may come up; you can reuse their settings or start from one of them.
 
-On a result you can **Upscale**, **Touch up** (Edit → Image), send it to Video, **Remix** it or change it by words.
+To get a 2K or 4K result straight away, turn on **AI upscale** in the settings before you make it. On a result you can see it large, download it, use its settings again, **Touch up** (Edit → Image), send it to Video, **Remix** it or change it by words.
 
 <a name="change-by-words"></a>
 
 ### Change by words
 
-Press **Change this picture by words** on a result, or **Change by words** on a picture in the Library, on a character or in Edit → Image. **From a picture** brings in a photo of your own.
+While you look at a result, just write the change in the box below it. For other pictures, press **Change by words** on a picture in the Library, on a character or in Edit → Image. **From a picture** brings in a photo of your own.
 
 - **Point and say.** Move over the picture and the hair, eyes, expression, top, bottom, shoes, hat, glasses or background lights up. Press it and say what it should be: "platinum blond", "a black leather jacket", "a window over a city at night". You can also just write the change.
 - **Keep the rest** is on: everything outside the changed place goes back to the original pixels. Turn it off to **Let all of it change**, for example the mood of the whole picture.

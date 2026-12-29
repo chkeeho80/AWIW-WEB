@@ -38,7 +38,7 @@ Models is a dial. One base model stands in the middle; the LoRAs of its family t
 
 - Write a memo and your preferred strength for each model; the strength Civitai's own examples used is shown beside it.
 - **Find a model** searches by name. **Folders** manages model folders.
-- **Auxiliary models** (text encoders, VAEs, upscalers and similar files) are kept off the dial. When supporting components are turned on, a **Components** tab appears in Models.
+- **Auxiliary models** (text encoders, VAEs, upscalers and similar files) are kept off the dial. Press **Auxiliary models** on the screen to open their list.
 - A model's details show its type, family and where it came from. You can change its classification or return it to automatic.
 
 Model files used by ComfyUI and model folders registered here are separate things: registering a folder does not make ComfyUI see it. See [ComfyUI](comfy.en.md).
@@ -49,8 +49,8 @@ Model files used by ComfyUI and model folders registered here are separate thing
 
 Characters is a stage. One person stands in a dark room at their real height. A strip of faces picks who; when it rests, that person walks out of the dark, or rises out of it as a still picture. Click to bring them near; step back to see the whole cast standing in rows. These are the same people you make in [Create → Character](composers.en.md#character).
 
-- **Make a walk** creates a short walking video, cut out from its background. The first walk installs the BEN3 cut-out model into ComfyUI (about 465 MB, then ComfyUI restarts). **Remove the walk** returns the character to a still; the video stays in the Library.
-- Only people whose face you have chosen stand here. **Move to trash** hides a character. In the trash you can bring it back or **Delete for good**. **Delete the pictures too** also removes the character's own generated pictures; pictures another work still uses, your own originals and shared files are kept.
+- **Make a walk** creates a short walking video, cut out from its background. The first walk installs the BEN3 cut-out model into ComfyUI (about 465 MB, then ComfyUI restarts). For someone who already has a walk, **Make the walk again** also offers **Remove the walk**, which returns the character to a still; the video stays in the Library.
+- Only people whose face you have chosen stand here. **Move to trash** hides a character. In the trash you can bring it back or **Delete for good**. Before deleting for good you see which files go and which stay. **Also delete images generated exclusively for this character** is ticked from the start; untick it to keep the pictures. Pictures another work still uses, your own originals and shared files are kept.
 
 Pictures made only for a character (candidates, views) are kept out of the ordinary Images list.
 

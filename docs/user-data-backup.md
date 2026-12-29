@@ -14,7 +14,7 @@
 | 자료 | 위치 | 주의할 점 |
 | --- | --- | --- |
 | 라이브러리 기록: 등록, 분류, 태그, 연결, 생성·활동 기록 | DATA의 여러 SQLite 데이터베이스 | 기록과 파일 자체는 별개예요. 실행 중인 `.sqlite3`만 복사하면 WAL 파일에 있는 최근 변경이 빠질 수 있어요. |
-| 만들기·편집에서 저장한 작업과 캐릭터 | DATA의 `works.sqlite3`, `composer-work-archive`·`character-studio`·`edit-video`·`image-postprocessing` 폴더, 내 모델 프리셋이 든 `model-presets` | 다른 `.sqlite3` 파일처럼 AWIW를 끈 뒤 복사해요. 2026년 12월 전에는 `composer-works.json`에 저장했고, 그 파일은 옆에 치워 두고 더는 읽지 않아요. |
+| 만들기·편집에서 저장한 작업과 캐릭터 | DATA의 `works.sqlite3`, `composer-work-archive`·`character-studio`·`edit-video`·`image-postprocessing` 폴더, 리믹스 기록(`image-remix.sqlite3`, `remixes`), 내 모델 프리셋이 든 `model-presets` | 다른 `.sqlite3` 파일처럼 AWIW를 끈 뒤 복사해요. 2026년 12월 전에는 `composer-works.json`에 저장했고, 그 파일은 옆에 치워 두고 더는 읽지 않아요. |
 | 캔버스, 캐릭터 목소리 | `DATA/director-canvas`(목소리는 `director-canvas/voices`) | 카드는 아래 결과 폴더의 파일을 가리키니 둘 다 남겨요. |
 | 시나비크 대화와 레미니크 기억 | DATA 안의 서버 관리 자료와 첨부 | 대화와 첨부는 비공개로 보관하세요. |
 | ComfyUI 등록, 워크플로, 실행 기록 | `DATA/comfy`, `execution-environments.json` | 환경 ID, 참조 파일, 설정이 서로 이어져 있어요. JSON 몇 개만 되돌리면 연결이 끊길 수 있어요. |
@@ -32,7 +32,7 @@
 ## 직접 사본 만들기
 
 1. **모든 브라우저에서 작업을 저장**하고 오류 없이 끝났는지 확인해요. 다운로드, 업로드, 생성, 이동, 삭제, 유지보수가 끝날 때까지 기다려요.
-2. **AWIW를 제대로 꺼요.** **설정 › 이 AWIW**의 **서버 중지**로 꺼요. 브라우저 탭만 닫으면 서버는 꺼지지 않아요. 같은 폴더에 쓰는 ComfyUI나 다른 AWIW도 꺼요.
+2. **AWIW를 제대로 꺼요.** **설정 › 서버**의 **서버 중지**로 꺼요. 브라우저 탭만 닫으면 서버는 꺼지지 않아요. 같은 폴더에 쓰는 ComfyUI나 다른 AWIW도 꺼요.
 3. **다 꺼진 뒤 DATA 전체를 다른 폴더로 복사**해요. 데이터베이스나 JSON만 골라 복사하지 마세요.
 4. **결과 폴더와 내 폴더는 따로 복사**해요. `APP/output/comfy`와 등록한 폴더들이에요. 원래 경로와 쓰는 앱·엔진·노드·모델 버전도 적어 둬요.
 5. **사본을 확인하고 지켜요.** 파일 수와 크기를 비교하고 비공개로 보관해요.
