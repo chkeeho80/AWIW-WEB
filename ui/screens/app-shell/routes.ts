@@ -31,7 +31,7 @@ const sections: readonly Section[] = [
   { id: 'director', name: ['디렉터', 'Director'], icon: 'director-board', first: true, leaves: [
     leaf('canvas', '캔버스', 'Canvas')] },
   { id: 'civitai', name: ['Civitai', 'Civitai'], icon: 'compass', caption: ['연결', 'Connect'], leaves: [
-    leaf('curate', '큐레이션', 'Curate'), leaf('search', '검색', 'Search'), leaf('studio', '스튜디오', 'Studio'), leaf('updates', '업데이트', 'Updates')] },
+    leaf('curate', '큐레이션', 'Curate'), leaf('remix', '리믹스', 'Remix'), leaf('search', '검색', 'Search'), leaf('studio', '스튜디오', 'Studio'), leaf('updates', '업데이트', 'Updates')] },
   { id: 'comfy', name: ['ComfyUI', 'ComfyUI'], icon: 'network', leaves: [
     { ...leaf('launcher', '실행 환경', 'Launcher'), also: '업데이트 버전 update version' }, leaf('workspace', '작업 공간', 'Workspace'), leaf('model-hub', '모델 허브', 'Model Hub'),
     leaf('custom-nodes', '커스텀 노드', 'Custom Nodes'), leaf('console', '콘솔', 'Console')] },

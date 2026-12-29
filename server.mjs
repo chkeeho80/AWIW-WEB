@@ -34,6 +34,8 @@ import { createWorkFaces } from './backend/work-faces.mjs';
 import { discoverAssetFolders, inspectAssetFolder, comfyOutputFolder } from './backend/asset-folder-discovery.mjs';
 import { createOnboarding } from './backend/onboarding.mjs';
 import { createFirstPicture } from './backend/first-picture.mjs';
+import { createRemix } from './backend/remix.mjs';
+import { createRemixMaterials } from './backend/remix-materials.mjs';
 import { createHomeMedia } from './backend/home-media.mjs';
 import { createHomeCreate } from './backend/home-create.mjs';
 import { createVideoMovesService } from './backend/video-moves.mjs';
@@ -610,18 +612,22 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const {models,reasoning}=(await synavique.directorConversationStore()).getDefaults();
       return {models:{...models},reasoning:{...reasoning}};
     },
-    runPaid:async({provider,prompt,attachments,signal,draftSettings})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+    runPaid:async({provider,prompt,attachments,signal,draftSettings,onText})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const defaults=store.getDefaults(),cwd=resolve(dataDir,'ai-brain');await mkdir(cwd,{recursive:true});
       if(draftSettings && (draftSettings.model!==defaults.models?.[provider] ||
           draftSettings.reasoning!==defaults.reasoning?.[provider]))
         throw failure(409,'The AI settings changed. Check the draft again.','writer-changed');
-      return (await runProvider({provider,cwd,prompt,attachments,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
+      return (await runProvider({provider,cwd,prompt,attachments,signal,...(onText?{onEvent:event=>{if(event?.type==='text'&&typeof event.text==='string')onText(event.text);}}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
         reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
     localRuntime:promptAi.runtime||null,
   });
+  const imageRequest=async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;};
   const firstPicture=createFirstPicture({stateFile:resolve(dataDir,'first-picture.json'),modelExperience:memoryHistory.modelExperience,ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
     readPicture:id=>gallery.readImageForEdit(id,{original:true}),pictureEditor:imagePostprocessing,visionRuntime:promptAi.runtime,
-    comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;}});
+    comfyRequest:imageRequest});
+  const remix=createRemix({stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
+    fetchPicture:async path=>{const result=await civitai.handle({method:'GET',path});await result?.file?.handle?.close?.();},
+    ask:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),pictureModels:()=>firstPicture.models(),comfyRequest:imageRequest});
   const homeMedia=createHomeMedia({environment:()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null,modelHub:modelHub.operations,
     resolveVideo:videoAssets.resolve,
     resolveAudio:audioAssets.resolve,
@@ -894,6 +900,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(pathname==='/api/ai/brain'){send(request,response,200,await aiBrain.handle(method,pathname,url.searchParams));return;}
         if(pathname==='/api/first-picture'||pathname.startsWith('/api/first-picture/')){
           const result=await firstPicture.handle(method,pathname,body,signal);
+          if(result===undefined)throw failure(404,'Not found');
+          send(request,response,200,result);return;
+        }
+        if(pathname==='/api/remix'||pathname.startsWith('/api/remix/')){
+          const result=await remix.handle(method,pathname,body);
           if(result===undefined)throw failure(404,'Not found');
           send(request,response,200,result);return;
         }

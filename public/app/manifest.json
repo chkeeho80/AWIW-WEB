@@ -1668,6 +1668,10 @@
       "sha256": "1ab16e20022e80c0d73f9698011b363cd6594adbed2cd8580d470db2ab5227d2"
     },
     {
+      "path": "ui/data/remix.ts",
+      "sha256": "016c71d849f365b149e8e042253c77bcb621a86fee370e6f802e804a85801d33"
+    },
+    {
       "path": "ui/data/star-voice.ts",
       "sha256": "ea3fa31a64749b0f7aaaca5d4bcd97db84b6bd9a52b3d142bf86e4fabe563448"
     },
@@ -1693,7 +1697,7 @@
     },
     {
       "path": "ui/design-values.css",
-      "sha256": "aea760ff647e75aacfa2791e83b8d1612c4f6ffb234c5a80863b4e49a10c2366"
+      "sha256": "a7b885c02ffd15a776ee2ecf31fa57e68394cbeb53e86eba3fde33b7b719155b"
     },
     {
       "path": "ui/main.ts",
@@ -2117,7 +2121,7 @@
     },
     {
       "path": "ui/screens/app-shell/pages.ts",
-      "sha256": "be8c2439f5f8b4c5d488dbf59c3a2b5bc513b75a3a8599679674ef18461ef377"
+      "sha256": "d7f0bcbcd9560acea28843e62c3abb66325d9375fe78e9cf732760bbc12bfda8"
     },
     {
       "path": "ui/screens/app-shell/preferences.ts",
@@ -2129,7 +2133,7 @@
     },
     {
       "path": "ui/screens/app-shell/routes.ts",
-      "sha256": "f21a32c4ebac28ee8d81932867c6f5ee96c52a229cb89e60f0f77d6ddfbc1765"
+      "sha256": "ac5d4c2cdd66feb3143ad8d02d9c003cdcd099a5482e058d3f8f249c383b4695"
     },
     {
       "path": "ui/screens/app-shell/slot.ts",
@@ -2186,6 +2190,30 @@
     {
       "path": "ui/screens/civitai-curate/view.ts",
       "sha256": "4db22ea40996b6b94508b300cc295de89fc1307b41b90531c254ad8271b9912f"
+    },
+    {
+      "path": "ui/screens/civitai-remix/index.ts",
+      "sha256": "04434a3e841295f7aa1b36b5ac1d56c9b5cc6cafe68c39b9dfa67bf07127103a"
+    },
+    {
+      "path": "ui/screens/civitai-remix/light-table.ts",
+      "sha256": "c519cf5cc850ba84de23d40b2c47b8f51475e29d2f29cbbe974b87869690b747"
+    },
+    {
+      "path": "ui/screens/civitai-remix/remix.ts",
+      "sha256": "869aaf23fb0e839812ae2f22489e663cb510fb6e7c03ab49b204ee7a249c1f64"
+    },
+    {
+      "path": "ui/screens/civitai-remix/stage.ts",
+      "sha256": "a2eb473b03670050891d13b1d29953de6b0b036658359d89add95aad990e60e9"
+    },
+    {
+      "path": "ui/screens/civitai-remix/styles.ts",
+      "sha256": "f5a3fefc4952959be21826ac0dfce3ebff87ea8c489fa57abec183108bbabb8c"
+    },
+    {
+      "path": "ui/screens/civitai-remix/text.ts",
+      "sha256": "59aa367e27d06685575e9317948284e7c3662d2a082348123caedf63cf911a8c"
     },
     {
       "path": "ui/screens/civitai-search/index.ts",
@@ -3607,8 +3635,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 235434,
-      "sha256": "683f01765e4364e24102d9c1c1e83ea91b588b0747eb2806d5ba782bc80e1382"
+      "size": 235599,
+      "sha256": "7c3c6f4bd8f2f172211d83a08e862b3322c6d1522975532a1fda64df696493fa"
     },
     {
       "path": "public/app/chunks/asset-picker-AABR44IU.js",
@@ -4206,6 +4234,11 @@
       "sha256": "005a543e447c60699fc7dc5df714a60a419740d96d38403fa922395c6194c908"
     },
     {
+      "path": "public/app/chunks/civitai-remix-3TE4DDT4.js",
+      "size": 26831,
+      "sha256": "b4d8e771766301223204c14422a3b7d63f41e2569038182dedf4c5c0e88c9b80"
+    },
+    {
       "path": "public/app/chunks/civitai-search-4CTO5KTA.js",
       "size": 57878,
       "sha256": "f43999a099be9e15627cb28d7b47214bdc5e62ac482917895d92d9efd30c65b2"
@@ -4397,8 +4430,8 @@
     },
     {
       "path": "public/app/ui.css",
-      "size": 55251,
-      "sha256": "72e337c53658ab9e436d04f10c7048270d9e6dde189fed2818e8252672b9ea3d"
+      "size": 55735,
+      "sha256": "2d611d0f30b0198cbf9cc20e67672b07f2e6968407af95eb112c3debc759371d"
     },
     {
       "path": "public/app/ui.js",
@@ -4476,6 +4509,7 @@
     "/ui/parts/create/stage.ts": "/public/app/chunks/stage-U62GMLF3.js",
     "/ui/parts/folder-window/folder-window.ts": "/public/app/chunks/folder-window-5TFU7UJA.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-J5WFRLVX.js",
+    "/ui/screens/civitai-remix/index.ts": "/public/app/chunks/civitai-remix-3TE4DDT4.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-4CTO5KTA.js",
     "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-7HCEECVJ.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-42BD676R.js",

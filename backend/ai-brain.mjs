@@ -51,7 +51,8 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
   }
   // One question with a JSON answer, from whichever AI choose() picks. A feature that lets the person pick among
   // the signed-in paid AIs names one with provider; a name that is not signed in falls back to the first.
-  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer, attachments } = {}) {
+  // onText hears a paid AI's answer as it is written, piece by piece.
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer, attachments, onText } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
     // Drafting and optional pair reviews pass a server-built router.
@@ -94,7 +95,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
     }
     if (brain.kind === 'paid') {
       // (The small AI on this PC reads words only.)
-      const text = await runPaid({ provider: chosen, signal, ...(attachments?{attachments}:{}), ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
+      const text = await runPaid({ provider: chosen, signal, ...(attachments?{attachments}:{}), ...(onText?{onText}:{}), ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
       return { brain: publicBrain({ ...brain, provider: chosen, name: PAID_NAMES[chosen] }), data: readJsonAnswer(text, schema) };
     }

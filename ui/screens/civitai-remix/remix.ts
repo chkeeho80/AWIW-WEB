@@ -1,0 +1,124 @@
+// Civitai › Remix (#civitai/remix): one press, and the AI lays out forty pictures people liked, takes one thing from each of three
+// or four of them and makes a picture nobody has seen.
+import { LitElement, html, nothing } from 'lit';
+import { base } from '../../parts/base.ts';
+import { getLocale } from '../../../shared/i18n.js';
+import { isRunning, keptPicture, remixWall, startRemix, stopRemix, watchRemix, type RemixJob } from '../../data/remix.ts';
+import { RemixStage, type Moment, type StagePhase } from './stage.ts';
+import { say } from './text.ts';
+import { styles } from './styles.ts';
+
+type RemixContext = {
+  /** Create › Image with these words. */
+  openPrompt(draft: { positive: string }): void;
+  /** The picture's own window. */
+  openPicture(assetId: string): void;
+};
+/** Where a problem is solved; the rest are only told. */
+const WAY_OUT: Record<string, string> = { 'no-ai': '#settings/ai-connections', 'no-engine': '#comfy/launcher', 'engine-off': '#comfy/launcher', 'engine-starting': '', 'no-model': '#comfy/model-hub', 'no-materials': '#civitai/curate' };
+
+export class CivitaiRemix extends LitElement {
+  static override styles = [base, styles];
+  static override properties = { phase: { state: true }, job: { state: true }, trouble: { state: true }, spot: { state: true } };
+  context!: RemixContext;
+  private declare phase: StagePhase;
+  private declare job: RemixJob | null;
+  private declare trouble: { code: string; message: string } | null;
+  private declare spot: Parameters<ConstructorParameters<typeof RemixStage>[1]['settled']> | null;
+  private stage?: RemixStage;
+  private leaving = new AbortController();
+  /** Pressed, and the server has not answered yet: what it says of an earlier remix is not this one. */
+  private starting = false;
+  /** A remix whose end has been told: it is not shown again by itself. */
+  private over = '';
+  private sayTimer = 0;
+
+  constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; }
+
+  override firstUpdated() {
+    const { signal } = this.leaving, stage = this.stage = new RemixStage(this.renderRoot.querySelector('canvas')!, {
+      phase: phase => { this.phase = phase; this.write('', '', null); },
+      moment: (moment, beside) => this.tell(moment, beside),
+      settled: (...spot) => { this.spot = spot; },
+    });
+    signal.addEventListener('abort', () => { clearTimeout(this.sayTimer); stage.close(); });
+    signal.addEventListener('abort', watchRemix(job => this.hear(job)));
+    remixWall(signal).then(items => { if (!signal.aborted) stage.wall(items); }, () => { /* The word stands by itself; pressing it says what is wrong. */ });
+  }
+  override disconnectedCallback() { super.disconnectedCallback(); this.leaving.abort(); }
+  override updated(changed: Map<string, unknown>) { if (changed.has('job') || changed.has('phase')) this.stage?.label([...this.renderRoot.querySelectorAll<HTMLElement>('.caption')]); }
+
+  private hear(job: RemixJob | null) {
+    if (this.starting || !job || job.id === this.over) return;
+    if (isRunning(job) || job.status === 'complete') { if (isRunning(job)) this.trouble = null; this.job = job; this.stage!.follow(job); return; }
+    this.over = job.id;
+    if (this.phase !== 'run') return;
+    if (job.status === 'failed') this.trouble = { code: job.error?.code || '', message: job.error?.message || '' };
+    this.stage!.rest();
+  }
+  private async start() {
+    if (this.starting || this.phase === 'run') return;
+    this.starting = true; this.trouble = null; this.over = this.job?.id || '';
+    this.stage!.begin();
+    try { await startRemix(getLocale() === 'ko' ? 'ko' : 'en').then(job => { this.starting = false; this.hear(job); }); }
+    catch (error) {
+      const { code, message } = error as { code?: string; message: string };
+      if (!this.isConnected) return;
+      this.trouble = { code: code || '', message }; this.stage!.rest();
+    } finally { this.starting = false; }
+  }
+  private async stop() {
+    this.over = this.job?.id || '';
+    this.stage!.rest();
+    await stopRemix().catch(() => { /* It ends by itself. */ });
+  }
+
+  // ---------- what is said ----------
+  private tell(moment: Moment, beside: number | null) {
+    const { job } = this, idea = job?.idea || '';
+    if (moment === '') this.write('', '', beside);
+    else if (typeof moment === 'number') this.write(job?.picks[moment]?.why || '', '', beside);
+    else if (moment === 'spreading') this.write(say('spreading'), job?.total ? say('drawn', { count: job.total.toLocaleString() }) : '', beside);
+    else if (moment === 'choosing') this.write(say('choosing'), say('reading'), beside);
+    else this.write(idea, moment === 'idea' ? '' : say(moment), beside);
+  }
+  /** The old words go before the new ones come. */
+  private write(main: string, more: string, beside: number | null) {
+    const box = this.renderRoot.querySelector<HTMLElement>('.say')!, [first, second] = box.children as unknown as [HTMLElement, HTMLElement];
+    if (first.textContent === main && box.classList.contains('in') && box.classList.contains('beside') === (beside !== null)) { second.textContent = more; return; }
+    box.classList.remove('in'); clearTimeout(this.sayTimer);
+    this.sayTimer = window.setTimeout(() => {
+      first.textContent = main; second.textContent = more;
+      box.classList.toggle('beside', beside !== null); box.style.left = beside === null ? '' : beside + 'px';
+      box.classList.toggle('in', !!main);
+    }, main ? 110 : 200);
+  }
+
+  private problem({ code, message }: { code: string; message: string }) {
+    if (!Object.hasOwn(WAY_OUT, code)) return html`<p class="about" role="alert">${say('failed', { message })}</p>`;
+    return html`<p class="about" role="alert">${say(code)}${WAY_OUT[code] ? html`<button @click=${() => location.assign(WAY_OUT[code]!)}>${say(code + '-go')}</button>` : nothing}</p>`;
+  }
+  private finished(job: RemixJob) {
+    const [picture, end] = this.spot!, { image } = job;
+    return html`
+      <button class="picture" style="left:${picture.left}px;top:${picture.top}px;width:${picture.width}px;height:${picture.height}px" aria-label=${say('open')} ?disabled=${!image?.assetId}
+        @click=${() => this.context.openPicture(image!.assetId!)}>${this.stage!.draws ? nothing : html`<img src=${keptPicture(image!)} alt=${job.idea || ''}>`}</button>
+      <div class="end ${end ? 'tall' : 'wide'}" style=${end ? `left:${end.left}px;top:${end.top}px` : ''}>
+        <p class="idea">${job.idea}</p>
+        <div class="acts"><button class="pill main" @click=${this.start}>${say('again')}</button>
+          <button class="pill" @click=${() => this.context.openPrompt({ positive: job.prompt || '' })}>${say('take')}</button></div>
+      </div>`;
+  }
+  override render() {
+    const { phase, job, trouble, spot } = this;
+    return html`<main class=${phase}>
+      <canvas aria-hidden="true"></canvas>
+      <div class="start"><button class="word" @click=${this.start}>${say('word')}</button>${trouble ? this.problem(trouble) : html`<p class="about">${say('about')}</p>`}</div>
+      ${phase === 'idle' ? nothing : job?.picks.map((pick, at) => html`<p class="caption" @pointerenter=${() => { this.stage!.hot = at; }} @pointerleave=${() => { this.stage!.hot = -1; }}><b>${say(pick.kind)}</b>${pick.taken}</p>`)}
+      <div class="say" aria-live="polite"><b></b><span></span></div>
+      <button class="pill stop" @click=${this.stop}>${say('stop')}</button>
+      ${phase === 'done' && spot && job?.image ? this.finished(job) : nothing}
+    </main>`;
+  }
+}
+customElements.define('awiw-civitai-remix', CivitaiRemix);

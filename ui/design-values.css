@@ -1211,3 +1211,11 @@ awiw-director-canvas {
   --shadow-open-clock: 0 2px 20px rgb(0 0 0 / .9); --shadow-open-menu: 0 20px 60px rgb(0 0 0 / .6);
   --shadow-deck: 0 0 0 1px rgb(255 255 255 / .12); --shadow-direct: 0 0 0 1px rgb(255 255 255 / .1), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-lit: 0 0 0 1px rgb(255 255 255 / .34), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-clock: 0 2px 16px rgb(0 0 0 / .9); --font-size-direct-clock: 38px;
 }
+
+/* Civitai › Remix (ui/screens/civitai-remix/): one word over drifting pictures, then what the AI says while it chooses. */
+awiw-civitai-remix {
+  --font-size-remix-word: clamp(64px, 9cqw, 150px); --font-size-remix-say: clamp(19px, 1.45cqw, 28px); --font-size-remix-more: clamp(14px, .9cqw, 18px);
+  --font-size-remix-taken: clamp(13px, .86cqw, 17px); --font-size-remix-idea: clamp(15px, .95cqw, 20px);
+  --remix-ground: #07080a; --remix-ink: #eceae6; --remix-soft: #b9b7b2; --remix-taken: #c9c7c2; --remix-press: rgb(255 255 255 / .08); --remix-press-lit: rgb(255 255 255 / .15); --remix-on-light: #111;
+  --layer-remix-words: 1;
+}

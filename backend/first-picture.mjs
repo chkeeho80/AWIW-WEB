@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { waitForJob } from './job-wait.mjs';
+import { drawPicture, savePicture } from './draw-picture.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
@@ -21,7 +21,7 @@ export const FIRST_PICTURE_MODELS = Object.freeze([
   Object.freeze({ id: 'moss-image', bundleId: 'moss-image-sft', recipeId: 'moss-image-sft', name: 'MOSS-Image', license: 'apache-2.0',
     strengths: 'Text and lettering inside the image, posters, layouts and designed compositions.' }),
 ]);
-const SHAPES = Object.freeze({ square: [1024, 1024], portrait: [832, 1216], landscape: [1216, 832] });
+export const SHAPES = Object.freeze({ square: [1024, 1024], portrait: [832, 1216], landscape: [1216, 832] });
 const ACTIVE = ['downloading', 'generating', 'saving'];
 const owned = status => status === 'verified' || status === 'present';
 
@@ -135,28 +135,15 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     current.status = 'generating';
     if (!Number.isSafeInteger(current.seed)) current.seed = Math.floor(Math.random() * 2 ** 32);
     persist();
-    const base = `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/mcp-image`;
     const [width, height] = SHAPES[current.shape];
-    const settings = { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: current.seed } };
-    let result = await comfyRequest('POST', `${base}/generate`, { requestId: current.requestId, settings, name: current.name });
-    const over = job => ['complete', 'failed', 'canceled', 'error', 'unknown'].includes(job.status);
-    if (!over(result)) {
-      if (result.progress) current.progress = result.progress;
-      // Stopped, the picture's own ComfyUI prompt is cancelled too.
-      result = await waitForJob({ signal: current.controller.signal, intervalMs: 1200, sleepFirst: true, sleep: ms => sleep(ms), done: over,
-        stopped: () => fail(409, 'The first picture was stopped.', 'stopped'),
-        cancel: () => result.promptId && comfyRequest('POST', `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/cancel`, { promptId: result.promptId }),
-        read: async () => { const job = await comfyRequest('GET', `${base}/jobs/${current.requestId}`); if (job.promptId) result = job; if (job.progress) current.progress = job.progress; return job; } });
-    }
-    if (result.status !== 'complete' || !result.outputs?.length) throw fail(502, 'The image model did not finish the picture.', 'generate-failed');
-    current.status = 'saving';
-    persist();
-    let saved;
-    for (let attempt = 0; ; attempt++) {
-      try { saved = await comfyRequest('POST', `${base}/save`, { requestId: current.requestId, fileIndex: result.outputs[0].index }); break; }
-      catch (error) { if (error.statusCode !== 409 || attempt > 20) throw error; await sleep(800); }
-    }
-    current.image = { url: result.outputs[0].url, assetId: saved.asset?.assetId || null, assetUrl: saved.asset?.url || null };
+    // Stopped, the picture's own ComfyUI prompt is cancelled too.
+    const picture = { comfyRequest, environmentId: current.environmentId, requestId: current.requestId, sleep };
+    const drawn = await drawPicture({ ...picture, name: current.name,
+      settings: { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: current.seed } },
+      signal: current.controller.signal, stopped: () => fail(409, 'The first picture was stopped.', 'stopped'),
+      onProgress: progress => { current.progress = progress; } });
+    current.status = 'saving'; persist();
+    current.image = { url: drawn.url, ...await savePicture({ ...picture, index: drawn.index }) };
     if (readPicture && current.image.assetId) {
       try {
         const { buffer } = await readPicture(current.image.assetId);

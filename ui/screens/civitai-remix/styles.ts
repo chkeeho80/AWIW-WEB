@@ -1,0 +1,53 @@
+import { css } from 'lit';
+
+export const styles = css`
+  :host { position: relative; height: 100%; overflow: hidden; container-type: size; background: var(--remix-ground); color: var(--remix-ink); word-break: keep-all; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  p { margin: 0; }
+
+  .start { position: absolute; inset: 0; z-index: var(--layer-remix-words); display: grid; place-content: center; justify-items: center; gap: 22px; pointer-events: none;
+    transition: opacity .35s, transform .5s var(--ease-board), visibility 0s; }
+  .start > * { pointer-events: auto; }
+  main:not(.idle) .start { opacity: 0; visibility: hidden; transform: scale(1.25); transition-delay: 0s, 0s, .5s; }
+  .word { padding: .1em .2em; font-size: var(--font-size-remix-word); font-weight: var(--weight-bold); line-height: 1; letter-spacing: -.045em; transition: transform .45s cubic-bezier(.2, .9, .3, 1.2), letter-spacing .45s; }
+  .word:hover { transform: scale(1.05); letter-spacing: -.02em; }
+  .word:active { transform: scale(.97); }
+  .about { color: var(--remix-soft); font-size: var(--font-size-16); text-align: center; }
+  .about button { margin-inline-start: 10px; color: var(--remix-ink); font-weight: var(--weight-medium); text-decoration: underline; text-underline-offset: 4px; }
+
+  .say { position: absolute; inset: auto 8cqw 8.5cqh; z-index: var(--layer-remix-words); text-align: center; pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity .22s, transform .35s;
+    text-shadow: 0 1px 18px var(--remix-ground), 0 0 4px var(--remix-ground); }
+  .say.in { opacity: 1; transform: none; }
+  .say.beside { inset: 44cqh 4cqw auto auto; max-width: 26em; text-align: start; }
+  .say b { display: block; font-size: var(--font-size-remix-say); font-weight: var(--weight-medium); line-height: 1.4; text-wrap: balance; }
+  .say span { color: var(--remix-soft); font-size: var(--font-size-remix-more); }
+  .stop { position: absolute; right: 2.4cqw; bottom: 3cqh; z-index: var(--layer-remix-words); }
+  main:not(.run) .stop { display: none; }
+
+  .caption { position: absolute; left: 0; top: 0; z-index: var(--layer-remix-words); color: var(--remix-taken); font-size: var(--font-size-remix-taken); line-height: 1.45; opacity: 0; pointer-events: none; transition: opacity .3s;
+    text-shadow: 0 0 10px var(--remix-ground), 0 0 3px var(--remix-ground); }
+  .caption.shown { opacity: 1; }
+  .done .caption.shown { pointer-events: auto; }
+  .caption.shown.dim { opacity: .35; }
+  .caption b { display: block; color: var(--color-updates-tail); font-weight: var(--weight-medium); }
+
+  .picture { position: absolute; z-index: var(--layer-remix-words); cursor: zoom-in; }
+  .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .end { position: absolute; z-index: var(--layer-remix-words); display: flex; align-items: center; gap: 14px; animation: come .5s .25s both; }
+  .end.wide { inset: auto 5cqw 3.2cqh; justify-content: center; }
+  .end.tall { flex-direction: column; align-items: flex-start; max-width: min(400px, 30cqw); }
+  .idea { max-width: 46em; font-size: var(--font-size-remix-idea); font-weight: var(--weight-medium); }
+  .wide .idea { margin-inline-end: 14px; text-wrap: balance; }
+  .acts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .wide .acts { flex-wrap: nowrap; }
+  .pill { height: 42px; padding: 0 20px; border-radius: var(--radius-pill); background: var(--remix-press); white-space: nowrap; transition: background .2s, transform .2s; }
+  .pill:hover { background: var(--remix-press-lit); }
+  .pill:active { transform: scale(.97); }
+  .pill.main { background: var(--remix-ink); color: var(--remix-on-light); font-weight: var(--weight-medium); }
+  @keyframes come { from { opacity: 0; } }
+  @container style(--motion: reduced) {
+    .start, .word, .say, .pill { transition: opacity .2s; }
+    .word:hover, main:not(.idle) .start, .say { transform: none; }
+  }
+`;
