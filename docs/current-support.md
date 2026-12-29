@@ -2,7 +2,7 @@
 
 [AWIW](../README.ko.md) · [사용 안내](README.md) · [English](current-support.en.md)
 
-AWIW v0.2.0이 무엇을 지원하고, 무엇이 필요하고, 어디까지 되는지 정리했어요. 배포 형식은 Windows x64 소스 ZIP이에요. 새 PC라면 [설치와 첫 실행](first-run.md)부터 보세요.
+AWIW가 무엇을 지원하고, 무엇이 필요하고, 어디까지 되는지 정리했어요. 배포 형식은 Windows x64 소스 ZIP이에요. 새 PC라면 [설치와 첫 실행](first-run.md)부터 보세요.
 
 > [!IMPORTANT]
 > 기능이 있다는 것, 생성이 끝났다는 것, 결과가 마음에 든다는 것은 서로 달라요. 목록에 보이는 모델이나 다운로드가 끝난 모델이 모든 작업에서 돌거나 잘 나온다는 뜻은 아니에요.

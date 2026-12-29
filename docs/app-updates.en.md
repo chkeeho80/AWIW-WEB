@@ -8,7 +8,7 @@ AWIW reads public releases from the official `chkeeho80/AWIW-WEB` repository. It
 
 > **Private repository:** while the repository is private, view the release and download its source ZIP in a browser signed in to a GitHub account with access. The app only reads public releases and has no GitHub sign-in. Read [Data and backups](user-data-backup.en.md) before installing by hand into another folder.
 
-This is separate from updating ComfyUI and its nodes, which is in **ComfyUI → Updates** (see [ComfyUI](comfy.en.md#updates)).
+This is separate from updating ComfyUI and its nodes, which is in **ComfyUI → Launcher** and **Custom Nodes** (see [ComfyUI](comfy.en.md#updates)).
 
 ## How an update is applied
 

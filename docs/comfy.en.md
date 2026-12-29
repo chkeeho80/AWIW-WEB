@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](comfy.md)
 
-ComfyUI is the engine that draws AWIW's pictures, videos and music. The **ComfyUI** menu has six tabs: **Launcher**, **Workspace**, **Model Hub**, **Updates**, **Custom Nodes** and **Console**. On a new PC, start with [First run](first-run.en.md) and [Support and requirements](current-support.en.md).
+ComfyUI is the engine that draws AWIW's pictures, videos and music. The **ComfyUI** menu has five tabs: **Launcher**, **Workspace**, **Model Hub**, **Custom Nodes** and **Console**. On a new PC, start with [First run](first-run.en.md) and [Support and requirements](current-support.en.md).
 
 ## Launcher
 
@@ -42,7 +42,7 @@ Use **Browse…** in the download review for a one-time folder, or **Use default
 
 ## Updates
 
-Check updates for ComfyUI and its installed nodes in the chosen environment. Read the changes and warnings about local files and dependencies. When asked, finish running work and stop the environment before applying. If an update fails, read the output before trying again, and do not delete your own files just to clear a warning.
+ComfyUI itself is updated in **Launcher**, and each node pack in **Custom Nodes**. Read the changes and warnings about local files and dependencies. When asked, finish running work and stop the environment before applying. If an update fails, read the output before trying again, and do not delete your own files just to clear a warning.
 
 This is separate from updating AWIW itself, which is **Settings → New version**. See [App updates](app-updates.en.md).
 

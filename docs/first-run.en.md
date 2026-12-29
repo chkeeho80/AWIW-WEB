@@ -2,18 +2,18 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](first-run.md)
 
-This guide covers installing AWIW v0.2.0 on Windows x64 and the first visit to Home. For hardware and model limits see [Support and requirements](current-support.en.md).
+This guide covers installing AWIW on Windows x64 and the first visit to Home. For hardware and model limits see [Support and requirements](current-support.en.md).
 
 ## 1. Start the app
 
 | What you have | How to start |
 | --- | --- |
-| The release source ZIP (`AWIW-0.2.0-windows-x64-source.zip`) or a Git clone | Extract the whole ZIP (or clone) into a new folder you can write to and run `start.cmd`. Later, use `AWIW.lnk`. |
+| **Source code (zip)** of a release, or a Git clone | Extract the whole ZIP (or clone) into a new folder you can write to and run `start.cmd`. Later, use `AWIW.lnk`. |
 | A separately prepared application build | Extract the complete build and run `start.cmd`. Later, use `AWIW.lnk`. |
 
 You do not need to install Node.js, npm, Python or Git first. The source package downloads Node.js 26 LTS, checks its official SHA-256, and keeps it under `runtimes/node` for the app alone. It does not change your system PATH. A prepared build uses the Node.js it already contains.
 
-Choose the release ZIP, not **Code → Download ZIP**: the latter is whatever the branch holds at that moment. While the repository is private, download from a browser signed in to a GitHub account with access; the app itself has no GitHub sign-in.
+Take the ZIP from the [latest release](https://github.com/chkeeho80/AWIW-WEB/releases/latest), not **Code → Download ZIP**: the latter is whatever the branch holds at that moment. While the repository is private, download from a browser signed in to a GitHub account with access; the app itself has no GitHub sign-in.
 
 ## 2. The setup window
 

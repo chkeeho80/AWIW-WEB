@@ -8,7 +8,7 @@ AWIW는 공식 `chkeeho80/AWIW-WEB` 저장소의 공개 릴리스를 확인해�
 
 > **비공개 저장소일 때:** 접근 권한이 있는 GitHub 계정으로 로그인한 브라우저에서 릴리스를 보고 소스 ZIP을 받아요. 앱은 공개 릴리스만 읽고 GitHub 로그인 기능이 없어요. 다른 폴더에 직접 설치하기 전에 [데이터와 백업](user-data-backup.md)을 보세요.
 
-ComfyUI와 노드 업데이트는 따로 **ComfyUI › 업데이트**에서 해요([ComfyUI](comfy.md) 참고).
+ComfyUI와 노드 업데이트는 따로 **ComfyUI › 실행 환경**과 **커스텀 노드**에서 해요([ComfyUI](comfy.md) 참고).
 
 ## 업데이트가 적용되는 방식
 

@@ -19,7 +19,7 @@ These guides describe the app as it is now. Each model and outside service has i
 | [Create](composers.en.md) | Image, Video, Motion, Music, Voice and Character; works and results |
 | [Edit](editing.en.md) | Image editing with basic tools and AI, video finishing and export |
 | [Director](director.en.md) | Canvas cards and presets |
-| [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Updates, Custom Nodes, Console |
+| [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Custom Nodes, Console |
 | [Civitai](civitai.en.md) | Curate, Search and downloads, Studio drafts, Updates |
 | [SYNAVIQUE and Reminique](synavique.en.md) | Talking with an AI while making, creative memory |
 | [AI partners and MCP](local-mcp.en.md) | Connecting outside AI apps and choosing their permission |

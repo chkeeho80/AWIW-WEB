@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](current-support.md)
 
-What AWIW v0.2.0 supports, what it needs, and where the limits are. It is distributed as a Windows x64 source ZIP. On a new PC, start with [First run](first-run.en.md).
+What AWIW supports, what it needs, and where the limits are. It is distributed as a Windows x64 source ZIP. On a new PC, start with [First run](first-run.en.md).
 
 > [!IMPORTANT]
 > A feature being there, a generation finishing and a result you are happy with are three different things. A listed model or a finished download does not promise that it works for every job or looks good.
