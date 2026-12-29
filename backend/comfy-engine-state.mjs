@@ -34,3 +34,5 @@ export function requireEngine(connection) {
 }
 
 export const isEngineOffline = error => error?.messageCode === ENGINE_OFFLINE;
+/** ComfyUI keeps a model that was let go in its list of loaded ones, and then fails at everything until it is started again. */
+export const isEngineStuck = error => /'NoneType' object (has no attribute 'model_size'|is not callable)/.test(error?.message || '');

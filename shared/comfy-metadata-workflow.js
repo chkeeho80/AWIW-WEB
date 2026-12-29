@@ -88,7 +88,7 @@ export function createMetadataWorkflowDraft(detail,{models=[]}={}) {
     const declared=base.model?.baseConfidence==='declared'?base.model.base:'';
     const provider=base.model?.civitai?.status==='matched'?base.model.civitai.version?.baseModel:'';
     recipeId=familyRecipe(base.relation.remote?.baseModel||provider||declared);
-    if(!recipeId&&/^krea2_turbo_(?:bf16|fp8[^/]*)$/i.test(stem(base.name)))recipeId='krea2-turbo';
+    if(!recipeId&&/^krea2_turbo_(?:bf16|fp8[^/]*|int8[^/]*)$/i.test(stem(base.name)))recipeId='krea2-turbo';
     if(!recipeId&&['qwen_image_2.1_int8_convrot','qwen_image_2.1_bf16'].includes(stem(base.name)))recipeId='qwen-image-2.1';
   }
   if(!recipeId)notice('recipeUnknown');

@@ -197,8 +197,8 @@
     },
     {
       "path": "features/ModelStudio/__init__.py",
-      "bytes": 48247,
-      "sha256": "9cce5404acbd5ccaf47491bb69b434a381b8c267fe82f7b1544daa29768c63db"
+      "bytes": 48651,
+      "sha256": "12f654aee193ac535201c3a6858e16c1dabbe0cfc77e92c1035b2ef8912defaa"
     },
     {
       "path": "features/PromptEncoder/__init__.py",
@@ -502,8 +502,8 @@
     },
     {
       "path": "web/_awiw_core/official_presets.js",
-      "bytes": 9379,
-      "sha256": "a95927013b679b41a78508d712955869b8ce6617d1e4a048e05782515cd372fa"
+      "bytes": 9457,
+      "sha256": "fbc89f061c5d0e96c07b5043e7fcf0e466aefc75a8a55867ec13510617a78a7c"
     },
     {
       "path": "web/_awiw_core/preset_flow.js",

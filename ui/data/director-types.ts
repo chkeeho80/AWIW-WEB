@@ -53,7 +53,7 @@ export type Wire = {
 export type Facts = { fps?: number; frames?: number; seconds?: number; loud?: number };
 export type Group = { id: string; name: string; nodeIds: string[]; folded?: boolean };
 export type Result = {
-  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'room'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
+  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'room' | 'again'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
 };
 type SongLine = { from: number; to: number; text: string; about?: boolean };
 export type Song = {

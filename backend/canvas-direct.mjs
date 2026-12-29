@@ -1,6 +1,7 @@
 // Cards a person makes by hand on a canvas: what the card shows is what is made. The values are those of the Create screens and go
 // to the same services; nothing is added, changed, chosen or made again that the card does not say.
 import { isObject as plain } from './plain-values.mjs';
+import { isEngineStuck } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
 import { cleanView, EDITOR, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
@@ -231,20 +232,25 @@ export function createDirectMaking(on) {
     speech: async (board, plan, job) => ({ kind: 'audio', ...await on.speech(board, plan, job), sent: plan.words }),
     motion: async (board, plan, job) => ({ kind: 'video', ...await on.motion(board, plan, job), sent: plan.words, maker: plan.maker }),
   };
+  /** Work of the engine. When ComfyUI is stuck it is started again, once, and the work is asked of it anew. */
+  async function unstuck(board, job, work) {
+    try { return await work(); } catch (error) { if (!isEngineStuck(error) || !on.startAgain || job.controller.signal.aborted) throw error;
+      await on.doing(board.id, job.nodeId, 'again'); const { restarted } = await on.startAgain(board.environmentId); job.controller.signal.throwIfAborted(); if (!restarted) throw error; await on.doing(board.id, job.nodeId, ''); return work(); }
+  }
   async function make(job) {
     const signal = job.controller.signal, person = kindOf(on.owned(job.boardId).nodes.find(node => node.id === job.nodeId)) === 'person', count = job.enlarge || job.mend || job.sing || job.build ? 1 : person ? FACES : Math.min(Math.max(job.count || 1, 1), 8);
     if (person && !job.build) await on.update(job.boardId, next => { for (const take of next.takes?.[job.nodeId] || []) delete take.fresh; });
     for (let at = 0; at < count; at += 1) {
       signal.throwIfAborted(); const board = on.owned(job.boardId), began = Date.now(), took = () => Math.round((Date.now() - began) / 1000), { kind } = board.nodes.find(node => node.id === job.nodeId);
       await on.update(board.id, next => { next.results[job.nodeId] = { status: 'running', kind, startedAt: job.startedAt, ...(job.build ? { build: job.build } : {}), ...(count > 1 ? { at, of: count } : {}) }; });
-      if (job.enlarge) { const from = chosenTake(board, job.nodeId), { started, index } = await on.enlarged(board.id, { promptId: from.promptId, fileIndex: from.index }, signal);
+      if (job.enlarge) { const from = chosenTake(board, job.nodeId), { started, index } = await unstuck(board, job, () => on.enlarged(board.id, { promptId: from.promptId, fileIndex: from.index }, signal));
         await keep(board, job.nodeId, { ...from, id: on.newId(), promptId: started, index, size: await on.sizeOf(board, { promptId: started, index }), did: 'enlarge', of: from.id, at: on.now(), took: took() }); return; }
-      if (job.build) { const take = chosenTake(board, job.nodeId), { item } = personPictures({}, take), { way: _way, ...body } = await RUN.picture(board, planBody(take, job.build, item, on.seed()), job, signal);
+      if (job.build) { const take = chosenTake(board, job.nodeId), { item } = personPictures({}, take), { way: _way, ...body } = await unstuck(board, job, () => RUN.picture(board, planBody(take, job.build, item, on.seed()), job, signal));
         await on.update(board.id, next => { const row = next.takes?.[job.nodeId]?.find(one => one.id === take.id); if (row) { row.bodies = { ...row.bodies, [job.build]: body }; row.build = job.build; } if (!backToTake(next, job.nodeId)) delete next.results[job.nodeId]; }); return; }
       const mended = (job.mend || job.sing) && chosenTake(board, job.nodeId), { card, inputs, plan } = mended ? { card: mended, inputs: mended.inputs || [], plan: job.sing ? planRepaint(mended, job.sing, on.seed()) : planMend(board, job.nodeId, job.mend, on.seed()) } : await planned(board, job.nodeId, on.seed(), at);
       if (job.mend) plan.mask = await on.fileData(board, job.mend.fileId);
       const doing = what => on.doing(board.id, job.nodeId, what), told = await on.inEnglish(plan, signal, () => doing('words')); if (told !== plan) await doing('');
-      const made = await (RUN[plan.way] || RUN.picture)(board, told, job, signal);
+      const made = await unstuck(board, job, () => (RUN[plan.way] || RUN.picture)(board, told, job, signal));
       await keep(board, job.nodeId, { id: on.newId(), ...(told.note ? { note: told.note } : {}), ...made, ...(person ? { fresh: true } : {}), settings: plan.settings, care: card.care || [], ...(card.ownCare?.length ? { ownCare: card.ownCare } : {}),
         ...(job.mend ? { did: 'mend', of: plan.of } : {}), inputs: inputs.map(({ role, from, key }) => ({ role, from, key })), at: on.now(), took: took() });
     }

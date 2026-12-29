@@ -746,7 +746,7 @@
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
-          "defaultVariantId": "krea2_turbo_bf16",
+          "defaultVariantId": "krea2_turbo_int8_convrot",
           "variants": [
             {
               "id": "krea2_turbo_bf16",
@@ -771,8 +771,7 @@
               "id": "krea2_turbo_fp8_scaled",
               "translations": {
                 "ko": {
-                  "label": "FP8 scaled",
-                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                  "label": "FP8 scaled"
                 }
               },
               "label": "FP8 scaled",
@@ -785,15 +784,13 @@
               "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/diffusion_models/krea2_turbo_fp8_scaled.safetensors",
               "gated": false,
               "license": "other",
-              "presetCompatible": false,
-              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+              "presetCompatible": true
             },
             {
               "id": "krea2_turbo_int8_convrot",
               "translations": {
                 "ko": {
-                  "label": "INT8 ConvRot",
-                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                  "label": "INT8 ConvRot"
                 }
               },
               "label": "INT8 ConvRot",
@@ -806,8 +803,7 @@
               "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/diffusion_models/krea2_turbo_int8_convrot.safetensors",
               "gated": false,
               "license": "other",
-              "presetCompatible": false,
-              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+              "presetCompatible": true
             }
           ],
           "modelRole": "creative",

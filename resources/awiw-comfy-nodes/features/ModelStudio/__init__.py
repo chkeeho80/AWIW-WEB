@@ -181,7 +181,18 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
         "source_kind": "diffusion",
         "model": {
             "asset": "diffusion_models",
-            "patterns": ["*krea2_turbo_bf16.safetensors"],
+            "patterns": [
+                "*krea2_turbo_int8_convrot.safetensors",
+                "*krea2_turbo_fp8_scaled.safetensors",
+                "*krea2_turbo_bf16.safetensors",
+            ],
+            # The same picture from half the size: the whole model (26 GB) next to
+            # another one leaves ComfyUI stuck on a 32 GB card.
+            "pattern_groups": [
+                ["*krea2_turbo_int8_convrot.safetensors"],
+                ["*krea2_turbo_fp8_scaled.safetensors"],
+                ["*krea2_turbo_bf16.safetensors"],
+            ],
         },
         "clip": {
             "mode": "single",
@@ -189,13 +200,12 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
             "encoders": [
                 {
                     "patterns": [
+                        "*qwen3vl_4b_int8_convrot.safetensors",
                         "*qwen3vl_4b_bf16.safetensors",
                         "*qwen3vl_4b_fp8_scaled.safetensors",
                     ],
-                    # Prefer the official BF16 encoder when both variants are
-                    # installed, but accept the commonly shipped FP8-scaled
-                    # encoder instead of marking the whole profile missing.
                     "pattern_groups": [
+                        ["*qwen3vl_4b_int8_convrot.safetensors"],
                         ["*qwen3vl_4b_bf16.safetensors"],
                         ["*qwen3vl_4b_fp8_scaled.safetensors"],
                     ],
