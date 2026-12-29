@@ -9,6 +9,7 @@ export const styles = css`
   .start { position: absolute; inset: 0; z-index: var(--layer-remix-words); display: grid; place-content: center; justify-items: center; gap: 22px; pointer-events: none;
     transition: opacity .35s, transform .5s var(--ease-board), visibility 0s; }
   .start > * { pointer-events: auto; }
+  main.opening .start { opacity: 0; visibility: hidden; }
   main:not(.idle) .start { opacity: 0; visibility: hidden; transform: scale(1.25); transition-delay: 0s, 0s, .5s; }
   .word { padding: .1em .2em; font-size: var(--font-size-remix-word); font-weight: var(--weight-bold); line-height: 1; letter-spacing: -.045em; transition: transform .45s cubic-bezier(.2, .9, .3, 1.2), letter-spacing .45s; }
   .word:hover { transform: scale(1.05); letter-spacing: -.02em; }

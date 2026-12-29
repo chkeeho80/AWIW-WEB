@@ -19,12 +19,14 @@ const WAY_OUT: Record<string, string> = { 'no-ai': '#settings/ai-connections', '
 
 export class CivitaiRemix extends LitElement {
   static override styles = [base, styles];
-  static override properties = { phase: { state: true }, job: { state: true }, trouble: { state: true }, spot: { state: true } };
+  static override properties = { phase: { state: true }, job: { state: true }, trouble: { state: true }, spot: { state: true }, known: { state: true } };
   context!: RemixContext;
   private declare phase: StagePhase;
   private declare job: RemixJob | null;
   private declare trouble: { code: string; message: string } | null;
   private declare spot: Parameters<ConstructorParameters<typeof RemixStage>[1]['settled']> | null;
+  /** Whether there is a last remix to show: until then nothing is said, so that the title does not flash over it. */
+  private declare known: boolean;
   private stage?: RemixStage;
   private leaving = new AbortController();
   /** Pressed, and the server has not answered yet: what it says of an earlier remix is not this one. */
@@ -33,7 +35,7 @@ export class CivitaiRemix extends LitElement {
   private over = '';
   private sayTimer = 0;
 
-  constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; }
+  constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; this.known = false; }
 
   override firstUpdated() {
     const { signal } = this.leaving, stage = this.stage = new RemixStage(this.renderRoot.querySelector('canvas')!, {
@@ -48,7 +50,8 @@ export class CivitaiRemix extends LitElement {
   override disconnectedCallback() { super.disconnectedCallback(); this.leaving.abort(); }
   override updated(changed: Map<string, unknown>) { if (changed.has('job') || changed.has('phase')) this.stage?.label([...this.renderRoot.querySelectorAll<HTMLElement>('.caption')]); }
 
-  private hear(job: RemixJob | null) {
+  private hear(job: RemixJob | null | undefined) {
+    if (job !== undefined) this.known = true;
     if (this.starting || !job || job.id === this.over) return;
     if (isRunning(job) || job.status === 'complete') { if (isRunning(job)) this.trouble = null; this.job = job; this.stage!.follow(job); return; }
     this.over = job.id;
@@ -111,7 +114,7 @@ export class CivitaiRemix extends LitElement {
   }
   override render() {
     const { phase, job, trouble, spot } = this;
-    return html`<main class=${phase}>
+    return html`<main class=${this.known ? phase : phase + ' opening'}>
       <canvas aria-hidden="true"></canvas>
       <div class="start"><button class="word" @click=${this.start}>${say('word')}</button>${trouble ? this.problem(trouble) : html`<p class="about">${say('about')}</p>`}</div>
       ${phase === 'idle' ? nothing : job?.picks.map((pick, at) => html`<p class="caption" @pointerenter=${() => { this.stage!.hot = at; }} @pointerleave=${() => { this.stage!.hot = -1; }}><b>${say(pick.kind)}</b>${pick.taken}</p>`)}

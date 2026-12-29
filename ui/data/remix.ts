@@ -2,7 +2,7 @@
 // being made, and now and then otherwise, so that a remix an AI started shows here too.
 import { appRequest } from '../../shared/app-request.js';
 import { original } from './library-media.ts';
-import { closeWatchers, createLive, isAbort, unread, type Reading } from './live.ts';
+import { closeWatchers, createLive, isAbort, type Reading } from './live.ts';
 
 export type Material = { id: number; previewUrl: string; width: number; height: number };
 export type RemixKind = 'subject' | 'composition' | 'light' | 'colour' | 'mood' | 'treatment';
@@ -17,19 +17,20 @@ export type RemixJob = {
 const RUNNING = ['gathering', 'choosing', 'drawing', 'checking', 'redrawing', 'saving'];
 export const isRunning = (job: RemixJob | null) => !!job && RUNNING.includes(job.status);
 
-const remix = createLive<Reading<RemixJob>>({
-  initial: unread(),
+/** Nothing has been answered yet: `undefined`. There is no remix: `null`. */
+const remix = createLive<{ data: RemixJob | null | undefined; error: Reading<RemixJob>['error'] }>({
+  initial: { data: undefined, error: null },
   async read(current, signal) {
     try {
       const { job } = await appRequest('/api/remix', { signal, cache: 'no-store' });
       return JSON.stringify(job) === JSON.stringify(current.data) && !current.error ? current : { data: job, error: null };
-    } catch (error) { if (isAbort(error)) throw error; return current; }
+    } catch (error) { if (isAbort(error)) throw error; return current.data === undefined ? { data: null, error: null } : current; }
   },
-  delay: ({ data }) => isRunning(data) ? 350 : watched.close() ? 4000 : null,
+  delay: ({ data }) => isRunning(data ?? null) ? 350 : watched.close() ? 4000 : null,
 });
 const watched = closeWatchers();
 /** Follows the remix for as long as a page shows it. */
-export function watchRemix(watch: (job: RemixJob | null) => void) {
+export function watchRemix(watch: (job: RemixJob | null | undefined) => void) {
   const release = watched.take(remix), leave = remix.subscribe(({ data }) => watch(data));
   return () => { release(); leave(); };
 }
