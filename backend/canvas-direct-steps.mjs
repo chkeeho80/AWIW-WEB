@@ -130,6 +130,8 @@ export function putSteps(next, ops, known, { step, newId, at = null, choose, mak
 }
 
 /** The canvas in words: what each card is, holds and shows, and what goes into it and as what. */
+/** How long a take is: a joined film and a sound say it in seconds, a video by its frames. */
+export const takeSeconds = take => take?.seconds || (take?.frames ? Math.round(take.frames / (take.fps || 24) * 100) / 100 : 0);
 const songOf = (board, card) => { const song = board.songs?.[card.id]; return song && song.key === canvasMedia(board, card)?.key ? song : null; };
 export function describeDirect(board, { now = null, waiting = [] } = {}) {
   const seconds = (use, take) => use.map(value => Math.round(value / (take?.fps || 24) * 100) / 100);
@@ -142,7 +144,7 @@ export function describeDirect(board, { now = null, waiting = [] } = {}) {
         ...(songOf(board, card)?.lines?.length ? { lines: songOf(board, card).lines.map(row => [row.from, row.to, row.text, ...(row.about ? ['about'] : [])]) } : {}),
         ...(wires.length ? { from: wires.map(wire => ({ card: wire.from, as: wire.role, ...(wire.use ? { use: seconds(wire.use) } : {}), ...(wire.view ? { view: { ...(wire.view.at === undefined ? {} : { at: seconds([wire.view.at], board.takes?.[wire.from]?.find(row => row.id === board.shown?.[wire.from]))[0] }), ...(wire.view.box ? { box: wire.view.box } : {}) } } : {}), ...(wire.seam ? { seam: wire.seam } : {}), ...(wire.mute ? { mute: true } : {}), ...(wire.put ? { place: { cut: wire.put.id, after: wire.put.off, seconds: wire.put.len, from: wire.put.from } } : {}) })) } : {}),
         state: card.assetId || card.fileId || card.characterId ? 'holds' : result?.status === 'done' ? 'made' : result?.status || (faces.length ? 'faces to choose from: the person chooses one' : 'empty'), ...(result?.error ? { error: result.error } : {}),
-        ...(faces.length ? { faces: faces.map(row => row.id) } : {}), ...(shown ? { shows: shown.id, ...(shown.seconds ? { seconds: shown.seconds } : {}), ...(shown.use ? { use: seconds(shown.use, shown) } : {}), ...(shown.build ? { build: shown.build } : {}), ...(old ? { madeFromOlder: true } : {}) } : {}), ...(takes.length > 1 && !faces.length ? { takes: takes.map(row => row.id) } : {}) }; }),
+        ...(faces.length ? { faces: faces.map(row => row.id) } : {}), ...(shown ? { shows: shown.id, ...(takeSeconds(shown) ? { seconds: takeSeconds(shown) } : {}), ...(shown.use ? { use: seconds(shown.use, shown) } : {}), ...(shown.build ? { build: shown.build } : {}), ...(old ? { madeFromOlder: true } : {}) } : {}), ...(takes.length > 1 && !faces.length ? { takes: takes.map(row => row.id) } : {}) }; }),
     ...(board.groups?.length ? { groups: board.groups.map(group => ({ name: group.name, cardIds: group.nodeIds })) } : {}) };
 }
 

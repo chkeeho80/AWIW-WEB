@@ -2,7 +2,7 @@
 // with steps and with what to make, looks at what was made when it means to go on, and leaves every value it chose on the cards.
 import { createHash } from 'node:crypto';
 import { isObject as plain } from './plain-values.mjs';
-import { DIRECT_GUIDE, DIRECT_STEPS } from './canvas-direct-steps.mjs';
+import { DIRECT_GUIDE, DIRECT_STEPS, takeSeconds } from './canvas-direct-steps.mjs';
 import { BUILDS } from '../shared/canvas-direct-person.js';
 import { kindOf } from '../shared/canvas-direct.js';
 import { choiceNames } from '../shared/model-choice.js';
@@ -95,7 +95,7 @@ export async function directWork(entry, on) {
   /** These cards as pictures, as many as there is room for: a whole video in two halves (twelve moments) while that leaves room for all, a stretch of one as it is asked. */
   async function showCards(rows, room) {
     const cards = rows.map(row => ({ ...row, node: cardAt(row.card) })).filter(row => row.node), videos = cards.filter(row => row.node.kind === 'video').length, halves = cards.length + videos <= room, pictures = [];
-    for (const { node, from, to } of cards) { if (pictures.length >= room) break; const long = on.owned(id).takes?.[node.id]?.find(row => row.id === on.owned(id).shown?.[node.id])?.seconds, cut = value => Math.min(1, Math.max(0, value / long));
+    for (const { node, from, to } of cards) { if (pictures.length >= room) break; const long = takeSeconds(on.owned(id).takes?.[node.id]?.find(row => row.id === on.owned(id).shown?.[node.id])), cut = value => Math.min(1, Math.max(0, value / long));
       const spans = node.kind !== 'video' ? [undefined] : long && to > from && from < long ? [{ of: [cut(from), cut(to)], said: `${from} to ${Math.min(to, long)} s` }] : halves ? [{ of: [0, .5], said: 'its start to its middle' }, { of: [.5, 1], said: 'its middle to its end' }] : [undefined];
       for (const span of spans) pictures.push(...await shownOf(node, span)); }
     return pictures.slice(0, room);
