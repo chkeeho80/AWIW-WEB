@@ -19,8 +19,11 @@ const fields = (value, strings = {}, numbers = [], booleans = []) => Object.from
 const overflow = (values, limit) => { if (Array.isArray(values) && values.length > limit)
   throw Object.assign(new Error('The Studio response exceeds its requested page.'), { statusCode: 502 }); };
 const category = value => positive(value?.id) ? { id: value.id, name: text(value.name, 600) ?? '' } : null;
+// What Civitai last said of a sent draft: published or set to a day, its rating, what people pressed, or that it is gone.
+const standing = value => typeof value?.checkedAt === 'string' ? { publishedAt: text(value.publishedAt, 40) ?? null, gone: value.gone === true,
+  rating: ['PG', 'PG13', 'R', 'X', 'XXX'].includes(value.rating) ? value.rating : null, ...fields(value, { checkedAt: 40 }, ['reactions', 'comments']) } : {};
 const remote = (value, kind) => positive(value?.id) ? { id: value.id, pageUrl: `https://civitai.com/${kind === 'article' ? 'articles' : 'posts'}/${value.id}`,
-  unpublished: value.unpublished === true || value.status === 'Draft' || value.published === false ? true : null } : null;
+  unpublished: value.unpublished === false ? false : value.unpublished === true || value.status === 'Draft' || value.published === false ? true : null, ...standing(value) } : null;
 const header = value => ({ ...(validId(value?.id, 'studio') ? { id: value.id } : {}),
   ...fields(value, { title: 1200, createdAt: 40, updatedAt: 40 }, ['revision', 'imageCount', 'attachmentCount']),
   ...(['article', 'images'].includes(value?.kind) ? { kind: value.kind } : {}),
@@ -30,6 +33,8 @@ const attachment = value => ({ ...(validId(value?.id, 'attachment') ? { id: valu
   ...fields({ ...value, name: basename(value?.name) }, { name: 1530, mime: 80 }, ['size']), ...(typeof value?.digest === 'string' && /^[a-fA-F0-9]{64}$/.test(value.digest) ? { digest: value.digest.toLowerCase() } : {}) });
 const template = value => ({ ...(templateId(value?.id) ? { id: value.id } : {}), ...fields(value, { name: 600 }, ['contentLength']),
   builtin: ['guide', 'release', 'workflow', 'formatting'].includes(value?.id) });
+export const studioPublished = value => { overflow(value?.items, 200);
+  return { complete: value?.complete === true, items: array(value?.items).filter(item => validId(item?.id, 'studio') && positive(item?.remoteId)).map(item => ({ id: item.id, remoteId: item.remoteId, ...standing(item) })) }; };
 export const studioDraftPage = (value, input = {}) => { overflow(value?.items, input.limit ?? 100);
   return { ...fields(value, {}, ['offset', 'limit', 'total'], ['hasMore']), items: array(value?.items).map(header) }; };
 export const studioDraftDetail = value => {

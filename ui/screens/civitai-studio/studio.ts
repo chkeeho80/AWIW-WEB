@@ -5,7 +5,7 @@
 // an article's writing page (letter.ts). What is written is kept by save.ts. The windows: finding models on Civitai
 // (windows/finder.ts), all that is sent and a picture's own data (windows/details.ts).
 import { LitElement, html, nothing } from 'lit';
-import { addDraftAttachment, addDraftImages, categoryList, createDraft, draftList, duplicateDraft, exportDraft, importDraft, readDraft, recoverDraft, removeAttachment, removeDraft, reviewDraft, setDraftCover, submitDraft, templateList } from '../../data/civitai-studio.ts';
+import { addDraftAttachment, addDraftImages, askPublished, categoryList, createDraft, draftList, duplicateDraft, exportDraft, importDraft, readDraft, recoverDraft, removeAttachment, removeDraft, reviewDraft, setDraftCover, submitDraft, templateList } from '../../data/civitai-studio.ts';
 import type { Draft, DraftImage, DraftKind, DraftList, DraftReview, DraftRow } from '../../data/civitai-studio-types.ts';
 import { forgetCovers, watchCovers } from './covers.ts';
 import { contentRatings, visitDomain } from '../../data/civitai-settings.ts';
@@ -26,7 +26,7 @@ import { Stage, type Shot, type StagePost, type Where } from './stage.ts';
 import { studioStyles } from './styles.ts';
 import { tr } from './text.ts';
 import { start, titles } from './titles.ts';
-import { carried, clock, counts, hasGone, IMPORT_LIMIT, MODEL_LIMIT, POST_LIMIT, previewOf, ratio, remoteId, shownDrafts, standing, thumbUrl, unknownModels, untitled } from './view.ts';
+import { carried, clock, counts, hasGone, IMPORT_LIMIT, isPublic, MODEL_LIMIT, POST_LIMIT, previewOf, ratio, remoteId, shownDrafts, standing, thumbUrl, unknownModels, untitled } from './view.ts';
 import './windows/finder.ts';
 import type { FinderHost, StudioFinder } from './windows/finder.ts';
 import './windows/details.ts';
@@ -110,6 +110,10 @@ export class CivitaiStudio extends LitElement {
   private unwatch: (() => void)[] = [];
   private sizeWatch: ResizeObserver | null = null;
   private ratingsSeen = '';
+  /** Civitai was asked how the sent posts stand, since the screen was opened. */
+  private askedThere = false;
+  /** Back from Civitai: a draft may have been published there. */
+  private backHere = () => { if (!document.hidden) void askPublished(); };
   /** Pictures handed over before the drafts were read. */
   private incoming: StudioPayload | null = null;
   /** Counts the opens; an answer for an older one is dropped (the screen moved on). */
@@ -119,7 +123,7 @@ export class CivitaiStudio extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.unwatch = [draftList.subscribe(value => { this.list = value; this.retrying = false; }), visitDomain.subscribe(() => { this.tick++; }), watchCovers(() => { this.tick++; }),
+    this.unwatch = [draftList.subscribe(value => { this.list = value; this.retrying = false; if (value.data && !this.askedThere) { this.askedThere = true; void askPublished(); } }), visitDomain.subscribe(() => { this.tick++; }), watchCovers(() => { this.tick++; }),
       // The content ratings chosen in Settings decide which model pictures may be shown: an open search asks again.
       contentRatings.subscribe(({ data }) => {
         const seen = JSON.stringify(data), first = !this.ratingsSeen;
@@ -134,6 +138,7 @@ export class CivitaiStudio extends LitElement {
     // What was made meanwhile is in the wall on the way back.
     void this.readRecent(true);
     addEventListener('beforeunload', this.unload); addEventListener('pagehide', this.hide); addEventListener('online', this.online);
+    addEventListener('focus', this.backHere); document.addEventListener('visibilitychange', this.backHere);
   }
   /** The page is laid out in units of its own: 1920 × 1000 of them at the size it is designed for, fewer on a smaller screen so words stay readable. */
   private measure() {
@@ -175,6 +180,7 @@ export class CivitaiStudio extends LitElement {
     for (const stop of this.unwatch) stop();
     document.removeEventListener('keydown', this.key);
     removeEventListener('beforeunload', this.unload); removeEventListener('pagehide', this.hide); removeEventListener('online', this.online);
+    removeEventListener('focus', this.backHere); document.removeEventListener('visibilitychange', this.backHere); this.askedThere = false;
     this.work.flush().catch(() => {});
     for (const stop of this.letterWatch) stop();
     this.letter.drop(); this.stage.leave(); this.recentAsk?.abort(); this.recentAsk = null;
@@ -192,7 +198,7 @@ export class CivitaiStudio extends LitElement {
     return { id: image.galleryId, ratio: ratio(image), label, video: image.mediaType === 'video' ? clock(image.duration) : '', ...more };
   }
   private rowOf(row: DraftRow): StagePost {
-    const images = row.preview?.images || [], at = standing(row), name = untitled(row.title), just = this.just === row.id && remoteId(row) ? visitDomain.get() : null;
+    const images = row.preview?.images || [], at = standing(row), name = untitled(row.title), just = this.just === row.id && remoteId(row) && !isPublic(row.there) ? visitDomain.get() : null;
     // A post without pictures stands as an empty place.
     const shots = images.length ? images.map((image, i) => this.shot(image, i ? `${name} ${i + 1}` : `${name} · ${counts(images)}`, { dim: at === 'stopped' && !image.sent })) : [{ id: 'words', ratio: .8, label: name, words: tr('emptyPlace') }];
     return { id: row.id, shots, sent: at === 'sent', caption: caption(row, { open: () => { void this.open(row.id); } }, just), room: just !== null ? 230 : at === 'local' || at === 'sent' ? 190 : 270 };
@@ -635,7 +641,7 @@ export class CivitaiStudio extends LitElement {
     const d = this.work.draft, at = this.at, { W, H, left, scale } = this.size, locked = this.work.locked(), room = Stage.room(W, left), rows = this.rows(), waiting = !this.list.data && !this.list.error || this.retrying && !this.list.data;
     const raw = this.details === 'raw' && d && this.image ? { name: this.image.name, locked, text: this.work.metadata.get(d.id + ':' + this.image.galleryId) ?? JSON.stringify(this.image.meta || {}, null, 2),
       write: (text: string) => { const image = this.image; if (image && !this.work.locked()) { this.work.metadata.set(d.id + ':' + image.galleryId, text); this.work.markDirty(); } } } : null;
-    const view = { work: this.work, busy: this.busy, domain: visitDomain.get(), image: this.image, at: at === 'one' ? 'one' as const : 'open' as const }, high = H - 98 - (this.adding ? 330 : 40);
+    const view = { work: this.work, busy: this.busy, domain: visitDomain.get(), image: this.image, at: at === 'one' ? 'one' as const : 'open' as const, there: d ? (this.list.data?.items || []).find(row => row.id === d.id)?.there : undefined }, high = H - 98 - (this.adding ? 330 : 40);
     const items = this.list.data?.items || [], articles = items.some(row => row.kind === 'article'), sheet = at === 'rest' || at === 'blank' || at === 'write', front = at === 'rest' || at === 'blank' && this.arrived, bareHome = at === 'home' || front || at === 'blank' && !articles;
     const top = { kind: this.kind, rows: items, query: this.query, busy: this.busy }, turns = { kind: this.turn, query: (words: string) => { this.query = words; this.stage.toStart(); }, importFile: this.chooseImport };
     // On the page of one picture the row of small ones is as far as the pictures go; on the open post the words under them follow the last row.

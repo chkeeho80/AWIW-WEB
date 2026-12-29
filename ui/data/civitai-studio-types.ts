@@ -9,10 +9,14 @@ type PreviewImage = { galleryId: string; width?: number; height?: number; mediaT
 /** What the screen draws for a draft without opening it (library list(), only when no view is asked). */
 export type DraftPreview = { images: PreviewImage[]; cover: { galleryId: string } | null; excerpt: string; tags: string[] };
 
+/** What Civitai last said of a sent draft (GET published): when it was or will be published (null: still a draft), that it is
+ * gone, the rating Civitai gave it, and what people pressed. */
+export type Published = { remoteId: number; publishedAt: string | null; gone: boolean; rating: 'PG' | 'PG13' | 'R' | 'X' | 'XXX' | null; reactions: number; comments: number; checkedAt: string };
+
 /** One row of GET /api/civitai/studio/drafts. */
 export type DraftRow = {
   id: string; kind: DraftKind; title: string; revision: number; state: DraftState; error: string; updatedAt: string;
-  imageCount: number; remote: unknown; preview?: DraftPreview;
+  imageCount: number; remote: unknown; preview?: DraftPreview; there?: Published;
 };
 export type DraftList = { items: DraftRow[] };
 

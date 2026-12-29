@@ -5,11 +5,11 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { civitaiVisitUrl } from '../../../shared/civitai-visit-links.js';
 import { visitDomain } from '../../data/civitai-settings.ts';
-import type { Draft, DraftImage, DraftResource } from '../../data/civitai-studio-types.ts';
+import type { Draft, DraftImage, DraftResource, Published } from '../../data/civitai-studio-types.ts';
 import { cover } from './covers.ts';
 import type { DraftWork } from './save.ts';
 import { tr } from './text.ts';
-import { carried, clock, counts, day, hasGone, isLora, kindOf, MODEL_LIMIT, modelName, modelsOf, POST_LIMIT, remoteId, remoteUrl, standing, unknownModels, untitled } from './view.ts';
+import { carried, clock, counts, hasGone, isLora, isPublic, kindOf, MODEL_LIMIT, modelName, modelsOf, POST_LIMIT, remoteId, remoteUrl, standing, thereNow, unknownModels, untitled } from './view.ts';
 
 /** The six settings Civitai shows, by the name they have in the data sent. They carry their own name in every language. */
 export const SETTINGS: [string, string][] = [['sampler', 'Sampler'], ['scheduler', 'Scheduler'], ['steps', 'Steps'], ['cfgScale', 'CFG'], ['seed', 'Seed'], ['Size', '']];
@@ -23,7 +23,7 @@ export type PostActions = {
   text(name: 'positive' | 'negative', value: string): void; setting(key: string, value: string): void; raw(): void;
   move(to: number): void; library(): void; takeOut(): void;
 };
-type PostView = { work: DraftWork; busy: boolean; domain: string; image: DraftImage | null; at: 'open' | 'one' };
+type PostView = { work: DraftWork; busy: boolean; domain: string; image: DraftImage | null; at: 'open' | 'one'; there?: Published };
 
 const value = (event: Event) => (event.target as HTMLInputElement | HTMLTextAreaElement).value;
 /** A switch: whether something goes to Civitai. */
@@ -114,7 +114,8 @@ export function beside(view: PostView, on: PostActions) {
   }
   const head = html`<h2>${untitled(d.title)}</h2>`, words = d.detail ? html`<p class="sd-said">${d.detail}</p>` : nothing, tags = d.tags.length ? html`<div class="sd-tags">${d.tags.map(tag => html`<span>#${tag}</span>`)}</div>` : nothing;
   const problem = d.error ? html`<p class="sd-reason">${d.error}</p>` : nothing, with_ = modelsOf(d.images).length ? html`<h5>${tr(at === 'sent' ? 'modelsWent' : 'modelsWith')}</h5>${models(d.images)}` : nothing;
-  if (at === 'sent') return html`${head}<p class="sd-say">${day(d.updatedAt)} · ${counts(d.images)}<br>${tr('sentNote')}</p>${words}${tags}${n === 1 ? picture(view, d.images[0], true, on) : with_}
+  const now = { ...thereNow({ updatedAt: d.updatedAt, there: view.there }), open: isPublic(view.there), gone: view.there?.gone };
+  if (at === 'sent') return html`${head}<p class="sd-say">${[counts(d.images), now.words, now.marks].filter(Boolean).join(' · ')}<br>${tr(now.open ? 'publicNote' : now.gone ? 'goneNote' : 'sentNote')}</p>${words}${tags}${n === 1 ? picture(view, d.images[0], true, on) : with_}
     <div class="sd-bar">${remoteId(d) ? html`<a class="sd-go" href=${remoteUrl(d, domain)} target="_blank" rel="noopener noreferrer">${tr('openOnCivitai')} ↗</a>` : nothing}</div>${foot(view, on)}`;
   if (at === 'unsure') return html`${head}<p class="sd-say">${tr('unsureNote')}</p>${problem}
     ${numberForm(busy, on, 'posts')}${foot(view, on)}`;

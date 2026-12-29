@@ -5,13 +5,25 @@
 // "Durable" changes are not cancelled when the screen goes (old src/civitai-studio.js api(): the server may have them).
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, readFrom, unread, type Reading } from './live.ts';
-import type { Draft, DraftChange, DraftKind, DraftList, DraftReview, ModelPage, StudioCategory, StudioTemplate } from './civitai-studio-types.ts';
+import type { Draft, DraftChange, DraftKind, DraftList, DraftReview, ModelPage, Published, StudioCategory, StudioTemplate } from './civitai-studio-types.ts';
 
 const ROOT = '/api/civitai/studio';
 const draftPath = (id: string, rest = '') => `${ROOT}/drafts/${encodeURIComponent(id)}${rest}`;
 
 /** Every draft, newest first, each with its preview (GET drafts). Read when the screen watches; changes nudge it. */
 export const draftList = createLive<Reading<DraftList>>({ initial: unread(), read: readFrom(`${ROOT}/drafts`), delay: () => null });
+let asking = false;
+/** Asks Civitai how the sent drafts stand there now (published, rated, gone) and puts it into the list's rows. When it cannot be
+ * asked the rows keep the last answer, so nothing is said about it. */
+export async function askPublished() {
+  if (asking || !draftList.get().data?.items.some(row => row.remote)) return;
+  asking = true;
+  try {
+    const { items }: { items: (Published & { id: string })[] } = await appRequest(`${ROOT}/published`, { body: {} });
+    const list = draftList.get().data, found = new Map(items.map(({ id, ...there }) => [id, there]));
+    if (list) draftList.set({ data: { ...list, items: list.items.map(row => found.has(row.id) ? { ...row, there: found.get(row.id) } : row) }, error: null });
+  } catch { /* The last answer stays. */ } finally { asking = false; }
+}
 export const templateList = createLive<Reading<{ items: StudioTemplate[] }>>({ initial: unread(), read: readFrom(`${ROOT}/templates`), delay: () => null });
 export const categoryList = createLive<Reading<{ items: StudioCategory[] }>>({ initial: unread(), read: readFrom(`${ROOT}/categories`), delay: () => null });
 

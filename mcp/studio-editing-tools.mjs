@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { createHttpTool, selectedFields, readonlyHints } from './tool-support.mjs';
-import { studioCategories } from './studio-projections.mjs';
+import { studioCategories, studioPublished } from './studio-projections.mjs';
 import { studioPortableExport, studioEditedDraft, studioImportedDraft } from './studio-editing-projections.mjs';
 
 const root = '/api/civitai/studio', controls = /[\p{Cc}\p{Cf}]/u;
@@ -54,6 +54,10 @@ export function createStudioEditingTools(http, { allowStudioWrite = false, allow
   if (allowStudioRefresh === true) tools.push(tool('categories_refresh', 'Refresh cached Studio article categories',
     'Fetch only the fixed Civitai article-category list and replace the local category cache. Requires the independent Studio-refresh scope; local Studio writes, submissions and update refreshes do not grant it. Uses the stored provider credentials, with no caller URL, token or query. Existing drafts are preserved. No media upload or publishing. An uncertain reply can be checked through categories_list before another refresh.',
     z.strictObject({}), () => ({ method: 'POST', path: `${root}/categories`, query: { view: 'summary' }, body: {} }), studioCategories,
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }));
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }),
+  tool('published_check', 'Ask Civitai how sent drafts stand',
+    'Ask Civitai about the newest 30 sent drafts and keep the answer: publishedAt (null: still an unpublished draft; a coming time: scheduled), gone, and for a published image post its rating, reactions and comments. drafts_list and draft_get carry the last answer in remote. complete false means some could not be read and keep their last answer. Requires the independent Studio-refresh scope and uses the stored provider credentials. Changes nothing on Civitai and no local draft.',
+    z.strictObject({}), () => ({ method: 'POST', path: `${root}/published`, body: {} }), studioPublished,
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }));
   return tools;
 }

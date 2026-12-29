@@ -1,6 +1,7 @@
 import { createStudioDraftLibrary } from './civitai-studio-library.mjs';
 import { createStudioMedia } from './civitai-studio-media.mjs';
 import { createStudioSubmission } from './civitai-studio-submission.mjs';
+import { createStudioPublished } from './civitai-studio-published.mjs';
 import { createStudioResourceLibrary } from './studio-resource-library.mjs';
 import { studioDraftReferenceEvidence } from './civitai-studio-reference-evidence.mjs';
 import { createStudioHttpHandler } from './civitai-studio-http.mjs';
@@ -57,11 +58,14 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
     active.add(call);void call.finally(()=>active.delete(call)).catch(()=>{});return call;
    };
   }
-  const draft=input=>library.load(input.draftId);
+  const draft=input=>library.load(input.draftId),published=createStudioPublished({db,client});
+  // A draft goes out with what Civitai last said of it.
+  const withThere=(value,all)=>{const there=published.of(value,all);if(there)value.there=there;return value;};
   const operations=Object.freeze({
-   listDrafts:operation(input=>library.list(input),{referenceWrite:false}),
+   listDrafts:operation(input=>{const result=library.list(input),all=published.kept();for(const row of result.items)withThere(row,all);return result;},{referenceWrite:false}),
    createDraft:operation(input=>library.create(input)),
-   getDraft:operation(input=>{const current=draft(input),result=library.publicDraft(current,{preview:!['summary','submission'].includes(input.view)});if(input.view==='submission')result.submissionStatus=submission.status(current);return result;},{referenceWrite:false}),
+   getDraft:operation(input=>{const current=draft(input),result=library.publicDraft(current,{preview:!['summary','submission'].includes(input.view)});if(input.view==='submission')result.submissionStatus=submission.status(current);return withThere(result);},{referenceWrite:false}),
+   checkPublished:operation((_input,{signal})=>published.check(library.list({view:'summary'}).items,{signal}),{referenceWrite:false,cancellable:true}),
    saveDraft: operation(input => {
     if (input.imageUpdate !== undefined && (input.imageOrder !== undefined || input.removeImageId !== undefined)) {
      throw fail(400, 'Choose one Studio image action.');

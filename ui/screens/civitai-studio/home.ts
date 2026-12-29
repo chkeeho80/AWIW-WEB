@@ -4,18 +4,18 @@ import { html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import type { DraftKind, DraftRow } from '../../data/civitai-studio-types.ts';
 import { tr } from './text.ts';
-import { counts, day, FIND_FROM, remoteUrl, standing, untitled } from './view.ts';
+import { counts, day, FIND_FROM, remoteUrl, standing, thereNow, untitled } from './view.ts';
 
 type HomeState = { kind: DraftKind; rows: DraftRow[]; query: string; busy: boolean; loading: boolean; /** Posts are on the page. */ shown: number; /** There is nothing to gather from. */ bare: boolean; wallTop: number };
 type HomeActions = { kind(kind: DraftKind): void; query(words: string): void; importFile(): void; library(video: boolean): void; makePictures(): void };
 
 /** What stands under a post on the first page. */
 export function caption(row: DraftRow, on: { open(): void }, just: string | null) {
-  const at = standing(row), images = row.preview?.images || [], gone = images.filter(image => image.sent).length;
+  const at = standing(row), images = row.preview?.images || [], gone = images.filter(image => image.sent).length, there = at === 'sent' ? thereNow(row) : null;
   const say = at === 'stopped' ? tr('stoppedAt', { n: images.length, at: gone }) : at === 'unsure' ? tr('unsureShort') : at === 'going' ? tr('goingShort')
-    : counts(images) + ' · ' + (at === 'local' ? tr('editedOn', { day: day(row.updatedAt) }) : day(row.updatedAt));
+    : counts(images) + ' · ' + (at === 'local' ? tr('editedOn', { day: day(row.updatedAt) }) : there!.words);
   return html`<button type="button" class="sd-capname" @click=${on.open}>${untitled(row.title)}</button>
-    <span data-at=${at}>${say}</span>
+    <span data-at=${at}>${say}</span>${there?.marks ? html`<span>${there.marks}</span>` : nothing}
     ${just !== null ? html`<a class="sd-word is-lit" href=${remoteUrl(row, just)} target="_blank" rel="noopener noreferrer">${tr('publishThere')} ↗</a>` : nothing}`;
 }
 /** Under a post still being gathered. */

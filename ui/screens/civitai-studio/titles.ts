@@ -4,7 +4,7 @@ import { html, nothing } from 'lit';
 import type { Draft, DraftRow, StudioTemplate } from '../../data/civitai-studio-types.ts';
 import { templateName } from './letter.ts';
 import { tr } from './text.ts';
-import { articleStats, day, plain, remoteUrl, standing } from './view.ts';
+import { articleStats, day, isPublic, plain, remoteUrl, standing, thereNow } from './view.ts';
 
 type TitleActions = { fresh(): void; choose(id: string): void; write(): void; look(): void; step(by: number): void };
 const PAUSE = 240, TURN = 8;
@@ -14,7 +14,7 @@ let turned = 0;
 const nameOf = (row: DraftRow) => { const first = plain(row.preview?.excerpt || ''); return row.title || (first.length > 40 ? first.slice(0, 40).replace(/[\s.,]+$/, '') + '…' : first) || tr('untitled'); };
 const stateOf = (row: DraftRow) => {
   const at = standing(row), on = day(row.updatedAt);
-  return at === 'local' ? tr('editedOn', { day: on }) : at === 'sent' ? tr('sentOn', { day: on }) : `${tr(at === 'changed' ? 'changedShort' : at === 'stopped' ? 'stoppedShort' : at === 'unsure' ? 'unsureShort' : 'goingShort')} · ${on}`;
+  return at === 'local' ? tr('editedOn', { day: on }) : at === 'sent' ? thereNow(row).words : `${tr(at === 'changed' ? 'changedShort' : at === 'stopped' ? 'stoppedShort' : at === 'unsure' ? 'unsureShort' : 'goingShort')} · ${on}`;
 };
 /** What the chosen article is, once it has been read. */
 function about(d: Draft, busy: boolean, domain: string, just: boolean, on: TitleActions) {
@@ -34,7 +34,7 @@ export function titles(s: { rows: DraftRow[]; chosen: string; draft: Draft | nul
   return html`<nav class="sd-titles ${s.away ? 'is-away' : ''}" ?inert=${s.away} aria-label=${tr('articles')} @wheel=${wheel}><div>
     <button type="button" class="sd-word is-lit sd-new" ?disabled=${s.busy} @click=${on.fresh}>+ ${tr('newArticle')}</button>
     ${s.rows.map(row => { const chosen = row.id === s.chosen; return html`<div class="sd-titled ${chosen ? 'is-on' : ''}"><button type="button" class="sd-title" aria-current=${String(chosen)} @click=${() => chosen ? on.write() : on.choose(row.id)}><b>${nameOf(row)}</b><span data-at=${standing(row)}>${stateOf(row)}</span></button>
-      <div class="sd-about" ?inert=${!chosen}><div>${chosen && s.draft?.id === row.id ? about(s.draft, s.busy, s.domain, s.just === row.id, on) : nothing}</div></div></div>`; })}
+      <div class="sd-about" ?inert=${!chosen}><div>${chosen && s.draft?.id === row.id ? about(s.draft, s.busy, s.domain, s.just === row.id && !isPublic(row.there), on) : nothing}</div></div></div>`; })}
     ${s.query && !s.rows.length ? html`<p class="sd-say" role="status">${tr('noTitleMatch')}</p>` : nothing}</div></nav>`;
 }
 

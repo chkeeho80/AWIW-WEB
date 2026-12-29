@@ -3,7 +3,7 @@
 import { civitaiVisitUrl } from '../../../shared/civitai-visit-links.js';
 import { getLocale } from '../../../shared/i18n.js';
 import { studioMarkdownImageIds } from '../../../shared/studio-markdown.js';
-import type { Draft, DraftImage, DraftKind, DraftPreview, DraftResource, DraftRow, DraftState } from '../../data/civitai-studio-types.ts';
+import type { Draft, DraftImage, DraftKind, DraftPreview, DraftResource, DraftRow, DraftState, Published } from '../../data/civitai-studio-types.ts';
 import { tr } from './text.ts';
 
 /** A post holds this many pictures and videos; a picture this many models. */
@@ -31,6 +31,15 @@ export const modelUrl = (modelId: number, versionId: number, domain: string) => 
 type Standing = 'local' | 'going' | 'stopped' | 'unsure' | 'sent' | 'changed';
 const STANDING: Record<DraftState, Standing> = { local: 'local', uploading: 'going', creating: 'going', partial: 'stopped', uncertain: 'unsure', submitted: 'sent' };
 export const standing = (draft: { state: DraftState; kind: DraftKind; remote: unknown }): Standing => draft.state === 'local' && remoteId(draft) ? draft.kind === 'article' ? 'changed' : 'sent' : STANDING[draft.state] || 'local';
+
+const RATED = { PG: 'PG', PG13: 'PG-13', R: 'R', X: 'X', XXX: 'XXX' };
+export const isPublic = (there?: Published) => !!there?.publishedAt && !there.gone && Date.parse(there.publishedAt) <= Date.now();
+/** How a sent post stands on Civitai, and under a published one its rating there and what people pressed; the day it was sent until Civitai has answered. */
+export function thereNow(row: { updatedAt: string; there?: Published }) {
+  const there = row.there, open = isPublic(there);
+  return { words: !there ? tr('sentOn', { day: day(row.updatedAt) }) : there.gone ? tr('goneThere') : there.publishedAt ? tr(open ? 'publicSince' : 'publicFrom', { day: day(there.publishedAt) }) : tr('stillDraft'),
+    marks: open ? [there!.rating ? RATED[there!.rating] : '', there!.reactions ? tr('reactions', { n: there!.reactions }) : '', there!.comments ? tr('comments', { n: there!.comments }) : ''].filter(Boolean).join(' · ') : '' };
+}
 
 /** "20 pictures · 1 video". */
 export function counts(images: { mediaType?: unknown; [key: string]: unknown }[]) {

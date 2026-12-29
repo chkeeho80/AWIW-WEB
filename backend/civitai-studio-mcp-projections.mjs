@@ -13,6 +13,9 @@ const bounded = (value, max) => {
 const text = (value, max) => bounded(value, max).value;
 const filename = value => typeof value === 'string' ? path.win32.basename(path.posix.basename(value)) : '';
 const galleryId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,180}$/.test(value);
+/** What Civitai last said of a sent draft (civitai-studio-published.mjs). */
+export const isPublished = there => typeof there?.publishedAt === 'string' && Date.parse(there.publishedAt) <= Date.now();
+const standing = there => there ? {publishedAt: there.publishedAt, gone: there.gone, rating: there.rating, reactions: there.reactions, comments: there.comments, checkedAt: there.checkedAt} : {};
 const states = ['local', 'uploading', 'creating', 'partial', 'uncertain', 'submitted'];
 export function studioDraftHeader(draft) {
   const remoteId = positive(draft.remote?.id);
@@ -20,7 +23,7 @@ export function studioDraftHeader(draft) {
     state: states.includes(draft.state) ? draft.state : null, createdAt: text(draft.createdAt, 40) || null, updatedAt: text(draft.updatedAt, 40) || null,
     imageCount: Array.isArray(draft.images) ? draft.images.length : count(draft.imageCount), attachmentCount: Array.isArray(draft.attachments) ? draft.attachments.length : count(draft.attachmentCount), hasError: Boolean(draft.error),
     remote: remoteId ? {id: remoteId, pageUrl: 'https://civitai.com/' + (draft.kind === 'article' ? 'articles/' : 'posts/') + remoteId,
-      unpublished: draft.remote.status === 'Draft' || draft.remote.published === false ? true : null} : null};
+      unpublished: isPublished(draft.there) ? false : draft.remote.status === 'Draft' || draft.remote.published === false ? true : null, ...standing(draft.there)} : null};
 }
 function attachmentHeader(item) {
   return {id: item.id, name: text(filename(item.name), 1530), mime: text(item.mime, 80), size: count(item.size), digest: typeof item.digest === 'string' && /^[a-f0-9]{64}$/.test(item.digest) ? item.digest : null};

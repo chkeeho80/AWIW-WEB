@@ -7,6 +7,8 @@ export function createStudioHttpHandler(operations){
  return async function handle({method,path,query=new URLSearchParams(),body={},signal}){
   if(!new RegExp('^'+ROOT+'(?:/|$)').test(path))return null;
   query=query instanceof URLSearchParams?query:new URLSearchParams(query);
+  // Bounded and without words of the person: the screen and an AI are answered alike.
+  if(path===ROOT+'/published'&&method==='POST')return {status:200,data:await operations.checkPublished({},{signal})};
   if(query.has('view'))return summary({method,path,query,body,signal});
   const get=method==='GET'||method==='HEAD',options={signal};
   const call=async(name,input=body,status=200)=>({status,data:await operations[name](input,options)});
