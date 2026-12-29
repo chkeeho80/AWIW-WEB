@@ -6,8 +6,20 @@ import { coloursIn } from './strands.ts';
 
 /** How round a picture's corners are, a share of its width. */
 export const ROUND = .045;
-const SIZES = [96, 192, 320, 480], AT_ONCE = 6, PATIENCE = 200;
-type Face = { picture: CanvasImageSource; wide: number; lit: string };
+const SIZES = [96, 192, 320, 480], LEAST = 12, AT_ONCE = 6, PATIENCE = 200;
+type Face = { picture: CanvasImageSource; lit: string };
+/** A picture at its full size and at every half of it: shrinking a hundred of them well in each frame would be too much for it. */
+type Kept = { sizes: ImageBitmap[]; wide: number; lit: string };
+const halves = (first: ImageBitmap) => {
+  const sizes = [first];
+  for (let last = first; last.width / 2 >= LEAST; sizes.push(last)) {
+    const sheet = new OffscreenCanvas(Math.round(last.width / 2), Math.max(1, Math.round(last.height / 2))), pen = sheet.getContext('2d')!;
+    pen.drawImage(last, 0, 0, sheet.width, sheet.height); last = sheet.transferToImageBitmap();
+  }
+  return sizes;
+};
+/** The smallest that is still as wide as it is drawn. */
+const fitting = ({ sizes, lit }: Kept, dots: number): Face => ({ picture: sizes.filter(size => size.width >= dots).at(-1) || sizes[0], lit });
 const rounded = (wide: number, tall: number, draw: (pen: OffscreenCanvasRenderingContext2D) => void) => {
   const sheet = new OffscreenCanvas(wide, tall), pen = sheet.getContext('2d')!;
   pen.beginPath(); pen.roundRect(0, 0, wide, tall, wide * ROUND); pen.clip(); draw(pen);
@@ -16,8 +28,8 @@ const rounded = (wide: number, tall: number, draw: (pen: OffscreenCanvasRenderin
 const colour = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 export class FarPictures {
-  readonly #faces = new Map<string, Face>();
-  readonly #plain = new Map<string, Face>();
+  readonly #faces = new Map<string, Kept>();
+  readonly #plain = new Map<string, Kept>();
   /** Still to be read, those asked for last first, and the ones that could not be. */
   readonly #waiting = new Map<string, number>();
   readonly #bad = new Set<string>();
@@ -31,9 +43,9 @@ export class FarPictures {
     if (url && !this.#bad.has(url)) {
       const face = this.#faces.get(url), wide = SIZES.find(size => size >= dots) || SIZES.at(-1)!;
       if (!face || face.wide < wide) this.#ask(url, wide);
-      if (face) return face;
+      if (face) return fitting(face, dots);
     }
-    return this.#plainFace(card.kind, shape);
+    return fitting(this.#plainFace(card.kind, shape), dots);
   }
   /** Waits, for a moment at most, until the pictures of one canvas are there. */
   async hold(board?: FarBoard) {
@@ -55,11 +67,11 @@ export class FarPictures {
     try {
       await image.decode();
       const { naturalWidth, naturalHeight } = image, tall = Math.max(1, Math.round(wide * naturalHeight / naturalWidth)), picture = rounded(wide, tall, pen => { pen.imageSmoothingQuality = 'high'; pen.drawImage(image, 0, 0, wide, tall); });
-      this.#faces.set(url, { picture, wide, lit: this.#faces.get(url)?.lit || coloursIn(picture).lit });
+      this.#faces.set(url, { sizes: halves(picture), wide, lit: this.#faces.get(url)?.lit || coloursIn(image).lit });
     } catch { this.#bad.add(url); this.#waiting.delete(url); }
   }
   /** A sound's waves, a page of words, or the empty frame of what is still to be made. */
-  #plainFace(kind: string, shape: number): Face {
+  #plainFace(kind: string, shape: number): Kept {
     const wide = 300, tall = Math.round(wide * Math.max(.1, Math.min(6, shape))), key = `${kind}:${tall}`, kept = this.#plain.get(key); if (kept) return kept;
     const sound = ['song', 'voice', 'sound'].includes(kind), lit = colour(sound ? '--canvas-' + kind : '--canvas-thread');
     const picture = rounded(wide, tall, pen => {
@@ -68,6 +80,6 @@ export class FarPictures {
       else if (kind === 'text') { pen.globalAlpha = .4; for (let line = 0; line < Math.floor(tall / 26); line += 1) pen.fillRect(20, 24 + line * 24, (wide - 40) * (line % 3 === 2 ? .6 : 1), 7); }
       else { pen.globalAlpha = .1; pen.fillRect(0, 0, wide, tall); }
     });
-    const face = { picture, wide, lit }; this.#plain.set(key, face); return face;
+    const face = { sizes: halves(picture), wide, lit }; this.#plain.set(key, face); return face;
   }
 }

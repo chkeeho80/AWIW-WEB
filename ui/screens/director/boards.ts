@@ -181,7 +181,6 @@ export class CanvasBoards extends DeskPart {
   #draw(dt: number) {
     const { surface, pictures } = this.desk, { width, height } = surface, pen = penOn(this.renderRoot.querySelector('canvas'), surface); if (!pen) return;
     const u = this.#u, eye = this.#eye, near = smooth(1.15, 2.6, eye.z), dots = sharpness(), style = getComputedStyle(this), making = style.getPropertyValue('--color-accent').trim(), here = this.#all.get(this.#here);
-    pen.imageSmoothingQuality = 'high';
     // The ground's points come into sight with the canvas being gone into.
     if (here && near > .01) this.#points(pen, here, near, style.getPropertyValue('--canvas-dot'));
     for (const [key, one] of this.#all) {

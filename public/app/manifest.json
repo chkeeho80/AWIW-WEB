@@ -2797,7 +2797,7 @@
     },
     {
       "path": "ui/screens/director/boards.ts",
-      "sha256": "f22709f7f5c5ebd81cb7938d1fb894b58427eb44ba0ab4fc487ad6eadee85f58"
+      "sha256": "e23de2d2dcb6ff8a2ec5da8233acc359c73bcb61010c475a26bbf3fca221a64c"
     },
     {
       "path": "ui/screens/director/bringing.ts",
@@ -2825,7 +2825,7 @@
     },
     {
       "path": "ui/screens/director/far-pictures.ts",
-      "sha256": "b2f2fe69fac02d53b2d2933950c0af6f872d673d176c17645d6e5c2735075be3"
+      "sha256": "82f71190b1927b82c6943686b755337cb2b50bc34f10562701fc0485ab310c6f"
     },
     {
       "path": "ui/screens/director/far-rows.ts",
@@ -3588,7 +3588,7 @@
     {
       "path": "public/app/app.js",
       "size": 235434,
-      "sha256": "d951087925783c93354b043ef9ad1a78b65bab2a8535b11870897e82894361d6"
+      "sha256": "697fad4b2c7b7da705576bb26698b1be9e9aec40ae003046bdc1416408a39f63"
     },
     {
       "path": "public/app/chunks/asset-picker-AABR44IU.js",
@@ -4266,9 +4266,9 @@
       "sha256": "b6960d274daa702ffaf4dd7e4f3a0009bfc9ee1ba54627def700b8b8c4762bec"
     },
     {
-      "path": "public/app/chunks/director-Z2WPCFUP.js",
-      "size": 347914,
-      "sha256": "1da459559ade1d98bc5d42b20a2b39aea073c36b30163b0be0ae48c1c3821303"
+      "path": "public/app/chunks/director-4NHXTGLF.js",
+      "size": 348217,
+      "sha256": "45ed67b28d7cc28b8c1a53c96a4a4f57807dfc498933e26dea324ff9683fb566"
     },
     {
       "path": "public/app/chunks/edit-image-TIMEWF25.js",
@@ -4472,7 +4472,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-BPRXTF3X.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-2QK6FTQ3.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-3VPSHB7Q.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-Z2WPCFUP.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-4NHXTGLF.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-TIMEWF25.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-QMZV6UR5.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-HGPRH2YI.js",
