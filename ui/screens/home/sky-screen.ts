@@ -10,6 +10,7 @@ import {pairStyle} from '../../parts/reminique/pair-style.ts';
 import './adjust.ts';
 import type {Adjusted} from './adjust.ts';
 import type {HomeContext} from './context.ts';
+import {busiestDays,figureOf} from './day-figure.ts';
 import {Galaxy} from './galaxy.ts';
 import {landingOf,type Landing} from './landing.ts';
 import {KINDS,isSound,readLights,type Kind,type Lights} from './light.ts';
@@ -58,7 +59,9 @@ export class HomeSky extends LitElement {
   private reading=false;
   private readAgain=0;
   /** The last place of every day, for telling the time at a place without reading what is there. */
-  private days?:{day:string;until:number}[];
+  private days:{day:string;until:number}[]=[];
+  /** How many results there were when the days were read. */
+  private counted=-1;
   private pairs?:ReturnType<HomeContext['mountAssistantPairs']>;
   private review?:HTMLDialogElement;
   private lastJob:HomeJob|null|undefined;
@@ -89,7 +92,7 @@ export class HomeSky extends LitElement {
       lights:this.lights,signal:this.life.signal,
       resized:unit=>{this.style.setProperty('--unit',unit.toFixed(4));if(this.galaxy)this.sky!.layer(this.find('.galaxy'));},
       near:place=>void this.readAround(place),
-      when:place=>monthOf(this.days?.find(({until})=>place<until)?.day),
+      when:place=>monthOf(this.days.find(({until})=>place<until)?.day),
       remember:()=>{if(this.sky!.memory)return false;void this.remember();return true;},
       forgotten:()=>this.requestUpdate(),
     });
@@ -121,13 +124,16 @@ export class HomeSky extends LitElement {
   /** Reads the nearest missing page around a place, one at a time, and lets go of what is far from it. */
   private async readAround(place:number){
     const {size}=this.pages,sky=this.sky!,middle=Math.floor(place/size),last=Math.max(0,Math.floor((sky.total-1)/size));
-    const missing=[Math.floor(Math.max(0,place-6)/size),middle,Math.floor((place+60)/size)].map(page=>Math.min(page,last)).find(page=>!this.loaded.has(page));
+    // The one the eye stands in first, then every one from just behind it to as far as the stars are seen.
+    const behind=Math.floor(Math.max(0,place-6)/size),ahead=Math.min(last,Math.floor((place+60)/size));
+    const missing=[middle,...Array.from({length:ahead-behind+1},(_,i)=>behind+i)].find(page=>!this.loaded.has(page));
     if(missing===undefined||this.reading||performance.now()<this.readAgain)return;
     this.reading=true;
     try{
       const {entries,total}=await this.pages.read(missing);
       if(this.life.signal.aborted)return;
       sky.total=total;
+      if(total!==this.counted)void this.readDays(total);
       this.loaded.add(missing);
       const wanted=(page:number)=>Math.abs(page-middle)<=AROUND;
       for(const page of this.loaded)if(!wanted(page))this.loaded.delete(page);
@@ -137,12 +143,14 @@ export class HomeSky extends LitElement {
     }catch{this.readAgain=performance.now()+3000;}
     finally{this.reading=false;}
   }
-  /** Read once, when travel begins. */
-  private async readDays(){
-    if(this.days)return;
-    this.days=[];
+  /** Every day and how much was made on it: tells the time at a place, and which days stand as constellations. */
+  private async readDays(total:number){
+    this.counted=total;
+    const days=await skyDays(this.life.signal).catch(()=>undefined);
+    if(!days){this.counted=-1;return;}
     let until=0;
-    this.days=await skyDays(this.life.signal).then(days=>days.map(([day,count])=>({day,until:until+=count}))).catch(()=>undefined);
+    this.days=days.map(([day,count])=>({day,until:until+=count}));
+    this.sky!.setFigures(busiestDays(days,new Date().toLocaleDateString('sv')).map(figureOf));
   }
   private focusField(){void this.updateComplete.then(()=>this.find('.sentence').focus())}
 
@@ -226,6 +234,7 @@ export class HomeSky extends LitElement {
     this.quiet('.result');
     const {assetId,lyrics}=job.result!,sky=this.sky!,{sound}=this.result??{};
     this.leaving=true;
+    this.counted++;
     this.pages.joined({assetId,idea:job.idea||'',model:job.model||'',lyrics});
     if(!sky.items.some(item=>item.assetId===assetId))
       sky.join(dated({assetId,kind:job.kind,idea:job.idea||'',model:job.model||'',at:new Date().toISOString(),fromHome:true,name:'',lyrics,...sound}));
@@ -345,7 +354,6 @@ export class HomeSky extends LitElement {
   private wheel(event:WheelEvent){
     if(this.making.busy||this.viewing)return;
     event.preventDefault();
-    void this.readDays();
     this.sky!.travel(event.deltaY);
   }
   static override styles=[base,pairStyle,skyStyle];

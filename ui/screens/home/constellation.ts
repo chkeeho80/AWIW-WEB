@@ -1,7 +1,7 @@
 import {getLocale} from '../../../shared/i18n.js';
 import {CONSTELLATIONS,constellationShape,middleHours} from './constellations.ts';
 import type {SkyEvent,View} from './events.ts';
-import {clamp,glow} from './light.ts';
+import {clamp,glow,type Lights} from './light.ts';
 import {eveningWeight} from './season.ts';
 
 const random=Math.random,TINT={r:'red',o:'orange',y:'core'} as const;
@@ -24,6 +24,17 @@ function place(shape:Spot[],{width,height,taken}:View){
   }
   return null;
 }
+/** A thread between two stars, drawn as far as k, so fine it never touches them. A point of light runs at its end until it arrives. */
+export function thread(g:CanvasRenderingContext2D,a:Spot,b:Spot,k:number,u:number,fade:number,strength:number,{star}:Lights){
+  if(!k)return;
+  const gap=10*u,far=Math.hypot(b.x-a.x,b.y-a.y)||1,dx=(b.x-a.x)/far,dy=(b.y-a.y)/far,reach=Math.max(0,(far-gap*2)*k);
+  const x=a.x+dx*gap,y=a.y+dy*gap,endX=x+dx*reach,endY=y+dy*reach,line=g.createLinearGradient(x,y,endX,endY);
+  line.addColorStop(0,'rgba(200,215,255,0)');line.addColorStop(.2,`rgba(200,215,255,${strength})`);
+  line.addColorStop(.8,`rgba(200,215,255,${strength})`);line.addColorStop(1,`rgba(220,230,255,${k<1?.5:0})`);
+  g.globalAlpha=fade;g.strokeStyle=line;g.lineWidth=Math.max(.8,.8*u);g.lineCap='round';
+  g.beginPath();g.moveTo(x,y);g.lineTo(endX,endY);g.stroke();
+  if(k<1){g.globalAlpha=.9*fade;glow(g,star.white,endX,endY,6*u);}
+}
 /** Any of them may come; the ones that stand high this evening come far more often. */
 function ofSeason(){
   const weights=CONSTELLATIONS.map(({stars})=>eveningWeight(middleHours(stars)));
@@ -40,24 +51,15 @@ export function constellation(view:View):SkyEvent|null{
   const TRAVEL=.8,order=[...new Set([...figure.lines.flat(),...shape.keys()])];
   const woken=order.length*.32+.5,traced=woken+figure.lines.length*TRAVEL,life=Math.max(traced+9,16);
   const breaths=shape.map(()=>random()*6.3),firstTurn=view.turn;
-  return {life,draw(g,{time,width,height,unit,turn,lights:{star}},age){
+  return {life,draw(g,{time,width,height,unit,turn,lights},age){
+    const {star}=lights;
     // The figure turns with the sky around the middle of the screen.
     const points=spots.map(p=>{
       const {x,y}=turned({x:p.x-width/2,y:p.y-height/2},turn-firstTurn);
       return {x:width/2+x,y:height/2+y};
     });
-    const fade=Math.min(1,(life-age)/3),u=Math.max(.8,unit),gap=10*u;
-    figure.lines.forEach(([from,to],n)=>{
-      const k=clamp((age-woken-n*TRAVEL)/TRAVEL);
-      if(!k)return;
-      const a=points[from]!,b=points[to]!,far=Math.hypot(b.x-a.x,b.y-a.y)||1,dx=(b.x-a.x)/far,dy=(b.y-a.y)/far,reach=Math.max(0,(far-gap*2)*k);
-      const x=a.x+dx*gap,y=a.y+dy*gap,endX=x+dx*reach,endY=y+dy*reach,thread=g.createLinearGradient(x,y,endX,endY);
-      thread.addColorStop(0,'rgba(200,215,255,0)');thread.addColorStop(.2,'rgba(200,215,255,.24)');
-      thread.addColorStop(.8,'rgba(200,215,255,.24)');thread.addColorStop(1,`rgba(220,230,255,${k<1?.5:0})`);
-      g.globalAlpha=fade;g.strokeStyle=thread;g.lineWidth=.8*u;g.lineCap='round';
-      g.beginPath();g.moveTo(x,y);g.lineTo(endX,endY);g.stroke();
-      if(k<1){g.globalAlpha=.9*fade;glow(g,star.white,endX,endY,6*u);}
-    });
+    const fade=Math.min(1,(life-age)/3),u=Math.max(.8,unit);
+    figure.lines.forEach(([from,to],n)=>thread(g,points[from]!,points[to]!,clamp((age-woken-n*TRAVEL)/TRAVEL),u,fade,.24,lights));
     points.forEach(({x,y},i)=>{
       const k=clamp((age-order.indexOf(i)*.32)/.9);
       if(!k)return;

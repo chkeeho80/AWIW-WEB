@@ -1,4 +1,5 @@
 import type {SkyEntry} from '../../data/home.ts';
+import {ROOM,STEP,drawFigure,figureAt,type DayFigure} from './day-figure.ts';
 import {SkyEvents} from './events.ts';
 import {bodyOf,loudnessOf,type Loudness} from './sounds.ts';
 import type {SoundBody} from './sound-body.ts';
@@ -7,8 +8,8 @@ import type {Memory} from './memory.ts';
 import {Origin} from './origin.ts';
 
 type Placed=SkyEntry&{day:string;place:number};
-/** A result and its place in the sky, counted from the newest. x and y are around the middle of the screen, z is how far away it is. */
-export type Item=Placed&{x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
+/** A result and its place in the sky, counted from the newest. `free` is where it floats, in heights of the screen, when it is in no figure. x and y are around the middle of the screen, z is how far away it is. */
+export type Item=Placed&{free:{x:number;y:number};x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
   element?:HTMLElement;seen:{x:number;y:number;radius:number;opacity:number;scale:number;unit:number};
   /** A sound: how loud it is, once read, and what it looks like while it is in sight. */
   loudness?:Loudness;reading?:boolean;body?:SoundBody;lit:number;hover:number};
@@ -81,6 +82,9 @@ export class Sky {
   private flown=0;
   private warp=0;
   private readonly origin=new Origin();
+  private figures:DayFigure[]=[];
+  /** The figure the eye is standing before. */
+  private facing?:DayFigure;
   private dim=1;
   private question=1;
   private quiet=0;
@@ -104,11 +108,27 @@ export class Sky {
   private get start(){return this.height*.56}
   private get deep(){return this.total>=DEEP}
   /** As far as the eye goes: just before the oldest result, which stands alone in the middle. */
-  private get end(){return Math.max(0,this.start+(this.total-1)*this.gap-this.height*(this.deep?.66:.18))}
+  private get end(){return Math.max(0,this.depth(this.total-1)-this.height*(this.deep?.66:.18))}
   /** Everything but the oldest result fades as the eye comes to the end. */
   private get others(){return this.deep?clamp((this.end-this.eye)/(this.height*.5)):1}
   private get atEnd(){return this.deep&&this.end-this.eye<this.height*.04}
-  private placeAt(eye:number){return clamp(Math.round((eye-this.start+this.height*.66)/this.gap),0,Math.max(0,this.total-1))}
+  /** How deep a place lies. A figure has free room in front of it. */
+  private depth(place:number){return this.start+place*this.gap+this.figures.filter(({from})=>from<=place).length*ROOM*this.height}
+  private placeAt(eye:number){
+    let ahead=eye-this.start+this.height*.66;
+    for(const {from} of this.figures){
+      if(ahead<=from*this.gap)break;
+      ahead=Math.max(from*this.gap,ahead-ROOM*this.height);
+    }
+    return clamp(Math.round(ahead/this.gap),0,Math.max(0,this.total-1));
+  }
+  /** The figure a result belongs to and which of its stars it is, the first made first. */
+  private starOf(place:number){
+    const figure=this.figures.find(({from,spots})=>place>=from&&place<from+spots.length);
+    return figure&&{figure,star:figure.from+figure.spots.length-1-place};
+  }
+  /** The days that stand as constellations. */
+  setFigures(figures:DayFigure[]){this.figures=figures.filter(({from,spots})=>from+spots.length<this.total);this.stand()}
 
   // The app zooms the page on large screens (html zoom 1.5 at 4K): a bounding box comes back multiplied by that zoom
   // while drawing and CSS positions use the page's own pixels, so the sky is sized from clientWidth.
@@ -118,8 +138,7 @@ export class Sky {
     this.sizeCanvas(this.g,Math.min(2,devicePixelRatio*zoom));
     this.hooks.resized(this.unit);
     this.eye*=this.height/before;this.eyeTo*=this.height/before;
-    this.items.forEach(item=>{item.z=this.start+item.place*this.gap});
-    this.keepInside();
+    this.stand();
   }
   private sizeCanvas(g:CanvasRenderingContext2D,density:number){
     g.canvas.width=this.width*density;g.canvas.height=this.height*density;
@@ -136,30 +155,38 @@ export class Sky {
     const {star,kind}=this.hooks.lights,here=new Set(this.items.map(item=>item.assetId));
     for(const entry of entries){
       if(here.has(entry.assetId))continue;
-      const i=entry.place,random=seeded(hash(entry.assetId)),angle=.6+i*2.39996+(random()-.5)*.5,away=this.height*(.28+random()*.34);
-      this.items.push({...entry,x:Math.cos(angle)*away*1.25,y:Math.sin(angle)*away*.8,z:this.start+i*this.gap,twinkle:random()*6,
+      const i=entry.place,random=seeded(hash(entry.assetId)),angle=.6+i*2.39996+(random()-.5)*.5,away=.28+random()*.34;
+      this.items.push({...entry,free:{x:Math.cos(angle)*away*1.25,y:Math.sin(angle)*away*.8},x:0,y:0,z:0,twinkle:random()*6,
         sprite:isSound(entry.kind)?kind[entry.kind].sprite:entry.fromHome?star.lime:random()<.5?star.blue:star.white,
         seen:{x:0,y:0,radius:0,opacity:0,scale:0,unit:this.unit},lit:0,hover:0});
     }
     this.items.sort((a,b)=>a.place-b.place);
-    this.keepInside();
+    this.stand();
   }
   /** Lets go of the results for which this is not true. */
   keep(wanted:(place:number)=>boolean){this.items=this.items.filter(item=>item===this.heard||wanted(item.place))}
   /** A finished result becomes the nearest star; the others make room behind it. */
   join(entry:SkyEntry&{day:string}){
-    for(const other of this.items){other.place++;other.z+=this.gap;}
+    for(const other of this.items)other.place++;
+    for(const figure of this.figures)figure.from++;
     this.total++;
     this.add([{...entry,place:0}]);
     this.shift=-this.gap;
-    const item=this.items.shift()!;
-    this.items.unshift({...item,x:-this.height*.48,y:-this.height*.16,z:this.start,twinkle:1,joined:true});
+    Object.assign(this.items[0]!,{free:{x:-.48,y:-.16},twinkle:1,joined:true});
+    this.stand();
   }
-  /** Every result stays inside the screen when it comes nearest. */
-  private keepInside(){
-    const near=this.start/(this.height*.667),x=this.width*.36*near,y=this.height*.34*near;
-    for(const item of this.items){item.x=clamp(item.x,-x,x);item.y=clamp(item.y,-y,y);}
-    for(const item of this.items)if(this.deep&&item.place===this.total-1)item.x=item.y=0;
+  /** Puts every result in its place: in its day's figure, alone at the far end, or floating free but inside the screen when it comes nearest. */
+  private stand(){
+    const {height}=this,near=this.start/(height*.667),wide=this.width*.36*near,high=height*.34*near;
+    for(const item of this.items){
+      const own=this.starOf(item.place);
+      item.z=this.depth(own?own.figure.from:item.place);
+      if(own){
+        const {x,y}=own.figure.spots[own.star]!,size=height*Math.min(1,this.width/height/1.35);
+        item.x=x*size;item.y=y*size;item.z+=own.star*STEP*height;
+      }else if(this.deep&&item.place===this.total-1)item.x=item.y=0;
+      else{item.x=clamp(item.free.x*height,-wide,wide);item.y=clamp(item.free.y*height,-high,high);}
+    }
   }
   travel(delta:number){
     if(!delta||this.origin.bursting)return;
@@ -226,9 +253,10 @@ export class Sky {
       g.globalAlpha=.35*this.warp;glow(g,this.hooks.lights.star.white,width/2,height/2,height*.16);
     }
     const born=origin.born(time),{others}=this;
+    this.drawFigures(born*(1-this.question)*(1-this.quiet)*this.dim);
     for(const item of this.items)this.drawItem(item,time,step,item.place===this.total-1?born:born*others);
     origin.draw(g,time,width,height,this.hooks.lights);
-    this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!this.busy&&!this.covered&&calm&&this.still>20,
+    this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!this.busy&&!this.covered&&!this.facing&&calm&&this.still>20,
       taken:(x,y)=>this.items.some(({seen})=>seen.opacity>.15&&Math.hypot(x-seen.x,y-seen.y)<seen.radius+height*.04)});
     if(this.memory&&!this.memory.draw(g,time,unit,this.dim,this.hooks.lights)){this.memory=undefined;this.hooks.forgotten();}
     g.globalAlpha=1;g.globalCompositeOperation='source-over';
@@ -262,23 +290,38 @@ export class Sky {
       g.globalAlpha=.9*swell;glow(g,lights.white,x,y,(3+6*swell)*size*u);
     }
   }
+  private drawFigures(light:number){
+    this.facing=undefined;
+    for(const figure of this.figures){
+      const far=(this.depth(figure.from)-this.eye)/this.height,n=figure.spots.length;
+      if(far<1.1||far>4.4)continue;
+      if(far<3.6&&this.eye>this.height*.3)this.facing=figure;
+      const works=this.items.filter(({place})=>place>=figure.from&&place<figure.from+n).reverse();
+      if(works.length===n)drawFigure(this.g,figure,works.map(({x,y,z})=>this.project(x,y,z+this.shift)!),works[0]!.day,far,light,this.height,this.hooks.lights);
+    }
+  }
   private drawItem(item:Item,time:number,step:number,born:number){
     const {g,width,height,unit}=this,{element,seen}=item,at=this.project(item.x,item.y,item.z+this.shift),passed=height*.11;
     if(!element)return;
     if(!at||at.far<passed){seen.opacity=0;element.style.opacity='0';element.style.pointerEvents='none';return;}
     const {x,y,k,far}=at,near=clamp((height*1.75-far)/(height*.55)),leaving=clamp((far-passed)/(height*.62-passed));
-    const light=(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6)*(1-this.quiet)*born;
+    // Before a whole figure its stars can be touched to see the work, and the ones behind it step back.
+    const {facing}=this,mine=!!facing&&item.place>=facing.from&&item.place<facing.from+facing.spots.length;
+    const whole=facing?figureAt((this.depth(facing.from)-this.eye)/height).whole*(1-this.question):0,glance=mine&&whole>.5;
+    if(!isSound(item.kind))item.hover+=(Number(glance&&element.matches(':hover'))-item.hover)*.14*step;
+    const light=(mine?1:1-.93*whole)*(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6)*(1-this.quiet)*born;
     if(light>.02){
-      const radius=Math.max(6,67.2*k)*(.75+.25*Math.sin(time*1.7+item.twinkle));
+      const radius=Math.max(6,67.2*k)*(mine?1+.9*whole:1)*(.75+.25*Math.sin(time*1.7+item.twinkle));
       g.globalAlpha=light;glow(g,item.sprite,x,y,radius);
       g.globalAlpha=light*.9;glow(g,this.hooks.lights.star.core,x,y,radius*.35);
     }
     // Results step aside for the question in the middle.
     const aside=clamp((Math.hypot((x-width/2)/(width*.25),(y-height/2)/(height*.36))-.8)/.3);
-    const opacity=near*leaving*(1-this.question*(1-aside))*this.dim*(1-this.quiet)*born;
+    const shown=Math.max(near*leaving,isSound(item.kind)?0:item.hover),opacity=shown*(1-this.question*(1-aside))*this.dim*(1-this.quiet)*born;
+    const scale=k*1.05+item.hover*Math.max(0,.8-k*1.05)*(isSound(item.kind)?0:1);
     Object.assign(seen,{x,y,radius:height*.168*k,opacity,scale:k*1.05*unit,unit});
-    Object.assign(element.style,{opacity:opacity.toFixed(3),pointerEvents:opacity>.4?'auto':'none',zIndex:String(Math.round(10000-far)),
-      transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${(k*1.05).toFixed(4)})`});
+    Object.assign(element.style,{opacity:opacity.toFixed(3),pointerEvents:opacity>.4||glance?'auto':'none',zIndex:String(Math.round(10000-far*(1-item.hover))),
+      transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${scale.toFixed(4)})`});
     element.style.setProperty('--caption',clamp((height*1.2-far)/(height*.37)).toFixed(3));
     if(isSound(item.kind)&&item!==this.heard)this.drawSound(item,time,step);
   }
@@ -308,6 +351,8 @@ export class Sky {
     this.days.forEach((item,i)=>{
       const mark=this.parts.marks.children[i] as HTMLElement|undefined,at=this.project(0,-height*.055,item.z+this.shift-this.gap*.5);
       if(!mark)return;
+      // A figure carries its own date.
+      if(this.starOf(item.place)){mark.style.opacity='0';return;}
       const opacity=at?clamp((height*2.4-at.far)/(height*.83))*clamp((at.far-height*.13)/(height*.33))*this.moving*this.others*(1-clamp(this.warp*8)):0;
       mark.style.opacity=opacity.toFixed(3);
       if(at)mark.style.transform=`translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px) translate(-50%,-50%) scale(${(at.k*1.1).toFixed(4)})`;
@@ -318,7 +363,7 @@ export class Sky {
   }
   /** The question flies past when leaving now, and rises again once travel stops. */
   private placeQuestion(step:number,born:number){
-    const {front}=this.parts,{eye,height}=this,to=this.busy||this.still>40&&!this.atEnd?born:born*clamp(1-eye/(height*.3));
+    const {front}=this.parts,{eye,height}=this,to=this.busy||this.still>40&&!this.atEnd&&!this.facing?born:born*clamp(1-eye/(height*.3));
     this.question+=(to-this.question)*(to>this.question?.045:.12)*step;
     const passing=eye<height*.3&&this.still<=40;
     front.style.setProperty('--touch',this.question*(1-this.quiet)>.6?'auto':'none');

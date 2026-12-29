@@ -3065,11 +3065,15 @@
     },
     {
       "path": "ui/screens/home/constellation.ts",
-      "sha256": "a357b3d1b3e98bbc142a228035ea17af22aede64eaa4cdfd4ec1b69ae61d31f5"
+      "sha256": "d91f7b719a7eeb24b2dda129b1ab5078ee3bbf6f5ee9830815f3265cc41a6201"
     },
     {
       "path": "ui/screens/home/constellations.ts",
       "sha256": "ae85cb69ccf3e856edbe9da9c47429b257242a6cc48a5df47f11a24a6035f8c0"
+    },
+    {
+      "path": "ui/screens/home/day-figure.ts",
+      "sha256": "055e4cd6340a467468ed048e6af5f1690a3181d468cede6505ac7fb883004fcd"
     },
     {
       "path": "ui/screens/home/events.ts",
@@ -3145,7 +3149,7 @@
     },
     {
       "path": "ui/screens/home/sky-screen.ts",
-      "sha256": "d5b909c0ed5eea8a24d60a6bc3a3d658a2d9666484f6088c42a31ac4ff2d61c9"
+      "sha256": "c981c71d23489fc1d9a4c668c09d63a9fd5c9a6db311725e2de55de908293c51"
     },
     {
       "path": "ui/screens/home/sky-style.ts",
@@ -3153,7 +3157,7 @@
     },
     {
       "path": "ui/screens/home/sky.ts",
-      "sha256": "42bb9fba19e0bd4ad75fbe9d3100104df89c77d0b5000f2e7d41c0b584210d4c"
+      "sha256": "8c1b0f1282daa5112ffaf9e2cd0dfa145b01fd721db5474e6b611a3309c0b6f4"
     },
     {
       "path": "ui/screens/home/song-galaxy.ts",
@@ -3596,7 +3600,7 @@
     {
       "path": "public/app/app.js",
       "size": 235434,
-      "sha256": "f45968eb2a903d4933dc99e7aab16b6d621c9029c7b56c40ade2cd18fb45de90"
+      "sha256": "eb58eeb5b39eb6afe0d2f710216ef51cdff531e48fc08cc036de2bf296d4d058"
     },
     {
       "path": "public/app/chunks/asset-picker-AABR44IU.js",
@@ -4294,9 +4298,9 @@
       "sha256": "ec0b6eff6d580d72d5a8da741ebb54e0282f10095009e4337b0a4616d0761a4b"
     },
     {
-      "path": "public/app/chunks/home-WIX3F4GD.js",
-      "size": 220211,
-      "sha256": "799d1b536de6c11e85dab65b153fc932cf356bf8583faf7795d225fc3be2d235"
+      "path": "public/app/chunks/home-E74KQRP4.js",
+      "size": 223226,
+      "sha256": "8d156647cca0497829b5bee28be8ecc54da9565fffa4b1f801cb796a6c9bdf09"
     },
     {
       "path": "public/app/chunks/library-characters-E75XWFYO.js",
@@ -4483,7 +4487,7 @@
     "/ui/screens/director/index.ts": "/public/app/chunks/director-UHFGBHFZ.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-TIMEWF25.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-QMZV6UR5.js",
-    "/ui/screens/home/index.ts": "/public/app/chunks/home-WIX3F4GD.js",
+    "/ui/screens/home/index.ts": "/public/app/chunks/home-E74KQRP4.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-E75XWFYO.js",
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-7HJLLECL.js",
     "/ui/screens/library-images/index.ts": "/public/app/chunks/library-images-56K6BENN.js",
