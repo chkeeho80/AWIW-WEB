@@ -20,7 +20,7 @@ export type Settings = {
   /** What is sung: its language. What is said: who speaks and how, the voice model with a LoRA of its own, and a kept voice to speak with. */
   language?: string; direction?: string; modelId?: string; lora?: string; voiceId?: string;
   /** A joined film's: how loud its videos (`own`) and each sound are, where its lines are written, and whether it opens on the song's title. */
-  levels?: Record<string, number>; captions?: string; titled?: boolean; fade?: boolean;
+  levels?: Record<string, number>; captions?: string; captionLook?: string; titled?: boolean; fade?: boolean;
   generation?: { seed?: number; steps?: number; cfg?: number; sampler?: string; scheduler?: string }; loras?: { name: string; strengthModel: number; strengthClip: number }[];
 };
 /** The stretch of a video or a sound that is used, in frames: from this one, up to that one. */

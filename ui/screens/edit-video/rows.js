@@ -2,7 +2,7 @@ import {html,nothing} from 'lit';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {RATIOS,RATIO_NAMES,ratioOf,COLORS,changeVideoEditCaption,videoEditCaptionCues,videoEditCutSize,videoEditWindow,
  videoEditFingerprint as fingerprint} from '../../../shared/edit-video-state.js';
-import {CAPTION_LOOKS,captionLook,captionLookOwn,withCaptionLook} from '../../../shared/caption-looks.js';
+import {CAPTION_LOOK_NAMES,CAPTION_LOOKS,captionLook,captionLookOwn,withCaptionLook} from '../../../shared/caption-looks.js';
 import {readVideoCaptions,VIDEO_EDIT_LIMITS} from '../../../shared/edit-video-captions.js';
 import {videoEditUpscaleWithDefaults as upscale,videoEditUpscaleStatus} from '../../../shared/edit-video-upscale.js';
 import {signaturePlacement,signatureDefaults} from '../../../shared/signature-shape.js';
@@ -94,7 +94,7 @@ export const writeCue=(w,index,patch)=>w.run(()=>{
   setSrt(w,result,videoEditCaptionCues(result).findIndex(c=>Math.abs(c.start-next.start)<.00051&&c.text===next.text.trim()),'cue-'+Object.keys(patch).join()+'-'+index);
 });
 export const removeCue=(w,index)=>w.run(()=>{const result=changeVideoEditCaption(w.draft.subtitles.srt,index,null);if(result!==null)setSrt(w,result,-1,'cue-remove')});
-const lookNames=()=>({plain:tr('기본','Plain'),film:tr('필름','Film'),hand:tr('손글씨','Handwriting'),light:tr('불빛','Lamplight')});
+const lookNames=()=>Object.fromEntries(Object.entries(CAPTION_LOOK_NAMES).map(([look,[ko,en]])=>[look,tr(ko,en)]));
 /** The looks, each name in its own letters: the hand on one writes the caption in the picture that way, a press keeps it. */
 function looks({stage},w){
   const names=lookNames(),now=captionLook(w.draft.subtitles);

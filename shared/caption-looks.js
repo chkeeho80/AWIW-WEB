@@ -8,6 +8,8 @@ export const CAPTION_LOOKS=Object.freeze({
   hand:{font:'kimjungchul',color:'#F3F8FF',size:.076,high:.032,narrow:.78},
   light:{font:'maruburi',color:'#FFE0A8',size:.059},
 });
+/** What the looks are called: [Korean, English]. */
+export const CAPTION_LOOK_NAMES=Object.freeze({plain:['기본','Plain'],film:['필름','Film'],hand:['손글씨','Handwriting'],light:['불빛','Lamplight']});
 /** How long a word (film, light) or a letter (hand) takes to come in, in seconds. */
 export const CAPTION_RISE={film:.65,hand:.22,light:.45};
 /** Colours that belong to a look and not to the person's own colour. */

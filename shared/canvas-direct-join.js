@@ -20,5 +20,13 @@ export function soundSpan({ wire, seconds = 10 }, cuts) {
   const all = lengthOf(cuts), loop = wire.role === 'bed', { put } = wire, cut = put && cuts.find(row => row.wire.from === put.id), at = put ? Math.min(Math.max(0, (cut?.at || 0) + put.off), Math.max(0, all - .5)) : 0;
   return { at, seconds: Math.max(0, Math.min(put ? put.len : loop ? all : seconds, all - at)), from: put?.from || 0, loop, whole: seconds };
 }
-/** Seconds of a sound that are used: the stretch chosen on its card, or all of it. */
+/** The stretch of a sound that is used, in frames: the wire's own, else the one chosen on its card. */
+export const heardUse = (wire, use) => wire?.use || use;
+/** The lines of a laid song on the clock of the film: those of which more than half is heard there. `use` is the stretch of the song. */
+export function sungLines(lines, span, use, fps = 24) {
+  const shift = span.at - span.from - (use ? use[0] / fps : 0), end = span.at + span.seconds;
+  return (lines || []).map(({ from, to, text }) => ({ from: from + shift, to: to + shift, text })).map(row => ({ ...row, whole: row.to - row.from, from: Math.max(span.at, row.from), to: Math.min(end, row.to) }))
+    .filter(row => row.to - row.from > row.whole / 2).map(({ from, to, text }) => ({ from, to, text }));
+}
+/** Seconds of a sound that are used: the stretch chosen of it, or all of it. */
 export const heardSeconds = ({ use, seconds, fps = 24 }) => use ? (use[1] - use[0]) / fps : seconds;

@@ -222,6 +222,8 @@ export function createDirectMaking(on) {
       return { kind: 'audio', ...made, sent: plan.words, ...(plan.did ? { did: plan.did, of: plan.of } : {}) };
     },
     async join(board, plan, job) {
+      // (The words of a song laid under the film are written where they are sung: it is measured for that, once.)
+      const { captions } = plan.settings, song = captions && captions !== 'none' && plan.sounds.find(row => row.role === 'song'); if (song && on.songTimes) song.sung = (await on.songTimes(board.id, song.from, job.controller.signal))?.lines;
       const { fileId, size, seconds } = await on.film(board, job, tools => makeJoin(plan, tools)), fps = plan.cuts[0].fps;
       return { kind: 'video', fileId, size, seconds, fps, frames: Math.round(seconds * fps), wires: board.wires.filter(wire => wire.to === job.nodeId).map(({ id: _id, to: _to, ...wire }) => wire) };
     },

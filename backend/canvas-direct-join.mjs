@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { fail } from './app-error.mjs';
 import { blendedStart, clipLevel, closeToLine, cutCaptions, cutTones, joinClips, levelGains, probeClip, runFfmpeg } from './director-canvas-join.mjs';
 import { layOver } from './director-canvas-titles.mjs';
-import { cutsOf, decibels, FADE, heardSeconds, levelOf, soundSpan } from '../shared/canvas-direct-join.js';
+import { burnCaptions } from './caption-burn.mjs';
+import { cutsOf, decibels, FADE, heardSeconds, heardUse, levelOf, soundSpan, sungLines } from '../shared/canvas-direct-join.js';
 
 /** What the card joins: `clips` are those that have a video in them, in the order of their wires. */
 export function planJoin(card, inputs) {
-  const clips = inputs.filter(row => row.role === 'clip'), sounds = inputs.filter(row => row.role !== 'clip').map(row => ({ ...row, seconds: heardSeconds(row) })); if (clips.length < 2) throw fail(409, 'Wire at least two videos to join.', 'canvas_few_clips');
+  const clips = inputs.filter(row => row.role === 'clip'), sounds = inputs.filter(row => row.role !== 'clip').map(row => { const use = heardUse(row.wire, row.use); return { ...row, use, seconds: heardSeconds({ ...row, use }) }; }); if (clips.length < 2) throw fail(409, 'Wire at least two videos to join.', 'canvas_few_clips');
   const settings = card.settings || {}, song = sounds.find(row => row.role === 'song');
   return { way: 'join', settings, words: '', cuts: cutsOf(clips), sounds, care: card.care || [], title: settings.titled && song ? song.name : '' };
 }
@@ -26,11 +27,14 @@ export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal })
   // (Only the stretch of a sound its card says is used.)
   const stretch = async ({ item, use, fps = 24 }, index) => { const path = await write(item, `sound${index}`); if (!use) return path; const cut = join(work, `heard${index}.wav`); await runFfmpeg(ffmpegPath, ['-ss', String(use[0] / fps), '-t', String((use[1] - use[0]) / fps), '-i', path, '-vn', cut], { signal }); return cut; };
   // (Seconds are counted anew where a cut was cut closer, so a sound stays with the cut it begins in.)
-  const clock = cutsOf(plan.cuts.map((cut, at) => ({ ...cut, wire: { ...cut.wire, use: [cuts[at].skip, cuts[at].skip + Math.round(cuts[at].keep * cut.fps)] } }))), laid = [];
-  for (const [index, sound] of plan.sounds.entries()) { const span = soundSpan(sound, clock), level = decibels(levelOf(settings, sound.wire), sound.loud); if (span.seconds > .3) laid.push({ ...span, level, fadeIn: FADE.in, fadeOut: FADE.out, path: await stretch(sound, index) }); }
+  let sung = []; const clock = cutsOf(plan.cuts.map((cut, at) => ({ ...cut, wire: { ...cut.wire, use: [cuts[at].skip, cuts[at].skip + Math.round(cuts[at].keep * cut.fps)] } }))), laid = [];
+  for (const [index, sound] of plan.sounds.entries()) { const span = soundSpan(sound, clock), level = decibels(levelOf(settings, sound.wire), sound.loud); if (span.seconds > .3 && sound.sung && settings.captions && settings.captions !== 'none') sung = sungLines(sound.sung, span, sound.use, sound.fps); if (span.seconds > .3) laid.push({ ...span, level, fadeIn: FADE.in, fadeOut: FADE.out, path: await stretch(sound, index) }); }
   const mix = { talk: decibels(settings.levels?.own ?? 100), duck: ticked('duck') ? 8 : 0, seams: plan.cuts.map(cut => cut.wire.seam), laid, ...(settings.fade ? { fade: FADE } : {}) };
   const output = join(work, 'joined.mp4'), { width, height, seconds } = await joinClips({ ffmpegPath, cuts, mix, output, signal });
-  const captions = settings.captions && settings.captions !== 'none' ? await cutCaptions(ffmpegPath, cuts, { width, height, seconds, signal }) : [];
-  const over = (captions.length || plan.title) && await layOver({ ffmpegPath, work, input: 'joined.mp4', output: 'laid.mp4', font: fonts.title, captionFont: fonts.caption, signal, width, height, fps: 24, seconds, title: plan.title, captions, captionAt: settings.captions });
-  return { path: over ? join(work, 'laid.mp4') : output, size: [width, height], seconds };
+  // (Under a song laid beneath the film its words are those of the song, when they are sung in it; the cuts' own lines stand where it has none.)
+  const told = settings.captions && settings.captions !== 'none' ? await cutCaptions(ffmpegPath, cuts, { width, height, seconds, signal }) : [], captions = [...told.filter(line => !sung.some(row => row.from < line.to && row.to > line.from)), ...sung].sort((a, b) => a.from - b.from);
+  const look = captions.length && settings.captionLook && settings.captionLook !== 'plain' ? settings.captionLook : '';
+  const over = (captions.length && !look || plan.title) && await layOver({ ffmpegPath, work, input: 'joined.mp4', output: 'laid.mp4', font: fonts.title, captionFont: fonts.caption, signal, width, height, fps: 24, seconds, title: plan.title, captions: look ? [] : captions, captionAt: settings.captions });
+  const film = over ? join(work, 'laid.mp4') : output, written = look && await burnCaptions({ ffmpegPath, work, input: film, output: join(work, 'written.mp4'), captions, look, at: settings.captions, width, height, seconds, signal });
+  return { path: written ? join(work, 'written.mp4') : film, size: [width, height], seconds };
 }

@@ -50,6 +50,9 @@ export function captionDocument(cues, subs, face, size, start, duration) {
   return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${size.width}\nPlayResY: ${size.height}\nScaledBorderAndShadow: yes\nYCbCr Matrix: None\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,${family},${subs.fontSize * (face.assScale || 1)},${colour},${colour},&H00000000,&H00000000,0,${look === 'film' ? -1 : 0},0,0,100,100,0,0,1,${plain ? subs.outline : 0},0,2,10,10,${Math.round(subs.margin * size.height)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${events.join('\n')}\n`;
 }
 
+/** The files of the letters of the looks, in resources/fonts/mv-subtitles/faces. */
+export const LOOK_FONT_FILES = Object.freeze({ maruburi: 'MaruBuri-SemiBold.otf', kimjungchul: 'KimjungchulScript-Regular.ttf' });
+
 /** Captions for a song: each line of `sung` is found where it is sung in the file and says `shown` (its own words when that is empty). */
 export async function songCaptions({ ffmpegPath, input, folder, sung, shown, align, hearAll, signal }) {
   const rows = lyricRows(sung), said = lyricRows(shown);

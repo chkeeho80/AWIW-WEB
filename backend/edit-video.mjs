@@ -10,7 +10,7 @@ import { createWorksStore } from './works-store.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.mjs';
 import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
-import { songCaptions } from './edit-video-captions.mjs';
+import { LOOK_FONT_FILES, songCaptions } from './edit-video-captions.mjs';
 import { CAPTION_LOOKS } from '../shared/caption-looks.js';
 import { mediaToolPath } from './media-tools.mjs';
 import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit-video-upscale.mjs';
@@ -147,8 +147,8 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       ...(process.platform === 'win32' ? [{ id: 'malgun', name: 'Malgun Gothic', family: 'Malgun Gothic', path: path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'malgun.ttf') }] : []),
       { id: 'sans', name: 'DejaVu Sans', family: 'DejaVu Sans', path: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf' }, { id: 'system', name: 'Arial', family: 'Arial', path: '/System/Library/Fonts/Supplemental/Arial.ttf' },
       // The letters of the caption looks (shared/caption-looks.js).
-      { id: 'maruburi', name: 'MaruBuri', family: 'MaruBuriOTF SemiBold', path: path.join(folder, 'mv-subtitles', 'faces', 'MaruBuri-SemiBold.otf') },
-      { id: 'kimjungchul', name: 'Kimjungchul Script', family: 'Kim jung chul Script Regular', path: path.join(folder, 'mv-subtitles', 'faces', 'KimjungchulScript-Regular.ttf') }];
+      { id: 'maruburi', name: 'MaruBuri', family: 'MaruBuriOTF SemiBold', path: path.join(folder, 'mv-subtitles', 'faces', LOOK_FONT_FILES.maruburi) },
+      { id: 'kimjungchul', name: 'Kimjungchul Script', family: 'Kim jung chul Script Regular', path: path.join(folder, 'mv-subtitles', 'faces', LOOK_FONT_FILES.kimjungchul) }];
     const found = [];
     for (const item of candidates) try {
       const info = await fs.lstat(item.path);

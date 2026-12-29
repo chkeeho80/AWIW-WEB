@@ -2,7 +2,7 @@
 // place and its loudness. The film made on the server follows the same rules (shared/canvas-direct-join.js).
 import type { Board, Card, Facts, Shown, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
-import { CAPTIONS, cutsOf, darkAt, decibels, FADE, heardSeconds, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
+import { CAPTIONS, cutsOf, darkAt, decibels, FADE, heardSeconds, heardUse, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import type { Desk } from './desk.ts';
 import { materials, useOf } from './direct.ts';
@@ -23,7 +23,7 @@ function showPart(video: HTMLVideoElement, box?: [number, number, number, number
   style.clipPath = `inset(${per(y + h * top)} ${per(1 - x - w * (left + wide))} ${per(1 - y - h * (top + high))} ${per(x + w * left)})`;
 }
 /** Everything a film is made of, as one line of text: the same line is the same film. */
-const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = []) => JSON.stringify([wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], Boolean(settings.titled), Boolean(settings.fade), [...care].sort()]);
+const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = []) => JSON.stringify([wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], settings.captionLook || 'plain', Boolean(settings.titled), Boolean(settings.fade), [...care].sort()]);
 export const joinLook = (board: Board, card: Card) => lookOf(board.wires.filter(wire => wire.to === card.id), card.settings, card.care);
 export const takeLook = (take: Take) => lookOf(take.wires || [], take.settings, take.care);
 
@@ -59,7 +59,7 @@ export class JoinClock {
   }
   get sounds(): Laid[] {
     const { desk } = this, board = desk.board!, card = this.#card(); if (!card) return [];
-    return materials(board, card).filter(row => row.role !== 'clip').map(({ wire, card: from }) => { const shown = desk.media(from), { fps = 24, seconds = 0, loud } = shown ? this.#facts[from.id] || {} : {}, use = useOf(board, from); return { wire, card: from, shown, seconds: heardSeconds({ use, seconds, fps }) as number, loud, skip: use ? use[0] / fps : 0 }; });
+    return materials(board, card).filter(row => row.role !== 'clip').map(({ wire, card: from }) => { const shown = desk.media(from), { fps = 24, seconds = 0, loud } = shown ? this.#facts[from.id] || {} : {}, use = heardUse(wire, useOf(board, from)); return { wire, card: from, shown, seconds: heardSeconds({ use, seconds, fps }) as number, loud, skip: use ? use[0] / fps : 0 }; });
   }
   span(sound: Laid, cuts = this.cuts): Span { return soundSpan(sound, cuts) as Span; }
   get seconds() { return lengthOf(this.cuts) as number; }

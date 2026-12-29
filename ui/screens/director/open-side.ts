@@ -7,6 +7,7 @@ import { shownTake } from '../../data/director-board.ts';
 import { kindOf, VIDEO_MAKERS } from '../../../shared/canvas-direct.js';
 import { goesInEnglish } from '../../../shared/spoken-lines.js';
 import { CAPTIONS, LEVELS } from '../../../shared/canvas-direct-join.js';
+import { CAPTION_LOOKS } from '../../../shared/caption-looks.js';
 import { KEYS, METERS, SONG_MODELS, SOUND_MODEL, SPEECH, SUNG } from '../../../shared/canvas-direct-sound.js';
 import { base, emit } from '../../parts/base.ts';
 import { openLoraDial } from '../../parts/lora-dial/dial.ts';
@@ -131,7 +132,7 @@ export class OpenSide extends DeskPart {
       return { main: html`${wired ? '' : pick(say('voice'), 'voiceId', here(speech.kept, kept), say('voiceNew'))}${pick(say('model'), 'modelId', speech.models)}${pick(say('lora'), 'lora', speech.loras, say('caption.none'))}${seed}` };
     }
     const sounds = materials(board, card).filter(row => row.role !== 'clip'), levels = seen.levels || {}, percent = { min: 0, max: 100, by: 5 }, loud = (id: string, name: string, usual: number) => this.#value(name, 'levels', levels[id] ?? usual, { range: percent, shown: `${levels[id] ?? usual}%`, keep: value => ({ levels: { ...card.settings?.levels, [id]: Number(value) } }) });
-    return { main: html`${loud('own', say('loudOwn'), LEVELS.own)}${sounds.map(row => loud(row.card.id, nameOf(desk, row.card), LEVELS[row.role as 'song' | 'bed']))}${this.#value(say('captions'), 'captions', seen.captions || 'none', { choices: list(CAPTIONS, at => say('caption.' + at)) })}
+    return { main: html`${loud('own', say('loudOwn'), LEVELS.own)}${sounds.map(row => loud(row.card.id, nameOf(desk, row.card), LEVELS[row.role as 'song' | 'bed']))}${this.#value(say('captions'), 'captions', seen.captions || 'none', { choices: list(CAPTIONS, at => say('caption.' + at)) })}${(seen.captions || 'none') === 'none' ? '' : this.#value(say('captionLook'), 'captionLook', seen.captionLook || 'plain', { choices: list(Object.keys(CAPTION_LOOKS), look => say('look.' + look)) })}
       ${sounds.some(row => row.role === 'song') ? this.#value(say('titled'), 'titled', seen.titled ? 'yes' : 'no', { choices: [{ value: 'no', label: say('caption.none') }, { value: 'yes', label: say('titledYes') }], keep: value => ({ titled: value === 'yes' || undefined }) }) : ''}${this.#value(say('fade'), 'fade', seen.fade ? 'yes' : 'no', { choices: [{ value: 'no', label: say('fadeNo') }, { value: 'yes', label: say('fadeYes') }], keep: value => ({ fade: value === 'yes' || undefined }) })}` };
   }
 
