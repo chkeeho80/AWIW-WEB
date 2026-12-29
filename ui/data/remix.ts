@@ -38,6 +38,10 @@ export function watchRemix(watch: (job: RemixJob | null | undefined) => void) {
 const answered = ({ job }: { job: RemixJob | null }) => { remix.set({ data: job, error: null }); return job; };
 export const startRemix = async (language: string) => answered(await appRequest('/api/remix/start', { body: { language } }));
 export const stopRemix = async () => answered(await appRequest('/api/remix/stop', { body: {} }));
+const SEEN = 'awiw.remix.seen';
+/** The last remix whose picture was seen on this page: opening the page again begins afresh. */
+export const seenRemix = () => { try { return localStorage.getItem(SEEN) ?? ''; } catch { return ''; } };
+export const sawRemix = (id: string) => { try { localStorage.setItem(SEEN, id); } catch { /* It is shown once more. */ } };
 /** Some of the pictures a remix can be made from; none when Civitai cannot be reached yet. */
 export const remixWall = async (signal: AbortSignal): Promise<Material[]> => (await appRequest('/api/remix/wall', { signal })).items;
 

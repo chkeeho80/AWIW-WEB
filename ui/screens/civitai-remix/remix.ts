@@ -3,7 +3,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { base } from '../../parts/base.ts';
 import { getLocale } from '../../../shared/i18n.js';
-import { isRunning, keptPicture, remixWall, startRemix, stopRemix, watchRemix, type RemixJob } from '../../data/remix.ts';
+import { isRunning, keptPicture, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type RemixJob } from '../../data/remix.ts';
 import { RemixStage, type Moment, type StagePhase } from './stage.ts';
 import { say } from './text.ts';
 import { styles } from './styles.ts';
@@ -32,14 +32,14 @@ export class CivitaiRemix extends LitElement {
   /** Pressed, and the server has not answered yet: what it says of an earlier remix is not this one. */
   private starting = false;
   /** A remix whose end has been told: it is not shown again by itself. */
-  private over = '';
+  private over = seenRemix();
   private sayTimer = 0;
 
   constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; this.known = false; }
 
   override firstUpdated() {
     const { signal } = this.leaving, stage = this.stage = new RemixStage(this.renderRoot.querySelector('canvas')!, {
-      phase: phase => { this.phase = phase; this.write('', '', null); },
+      phase: phase => { this.phase = phase; if (phase === 'done' && this.job) sawRemix(this.job.id); this.write('', '', null); },
       moment: (moment, beside) => this.tell(moment, beside),
       settled: (...spot) => { this.spot = spot; },
     });
@@ -70,9 +70,10 @@ export class CivitaiRemix extends LitElement {
       this.trouble = { code: code || '', message }; this.stage!.rest();
     } finally { this.starting = false; }
   }
+  /** Back to the first page; the picture stays among the assets. */
+  private leave() { this.over = this.job?.id || ''; this.stage!.rest(); }
   private async stop() {
-    this.over = this.job?.id || '';
-    this.stage!.rest();
+    this.leave();
     await stopRemix().catch(() => { /* It ends by itself. */ });
   }
 
@@ -109,7 +110,8 @@ export class CivitaiRemix extends LitElement {
       <div class="end ${end ? 'tall' : 'wide'}" style=${end ? `left:${end.left}px;top:${end.top}px` : ''}>
         <p class="idea">${job.idea}</p>
         <div class="acts"><button class="pill main" @click=${this.start}>${say('again')}</button>
-          <button class="pill" @click=${() => this.context.openPrompt({ positive: job.prompt || '' })}>${say('take')}</button></div>
+          <button class="pill" @click=${() => this.context.openPrompt({ positive: job.prompt || '' })}>${say('take')}</button>
+          <button class="pill" @click=${this.leave}>${say('first')}</button></div>
       </div>`;
   }
   override render() {

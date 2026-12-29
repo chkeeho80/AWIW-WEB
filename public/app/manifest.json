@@ -1669,7 +1669,7 @@
     },
     {
       "path": "ui/data/remix.ts",
-      "sha256": "e315b9d7a78ab6f3f89e258eec312557109ee8381aa4989204056bc0ed64cca5"
+      "sha256": "dfd33d03e5366b5012fe22e9ef9bbdf55ff16e10a4dd21d97e66b9d1bf5a71df"
     },
     {
       "path": "ui/data/star-voice.ts",
@@ -2201,7 +2201,7 @@
     },
     {
       "path": "ui/screens/civitai-remix/remix.ts",
-      "sha256": "b2965468c3020c56c12eaff8d00bd0c22474754820a87af8e632100c93ac10aa"
+      "sha256": "57e70061403eaf1f91689de7ad20b18961a57a82e5cb0305039fe098af88b7bc"
     },
     {
       "path": "ui/screens/civitai-remix/stage.ts",
@@ -2209,11 +2209,11 @@
     },
     {
       "path": "ui/screens/civitai-remix/styles.ts",
-      "sha256": "235d79a0fdbc349e5b3121959b1eac78dcba1d9b4b207d6846579d0fd6250939"
+      "sha256": "919d360aa8f7141f422de3f1dad91bf27600f46d3be6106e0633693b7b49126e"
     },
     {
       "path": "ui/screens/civitai-remix/text.ts",
-      "sha256": "59aa367e27d06685575e9317948284e7c3662d2a082348123caedf63cf911a8c"
+      "sha256": "e30d8f8a54f41fe272f8c8ad1ca61f3265fa9960c5e5ab8353c72864832a4283"
     },
     {
       "path": "ui/screens/civitai-search/index.ts",
@@ -3636,7 +3636,7 @@
     {
       "path": "public/app/app.js",
       "size": 235599,
-      "sha256": "b7b39648ceb27f8054b1d9c69c5ff534ce2e5344798bda74bb244f309e1ebe1f"
+      "sha256": "8cff28b7c5d0828d4ae9bf28280127e93e39d3f438829b4889ca03f288ad312c"
     },
     {
       "path": "public/app/chunks/asset-picker-AABR44IU.js",
@@ -4234,9 +4234,9 @@
       "sha256": "005a543e447c60699fc7dc5df714a60a419740d96d38403fa922395c6194c908"
     },
     {
-      "path": "public/app/chunks/civitai-remix-A3YSBD6S.js",
-      "size": 27029,
-      "sha256": "8bf0c93b570ed06604ec5e827f3c622221ed04a9385f59da8b2d8ec3479b0ba2"
+      "path": "public/app/chunks/civitai-remix-C5HDLK7S.js",
+      "size": 27297,
+      "sha256": "e2a9a8a73d30f1662f478c0ce8245301f8e41ba9f84ec27ad0732c289551bb6e"
     },
     {
       "path": "public/app/chunks/civitai-search-4CTO5KTA.js",
@@ -4509,7 +4509,7 @@
     "/ui/parts/create/stage.ts": "/public/app/chunks/stage-U62GMLF3.js",
     "/ui/parts/folder-window/folder-window.ts": "/public/app/chunks/folder-window-5TFU7UJA.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-J5WFRLVX.js",
-    "/ui/screens/civitai-remix/index.ts": "/public/app/chunks/civitai-remix-A3YSBD6S.js",
+    "/ui/screens/civitai-remix/index.ts": "/public/app/chunks/civitai-remix-C5HDLK7S.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-4CTO5KTA.js",
     "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-7HCEECVJ.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-42BD676R.js",
