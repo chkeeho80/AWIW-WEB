@@ -10,14 +10,14 @@ export type RemixKind = 'subject' | 'composition' | 'light' | 'colour' | 'mood' 
 type RemixPick = { n: number; id: number; kind: RemixKind; taken: string; why: string };
 export type RemixJob = {
   id: string; status: 'gathering' | 'choosing' | 'drawing' | 'checking' | 'redrawing' | 'saving' | 'complete' | 'failed' | 'stopped';
-  total?: number; hand: Material[]; picks: RemixPick[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape'; prompt?: string;
+  total?: number; hand: Material[]; picks: RemixPick[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape';
   image?: { url: string; width: number; height: number; assetId?: string | null; assetUrl?: string | null };
   error?: { code: string | null; message: string };
 };
 
 /** A finished remix as it was kept (backend/remix-records.mjs). */
 export type PastRemix = {
-  id: string; madeAt: string; idea: string; shape: NonNullable<RemixJob['shape']>; prompt: string;
+  id: string; madeAt: string; idea: string; shape: NonNullable<RemixJob['shape']>;
   image: { width: number; height: number; assetId: string };
   materials: { id: number; kind: RemixKind; taken: string; why: string; width: number; height: number; picture: string | null }[];
 };
@@ -56,7 +56,7 @@ export const remixWall = async (signal: AbortSignal): Promise<Material[]> => (aw
 /** The remixes made so far, newest first. */
 export const pastRemixes = async (signal: AbortSignal): Promise<PastRemix[]> => (await appRequest('/api/remix/past', { signal, cache: 'no-store' })).items;
 /** A kept remix as the one it was when it was finished: its materials are all that is left of the hand. */
-export const asFinished = ({ id, idea, shape, prompt, image, materials }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, prompt, image: { ...image, url: '' },
+export const asFinished = ({ id, idea, shape, image, materials }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, image: { ...image, url: '' },
   hand: materials.map(({ id, width, height, picture }) => ({ id, previewUrl: '', width, height, picture })), picks: materials.map(({ id, kind, taken, why }, at) => ({ n: at + 1, id, kind, taken, why })) });
 export const keptSmall = ({ image }: PastRemix) => thumbnail(image.assetId);
 

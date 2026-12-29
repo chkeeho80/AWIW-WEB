@@ -13,7 +13,6 @@ import { styles } from './styles.ts';
 
 type RemixContext = {
   /** Create › Image with these words. */
-  openPrompt(draft: { positive: string }): void;
   /** The picture's own window. */
   openPicture(assetId: string): void;
 };
@@ -146,7 +145,6 @@ export class CivitaiRemix extends LitElement {
       <div class="end ${end ? 'tall' : 'wide'}" style=${end ? `left:${end.left}px;top:${end.top}px` : ''}>
         <p class="idea">${job.idea}</p>
         <div class="acts"><button class="pill main" @click=${this.start}>${say('again')}</button>
-          <button class="pill" @click=${() => this.context.openPrompt({ positive: job.prompt || '' })}>${say('take')}</button>
           ${this.opened ? html`<button class="pill" @click=${() => this.stage!.back()}>${say('toPast')}</button>` : html`<button class="pill" @click=${this.leave}>${say('first')}</button>`}</div>
       </div>`;
   }
