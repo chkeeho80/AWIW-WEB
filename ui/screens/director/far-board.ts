@@ -53,7 +53,7 @@ export class Far {
 
   draw(pen: Pen, pictures: FarPictures, { x, y, k, clear, u, dots, time, light: glow, making }: Place, larger: number) {
     const left = (at: number) => x + (at - this.bx) * k, top = (at: number) => y + (at - this.by) * k, thin = hold(k * 4.2, .7, 2), { lit, row } = this;
-    const faceOf = ({ card, w, h }: Seen, wide = w * k) => pictures.of(row, card, h / w, wide * dots);
+    const resting = this.slot?.scale || k, faceOf = ({ card, w, h }: Seen, wide = w * k, rest = w * resting) => pictures.of(row, card, h / w, wide * dots, rest * dots);
     pen.lineCap = 'round';
     for (const { from, to, deep, phase } of this.#lines) {
       const [a, b, c, d] = bend([from.x + from.w, from.y + from.h / 2], [to.x, to.y + to.h / 2]).map(([px, py]) => [left(px), top(py)]), long = Math.hypot(d[0] - a[0], d[1] - a[1]) * 1.15 + 10;
@@ -74,7 +74,7 @@ export class Far {
     if (hero && this.slot) {
       const { slot } = this, own = hero.w * k, wide = Math.max(own, Math.min(340 * u, slot.w * .62, Math.max(170 * u, slot.h * .66) * hero.w / hero.h)), w = mix(own, wide, larger), h = w * hero.h / hero.w, middle = left(hero.x + hero.w / 2) - w / 2;
       const px = mix(middle, hold(middle, x - 20 * u, x + Math.max(slot.w, this.bw * k) + 40 * u - w), larger), py = top(hero.y + hero.h / 2) - h / 2, { film } = this;
-      pen.save(); pen.globalAlpha = clear; pen.shadowColor = 'black'; pen.shadowBlur = 30 * u * larger; pen.drawImage(faceOf(hero, w).picture, px, py, w, h); pen.restore();
+      pen.save(); pen.globalAlpha = clear; pen.shadowColor = 'black'; pen.shadowBlur = 30 * u * larger; pen.drawImage(faceOf(hero, w, w).picture, px, py, w, h); pen.restore();
       if (film && film.readyState > 1) { pen.save(); pen.globalAlpha = clear * lit; pen.beginPath(); pen.roundRect(px, py, w, h, w * ROUND); pen.clip(); pen.drawImage(film, px, py, w, h); pen.restore(); }
     }
     pen.globalAlpha = 1;

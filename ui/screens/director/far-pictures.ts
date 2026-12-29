@@ -37,20 +37,22 @@ export class FarPictures {
   /** Hears that one more is there. */
   heard?: () => void;
 
-  /** What a card looks like drawn this many dots wide; its picture is read when it is not there yet. */
-  of(board: FarBoard, card: SketchCard, shape: number, dots: number): Face {
+  /** What a card looks like drawn this many dots wide. Its picture is read as large as it is drawn at `rest`: nothing is read again in the middle of a flight. */
+  of(board: FarBoard, card: SketchCard, shape: number, dots: number, rest: number): Face {
     const url = farMedia(board, card)?.thumb;
     if (url && !this.#bad.has(url)) {
-      const face = this.#faces.get(url), wide = SIZES.find(size => size >= dots) || SIZES.at(-1)!;
+      const face = this.#faces.get(url), wide = SIZES.find(size => size >= rest) || SIZES.at(-1)!;
       if (!face || face.wide < wide) this.#ask(url, wide);
       if (face) return fitting(face, dots);
     }
     return fitting(this.#plainFace(card.kind, shape), dots);
   }
-  /** Reads the small pictures of every canvas ahead of time, a few at once, so that they are there when one steps back. */
-  ahead(boards: FarBoard[], dots: number) {
-    const wide = SIZES.find(size => size >= SIZES[0] * dots) || SIZES.at(-1)!;
-    for (const board of boards) for (const card of board.sketch.cards) { const url = farMedia(board, card)?.thumb; if (url && !this.#faces.has(url) && !this.#bad.has(url)) this.#ask(url, wide); }
+  /** Reads the small pictures of every canvas ahead of time, a few at once, so that they are there when one steps back; those of the open one larger, as it is left from near. */
+  ahead(boards: FarBoard[], here: string | undefined, dots: number) {
+    for (const board of boards) for (const card of board.sketch.cards) {
+      const url = farMedia(board, card)?.thumb, wide = SIZES.find(size => size >= SIZES[board.id === here ? 2 : 0] * dots) || SIZES.at(-1)!;
+      if (url && !this.#bad.has(url) && (this.#faces.get(url)?.wide || 0) < wide) this.#ask(url, wide);
+    }
   }
   /** Waits, for a moment at most, until the pictures of one canvas are there. */
   async hold(board?: FarBoard) {

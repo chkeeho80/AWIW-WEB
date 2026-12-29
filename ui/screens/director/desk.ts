@@ -355,7 +355,7 @@ export class Desk {
   /** The same for all of them, once the canvas itself has come to rest. */
   #lookAhead() {
     setTimeout(() => requestIdleCallback(() => {
-      if (this.boards.open && !this.boardsOpen) void this.boards.readFar().then(() => this.pictures.ahead(this.boards.far!.items, sharpness() * Math.max(1, this.surface.height / 1080))).catch(() => { /* read when they are looked at */ });
+      if (this.boards.open && !this.boardsOpen) void this.boards.readFar().then(() => this.pictures.ahead(this.boards.far!.items, this.board?.id, sharpness() * Math.max(1, this.surface.height / 1080))).catch(() => { /* read when they are looked at */ });
     }, { timeout: 4000 }), 1500);
   }
   /** Steps back until the other canvases are in sight (boards.ts). */
@@ -366,7 +366,7 @@ export class Desk {
     if (!this.boards.open) return;
     this.menu = this.picking = null; this.opened = this.playing = ''; this.picked = new Set(); this.wire = ''; this.boardsOpen = true; this.arriving = false; this.paint();
   }
-  closeBoards() { this.boardsOpen = this.arriving = false; this.paint(); }
+  closeBoards() { this.boardsOpen = this.arriving = false; this.paint(); this.#lookAhead(); }
   async newBoard() {
     // (An empty film is a new one already.)
     if (this.board && !this.board.nodes.length) return this.toast(tr('newBoardHere'));
