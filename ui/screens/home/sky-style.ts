@@ -6,6 +6,7 @@ export const skyStyle=css`
   .sky{position:relative;flex:1;overflow:hidden;color:var(--color-home-ink);background:var(--backdrop-home);user-select:none}
   canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   .stars{z-index:var(--layer-home-stars)}
+  .whole{z-index:var(--layer-home-stars)}
   .galaxy{z-index:var(--layer-home-galaxy);transition:transform .7s var(--ease-home)}
   button{border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer}
   b{font-weight:600;color:var(--color-home-ink)}
@@ -35,6 +36,8 @@ export const skyStyle=css`
   .marks div::after{transform:scaleX(-1)}
   .when{position:absolute;left:0;right:0;top:50%;z-index:var(--layer-home-marks);translate:0 -50%;opacity:0;text-align:center;white-space:nowrap;pointer-events:none;
     font-size:var(--font-size-home-day);font-weight:650;letter-spacing:-.025em}
+
+  .star-day{position:absolute;left:0;top:0;z-index:var(--layer-home-marks);opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none;font-size:var(--font-size-home-caption);color:var(--color-home-ink)}
 
   .front{position:absolute;left:50%;top:50%;z-index:var(--layer-home-front);width:min(calc(1000px*var(--unit)),80%);text-align:center;display:flex;flex-direction:column;align-items:center;
     gap:calc(22px*var(--unit));transform:translate(-50%,-50%);transition:top 1.1s cubic-bezier(.65,0,.35,1);will-change:transform,opacity}

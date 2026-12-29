@@ -6,6 +6,7 @@ import type {SoundBody} from './sound-body.ts';
 import {clamp,glow,hash,isSound,seeded,type Lights,type Sprite,type Starlight} from './light.ts';
 import type {Memory} from './memory.ts';
 import {Origin} from './origin.ts';
+import type {WholeGalaxy} from './whole-galaxy.ts';
 
 type Placed=SkyEntry&{day:string;place:number};
 /** A result and its place in the sky, counted from the newest. `free` is where it floats, in heights of the screen, when it is in no figure. x and y are around the middle of the screen, z is how far away it is. */
@@ -19,7 +20,9 @@ type Parts={canvas:HTMLCanvasElement;stage:HTMLElement;front:HTMLElement;items:H
 type Hooks={lights:Lights;signal:AbortSignal;resized:(unit:number)=>void;/** The eye is, or will come to rest, at this place: what lies around it is needed. */
   near:(place:number)=>void;
   /** What to call the time at a place while flying past too fast to see the results. */
-  when:(place:number)=>string;remember:()=>boolean;forgotten:()=>void};
+  when:(place:number)=>string;remember:()=>boolean;forgotten:()=>void;
+  /** The whole galaxy may rise by itself now: nobody is writing or looking at something. */
+  mayRise:()=>boolean};
 type Spot={x:number;y:number;z:number;k:number;turnedX:number;turnedY:number};
 
 const DEPTH=9000;
@@ -58,6 +61,8 @@ export class Sky {
   covered=false;
   /** The sound that is open: its player draws it, and the sky falls quiet around it. */
   heard?:Item;
+  /** All of it seen from outside, on its one night. */
+  whole?:WholeGalaxy;
   /** The question has moved up out of the middle. */
   up=false;
   width=1;
@@ -192,6 +197,8 @@ export class Sky {
     if(!delta||this.origin.bursting)return;
     const time=performance.now()/1000,notches=Math.abs(delta)/100,rest=time-this.rolled;
     this.rolled=time;
+    // Back from today, after a rest, there is only the outside.
+    if((this.whole?.open||this.eye<1&&!this.eyeTo&&rest>.5)&&this.whole?.travel(delta,time))return;
     if(Math.sign(delta)!==this.heading){
       // Turning the other way brakes at once.
       if(this.warp>.05)this.eyeTo=this.eye;
@@ -206,7 +213,7 @@ export class Sky {
     const faster=Math.min(Math.max(1,this.total/30),Math.exp(Math.max(0,this.charge-14)*.11));
     this.eyeTo=clamp(this.eyeTo+delta*1.5*this.unit*faster,0,this.end);
   }
-  home(){this.eyeTo=0}
+  home(){this.eyeTo=0;this.whole?.back()}
 
   private project(x:number,y:number,z:number){
     const far=z-this.eye,k=this.height*.667/far;
@@ -236,7 +243,13 @@ export class Sky {
     this.dim+=((this.busy?.3:1)-this.dim)*.04*step;
     this.quiet+=(Number(!!this.heard&&this.covered)-this.quiet)*.1*step;
     // The stars keep up with the eye as far as an eye can follow them.
-    const {origin}=this,passing=FASTEST*Math.tanh(speed/unit/FASTEST)+origin.flow(time);
+    const {origin,whole}=this;
+    if(whole){
+      if(this.busy||this.covered)whole.back();
+      else if(this.still>180&&this.eye<1&&!whole.open&&whole.due&&this.hooks.mayRise())whole.rise(time);
+      whole.draw(time,step);
+    }
+    const outside=whole?.away??0,passing=FASTEST*Math.tanh(speed/unit/FASTEST)+origin.flow(time)-(whole?.speed??0)*280;
     this.flow+=(passing-this.flow)*(origin.bursting?.3:.5)*step;
     this.flown=(this.flown+this.flow*step)%DEPTH;
     this.warp+=(clamp((Math.abs(speed)/unit-90)/500)-this.warp)*.12*step;
@@ -252,13 +265,13 @@ export class Sky {
       g.globalAlpha=.3*this.warp;glow(g,this.hooks.lights.star.blue,width/2,height/2,height*.9,height*.6);
       g.globalAlpha=.35*this.warp;glow(g,this.hooks.lights.star.white,width/2,height/2,height*.16);
     }
-    const born=origin.born(time),{others}=this;
+    const born=origin.born(time)*clamp(1-outside*12),{others}=this;
     this.drawFigures(born*(1-this.question)*(1-this.quiet)*this.dim);
     for(const item of this.items)this.drawItem(item,time,step,item.place===this.total-1?born:born*others);
     origin.draw(g,time,width,height,this.hooks.lights);
-    this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!this.busy&&!this.covered&&!this.facing&&calm&&this.still>20,
+    this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!outside&&!this.busy&&!this.covered&&!this.facing&&calm&&this.still>20,
       taken:(x,y)=>this.items.some(({seen})=>seen.opacity>.15&&Math.hypot(x-seen.x,y-seen.y)<seen.radius+height*.04)});
-    if(this.memory&&!this.memory.draw(g,time,unit,this.dim,this.hooks.lights)){this.memory=undefined;this.hooks.forgotten();}
+    if(this.memory&&!this.memory.draw(g,time,unit,this.dim*born,this.hooks.lights)){this.memory=undefined;this.hooks.forgotten();}
     g.globalAlpha=1;g.globalCompositeOperation='source-over';
     this.placeMarks();
     this.placeQuestion(step,born);

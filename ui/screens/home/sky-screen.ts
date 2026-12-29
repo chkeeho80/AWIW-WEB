@@ -2,7 +2,7 @@ import {LitElement,html,nothing} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {live} from 'lit/directives/live.js';
 import {repeat} from 'lit/directives/repeat.js';
-import {forgottenPicture,skyDays,skyPages,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
+import {forgottenPicture,risenIn,rose,skyDays,skyPages,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
 import {original,thumbnail} from '../../data/library-media.ts';
 import {getTrack,lyricTiming,soundWords} from '../../data/library-tracks.ts';
 import {base} from '../../parts/base.ts';
@@ -23,6 +23,7 @@ import {bodyOf,loudnessOf} from './sounds.ts';
 import {Sky,type Item} from './sky.ts';
 import {skyStyle} from './sky-style.ts';
 import {dayLabel,fullDate,modelName,monthOf,tr} from './text.ts';
+import {WholeGalaxy} from './whole-galaxy.ts';
 
 type Entry=SkyEntry&{day:string};
 /** Pages of results kept on each side of the eye. */
@@ -95,11 +96,13 @@ export class HomeSky extends LitElement {
       when:place=>monthOf(this.days.find(({until})=>place<until)?.day),
       remember:()=>{if(this.sky!.memory)return false;void this.remember();return true;},
       forgotten:()=>this.requestUpdate(),
+      mayRise:()=>this.mayRise(),
     });
+    this.sky.whole=new WholeGalaxy({canvas:this.find('.whole'),label:this.find('.star-day'),stage:this.find('.sky')},signal,day=>fullDate(day+'T00:00'));
     this.pairs=this.context.mountAssistantPairs({host:this.renderRoot,field:'.sentence',dock:this.find('.front'),
       context:()=>!this.making.busy&&!this.viewing&&(this.kind==='image'||this.kind==='auto')
         ?{surface:this.kind==='image'?'home-image':'home',id:this.kind,revision:this.turn}:null});
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!this.review?.open)this.closeView();},{signal});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!this.review?.open){this.closeView();this.sky!.whole!.back();}},{signal});
     void this.readAround(0);
     void this.making.resume().then(job=>{this.lastJob??=job?.review?job:null;});
   }
@@ -150,7 +153,15 @@ export class HomeSky extends LitElement {
     if(!days){this.counted=-1;return;}
     let until=0;
     this.days=days.map(([day,count])=>({day,until:until+=count}));
+    this.sky!.whole!.days=days;
     this.sky!.setFigures(busiestDays(days,new Date().toLocaleDateString('sv')).map(figureOf));
+  }
+  /** Once a year by itself, and never while a sentence is being written or a result is shown. */
+  private mayRise(){
+    const year=new Date().getFullYear();
+    if(this.idea||this.result||this.making.said||this.making.status||this.shadowRoot!.activeElement||document.querySelector('dialog[open]')||risenIn()===year)return false;
+    rose(year);
+    return true;
   }
   private focusField(){void this.updateComplete.then(()=>this.find('.sentence').focus())}
 
@@ -325,6 +336,7 @@ export class HomeSky extends LitElement {
     const {sky,making,result,view}=this,memory=sky?.memory;
     return html`<div class="sky ${making.draft?'adjusting':''}" @wheel=${this.wheel}>
       <canvas class="stars"></canvas>
+      <canvas class="whole" hidden></canvas>
       <div class="items">${repeat(sky?.items??[],item=>item.assetId,item=>html`<button type="button" class="item ${item.kind} ${item.joined?'joined':''}"
           aria-label=${item.says||item.idea||item.name||item.day} @click=${()=>isSound(item.kind)?void this.listen(item):this.open(item)}>
           ${isSound(item.kind)?html`<span class="sound"></span>`:html`<img src=${thumbnail(item.assetId)} alt="" loading="lazy" decoding="async">`}
@@ -333,11 +345,12 @@ export class HomeSky extends LitElement {
           <img src=${thumbnail(memory.entry.assetId)} alt=""><span class="caption"><b>${tr('memory')}</b> · ${fullDate(memory.entry.at)}</span></button>`:nothing}</div>
       <div class="marks">${sky?.days.map(({day})=>html`<div>${day}</div>`)}</div>
       <div class="when" aria-hidden="true"></div>
+      <div class="star-day" aria-hidden="true"></div>
       <canvas class="galaxy"></canvas>
       <form class="front ${making.said?'up':''}" autocomplete="off" @submit=${this.submit}>
         <h1>${tr('ask')}</h1>
         <input class="sentence" maxlength="600" placeholder=${tr('field')} aria-label=${tr('ask')} ?hidden=${!!making.said}
-          .value=${live(this.idea)} @input=${({target}:{target:HTMLInputElement})=>{this.idea=target.value}}>
+          .value=${live(this.idea)} @input=${({target}:{target:HTMLInputElement})=>{this.idea=target.value;this.sky!.whole!.back();}}>
         <div class="said" ?hidden=${!making.said}>${making.said}</div>
         <div class="kinds">${(['auto',...KINDS] as const).map((kind,i)=>html`${i?html`<i>·</i>`:nothing}<button type="button" class=${kind===this.kind?'on':''}
           @click=${()=>{this.kind=kind;this.focusField();void this.updateComplete.then(()=>this.pairs?.sync());}}>${tr(kind)}</button>`)}</div>

@@ -69,6 +69,11 @@ export function skyPages(signal:AbortSignal){
 /** Every day with results and how many it has, newest first. */
 export const skyDays=async(signal:AbortSignal):Promise<[day:string,count:number][]>=>(await appRequest('/api/gallery/days',{signal,cache:'no-store'})).days;
 
+// The year the galaxy of every work last rose by itself.
+const RISEN='awiw.home.risen';
+export const risenIn=()=>{try{return Number(localStorage.getItem(RISEN));}catch{return 0;}};
+export const rose=(year:number)=>{try{localStorage.setItem(RISEN,String(year));}catch{/* It may rise again on the next visit. */}};
+
 /** A picture from the older part of the library, at random; nothing when there is hardly any library. */
 export async function forgottenPicture(signal:AbortSignal):Promise<SkyEntry|undefined>{
   const total=Number((await images({limit:1,mediaType:'image'},signal)).total)||0;
