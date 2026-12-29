@@ -71,10 +71,10 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       // The words of a song from the library are the ones it was made with.
       const lyrics = songText(board, node) || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
       // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
-      let sung = null, apart = ''; const listen = isSong(board.short) && !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
+      let sung = null, apart = ''; const listen = !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = filePath(owned(id), fileId); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
       let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
-      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, voice: sung, listen, align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
+      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, voice: sung, listen: listen && (Boolean(sung) || isSong(board.short)), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
       if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
