@@ -17,11 +17,13 @@ export class Framing {
   #part: Part = [0, 0, 1, 1];
   /** The picture's own width for its height. */
   #ratio = 1;
+  #room: Part = [0, 0, 1, 1];
   /** What a hand holds: the spot it draws from and the sides it draws, or none: it carries the frame. */
   #held: { from: Spot; was: Part; draws: [boolean, boolean] | null } | null = null;
   readonly #changed: () => void;
   constructor(changed: () => void) { this.#changed = changed; }
-  start(ratio: number, free = false) { this.on = true; this.free = free; this.#ratio = ratio; this.#part = [0, 0, 1, 1]; this.#held = null; this.#changed(); }
+  /** `part`: the part it showed before. `room`: where the picture lies in the window, when it does not fill it. */
+  start(ratio: number, free = false, part: Part = [0, 0, 1, 1], room: Part = [0, 0, 1, 1]) { this.on = true; this.free = free; this.#ratio = ratio; this.#part = [...part]; this.#room = room; this.#held = null; this.#changed(); }
   stop() { if (this.on) { this.on = false; this.#changed(); } }
   /** The part it shows; none: all of the picture. */
   get box() { return (cleanView({ box: this.#part }) as View | null)?.box; }
@@ -67,8 +69,8 @@ export class Framing {
     if (by) this.#put([x + by[0] * step, y + by[1] * step, w, h]); else this.#size(grows, [x + w / 2, y + h / 2]);
   };
   view(label: string) {
-    const [x, y, w, h] = this.#part.map(value => value * 100 + '%');
-    return html`<div class="framing ${this.#held ? 'held' : ''}" tabindex="0" role="group" aria-label=${label} @pointerdown=${this.#hand} @pointermove=${this.#hand} @pointerup=${this.#hand} @pointercancel=${this.#hand} @wheel=${this.#wheel} @keydown=${this.#keys}>
-      <div class="looks ${this.#whole ? '' : 'part'}" style="left:${x};top:${y};width:${w};height:${h}">${[...(this.free ? ['l', 'r', 't', 'b'] : []), 'tl', 'tr', 'bl', 'br'].map(edge => html`<i class=${edge} data-edge=${edge}></i>`)}</div></div>`;
+    const of = (part: Part) => { const [x, y, w, h] = part.map(value => value * 100 + '%'); return `left:${x};top:${y};width:${w};height:${h}`; };
+    return html`<div class="framing ${this.#held ? 'held' : ''}" style=${of(this.#room)} tabindex="0" role="group" aria-label=${label} @pointerdown=${this.#hand} @pointermove=${this.#hand} @pointerup=${this.#hand} @pointercancel=${this.#hand} @wheel=${this.#wheel} @keydown=${this.#keys}>
+      <div class="looks ${this.#whole ? '' : 'part'}" style=${of(this.#part)}>${[...(this.free ? ['l', 'r', 't', 'b'] : []), 'tl', 'tr', 'bl', 'br'].map(edge => html`<i class=${edge} data-edge=${edge}></i>`)}</div></div>`;
   }
 }

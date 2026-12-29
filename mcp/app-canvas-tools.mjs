@@ -17,13 +17,14 @@ const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint
 const root = '/api/canvas/boards', route = boardId => `${root}/${encodeURIComponent(boardId)}`;
 const recover = ' After an uncertain reply, read the canvas with awiw_canvas_board_get before doing anything else: the step may already have been taken. Never repeat a step or a making request blindly.';
 const name = z.union([id, z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/)]);
+const view = z.strictObject({ at: z.number().min(0).optional(), box: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).nullable().optional();
 // The steps a canvas takes are told in backend/canvas-direct-steps.mjs.
-const part = z.strictObject({ card: name, as: z.string().max(12).optional(), use: z.tuple([z.number().min(0), z.number().min(0)]).optional(), seam: z.enum(['j', 'l']).optional(), mute: z.boolean().optional() });
+const part = z.strictObject({ card: name, as: z.string().max(12).optional(), view, use: z.tuple([z.number().min(0), z.number().min(0)]).optional(), seam: z.enum(['j', 'l']).optional(), mute: z.boolean().optional() });
 const ticks = { tick: z.array(text(40)).max(20).optional(), untick: z.array(text(40)).max(20).optional(), own: z.array(text(400)).max(20).optional(), values: z.record(z.string(), z.unknown()).optional() }, span = z.tuple([z.number().min(0), z.number().min(0)]).nullable().optional();
 const cardStep = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), kind: z.enum(['image', 'video', 'song', 'voice', 'sound', 'person', 'join']), ref: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/).optional(), title: text(120).optional(), ...ticks, from: z.array(z.union([name, part])).max(40).optional(), near: name.optional(), characterId: id.optional(), assetId: id.optional(), fromCanvas: id.optional(), fileId: id.optional() }),
   z.strictObject({ op: z.literal('set'), id: name, title: text(120).optional(), ...ticks, use: span }),
-  z.strictObject({ op: z.literal('wire'), from: name, to: name, as: z.string().max(12).optional(), use: span, seam: z.enum(['j', 'l']).nullable().optional(), mute: z.boolean().optional(), place: z.strictObject({ cut: name, after: z.number().min(0).optional(), seconds: z.number().min(0.5).optional(), from: z.number().min(0).optional() }).nullable().optional() }),
+  z.strictObject({ op: z.literal('wire'), from: name, to: name, as: z.string().max(12).optional(), view, use: span, seam: z.enum(['j', 'l']).nullable().optional(), mute: z.boolean().optional(), place: z.strictObject({ cut: name, after: z.number().min(0).optional(), seconds: z.number().min(0.5).optional(), from: z.number().min(0).optional() }).nullable().optional() }),
   z.strictObject({ op: z.literal('unwire'), from: name, to: name }), z.strictObject({ op: z.literal('order'), id: name, cuts: z.array(name).min(1).max(200) }),
   z.strictObject({ op: z.literal('take'), id: name, take: id }), z.strictObject({ op: z.literal('remove'), id: name }), z.strictObject({ op: z.literal('group'), name: text(120).optional(), ids: z.array(name).min(1).max(200) }),
 ]);

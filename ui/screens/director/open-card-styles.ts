@@ -76,7 +76,7 @@ export const openStyles = css`
   .big { position: absolute; overflow: hidden; border-radius: var(--radius-open); background: var(--canvas-card); }
   .big > :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .big > video { cursor: pointer; }
-  .big > .cut { opacity: 0; }
+  .big > .cut { background: var(--canvas-black); opacity: 0; object-fit: contain; }
   .big > .cut.see { opacity: 1; }
   .unfolding > :is(img, video) { opacity: 0; }
   .half { position: absolute; inset: 0 0 0 50%; }
@@ -92,7 +92,7 @@ export const openStyles = css`
   .acts.on { flex-wrap: wrap; }
   .acts .tells { flex: 0 0 60%; margin: 0 20%; height: auto; background: none; backdrop-filter: none; text-align: center; font-size: var(--font-size-open-note); text-shadow: var(--shadow-open-words); }
   .fix { flex: 0 1 calc(var(--u) * 20); min-width: 0; outline: none; user-select: text; }
-  .framing { position: absolute; inset: 0; overflow: hidden; outline: 0; cursor: crosshair; touch-action: none; }
+  .framing { position: absolute; overflow: hidden; outline: 0; cursor: crosshair; touch-action: none; }
   .looks { position: absolute; box-shadow: var(--shadow-canvas-around); transition: left .16s var(--ease-out), top .16s var(--ease-out), width .16s var(--ease-out), height .16s var(--ease-out); }
   .looks.part { cursor: grab; }
   .held .looks { transition: none; }

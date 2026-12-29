@@ -132,7 +132,7 @@ export class OpenSide extends DeskPart {
     }
     const sounds = materials(board, card).filter(row => row.role !== 'clip'), levels = seen.levels || {}, percent = { min: 0, max: 100, by: 5 }, loud = (id: string, name: string, usual: number) => this.#value(name, 'levels', levels[id] ?? usual, { range: percent, shown: `${levels[id] ?? usual}%`, keep: value => ({ levels: { ...card.settings?.levels, [id]: Number(value) } }) });
     return { main: html`${loud('own', say('loudOwn'), LEVELS.own)}${sounds.map(row => loud(row.card.id, nameOf(desk, row.card), LEVELS[row.role as 'song' | 'bed']))}${this.#value(say('captions'), 'captions', seen.captions || 'none', { choices: list(CAPTIONS, at => say('caption.' + at)) })}
-      ${sounds.some(row => row.role === 'song') ? this.#value(say('titled'), 'titled', seen.titled ? 'yes' : 'no', { choices: [{ value: 'no', label: say('caption.none') }, { value: 'yes', label: say('titledYes') }], keep: value => ({ titled: value === 'yes' || undefined }) }) : ''}` };
+      ${sounds.some(row => row.role === 'song') ? this.#value(say('titled'), 'titled', seen.titled ? 'yes' : 'no', { choices: [{ value: 'no', label: say('caption.none') }, { value: 'yes', label: say('titledYes') }], keep: value => ({ titled: value === 'yes' || undefined }) }) : ''}${this.#value(say('fade'), 'fade', seen.fade ? 'yes' : 'no', { choices: [{ value: 'no', label: say('fadeNo') }, { value: 'yes', label: say('fadeYes') }], keep: value => ({ fade: value === 'yes' || undefined }) })}` };
   }
 
   // --- what is seen --------------------------------------------------------

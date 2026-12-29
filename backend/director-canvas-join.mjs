@@ -39,20 +39,22 @@ export async function blendedStart(ffmpegPath, path, { signal } = {}) {
   const W = 64, H = 36, size = W * H, all = await bytesOf(ffmpegPath, ['-i', path, '-t', '0.200', '-vf', `scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'gray'], signal); if (all.length < size * 3) return false;
   const frame = at => all.subarray(at * size, (at + 1) * size), first = apart(frame(0), frame(1)), next = apart(frame(1), frame(2)); return first > 1.5 && first > next * 5 + 0.5;
 }
+/** A part of the picture as FFmpeg cuts it out: [left, top, width, height] in parts of it. */
+const cropped = box => box ? `crop=iw*${box[2]}:ih*${box[3]}:iw*${box[0]}:ih*${box[1]},` : '';
 /** One moment of a clip, small, as raw bytes of the kind asked for; null when it cannot be read. */
-const moment = async (ffmpegPath, path, seconds, side, kind, planes, signal) => { const data = await bytesOf(ffmpegPath, ['-ss', Math.max(0, seconds).toFixed(3), '-i', path, '-frames:v', '1', '-vf', `scale=${side}:${side}`, '-f', 'rawvideo', '-pix_fmt', kind], signal), size = side * side * planes; return data.length < size ? null : data.subarray(0, size); };
+const moment = async (ffmpegPath, path, seconds, side, kind, planes, signal, box) => { const data = await bytesOf(ffmpegPath, ['-ss', Math.max(0, seconds).toFixed(3), '-i', path, '-frames:v', '1', '-vf', `${cropped(box)}scale=${side}:${side}`, '-f', 'rawvideo', '-pix_fmt', kind], signal), size = side * side * planes; return data.length < size ? null : data.subarray(0, size); };
 // The colours of one moment of a clip: mean and spread of its brightness and its two colour planes (Y, U, V), as the clip
 // itself holds them — measured and corrected there, a clip never goes through RGB and back, which tints it by itself.
 // Null when it cannot be read.
-async function frameTone(ffmpegPath, path, seconds, signal) {
-  const data = await moment(ffmpegPath, path, seconds, 64, 'yuv444p', 3, signal); if (!data) return null; const count = 64 * 64, sum = [0, 0, 0], square = [0, 0, 0];
+async function frameTone(ffmpegPath, path, seconds, signal, box) {
+  const data = await moment(ffmpegPath, path, seconds, 64, 'yuv444p', 3, signal, box); if (!data) return null; const count = 64 * 64, sum = [0, 0, 0], square = [0, 0, 0];
   for (let channel = 0; channel < 3; channel += 1) for (let at = 0; at < count; at += 1) { const value = data[channel * count + at]; sum[channel] += value; square[channel] += value * value; }
   return { mean: sum.map(value => value / count), spread: sum.map((value, channel) => Math.sqrt(Math.max(1e-6, square[channel] / count - (value / count) ** 2))) };
 }
 // Whether one moment of a clip and one moment of another are the same picture (a clip begun on the frame another ends on):
 // their brightness, held small, differs by little everywhere. False when either cannot be read.
-export async function samePicture(ffmpegPath, beforePath, beforeAt, path, at, { signal } = {}) {
-  const [before, first] = await Promise.all([[beforePath, beforeAt], [path, at]].map(([file, time]) => moment(ffmpegPath, file, time, 32, 'gray', 1, signal)));
+export async function samePicture(ffmpegPath, beforePath, beforeAt, path, at, { signal, boxes = [] } = {}) {
+  const [before, first] = await Promise.all([[beforePath, beforeAt], [path, at]].map(([file, time], index) => moment(ffmpegPath, file, time, 32, 'gray', 1, signal, boxes[index])));
   return Boolean(before && first) && apart(before, first) < 7;
 }
 // A clip that carries on from the clip before it shows the same moment at its start as that clip at its end — but not in
@@ -78,19 +80,19 @@ export const toned = (tone, fix) => !tone || !fix ? tone : { mean: tone.mean.map
 export async function cutTones(ffmpegPath, cuts, { signal } = {}) {
   const tones = []; let shown = null, last = null;
   for (const [index, cut] of cuts.entries()) {
-    const { path } = cut, { lead, plays } = usedOf(cut), ends = lead + plays; let tone = null;
+    const { path, box } = cut, { lead, plays } = usedOf(cut), ends = lead + plays; let tone = null;
     if (shown) {
-      const first = await frameTone(ffmpegPath, path, Math.min(lead + 0.45, Math.max(lead, ends - 0.2)), signal);
+      const first = await frameTone(ffmpegPath, path, Math.min(lead + 0.45, Math.max(lead, ends - 0.2)), signal, box);
       // (A clip also carries on when it begins on the very picture the clip before it ends on though no wire says so — a join
       // card, or a clip begun on a frame cut from the one before: left as it was after clips brought to the first one's
       // colours, it stepped back darker at the cut, 2026-12-06. And a clip carried on is eased into its colours over its
       // first moment: see joinClips.)
-      const carried = cut.carries || await samePicture(ffmpegPath, last.path, last.at, path, lead, { signal }); tone = carried ? toneMatch(shown, first) : cutMatch(shown, first);
+      const carried = cut.carries || await samePicture(ffmpegPath, last.path, last.at, path, lead, { signal, boxes: [last.box, box] }); tone = carried ? toneMatch(shown, first) : cutMatch(shown, first);
       // (Eased from what takes its very first frame — the same picture as the last one shown — to that picture's colours:
       // eased from the correction of the clip before, or from none, the first frame still stepped darker by 1.2 to 1.4.)
-      if (carried && tone) { const begin = toneMatch(shown, await frameTone(ffmpegPath, path, lead, signal)); if (begin) tone.from = begin; }
+      if (carried && tone) { const begin = toneMatch(shown, await frameTone(ffmpegPath, path, lead, signal, box)); if (begin) tone.from = begin; }
     }
-    tones[index] = tone; last = { path, at: Math.max(0, ends - 0.12) }; shown = toned(await frameTone(ffmpegPath, path, last.at, signal), tone);
+    tones[index] = tone; last = { path, box, at: Math.max(0, ends - 0.12) }; shown = toned(await frameTone(ffmpegPath, path, last.at, signal, box), tone);
   }
   return tones;
 }
@@ -121,8 +123,8 @@ export function duckExpression(talks, level, duck) {
 }
 // The sound of a film: every cut's own sound where it plays, with what of its file is left before and after for a seam that carries
 // sound across ("j", "l"), and the sounds laid under it, each from its own `from`, over and over when it is a bed, lowered while
-// someone speaks. mix: { talk, duck, seams, laid }. Returns the inputs to add after the clips and the filters that end in [a].
-export function soundMix(cuts, { talk = 0, duck = 0, seams = {}, laid = [] }) {
+// someone speaks. mix: { talk, duck, seams, laid, fade }; fade: the film comes out of the dark and goes back into it, so the first and the last cut's own sound does too. Returns the inputs to add after the clips and the filters that end in [a].
+export function soundMix(cuts, { talk = 0, duck = 0, seams = {}, laid = [], fade }) {
   const used = cuts.map(usedOf), at = []; let clock = 0; for (const { plays } of used) { at.push(clock); clock += plays; } const total = clock, filters = [], labels = [], inputs = [];
   const speaking = cuts.flatMap((cut, index) => cut.talk ? [{ from: at[index], to: at[index] + used[index].plays }] : []);
   for (const [index, cut] of cuts.entries()) { if (!cut.audio || cut.mute) continue;
@@ -131,7 +133,7 @@ export function soundMix(cuts, { talk = 0, duck = 0, seams = {}, laid = [] }) {
     const early = seams[index] === 'j' ? Math.min(SEAM, lead) : 0, late = Math.min(next === 'l' ? SEAM : TAIL, left);
     const begin = Math.max(0, at[index] - early), from = lead - (at[index] - begin), seconds = plays + (at[index] - begin) + (index === cuts.length - 1 ? 0 : late);
     // Faded in over what comes early (else a moment), and out over what runs past its end — or, when the next clip comes in early, over that.
-    const fadeIn = early > 0 ? early : 0.03, fadeOut = Math.max(0.03, late, next === 'j' ? Math.min(SEAM, used[index + 1].lead) : 0);
+    const fadeIn = fade && !index ? Math.min(fade.in, seconds) : early > 0 ? early : 0.03, fadeOut = fade && index === cuts.length - 1 ? Math.min(fade.out, seconds) : Math.max(0.03, late, next === 'j' ? Math.min(SEAM, used[index + 1].lead) : 0);
     filters.push(`[${index}:a]atrim=start=${from.toFixed(3)}:duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,volume=${(talk + (cut.gain || 0)).toFixed(2)}dB,aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${Math.max(0, seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},adelay=${Math.round(begin * 1000)}:all=1[c${index}]`);
     labels.push(`[c${index}]`); }
   let input = cuts.length;
@@ -157,18 +159,18 @@ function toneFilter(tone, index) {
 /** Makes one film of the cuts, one after another. */
 export async function joinClips({ ffmpegPath, cuts, mix = {}, output, signal }) {
   if (!cuts.length) throw fail(409, 'There is no video to join.'); if (cuts.some(cut => !cut.width || !cut.height || !(cut.seconds > 0))) throw fail(422, 'One of the wired videos could not be read.');
-  const even = value => Math.max(2, Math.round(value / 2) * 2), [{ fps }] = cuts, width = even(cuts[0].width), height = even(cuts[0].height), used = cuts.map(usedOf), sound = soundMix(cuts, mix), raw = output + '.mix.mov', failed = 'These videos could not be joined.';
+  const even = value => Math.max(2, Math.round(value / 2) * 2), [{ fps }] = cuts, width = even(cuts[0].width), height = even(cuts[0].height), used = cuts.map(usedOf), sound = soundMix(cuts, mix), long = used.reduce((sum, { plays }) => sum + plays, 0), dark = mix.fade ? `,fade=t=in:st=0:d=${mix.fade.in},fade=t=out:st=${Math.max(0, long - mix.fade.out).toFixed(3)}:d=${mix.fade.out}` : '', raw = output + '.mix.mov', failed = 'These videos could not be joined.';
   const pictures = cuts.map((cut, index) => { const { first, count, plays } = used[index];
-    return `[${index}:v]${first || plays < cut.seconds - 0.001 ? `trim=start_frame=${first}:end_frame=${first + count},setpts=PTS-STARTPTS,` : ''}${toneFilter(cut.tone, index)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`; });
+    return `[${index}:v]${first || plays < cut.seconds - 0.001 ? `trim=start_frame=${first}:end_frame=${first + count},setpts=PTS-STARTPTS,` : ''}${cut.box ? `${cropped(cut.box)}scale=${cut.width}:${cut.height}:flags=lanczos,` : ''}${toneFilter(cut.tone, index)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`; });
   try {
-    await runFfmpeg(ffmpegPath, [...cuts.flatMap(cut => ['-i', cut.path]), ...sound.inputs, '-filter_complex', [...pictures, `${cuts.map((_, index) => `[v${index}]`).join('')}concat=n=${cuts.length}:v=1:a=0[v]`, ...sound.filters].join(';'),
+    await runFfmpeg(ffmpegPath, [...cuts.flatMap(cut => ['-i', cut.path]), ...sound.inputs, '-filter_complex', [...pictures, `${cuts.map((_, index) => `[v${index}]`).join('')}concat=n=${cuts.length}:v=1:a=0${dark}[v]`, ...sound.filters].join(';'),
       '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-c:a', 'pcm_s16le', raw], { signal, failed });
     // One loudness for the whole film, measured once it is mixed and set by one steady gain (a loudness that follows the sound
     // as it goes undid the lowering of the music under the lines), with peaks held under the top.
     const loud = await loudness(ffmpegPath, raw, { signal }), gain = loud === null ? 0 : Math.max(-20, Math.min(20, FILM_LOUDNESS - loud));
     await runFfmpeg(ffmpegPath, ['-i', raw, '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.8:level=false,aresample=48000`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { signal, failed });
   } finally { await rm(raw, { force: true }).catch(() => {}); }
-  return { width, height, seconds: Number(used.reduce((sum, { plays }) => sum + plays, 0).toFixed(2)) };
+  return { width, height, seconds: Number(long.toFixed(2)) };
 }
 
 // Where the voice is in a clip, for laying its lines under it: FFmpeg's silence detection on the speech band only,

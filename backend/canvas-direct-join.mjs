@@ -16,7 +16,7 @@ export function planJoin(card, inputs) {
 export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal }) {
   const { settings } = plan, ticked = id => plan.care.includes(id), cuts = [];
   for (const [index, { item, a, b, all, seconds, fps, lines, made, wire, follows }] of plan.cuts.entries()) {
-    const path = await write(item, `clip${index}.mp4`), talk = Boolean(lines?.length) && !wire.mute, cut = { path, ...await probeClip(ffmpegPath, path, { signal }), skip: a, keep: seconds, mute: wire.mute === true, talk, lines: lines || [], carries: index > 0 && follows === plan.cuts[index - 1].from };
+    const path = await write(item, `clip${index}.mp4`), talk = Boolean(lines?.length) && !wire.mute, cut = { path, ...await probeClip(ffmpegPath, path, { signal }), skip: a, keep: seconds, mute: wire.mute === true, talk, lines: lines || [], box: wire.view?.box, carries: index > 0 && follows === plan.cuts[index - 1].from && !wire.view?.box && !plan.cuts[index - 1].wire.view?.box };
     if (!a && b >= all) {
       if (ticked('tight') && talk) Object.assign(cut, await closeToLine(ffmpegPath, cut, { signal }));
       else if (ticked('first') && made && await blendedStart(ffmpegPath, path, { signal })) Object.assign(cut, { skip: 1, keep: seconds - 1 / fps }); }
@@ -28,7 +28,7 @@ export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal })
   // (Seconds are counted anew where a cut was cut closer, so a sound stays with the cut it begins in.)
   const clock = cutsOf(plan.cuts.map((cut, at) => ({ ...cut, wire: { ...cut.wire, use: [cuts[at].skip, cuts[at].skip + Math.round(cuts[at].keep * cut.fps)] } }))), laid = [];
   for (const [index, sound] of plan.sounds.entries()) { const span = soundSpan(sound, clock), level = decibels(levelOf(settings, sound.wire), sound.loud); if (span.seconds > .3) laid.push({ ...span, level, fadeIn: FADE.in, fadeOut: FADE.out, path: await stretch(sound, index) }); }
-  const mix = { talk: decibels(settings.levels?.own ?? 100), duck: ticked('duck') ? 8 : 0, seams: plan.cuts.map(cut => cut.wire.seam), laid };
+  const mix = { talk: decibels(settings.levels?.own ?? 100), duck: ticked('duck') ? 8 : 0, seams: plan.cuts.map(cut => cut.wire.seam), laid, ...(settings.fade ? { fade: FADE } : {}) };
   const output = join(work, 'joined.mp4'), { width, height, seconds } = await joinClips({ ffmpegPath, cuts, mix, output, signal });
   const captions = settings.captions && settings.captions !== 'none' ? await cutCaptions(ffmpegPath, cuts, { width, height, seconds, signal }) : [];
   const over = (captions.length || plan.title) && await layOver({ ffmpegPath, work, input: 'joined.mp4', output: 'laid.mp4', font: fonts.title, captionFont: fonts.caption, signal, width, height, fps: 24, seconds, title: plan.title, captions, captionAt: settings.captions });

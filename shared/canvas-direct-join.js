@@ -4,6 +4,8 @@
 /** Sounds are brought to one loudness first (LUFS), then set as loud as asked: this much of it for a song and for a bed. */
 export const HEARD_AT = -14, LEVELS = Object.freeze({ own: 100, song: 30, bed: 50 }), SEAM_SECONDS = .5;
 export const CAPTIONS = Object.freeze(['none', 'bottom', 'middle', 'top']), FADE = Object.freeze({ in: .4, out: 1.5 });
+/** How dark the picture is (0 to 1) at a moment of a film that comes out of the dark and goes back into it, as its sounds do. */
+export const darkAt = (t, seconds) => Math.min(1, Math.max(0, 1 - t / FADE.in, 1 - (seconds - t) / FADE.out));
 export const levelOf = (settings, wire) => settings?.levels?.[wire.from] ?? LEVELS[wire.role];
 /** Percent as decibels; nothing at all is silence. */
 export const decibels = (percent, loud) => percent > 0 ? 20 * Math.log10(percent / 100) + (Number.isFinite(loud) ? HEARD_AT - loud : 0) : -90;

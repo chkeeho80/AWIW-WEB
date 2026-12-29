@@ -2,7 +2,7 @@
 // place and its loudness. The film made on the server follows the same rules (shared/canvas-direct-join.js).
 import type { Board, Card, Facts, Shown, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
-import { CAPTIONS, cutsOf, decibels, FADE, heardSeconds, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
+import { CAPTIONS, cutsOf, darkAt, decibels, FADE, heardSeconds, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import type { Desk } from './desk.ts';
 import { materials, useOf } from './direct.ts';
@@ -11,8 +11,19 @@ export type Cut = { wire: Wire; card: Card; shown: Shown | null; ready: boolean;
 export type Laid = { wire: Wire; card: Card; shown: Shown | null; seconds: number; loud?: number; skip: number };
 type Span = { at: number; seconds: number; from: number; loop: boolean; whole: number };
 const DUCKED = 10 ** (-8 / 20), between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+/** Where the picture lies in its window, in parts of it: a cut of another shape has black beside it, as in the film. */
+export function pictureIn({ videoWidth, videoHeight, clientWidth, clientHeight }: HTMLVideoElement): [number, number, number, number] {
+  const by = videoWidth / videoHeight / (clientWidth / clientHeight) || 1, w = Math.min(1, by), h = Math.min(1, 1 / by); return [(1 - w) / 2, (1 - h) / 2, w, h];
+}
+/** Shows only a part of a cut, as large as the whole of it was. */
+function showPart(video: HTMLVideoElement, box?: [number, number, number, number]) {
+  const { style } = video; if (!box) { style.transform = style.transformOrigin = style.clipPath = ''; return; }
+  const [x, y, w, h] = pictureIn(video), [left, top, wide, high] = box, per = (value: number) => value * 100 + '%';
+  style.transformOrigin = `${per(x)} ${per(y)}`; style.transform = `scale(${1 / wide}) translate(${per(-w * left)}, ${per(-h * top)})`;
+  style.clipPath = `inset(${per(y + h * top)} ${per(1 - x - w * (left + wide))} ${per(1 - y - h * (top + high))} ${per(x + w * left)})`;
+}
 /** Everything a film is made of, as one line of text: the same line is the same film. */
-const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = []) => JSON.stringify([wires.map(({ from, role, use, seam, mute, put }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], Boolean(settings.titled), [...care].sort()]);
+const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = []) => JSON.stringify([wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], Boolean(settings.titled), Boolean(settings.fade), [...care].sort()]);
 export const joinLook = (board: Board, card: Card) => lookOf(board.wires.filter(wire => wire.to === card.id), card.settings, card.care);
 export const takeLook = (take: Take) => lookOf(take.wires || [], take.settings, take.care);
 
@@ -23,6 +34,8 @@ export class JoinClock {
   film: HTMLVideoElement | null = null;
   /** The cut that is picked, by its card. */
   sel = '';
+  /** The cut a part is being chosen of: all of it is seen. */
+  whole = '';
   readonly desk: Desk;
   readonly #card: () => Card | undefined;
   /** The video elements of the cuts, by their card. */
@@ -58,7 +71,7 @@ export class JoinClock {
   /** Only the cut that is on is seen; standing still, at this frame of it. */
   show(frame?: number) {
     const { cuts } = this, live = this.cutAt(this.t, cuts); if (!live) return;
-    for (const cut of cuts) this.#video(cut.card.id)?.classList.toggle('see', cut === live);
+    for (const cut of cuts) { const video = this.#video(cut.card.id); if (!video) continue; video.classList.toggle('see', cut === live); showPart(video, cut.card.id === this.whole ? undefined : cut.wire.view?.box); if (!this.on) video.style.filter = ''; }
     const video = this.#video(live.card.id); if (video && !this.on) video.currentTime = ((frame ?? live.a + (this.t - live.at) * live.fps) + .5) / live.fps;
   }
   seek(t: number) {
@@ -76,8 +89,8 @@ export class JoinClock {
     if (!this.on) return; const card = this.#card(); if (!card) return this.stop();
     const { cuts, sounds } = this, live = cuts.filter(cut => cut.ready), at = live.findIndex(cut => cut.card.id === this.#live), cut = live[at], next = live[at + 1], video = cut && this.#video(cut.card.id), of = (one: Cut) => this.#video(one.card.id); if (!video) return this.roll(false);
     // (As loud among themselves as in the film; the loudest sets how far all come down, since nothing plays louder than it is.)
-    const own = 10 ** (decibels(card.settings?.levels?.own ?? 100) / 20), loud = sounds.map(row => 10 ** (decibels(levelOf(card.settings, row.wire), row.loud) / 20)), top = Math.max(1, own, ...loud), left = cut.b / cut.fps - video.currentTime, volume = (one: Cut) => one.wire.mute ? 0 : own / top;
-    if (!video.seeking) this.t = cut.at + between(video.currentTime - cut.a / cut.fps, 0, cut.seconds); video.volume = volume(cut);
+    const own = 10 ** (decibels(card.settings?.levels?.own ?? 100) / 20), loud = sounds.map(row => 10 ** (decibels(levelOf(card.settings, row.wire), row.loud) / 20)), top = Math.max(1, own, ...loud), left = cut.b / cut.fps - video.currentTime, dark = (one: Cut, t: number) => card.settings?.fade && (one === live[0] && t < one.at + one.seconds / 2 || one === live.at(-1)) ? darkAt(t, this.seconds) as number : 0, volume = (one: Cut) => one.wire.mute ? 0 : own / top * (1 - dark(one, this.t));
+    if (!video.seeking) this.t = cut.at + between(video.currentTime - cut.a / cut.fps, 0, cut.seconds); video.style.filter = card.settings?.fade ? `brightness(${1 - darkAt(this.t, this.seconds)})` : ''; video.volume = volume(cut);
     if (next?.wire.seam === 'j' && left < SEAM_SECONDS && next.a / next.fps >= left) { const early = of(next)!; if (early.paused) { early.currentTime = next.a / next.fps - left; early.volume = volume(next); void early.play().catch(() => {}); } }
     if (left <= .02 || video.ended) {
       if (!next) { this.roll(false); this.t = 0; this.show(); return this.told(); }
