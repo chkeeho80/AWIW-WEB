@@ -243,7 +243,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
     if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };
     if (id && action === 'ask-stop' && method === 'POST') return { data: asks.stop(id, body) };
-    if (id && action === 'ask-hand' && method === 'POST') return { data: asks.hand(id, body) };
+    if (id && action === 'ask-hand' && method === 'POST') return { data: await asks.hand(id, body) };
     if (id && action === 'ask-wait' && method === 'POST') return { data: asks.wait(id, body) };
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
