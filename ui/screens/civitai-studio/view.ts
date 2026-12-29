@@ -38,7 +38,7 @@ export const isPublic = (there?: Published) => !!there?.publishedAt && !there.go
 export function thereNow(row: { updatedAt: string; there?: Published }) {
   const there = row.there, open = isPublic(there);
   return { words: !there ? tr('sentOn', { day: day(row.updatedAt) }) : there.gone ? tr('goneThere') : there.publishedAt ? tr(open ? 'publicSince' : 'publicFrom', { day: day(there.publishedAt) }) : tr('stillDraft'),
-    marks: open ? [there!.rating ? RATED[there!.rating] : '', there!.reactions ? tr('reactions', { n: there!.reactions }) : '', there!.comments ? tr('comments', { n: there!.comments }) : ''].filter(Boolean).join(' · ') : '' };
+    marks: open ? [there!.rating ? RATED[there!.rating] : '', there!.reactions ? tr(there!.reactions === 1 ? 'oneReaction' : 'reactions', { n: there!.reactions }) : '', there!.comments ? tr(there!.comments === 1 ? 'oneComment' : 'comments', { n: there!.comments }) : ''].filter(Boolean).join(' · ') : '' };
 }
 
 /** "20 pictures · 1 video". */
