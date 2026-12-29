@@ -1215,7 +1215,8 @@ awiw-director-canvas {
 /* Civitai › Remix (ui/screens/civitai-remix/): one word over drifting pictures, then what the AI says while it chooses. */
 awiw-civitai-remix {
   --font-size-remix-word: clamp(64px, 9cqw, 150px); --font-size-remix-say: clamp(19px, 1.45cqw, 28px); --font-size-remix-more: clamp(14px, .9cqw, 18px);
-  --font-size-remix-taken: clamp(13px, .86cqw, 17px); --font-size-remix-idea: clamp(15px, .95cqw, 20px);
+  --font-size-remix-taken: clamp(13px, .86cqw, 17px); --font-size-remix-idea: clamp(15px, .95cqw, 20px); --font-size-remix-kept: clamp(17px, 1.25cqw, 25px);
   --remix-ground: #07080a; --remix-ink: #eceae6; --remix-soft: #b9b7b2; --remix-taken: #c9c7c2; --remix-press: rgb(255 255 255 / .08); --remix-press-lit: rgb(255 255 255 / .15); --remix-on-light: #111;
+  --remix-foot: linear-gradient(rgb(7 8 10 / 0), rgb(7 8 10 / .9) 62%); --radius-remix-kept: 7px;
   --layer-remix-words: 1;
 }

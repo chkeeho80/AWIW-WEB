@@ -1,6 +1,7 @@
 import { motionReduced } from '../../parts/base.ts';
-import { isRunning, keptPicture, largeOf, smallOf, type Material, type RemixJob, type RemixKind } from '../../data/remix.ts';
+import { asFinished, isRunning, keptPicture, largeOf, smallOf, type Material, type PastRemix, type RemixJob, type RemixKind } from '../../data/remix.ts';
 import { LENS, LightTable, type Essence, type Plate, type Texture } from './light-table.ts';
+import { PastRing } from './past.ts';
 
 /** `home`: it belongs to the wall and drifts again when nothing is made. wall: drifting while nothing is made; past: rushing past the eye; hand: one of the forty; pick: taken by the AI. */
 type Card = Plate & { home: boolean; role: 'wall' | 'past' | 'hand' | 'pick'; n: number; pick: number; mode: Essence; tex: Texture | null; ar: number; born: number; front: boolean };
@@ -8,11 +9,16 @@ type Spot = Pick<Plate, 'x' | 'y' | 'w' | 'h'>;
 type Goal = Partial<Plate> & { v: number; };
 /** What is happening, for the words that say it. A number: that pick has just been taken. */
 export type Moment = '' | 'spreading' | 'choosing' | number | 'idea' | 'drawing' | 'checking' | 'redrawing';
-export type StagePhase = 'idle' | 'run' | 'done';
+/** `past`: the remixes made so far hang where the wall drifted. */
+export type StagePhase = 'idle' | 'past' | 'run' | 'done';
 type Heard = {
   /** `beside`: where the words begin when a tall picture stands in the middle (px from the left), else null. */
   moment(moment: Moment, beside: number | null): void;
   phase(phase: StagePhase): void;
+  /** The kept remix being pointed at. */
+  pointed(remix: PastRemix | null): void;
+  /** A kept remix is about to be shown as it was when it was finished. */
+  opened(remix: PastRemix): void;
   /** Where the finished picture stands (px), and where the words under its sources begin beside a tall one. */
   settled(picture: { left: number; top: number; width: number; height: number }, end: { left: number; top: number } | null): void;
 };
@@ -31,6 +37,9 @@ export class RemixStage {
   /** The source being pointed at, -1 for none. */
   hot = -1;
   private table: LightTable | null = null;
+  private ring: PastRing | null = null;
+  /** The kept remix that is shown, and whether its picture is still on its way there. */
+  private kept: PastRemix | null = null; private arriving = false;
   private cards: Card[] = [];
   private phase: StagePhase = 'idle';
   private job: RemixJob | null = null;
@@ -47,16 +56,23 @@ export class RemixStage {
 
   constructor(canvas: HTMLCanvasElement, heard: Heard) {
     this.canvas = canvas; this.heard = heard;
-    try { this.table = LightTable.on(canvas); } catch { /* The words and the finished picture still show. */ }
+    try { this.table = LightTable.on(canvas); if (this.table) this.ring = new PastRing(this.table, remix => heard.pointed(remix)); } catch { /* The words and the finished picture still show. */ }
     const { signal } = this.hands, resized = new ResizeObserver(() => this.resize());
     resized.observe(canvas);
     signal.addEventListener('abort', () => resized.disconnect());
     canvas.addEventListener('pointermove', event => {
       const box = canvas.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * 2 - 1, y = 1 - (event.clientY - box.top) / box.height * 2;
       this.mouse = [x, y];
+      if (this.phase === 'past') this.ring!.move(x, y, event.movementX, event.movementY, [event.clientX, event.clientY]);
       if (this.phase === 'done') this.hot = this.picks.findIndex((_, at) => { const seat = this.seat(at); return Math.abs(x * this.asp - seat.x) < seat.w && Math.abs(y - seat.y) < seat.h; });
     }, { signal });
-    canvas.addEventListener('pointerleave', () => { this.hot = -1; }, { signal });
+    // A material is as good as the words beside it: they lead to the page it came from.
+    canvas.addEventListener('click', () => { if (this.phase === 'done') this.captions[this.hot]?.click(); }, { signal });
+    canvas.addEventListener('pointerleave', () => { this.hot = -1; this.ring?.away(); }, { signal });
+    canvas.addEventListener('pointerdown', event => { if (this.phase === 'past' && event.button === 0) { this.ring!.press(event.clientX, event.clientY); canvas.setPointerCapture(event.pointerId); } }, { signal });
+    canvas.addEventListener('pointerup', () => { const remix = this.phase === 'past' && this.ring!.release(); if (remix) this.open(remix); }, { signal });
+    canvas.addEventListener('pointercancel', () => { this.ring?.release(); }, { signal });
+    canvas.addEventListener('wheel', event => { if (this.phase === 'past') this.ring!.wheel(event.deltaY); }, { signal, passive: true });
     this.resize();
     this.frame = requestAnimationFrame(this.tick);
   }
@@ -70,6 +86,7 @@ export class RemixStage {
   private resize() {
     this.wide = this.canvas.clientWidth || 1; this.high = this.canvas.clientHeight || 1; this.asp = this.wide / this.high;
     this.table?.size(this.wide, this.high);
+    if (this.ring) this.ring.asp = this.asp;
     if (this.phase === 'done') this.settle();
   }
   private card(role: Card['role'], n: number, { width, height }: { width: number; height: number }): Card {
@@ -97,6 +114,43 @@ export class RemixStage {
   }
 
   private turnTo(phase: StagePhase) { this.phase = phase; this.hot = -1; this.said = ''; this.heard.phase(phase); }
+
+  // ---------- the remixes made so far ----------
+  /** The remixes that were kept, newest first. */
+  remember(remixes: PastRemix[]) { this.ring?.set(remixes); }
+  /** The wall steps back, and what was made of it rises in its place. */
+  look() { if (this.phase !== 'idle' || !this.ring?.count) return; this.ring.enter(); this.turnTo('past'); }
+  /** From the keyboard: the next one, the one before, or the one pointed at is opened. */
+  step(by: number) { if (this.phase === 'past') this.ring!.step(by); }
+  choose() { const remix = this.phase === 'past' && this.ring!.chosen; if (remix) this.open(remix); }
+  /** The picture and its materials go from the ring to their places on the finished page. */
+  private open(remix: PastRemix) {
+    const { card: { tex, ar: _, asked: __, ...plate }, sources } = this.ring!.lift(remix), past = this.now - 60;
+    this.kept = remix; this.arriving = true;
+    this.job = asFinished(remix);
+    this.times = { hand: past, picks: this.job.picks.map(() => past), idea: past, write: past };
+    this.cards.push(...this.job.picks.map((pick, at) => {
+      const item = this.job!.hand[at]!, { tex, x, y, z, w, h, ry, a } = sources[at]!, card: Card = { ...this.card('pick', at, item), x, y, z, w, h, ry, a, tex, pick: at, mode: ESSENCE[pick.kind], front: true };
+      if (!tex) void Promise.resolve().then(() => this.dress(card, largeOf(item), item));
+      return card;
+    }));
+    this.picture = { url: '', tex, next: null, mixed: 0, clear: tex ? 1 : 0 };
+    Object.assign(this.final, plate);
+    this.heard.opened(remix);
+    this.finish();
+    void this.paint(keptPicture(this.job.image!));
+  }
+  /** Puts the opened remix back among the others. */
+  back() {
+    const { kept, picture, picks } = this;
+    if (!kept || this.phase !== 'done') return;
+    if (picture?.next) { if (picture.tex) this.table!.drop(picture.tex); picture.tex = picture.next; }
+    const { width, height } = kept.image;
+    this.ring!.put(kept, { card: { ...this.final, tex: picture?.tex ?? null, ar: width / height, asked: !!picture?.tex }, sources: picks.map(({ x, y, z, w, h, ry, a, lod, k, warp, tex, ar }) => ({ x, y, z, w, h, ry, a, lod, k, warp, tex, ar, asked: !!tex })) });
+    this.cards = this.cards.filter(card => card.role !== 'pick');
+    this.picture = null; this.job = null; this.final.a = 0; this.kept = null; this.arriving = false;
+    this.turnTo('past');
+  }
   /** Back to the drifting wall. */
   rest() {
     if (this.phase === 'idle') return;
@@ -108,7 +162,7 @@ export class RemixStage {
     const { picture } = this;
     if (picture?.tex) this.cards.push({ ...this.card(role, 7, { width: picture.tex.ar, height: 1 }), ...this.final, k: 0, tex: picture.tex, born: 0 });
     if (picture?.next) this.table?.drop(picture.next);
-    this.picture = null; this.job = null; this.final.a = 0;
+    this.picture = null; this.job = null; this.final.a = 0; this.kept = null; this.arriving = false; this.ring?.leave();
     for (const card of this.cards) { card.role = card.home && role === 'hand' ? 'wall' : role; card.pick = -1; card.front = false; }
   }
   /** Begins at once, before the server has answered. */
@@ -147,7 +201,7 @@ export class RemixStage {
     picture.url = url;
     const loaded = await table?.load(url).catch(() => null);
     // The kept picture of the last remix may have been thrown away since.
-    if (table && !loaded && this.phase === 'done' && this.picture === picture) { this.rest(); return; }
+    if (table && !loaded && this.phase === 'done' && this.picture === picture) { if (this.kept) this.back(); else this.rest(); return; }
     const tex = loaded ?? table?.blank(this.pictureShape) ?? null;
     if (this.picture !== picture || picture.url !== url) { if (tex) table?.drop(tex); return; }
     if (picture.tex) { picture.next = tex; picture.mixed = 0; return; }
@@ -233,15 +287,15 @@ export class RemixStage {
       if (still) return { a: 0, v: 6 };
       return { x: Math.cos(card.n * 2.4) * (1.1 + late * 1.5), y: Math.sin(card.n * 2.4) * (.8 + late), z: Math.max(.25, 3.4 - late * 3.6), w: .2 * card.ar, h: .2, a: late > .85 ? 0 : 1, v: 16 };
     }
-    if (card.role === 'hand' && phase !== 'run' || card.role === 'wall' && phase !== 'idle') return { a: 0, v: 6 };
-    const wall = card.role === 'wall', count = wall ? this.cards.filter(item => item.role === 'wall').length : this.job?.hand.length || 40;
+    if (card.role === 'hand' && phase !== 'run' || card.role === 'wall' && phase !== 'idle' && phase !== 'past') return { a: 0, v: 6 };
+    const wall = card.role === 'wall', behind = phase === 'past', count = wall ? this.cards.filter(item => item.role === 'wall').length : this.job?.hand.length || 40;
     const chosen = !wall && now > (times.picks[0] ?? NEVER) - .2, gone = !wall && now > times.idea + .3, dealing = wall ? 1 : Math.max(times.hand + card.n * .03, card.born);
     const deal = wall || still ? 1 : ease((now - dealing) / .7), up = ((card.n / count + this.spin * (wall ? .012 : .03)) % 1 + 1) % 1;
-    const angle = card.n * TURN + this.spin * (wall ? .1 : .42), reach = wall || chosen ? 3.9 : 2.9, z = (wall ? 6.1 : chosen ? 6 : 4.95) - Math.cos(angle) * reach;
+    const angle = card.n * TURN + this.spin * (wall ? .1 : .42), reach = behind ? 6.6 : wall || chosen ? 3.9 : 2.9, z = (behind ? 9.5 : wall ? 6.1 : chosen ? 6 : 4.95) - Math.cos(angle) * (behind ? 2 : reach);
     const near = (Math.cos(angle) + 1) / 2, ends = ease(up * 7) * ease((1 - up) * 7), size = (wall ? .29 : .36) * (card.ar > 1 ? .75 : 1);
     return {
-      x: Math.sin(angle) * reach * deal, y: (.5 - up) * (wall ? 6.4 : chosen ? 5 : 3.7) * deal, z: z * deal + (1 - deal) * 7, w: size * card.ar, h: size, ry: Math.sin(angle) * .62 * (Math.cos(angle) > 0 ? 1 : .4),
-      a: ends * (gone ? .05 : wall ? .1 + .3 * near : chosen ? .1 + .22 * near : .2 + .8 * near * near) * (wall ? 1 : ease((now - dealing) / .3)), lod: wall ? 1 : (1 - near) * 2.2 + (chosen ? 1 : 0), v: wall ? 3 : deal < 1 ? 14 : 7,
+      x: Math.sin(angle) * reach * deal, y: (.5 - up) * (behind ? 9 : wall ? 6.4 : chosen ? 5 : 3.7) * deal, z: z * deal + (1 - deal) * 7, w: size * card.ar, h: size, ry: Math.sin(angle) * .62 * (Math.cos(angle) > 0 ? 1 : .4),
+      a: ends * (gone ? .05 : behind ? .035 : wall ? .1 + .3 * near : chosen ? .1 + .22 * near : .2 + .8 * near * near) * (wall ? 1 : ease((now - dealing) / .3)), lod: behind ? 2.5 : wall ? 1 : (1 - near) * 2.2 + (chosen ? 1 : 0), v: wall ? 3 : deal < 1 ? 14 : 7,
     };
   }
   private move(card: Card, step: number) {
@@ -265,6 +319,8 @@ export class RemixStage {
       if (over && card.tex) table?.drop(card.tex);
       return !over;
     });
+    this.ring?.frame(step);
+    this.canvas.style.cursor = phase === 'past' ? this.ring!.cursor : phase === 'done' && this.hot >= 0 ? 'pointer' : '';
     if (table) this.draw(table, step);
     this.advance();
     this.placeCaptions();
@@ -273,6 +329,7 @@ export class RemixStage {
     const { picture, final, now, times, phase, hot } = this, [mx, my] = this.mouse as [number, number];
     table.clear(now);
     for (const card of this.cards.filter(item => !item.front && item.tex && item.a > .004 && item.z > .2).sort((a, b) => b.z - a.z)) table.draw(card.tex!, { ...card, x: card.x - mx * .025 * card.z, y: card.y - my * .015 * card.z }, 0);
+    this.ring?.draw(mx, my);
     const front = this.cards.filter(card => card.front && card.tex).sort((a, b) => LAYERS.indexOf(a.mode) - LAYERS.indexOf(b.mode));
     if (phase !== 'done') for (const card of front) table.draw(card.tex!, card, card.mode);
     if (picture?.tex && now >= times.write) {
@@ -281,7 +338,11 @@ export class RemixStage {
       picture.clear += Math.sign(to - picture.clear) * Math.min(Math.abs(to - picture.clear), step / (waiting ? 2.4 : 2.6));
       if (phase === 'done') picture.clear = Math.min(1, picture.clear + step * 2);
       const clear = ease(picture.clear);
-      Object.assign(final, this.pictureSpot(), { a: ease(picture.clear * 2.2), lod: 5.5 * (1 - clear), warp: motionReduced() ? 0 : .12 * (1 - clear), k: final.k + ((phase === 'done' && hot >= 0 ? 1 : 0) - final.k) * step * 9 });
+      const spot = this.pictureSpot(), flying = this.arriving && !motionReduced() ? 1 - Math.exp(-step * 6) : 1;
+      for (const key of ['x', 'y', 'w', 'h'] as const) final[key] += (spot[key] - final[key]) * flying;
+      final.z += (LENS - final.z) * flying; final.ry -= final.ry * flying;
+      if (this.arriving && Math.abs(spot.h - final.h) + Math.abs(spot.x - final.x) + Math.abs(spot.y - final.y) < .001) this.arriving = false;
+      Object.assign(final, { a: ease(picture.clear * 2.2), lod: 5.5 * (1 - clear), warp: motionReduced() ? 0 : .12 * (1 - clear), k: final.k + ((phase === 'done' && hot >= 0 ? 1 : 0) - final.k) * step * 9 });
       if (picture.next) { picture.mixed += step / 1.8; if (picture.mixed >= 1) { table.drop(picture.tex); Object.assign(picture, { tex: picture.next, next: null, mixed: 0 }); } }
       if (hot >= 0) this.lit = this.picks[hot]?.mode ?? 0;
       table.draw(picture.tex!, final, this.lit, picture.next, picture.mixed);

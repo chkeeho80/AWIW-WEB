@@ -1,10 +1,11 @@
 // The one remix of the app (backend/remix.mjs): what the AI spread out, what it took, what it drew. Read closely while one is
 // being made, and now and then otherwise, so that a remix an AI started shows here too.
 import { appRequest } from '../../shared/app-request.js';
-import { original } from './library-media.ts';
+import { original, thumbnail } from './library-media.ts';
 import { closeWatchers, createLive, isAbort, type Reading } from './live.ts';
 
-export type Material = { id: number; previewUrl: string; width: number; height: number };
+/** `picture`: the small copy a finished remix keeps of it, null when there is none. */
+export type Material = { id: number; previewUrl: string; width: number; height: number; picture?: string | null };
 export type RemixKind = 'subject' | 'composition' | 'light' | 'colour' | 'mood' | 'treatment';
 type RemixPick = { n: number; id: number; kind: RemixKind; taken: string; why: string };
 export type RemixJob = {
@@ -12,6 +13,13 @@ export type RemixJob = {
   total?: number; hand: Material[]; picks: RemixPick[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape'; prompt?: string;
   image?: { url: string; width: number; height: number; assetId?: string | null; assetUrl?: string | null };
   error?: { code: string | null; message: string };
+};
+
+/** A finished remix as it was kept (backend/remix-records.mjs). */
+export type PastRemix = {
+  id: string; madeAt: string; idea: string; shape: NonNullable<RemixJob['shape']>; prompt: string;
+  image: { width: number; height: number; assetId: string };
+  materials: { id: number; kind: RemixKind; taken: string; why: string; width: number; height: number; picture: string | null }[];
 };
 
 const RUNNING = ['gathering', 'choosing', 'drawing', 'checking', 'redrawing', 'saving'];
@@ -45,8 +53,15 @@ export const sawRemix = (id: string) => { try { localStorage.setItem(SEEN, id); 
 /** Some of the pictures a remix can be made from; none when Civitai cannot be reached yet. */
 export const remixWall = async (signal: AbortSignal): Promise<Material[]> => (await appRequest('/api/remix/wall', { signal })).items;
 
+/** The remixes made so far, newest first. */
+export const pastRemixes = async (signal: AbortSignal): Promise<PastRemix[]> => (await appRequest('/api/remix/past', { signal, cache: 'no-store' })).items;
+/** A kept remix as the one it was when it was finished: its materials are all that is left of the hand. */
+export const asFinished = ({ id, idea, shape, prompt, image, materials }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, prompt, image: { ...image, url: '' },
+  hand: materials.map(({ id, width, height, picture }) => ({ id, previewUrl: '', width, height, picture })), picks: materials.map(({ id, kind, taken, why }, at) => ({ n: at + 1, id, kind, taken, why })) });
+export const keptSmall = ({ image }: PastRemix) => thumbnail(image.assetId);
+
 /** A material as one of many, and as one that is looked at. */
-export const smallOf = ({ previewUrl }: Material) => previewUrl + '/thumbnail?size=320';
-export const largeOf = ({ previewUrl }: Material) => previewUrl + '/thumbnail';
+export const smallOf = ({ previewUrl, picture }: Material) => picture ?? previewUrl + '/thumbnail?size=320';
+export const largeOf = ({ previewUrl, picture }: Material) => picture ?? previewUrl + '/thumbnail';
 /** A finished remix as it is kept: the asset, which outlives the drawing engine's own copy. */
 export const keptPicture = ({ url, assetId }: NonNullable<RemixJob['image']>) => assetId ? original(assetId) : url;

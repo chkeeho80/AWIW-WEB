@@ -36,6 +36,7 @@ import { createOnboarding } from './backend/onboarding.mjs';
 import { createFirstPicture } from './backend/first-picture.mjs';
 import { createRemix } from './backend/remix.mjs';
 import { createRemixMaterials } from './backend/remix-materials.mjs';
+import { createRemixRecords } from './backend/remix-records.mjs';
 import { createHomeMedia } from './backend/home-media.mjs';
 import { createHomeCreate } from './backend/home-create.mjs';
 import { createVideoMovesService } from './backend/video-moves.mjs';
@@ -580,7 +581,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   imageRemix=defer('imageRemix','image-remix','/api/image/remix',featureFactory('imageRemix','./backend/image-remix.mjs','createImageRemixService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),onActivity})));
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,referenceMutation:assetReferenceGuard.write,onActivity});
   const modelActions=await start('modelActions',createModelActionsService,{dataDir:resolve(dataDir),library,onActivity});
-  const assetDeletions=await start('assetDeletions',createAssetDeletionsService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
+  const remixRecords=createRemixRecords({dir:resolve(dataDir,'remixes'),
+    readPicture:async path=>(await civitai.handle({method:'GET',path:path+'/thumbnail',query:new URLSearchParams()})).buffer,
+    isHere:id=>{try{return gallery.getDeletionAsset(id).availability==='available';}catch{return false;}}});
+  const assetDeletions=await start('assetDeletions',createAssetDeletionsService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,
+    onActivity:event=>{onActivity(event);remixRecords.forget(event.data.items.filter(item=>item.kind==='image'&&item.status==='completed').map(item=>item.assetId));}});
   const characterPermanentDelete=defer('characterPermanentDelete','character-deletion','/api/character-studio/characters',featureFactory('characterPermanentDelete','./backend/character-permanent-delete.mjs','createCharacterPermanentDelete',()=>({
     dataDir:resolve(dataDir),characterStudio,characterAssets,gallery,assetDeletions,purgeToken:characterPurgeToken,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
     assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.exports?.busy())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
@@ -625,7 +630,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const firstPicture=createFirstPicture({stateFile:resolve(dataDir,'first-picture.json'),modelExperience:memoryHistory.modelExperience,ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
     readPicture:id=>gallery.readImageForEdit(id,{original:true}),pictureEditor:imagePostprocessing,visionRuntime:promptAi.runtime,
     comfyRequest:imageRequest});
-  const remix=createRemix({stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
+  const remix=createRemix({records:remixRecords,stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
     fetchPicture:async path=>{const result=await civitai.handle({method:'GET',path});await result?.file?.handle?.close?.();},
     ask:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),pictureModels:()=>firstPicture.models(),comfyRequest:imageRequest});
   const homeMedia=createHomeMedia({environment:()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null,modelHub:modelHub.operations,
@@ -904,8 +909,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           send(request,response,200,result);return;
         }
         if(pathname==='/api/remix'||pathname.startsWith('/api/remix/')){
-          const result=await remix.handle(method,pathname,body);
+          const result=await remix.handle(method,pathname,body,url.searchParams);
           if(result===undefined)throw failure(404,'Not found');
+          if(result.picture){response.writeHead(200,{...securityHeaders,'Cache-Control':'private, max-age=31536000, immutable','Content-Type':'image/webp','Content-Length':result.picture.length});response.end(result.picture);return;}
           send(request,response,200,result);return;
         }
         if(pathname==='/api/video/moves'||pathname.startsWith('/api/video/moves/')){

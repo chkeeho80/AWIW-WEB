@@ -57,8 +57,8 @@ function drawLots(items, count) {
 
 const shown = ({ prompt, ...picture }) => picture;
 
-/** `fetchPicture` brings a preview from Civitai onto this PC. */
-export function createRemix({ materials, fetchPicture = async () => {}, ask, chooseBrain, pictureModels, comfyRequest, stateFile = null, sleep }) {
+/** `fetchPicture` brings a preview from Civitai onto this PC; `records` keeps what was made (remix-records.mjs). */
+export function createRemix({ materials, records = null, fetchPicture = async () => {}, ask, chooseBrain, pictureModels, comfyRequest, stateFile = null, sleep }) {
   let job = null, ideas = [], controller = null;
   /** The hand of the next remix, drawn ahead so that its pictures are here when they are dealt; and pictures already here. */
   let next = null, seen = [];
@@ -148,6 +148,7 @@ export function createRemix({ materials, fetchPicture = async () => {}, ask, cho
     }
     current.status = 'saving';
     Object.assign(current.image, await savePicture(made));
+    if (current.image.assetId) await records?.keep(current).catch(() => { /* The picture itself is an asset. */ });
   }
   async function lookAt(made, current, signal) {
     const { dataUrl } = await readAiPicture({ buffer: await viewPicture(made) }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
@@ -178,7 +179,14 @@ export function createRemix({ materials, fetchPicture = async () => {}, ask, cho
   }
   function stop() { if (running()) controller.abort(); return view(); }
 
-  async function handle(method, pathname, body = {}) {
+  async function handle(method, pathname, body = {}, query = null) {
+    if (pathname === '/api/remix/past' || pathname.startsWith('/api/remix/past/')) {
+      if (method !== 'GET') throw fail(405, 'Read with GET.', 'method');
+      const [, id, at] = /^\/api\/remix\/past\/([^/]+)\/(\d)$/.exec(pathname) || [];
+      if (!id) return pathname === '/api/remix/past' ? { items: records?.list(Number(query?.get('limit')) || undefined) ?? [] } : undefined;
+      const picture = records?.material(id, Number(at));
+      return picture ? { picture } : undefined;
+    }
     if (pathname === '/api/remix/wall') {
       if (method !== 'GET') throw fail(405, 'Read with GET.', 'method');
       return { items: await wall() };

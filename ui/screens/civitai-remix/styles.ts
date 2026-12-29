@@ -2,7 +2,8 @@ import { css } from 'lit';
 
 export const styles = css`
   :host { position: relative; height: 100%; overflow: hidden; container-type: size; background: var(--remix-ground); color: var(--remix-ink); word-break: keep-all; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  main { outline: 0; }
   button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   p { margin: 0; }
 
@@ -23,13 +24,27 @@ export const styles = css`
   .say.beside { inset: 44cqh 4cqw auto auto; max-width: 26em; text-align: start; }
   .say b { display: block; font-size: var(--font-size-remix-say); font-weight: var(--weight-medium); line-height: 1.4; text-wrap: balance; }
   .say span { color: var(--remix-soft); font-size: var(--font-size-remix-more); }
+  .past .say { inset: auto 14cqw 6cqh; min-height: 62px; }
+  .past .say b { font-size: var(--font-size-remix-kept); }
+  .past .say span { font-size: var(--font-size-remix-taken); }
+  main::after { content: ''; position: absolute; inset: auto 0 0; height: 26cqh; background: var(--remix-foot); opacity: 0; pointer-events: none; transition: opacity .4s; }
+  main.past::after { opacity: 1; }
+  .shelf { position: absolute; left: 50%; bottom: 5cqh; z-index: var(--layer-remix-words); display: flex; align-items: center; gap: 13px; padding: 8px 14px; color: var(--remix-soft); transform: translateX(-50%); transition: opacity .4s, color .2s; animation: come .4s; }
+  .shelf:hover { color: var(--remix-ink); }
+  main:not(.idle) .shelf, main.opening .shelf { opacity: 0; pointer-events: none; }
+  .shelf i { display: flex; }
+  .shelf img { width: 34px; height: 34px; border-radius: var(--radius-remix-kept); object-fit: cover; margin-inline-start: -13px; transition: margin .35s cubic-bezier(.2, .9, .3, 1.2), transform .35s cubic-bezier(.2, .9, .3, 1.2); }
+  .shelf:hover img { margin-inline-start: 4px; transform: translateY(-3px); }
+  .shelf img:first-child { margin-inline-start: 0; }
+  .first { position: absolute; right: 2.4cqw; bottom: 3cqh; z-index: var(--layer-remix-words); animation: come .4s; }
   .stop { position: absolute; right: 2.4cqw; bottom: 3cqh; z-index: var(--layer-remix-words); }
   main:not(.run) .stop { display: none; }
 
-  .caption { position: absolute; left: 0; top: 0; z-index: var(--layer-remix-words); color: var(--remix-taken); font-size: var(--font-size-remix-taken); line-height: 1.45; opacity: 0; pointer-events: none; transition: opacity .3s;
+  .caption { position: absolute; left: 0; top: 0; text-decoration: none; z-index: var(--layer-remix-words); color: var(--remix-taken); font-size: var(--font-size-remix-taken); line-height: 1.45; opacity: 0; pointer-events: none; transition: opacity .3s;
     text-shadow: 0 0 10px var(--remix-ground), 0 0 3px var(--remix-ground); }
   .caption.shown { opacity: 1; }
   .done .caption.shown { pointer-events: auto; }
+  .caption:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .caption.shown.dim { opacity: .35; }
   .caption b { display: block; color: var(--color-updates-tail); font-weight: var(--weight-medium); }
 
@@ -47,7 +62,7 @@ export const styles = css`
   .pill.main { background: var(--remix-ink); color: var(--remix-on-light); font-weight: var(--weight-medium); }
   @keyframes come { from { opacity: 0; } }
   @container style(--motion: reduced) {
-    .start, .word, .say, .pill { transition: opacity .2s; }
-    .word:hover, main:not(.idle) .start, .say { transform: none; }
+    .start, .word, .say, .pill, .shelf img { transition: opacity .2s; }
+    .word:hover, main:not(.idle) .start, .say, .shelf:hover img { transform: none; }
   }
 `;

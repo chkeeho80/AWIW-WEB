@@ -71,7 +71,7 @@ export class LightTable {
     return { t, ar };
   }
   /** What stands where a picture could not be read. */
-  blank(ar: number) { return this.keep(new ImageData(new Uint8ClampedArray([38, 39, 44, 255]), 1, 1), ar); }
+  blank(ar: number, [red, green, blue] = [38, 39, 44]) { return this.keep(new ImageData(new Uint8ClampedArray([red!, green!, blue!, 255]), 1, 1), ar); }
   async load(url: string): Promise<Texture> {
     const image = new Image();
     image.src = url;

@@ -161,6 +161,8 @@ export function createAppAssetTools(http) {
     { language: z.enum(['ko', 'en']).optional().describe('Language of what was taken, why, and the idea') }, input => ({ method: 'POST', path: '/api/remix/start', body: input }), write('assets', 'remix-start', 'Let the app AI make one remix and save it as an asset.', true), changed(false, false, true));
   add('remix_job', 'Read the running or last Remix: status gathering, choosing, drawing, checking, redrawing, saving, complete, failed or stopped; the picks (what was taken from which picture and why), the idea, the prompt and the saved asset.',
     {}, () => ({ path: '/api/remix' }), read('assets', 'remix-job', 'Read the running or last remix.'));
+  add('remix_past', 'Read the Remixes made so far, newest first: when, the idea, the prompt, the image model, the picture (asset id) and its materials (Civitai picture id, what was taken from it and why). A remix whose picture was deleted is gone from here too.',
+    { limit: z.number().int().min(1).max(100).optional().describe('How many, 30 when omitted') }, input => ({ path: '/api/remix/past', query: { limit: input.limit || 30 } }), read('assets', 'remix-past', 'Read the remixes made so far.'));
   add('remix_stop', 'Stop the running Remix, also the picture being drawn for it.',
     {}, () => ({ method: 'POST', path: '/api/remix/stop', body: {} }), write('assets', 'remix-stop', 'Stop the running remix.'), changed(false, true));
   add('home_sky', 'Read the results made on Home, newest first: asset id, kind, the idea of the user, model and time. Home shows them as its sky of stars.',
