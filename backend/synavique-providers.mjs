@@ -275,7 +275,8 @@ function safeSession(value) {
 // bytes, never a caller-supplied filesystem path, at the native input boundary.
 // Native tool permissions and authorized folders remain unchanged.
 function attachmentInput(values, prompt) {
-  if (!Array.isArray(values) || values.length > 6) throw error('INVALID_ATTACHMENT', 'Attach no more than six files.');
+  // (A message in the chat holds six at most, checked where it is sent; an AI looking over a canvas is shown more small pictures at once.)
+  if (!Array.isArray(values) || values.length > 16) throw error('INVALID_ATTACHMENT', 'Attach no more than sixteen files.');
   const images = [], documents = [], seen = new Set();
   let total = 0;
   for (const item of values) {
