@@ -21,12 +21,6 @@ function straight(a: Box, b: Box) {
   const x = a.x + a.w / 2, y = a.y + a.h, to = b.x + b.w / 2;
   return { run: [[x, y], [x, y + gap / 3], [to, y + gap * 2 / 3], [to, b.y]] as Bend, end: [to, b.y] as Point, startWide: a.w, endWide: b.w };
 }
-/** What a cut of a short is made of stands under it: its line goes up into the cut from below. */
-function upward(a: Box, b: Box, slot: number, among: number, fan: number, turn: number) {
-  if (a.y < b.y + b.h) return null;
-  const x = a.x + a.w * (turn + 1) / (fan + 1), to = b.x + b.w * (slot + 1) / (among + 1), middle = (a.y + b.y + b.h) / 2;
-  return { run: [[x, a.y], [x, middle], [to, middle], [to, b.y + b.h]] as Bend, end: [to, b.y + b.h] as Point, startWide: a.w / fan, endWide: b.w / among };
-}
 /** The part of a card its picture fills, down to the line with its name: strands leave from it and arrive at it. */
 const pictureOf = (desk: Desk, card: Card, box: Box) => ({ y: box.y, h: box.w * desk.shape(card) });
 
@@ -34,13 +28,10 @@ export function threadsOf(desk: Desk): Thread[] {
   const { picked, surface, view } = desk, boxes = surface.boxes(), wires = desk.board!.wires.filter(wire => boxes.has(wire.from) && boxes.has(wire.to) && !desk.unjoined.has(wire.id)), fan = new Map<string, number>(), feeds = new Map<string, string[]>();
   for (const wire of wires) { fan.set(wire.from, (fan.get(wire.from) || 0) + 1); const list = feeds.get(wire.to); if (list) list.push(wire.from); else feeds.set(wire.to, [wire.from]); }
   for (const list of feeds.values()) list.sort((a, b) => boxes.get(a)!.y - boxes.get(b)!.y);
-  const { short } = desk.board!, planned = new Set(Object.values(short?.cards || {})), goes = new Map<string, string[]>();
-  if (short) for (const wire of wires) if (planned.has(wire.from) && planned.has(wire.to)) goes.set(wire.from, [...goes.get(wire.from) || [], wire.to].sort((p, q) => boxes.get(p)!.x - boxes.get(q)!.x));
   return wires.map(wire => {
     const a = boxes.get(wire.from)!, b = boxes.get(wire.to)!, from = view.card(wire.from)!, hot = wire.id === desk.wire || picked.has(wire.from) || picked.has(wire.to), feed = feeds.get(wire.to)!, among = feed.length, slot = feed.indexOf(wire.from);
     const own = { id: wire.id, from: wire.from, to: wire.to, hot, picked: wire.id === desk.wire, colours: desk.strands.of(desk, from), among };
-    const down = straight(a, b), up = down ? null : goes.has(wire.from) && planned.has(wire.to) ? upward(a, b, feed.filter(id => goes.has(id)).sort((p, q) => boxes.get(p)!.x - boxes.get(q)!.x).indexOf(wire.from), feed.length, goes.get(wire.from)!.length, goes.get(wire.from)!.indexOf(wire.to)) : null;
-    if (up) return { ...own, ...up, down: true, faint: false, start: up.run[0] };
+    const down = straight(a, b);
     if (down) return { ...own, ...down, down: true, faint: false, start: down.run[0] };
     // What goes into one card comes in side by side, from the top in the order it stands on the board.
     const pictureA = pictureOf(desk, from, a), pictureB = pictureOf(desk, view.card(wire.to)!, b), [x, y] = into(b), step = Math.min(14, pictureB.h * .6 / among);

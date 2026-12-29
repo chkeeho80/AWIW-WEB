@@ -56,30 +56,14 @@ export type Result = {
   status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'room' | 'again'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
 };
 type SongLine = { from: number; to: number; text: string; about?: boolean };
-export type Song = {
+type Song = {
   seconds: number; bpm?: number; bars?: number[]; wave?: number[]; parts?: { from: number; to: number; name: string }[];
   lines?: SongLine[]; timing?: string; unheard?: boolean;
 };
 export type BoardFile = { mime: string; name?: string; size?: Size };
-/** What a short is made of besides its cuts; `card`: one the person brought is it. */
-export type ShortMaterial = { id: string; kind: 'person' | 'clothes' | 'place' | 'thing' | 'dance'; name: string; tell: string; card?: string };
-export type ShortCut = { id: string; what: string; line: string; seconds: number; uses: string[]; who?: string; sort?: 'sing' | 'dance' | 'scene' };
-/** One of the songs a music video can be made to, and the card it is made on. */
-export type MvSong = { title: string; about: string; style: string; lyrics: string; seconds: number; card?: string };
-/** One of the stories a short can tell; `plan`: its cuts, once it had them. */
-export type ShortStory = { title: string; story: string; end: string; plan?: unknown };
-/** A short planned on this board (shared/canvas-short.js): the stories to choose from, its plan until its cards are laid out, and then which card is what. */
-export type Short = {
-  title: string; story: string; limit: number; materials: ShortMaterial[]; cuts: ShortCut[]; laid?: boolean; again?: boolean; going?: boolean; trouble?: string;
-  asked?: string; stories?: ShortStory[]; chosen?: number;
-  /** Cut to a song (shared/canvas-mv.js): the songs to choose from, the card of the chosen one, and the stretch of it the cuts lie on. */
-  kind?: 'mv'; ratio?: '16:9' | '9:16'; songs?: MvSong[]; song?: string; whole?: boolean; span?: { from: number; to: number };
-  cards?: Record<string, string>; film?: string; written?: Record<string, string>; choosing?: string[]; notes?: Record<string, { why: string; takeId?: string }>;
-};
-type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[]; short?: { step: 'songs' | 'measure' | 'words' | 'looks' | 'make' | 'again'; nodeId: string } | null };
+type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[] };
 export type Board = {
   id: string; name: string; environmentId: string; revision: number; layoutRevision: number;
-  short?: Short;
   /** Every take stays in its card; `shown` says which one it shows. */
   takes?: Record<string, Take[]>; shown?: Record<string, string>;
   limits?: { cards?: number };
@@ -96,7 +80,7 @@ export type FarBoard = BoardRow & { sketch: Sketch; making?: number; doing?: str
 type RecordCard = { id: string; title: string; state: string };
 export type Ask = {
   id: string; at: string; status: string; text: string; say?: string; error?: string; provider?: string; model?: string; reasoning?: string; took?: number;
-  cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[]; preset?: string; pick?: number; others?: boolean;
+  cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[];
   record?: { cards?: RecordCard[]; notDone?: { title: string; keys: string[] }[] };
   wants?: { op: string; id?: string; title?: string; from?: string; to?: string }[];
   /** Where on the board it was asked. `lasting`: it took something away or wired cards that were there, which putting back does not undo. */

@@ -17,38 +17,6 @@ export function videoShotFrames(duration, fps, recipe) {
   return frames;
 }
 
-// How closely what was heard matches the written line, 0 to 1. Spacing,
-// punctuation and the way numbers are written are ignored; extra words
-// after the line count against it as much as wrong words.
-const NUMERALS = [['영', '0'], ['일', '1'], ['이', '2'], ['삼', '3'], ['사', '4'], ['오', '5'], ['육', '6'], ['칠', '7'], ['팔', '8'], ['구', '9'], ['한', '1'], ['두', '2'], ['세', '3'], ['네', '4']];
-const heardKey = value => [...String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')].map(char => /\d/.test(char) ? '#' : char);
-// Korean as it sounds: a line written for the video model the way it is said ("너 어깨 다 저저써") is heard back by the
-// transcriber in its usual spelling ("너 어깨 다 젖었어"), and letter by letter the two did not match (C2, C4, C5, C6 and C7b of
-// "우산 하나" were all marked as saying something else). Each syllable is taken apart into its sounds and brought to how it is
-// heard: a silent ㅇ dropped (so a final consonant carried to the next syllable is the same either way), plain, tense and
-// aspirated consonants as one, ㅎ dropped, ㅔ as ㅐ. Two lines that sound alike then read alike; different words still differ.
-const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ['', 'ㄱ', 'ㄲ', 'ㄱㅅ', 'ㄴ', 'ㄴㅈ', 'ㄴㅎ', 'ㄷ', 'ㄹ', 'ㄹㄱ', 'ㄹㅁ', 'ㄹㅂ', 'ㄹㅅ', 'ㄹㅌ', 'ㄹㅍ', 'ㄹㅎ', 'ㅁ', 'ㅂ', 'ㅂㅅ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
-const SOUND = { ㄲ: 'ㄱ', ㅋ: 'ㄱ', ㄸ: 'ㄷ', ㅌ: 'ㄷ', ㅅ: 'ㄷ', ㅆ: 'ㄷ', ㅈ: 'ㄷ', ㅉ: 'ㄷ', ㅊ: 'ㄷ', ㅃ: 'ㅂ', ㅍ: 'ㅂ', ㅎ: '', ㅔ: 'ㅐ', ㅖ: 'ㅒ', ㅚ: 'ㅙ', ㅞ: 'ㅙ' };
-const soundKey = value => [...String(value || '').normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '')].flatMap(char => { const code = char.charCodeAt(0) - 0xAC00;
-  if (code < 0 || code > 11171) return [char.toLowerCase()];
-  const first = CHO[Math.floor(code / 588)], parts = [first === 'ㅇ' ? '' : first, JUNG[Math.floor(code % 588 / 28)], ...JONG[code % 28]];
-  return parts.join('').split('').map(part => SOUND[part] ?? part).filter(Boolean); });
-/** How alike two rows of letters are, 0 to 1: one less the steps it takes to turn one into the other. */
-const likeness = (a, b, same = (one, two) => one === two) => { if (!a.length || !b.length) return 0; let row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (same(a[i - 1], b[j - 1]) ? 0 : 1)); row = next; }
-  return Number(Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)).toFixed(3)); };
-const isNumeral = (sign, word) => sign === '#' && NUMERALS.some(([numeral]) => numeral === word), sameKey = (one, two) => one === two || isNumeral(one, two) || isNumeral(two, one);
-function speechMatch(text, heard) {
-  const spelled = likeness(heardKey(text), heardKey(heard), sameKey), said = /[가-힣]/.test(String(text)) ? likeness(soundKey(text), soundKey(heard)) : 0;
-  // (Only a close likeness by sound counts: taken apart into sounds, two short different lines share enough to look half alike —
-  // "편의점 앞까지만" against "편의점 안 갈 거야" came to 0.63 — so below the strict bar the spelling alone decides.)
-  return said >= 0.86 ? Math.max(spelled, said) : spelled;
-}
-// Short lines are judged leniently: the transcriber often mishears a few murmured syllables.
-const FILM_SPEECH_MATCH = 0.6;
-// Longer lines must match more closely: a short line leaves the transcriber little to go on.
-const speechMatches = (text, heard) => speechMatch(text, heard) >= ([...String(text).replace(/[^\p{L}\p{N}]/gu, '')].length >= 10 ? 0.86 : FILM_SPEECH_MATCH);
-
 // The last moment of a video as a PNG. FFmpeg writes every frame of the last quarter second over the same file,
 // so what is left is the very last one.
 export const lastFrame = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-sseof', '-0.25', '-i', input, '-update', '1', '-frames:v', '60', output], { signal });
@@ -79,15 +47,6 @@ export function spokenLines(prompt) { const lines = []; for (const match of Stri
 // line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
 // `tags` numbers the speaker of each line in turn when more than one person speaks: (S1), (S2).
 export const nativeLines = (prompt, tags = []) => { let at = 0; return String(prompt || '').replace(SAYS, (whole, line) => `(S${tags[at++] || 1}) ${whole.slice(0, whole.search(/["“]/)).trimEnd()} <d>[${lineLanguage(line)}] ${line.trim()}</d>`); };
-const letters = value => String(value || '').replace(/[^\p{L}\p{N}]/gu, '').length;
-
-// What was heard against what was asked. `heard` null: nothing could be transcribed, so nothing is judged.
-export function judgeSound({ lines = [], heard = null }) {
-  if (typeof heard !== 'string') return null;
-  const expected = lines.join(' '), said = heard.trim().slice(0, 600);
-  if (expected) { const match = speechMatch(expected, heard); return { ok: speechMatches(expected, heard), heard: said, expected, match, ...(speechMatches(expected, heard) ? {} : { issue: letters(heard) ? 'words' : 'silent' }) }; }
-  return letters(heard) > 3 ? { ok: false, heard: said, issue: 'unexpected-speech' } : { ok: true, heard: said };
-}
 
 // The words a video model is told about speech. A model that is not told who speaks makes voices up.
 export function speechRule(prompt, { voice = false, speakers = 1 } = {}) {

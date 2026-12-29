@@ -261,7 +261,7 @@ export class CanvasBoards extends DeskPart {
   #name(row: FarBoard) { this.naming = row.id; void this.updateComplete.then(() => { const field = this.renderRoot.querySelector<HTMLInputElement>('input.name'); field?.focus(); field?.select(); }); }
   #named(row: FarBoard, field: HTMLInputElement, keep = true) { if (this.naming !== row.id) return; this.naming = ''; if (keep) this.desk.go(this.desk.boards.rename(row.id, field.value)); }
   #sortBy(sort: string) { this.sort = sort; try { localStorage.setItem(SORT_KEY, sort); } catch { /* for now */ } }
-  async #new() { const { desk } = this, was = desk.board; if (was?.nodes.length || was?.short) await desk.newBoard(); this.#here = ''; void this.#goIn(desk.board!.id); }
+  async #new() { const { desk } = this, was = desk.board; if (was?.nodes.length) await desk.newBoard(); this.#here = ''; void this.#goIn(desk.board!.id); }
 
   // --- what is written -----------------------------------------------------
   #labels = new Map<string, HTMLElement>();

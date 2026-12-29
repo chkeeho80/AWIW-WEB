@@ -11,9 +11,6 @@ import { isObject as plain } from './plain-values.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { directWork } from './canvas-direct-ai.mjs';
-import { writePlan } from './canvas-short.mjs';
-import { MV_RATIOS } from '../shared/canvas-mv.js';
-import { SHORT_LENGTHS } from '../shared/canvas-short.js';
 import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -31,7 +28,7 @@ export const canvasAiChoice = ({ provider, model = '', reasoning = '' }) => prov
 const PNG = bytes => bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
 
-export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline, readPicture, readStrip = async () => null, readTake = async () => null, listen = async () => '', songsWritten = null, changed = null, lessons = null, pollMs = 1500, now = () => new Date().toISOString() }) {
+export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline, readPicture, readStrip = async () => null, readTake = async () => null, listen = async () => '', lessons = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
   // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
@@ -41,7 +38,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     const found = entry.activity.find(item => item.id === row.id), next = { id: String(row.id || '').slice(0, 80), label: String(row.label || '').slice(0, 160), ...(row.detail ? { detail: String(row.detail).slice(0, 160) } : {}), status: String(row.status || ''), at: found?.at || now() };
     if (found) Object.assign(found, next); else { entry.activity.push(next); if (entry.activity.length > 30) entry.activity.shift(); } };
   const open = entry => ({ id: entry.id, at: entry.at, text: entry.text, cardIds: entry.cardIds, provider: entry.provider, model: entry.model, reasoning: entry.reasoning, status: entry.status,
-    ...(entry.preset ? { preset: entry.preset } : {}), ...(Number.isInteger(entry.pick) ? { pick: entry.pick } : {}), ...(entry.others ? { others: true } : {}), say: entry.say, ...(entry.spot ? { spot: entry.spot } : {}), ...(entry.lasting ? { lasting: true } : {}), ...(entry.record ? { record: entry.record } : {}), added: entry.added, made: entry.made, changed: entry.changed, offer: entry.offer, wants: entry.wants, saw: entry.saw, looked: entry.looks || 0, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
+    say: entry.say, ...(entry.spot ? { spot: entry.spot } : {}), ...(entry.lasting ? { lasting: true } : {}), ...(entry.record ? { record: entry.record } : {}), added: entry.added, made: entry.made, changed: entry.changed, offer: entry.offer, wants: entry.wants, saw: entry.saw, looked: entry.looks || 0, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
     ...(Object.keys(entry.wrote || {}).length ? { wrote: entry.wrote } : {}), ...(entry.wired?.length ? { wired: entry.wired } : {}), ...(entry.rounds > 1 ? { rounds: entry.rounds } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}) });
   const past = board => Array.isArray(board.asks) ? board.asks : [];
   const running = id => [...live.values()].filter(entry => entry.boardId === id).map(open);
@@ -85,10 +82,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     for (const item of listed) found.set(thingKey(item), item); entry.looks = (entry.looks || 0) + 1; entry.found += listed.length; entry.searched = [...new Set([...entry.searched, ...wants.map(want => want.q).filter(Boolean)])].slice(0, 8);
     return { pictures, listed };
   }
-  /** Until its cards are laid out, what is asked on a short's canvas is asked of its plan. */
-  const planning = (board, preset) => board.short ? !board.short.laid : Boolean(preset);
   async function work(entry, requestText) {
-    if (planning(owned(entry.boardId), entry.preset)) return writePlan(entry, { owned, update, consult, shown, readPicture, songsWritten: id => songsWritten?.(id), characters: await Promise.resolve().then(() => ai.characters?.()).then(rows => (rows || []).filter(row => !row.canvasId).slice(0, 40), () => []) });
     return directWork(entry, { ai, owned, apply, run, outline, settle, shown, leave, lookThrough, readPicture, readStrip, readTake, listen, past, keyOf: thingKey, lessons: () => typeof lessons === 'function' ? lessons() : [],
       consult: async (entry, prompt, pictures, first) => consult(entry, first ? await referenceFor(prompt, { task: 'film', text: requestText, preset: false, cards: owned(entry.boardId).nodes.filter(node => entry.cardIds.includes(node.id)).map(node => node.kind === 'audio' && node.mode === 'music' ? 'music' : node.kind) }, entry.controller.signal) : prompt, pictures) });
   }
@@ -98,10 +92,6 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     if (!text || text.length > 4000) throw fail(400, 'Write what the AI should do, in up to 4000 characters.');
     if (cardIds.length > 12 || cardIds.some(key => !ID.test(key || '') || !board.nodes.some(node => node.id === key))) throw fail(409, 'Pick up to 12 cards that are on this canvas.');
     if (use.length > 6 || use.some(key => !ID.test(key || ''))) throw fail(400, 'Choose up to 6 library items.');
-    // A short or a music video begins on a canvas that holds at most what was brought to it (a character, a library picture).
-    const preset = body.preset || ''; if (preset && !['shorts', 'mv'].includes(preset)) throw fail(400, 'This preset does not exist.');
-    const plans = planning(board, preset); if (plans && [...live.values()].some(entry => entry.boardId === id && THINKING.includes(entry.status))) throw fail(409, 'The cuts are being written. Wait for it, or stop it.', 'canvas_short_writing');
-    if (preset && !board.short && !board.nodes.every(node => node.characterId || node.fileId || node.assetId)) throw fail(409, 'A preset begins on an empty canvas. Make a new canvas for it.', 'canvas_preset_not_empty');
     if (!['claude', 'codex', 'grok', 'gemini'].includes(body.provider)) throw fail(400, 'Choose which AI to ask.');
     if (body.model != null && (typeof body.model !== 'string' || !MODEL.test(body.model)) || body.reasoning != null && body.reasoning !== '' && (typeof body.reasoning !== 'string' || !EFFORT.test(body.reasoning))) throw fail(400, 'Choose a model and a thinking depth from the list.');
     // Each AI runs its own program per request: at most two at a time for each of them, so that Codex, Claude, Grok and Gemini
@@ -110,7 +100,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     // An old question nobody answered does not stay in the way.
     for (const entry of [...live.values()].filter(entry => entry.status === 'waiting').slice(0, -5)) entry.controller.abort();
     const spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null, began = Date.now();
-    const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use, preset, options: preset === 'mv' ? { ratio: MV_RATIOS.includes(body.options?.ratio) ? body.options.ratio : MV_RATIOS[0] } : preset ? { seconds: SHORT_LENGTHS.includes(Number(body.options?.seconds)) ? Number(body.options.seconds) : SHORT_LENGTHS[0] } : {}, ...(plans && Number.isInteger(body.pick) ? { pick: body.pick } : {}), ...(plans && body.others === true ? { others: true } : {}),
+    const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use,
       provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, log: [], watching: [], decide: null, controller: new AbortController() };
     live.set(entry.id, entry);
     entry.promise = work(entry,text).then(() => { entry.status = 'done';
@@ -123,7 +113,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
         try { const now = owned(id); entry.record = { cards: [...new Set([...entry.added, ...entry.made])].flatMap(key => { const node = now.nodes.find(row => row.id === key); return node ? [{ id: key, title: short(node.title || node.kind, 80), kind: node.kind, state: now.results?.[key]?.status || 'none' }] : []; }).slice(0, 30),
           notDone: (entry.notDone || []).map(row => ({ title: short(row.title, 80), keys: row.keys.slice(0, 6), why: row.why })) }; } catch { /* the canvas is gone */ }
         // The canvas remembers what was asked at its cards.
-        try { await update(id, next => { next.asks = [...past(next), open(entry)].slice(-60); }); } catch {} }).finally(() => { live.delete(entry.id); if (entry.status === 'done') changed?.(id, entry.made); });
+        try { await update(id, next => { next.asks = [...past(next), open(entry)].slice(-60); }); } catch {} }).finally(() => { live.delete(entry.id); });
     return { ask: open(entry) };
   }
   const mine = (id, body) => { owned(id); const entry = live.get(plain(body) ? body.askId : ''); return entry && entry.boardId === id ? entry : null; };
@@ -133,9 +123,6 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     go(id, body) { const entry = mine(id, body); if (!entry?.decide) throw fail(409, 'This question is no longer open.', 'canvas_ai_decided'); entry.decide(true); return { going: true }; },
     list: id => ({ items: past(owned(id)), running: running(id) }),
     brief: id => ({ running: running(id).map(item => ({ id: item.id, status: item.status, cardIds: item.cardIds, at: item.at })), last: past(owned(id)).at(-1)?.id || '' }),
-    /** One answer of an AI outside any request, shown these pictures. */
-    think: async (who, prompt, pictures, signal) => { const controller = new AbortController(), stop = () => controller.abort(); signal.addEventListener('abort', stop, { once: true });
-      try { const entry = { ...who, controller }; return await consult(entry, prompt, (await Promise.all(pictures.map(bytes => shown(bytes, entry)))).filter(Boolean)); } finally { signal.removeEventListener('abort', stop); } },
     busy: () => [...live.values()].some(entry => THINKING.includes(entry.status)), count: () => live.size,
     close() { for (const entry of live.values()) entry.controller.abort(); return Promise.allSettled([...live.values()].map(entry => entry.promise)); } };
 }

@@ -47,16 +47,14 @@ const WORDS = ['prompt', 'lyrics'], markOf = text => createHash('sha256').update
 // (Words the AI itself wrote, and wires it laid itself, are its own to change as long as the person has not touched them.)
 export function readySteps(steps, { board, mine, characters, found, refused, wrote = () => false, laid = () => false }) {
   const cardAt = id => board.nodes.find(row => row.id === id), titled = id => cardAt(id)?.title || (cardAt(id) ? kindOf(cardAt(id)) : ''), risky = [], changed = [], keys = ['title', 'settings', 'care', 'ownCare', 'lock'];
-  // (On a film planned here the person says what is to change by the number of its cut, and what a cut was before is kept: only taking a card away waits.)
-  const planned = Boolean(board.short?.laid);
   const ops = steps.map((step, index) => { const op = { ...step }, card = cardAt(op.id);
     if (op.op === 'add' && op.characterId) { const who = characters.find(row => row.characterId === op.characterId); if (!who) throw refused(index, 'this character is not in the list of characters.'); Object.assign(op, { pictures: who.pictures, name: who.name }); }
     if (op.op === 'add' && op.canvasFile) { if (!found.has(op.canvasFile)) throw refused(index, 'look for this file first ("look"), then use what was found.'); [op.fromCanvas, op.fileId] = op.canvasFile.split('/'); }
     else if (op.op === 'add' && op.assetId) { const item = found.get(op.assetId); if (!item) throw refused(index, 'look for this library item first ("look"), then use what was found.'); if (item.width > 0 && item.height > 0) op.size = [item.width, item.height]; op.title ||= short(item.name, 80); }
     if (op.op === 'remove' && card && !mine.has(card.id)) risky.push({ op: 'remove', id: card.id, title: titled(card.id) });
-    if (op.op === 'unwire' && cardAt(op.from) && cardAt(op.to) && !planned && !mine.has(op.to) && !laid(board.wires.filter(wire => wire.from === op.from && wire.to === op.to))) risky.push({ op: 'unwire', id: op.to, from: titled(op.from), to: titled(op.to) });
+    if (op.op === 'unwire' && cardAt(op.from) && cardAt(op.to) && !mine.has(op.to) && !laid(board.wires.filter(wire => wire.from === op.from && wire.to === op.to))) risky.push({ op: 'unwire', id: op.to, from: titled(op.from), to: titled(op.to) });
     if (op.op === 'set' && card) { if (!changed.some(row => row.id === card.id)) changed.push({ id: card.id, was: Object.fromEntries(keys.map(key => [key, structuredClone(card[key]) ?? null])) });
-      if (!planned && !mine.has(card.id) && WORDS.some(key => op.values?.[key] !== undefined && card.settings?.[key]?.trim() && !wrote(card, key))) risky.push({ op: 'set', id: card.id, title: titled(card.id) }); }
+      if (!mine.has(card.id) && WORDS.some(key => op.values?.[key] !== undefined && card.settings?.[key]?.trim() && !wrote(card, key))) risky.push({ op: 'set', id: card.id, title: titled(card.id) }); }
     return op; });
   // What it takes away, or wires between cards already there, is not put back with what it added and changed.
   const lasting = ops.some(op => ['wire', 'unwire', 'remove'].includes(op.op) && [op.from, op.to, op.id].filter(Boolean).every(cardAt));

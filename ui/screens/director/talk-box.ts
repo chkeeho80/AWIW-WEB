@@ -7,7 +7,7 @@ import { aiName } from '../../data/director-ai.ts';
 import type { Ask, Size } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
 import { sends } from './hand.ts';
-import { askStyles, doingOf, etaOf, leaveOf, offersOf } from './asking.ts';
+import { askStyles, doingOf, leaveOf, offersOf } from './asking.ts';
 import { ICON } from './icons.ts';
 import { deskStyles, Floating, panelStyles } from './part.ts';
 import type { Point } from './surface.ts';
@@ -96,7 +96,7 @@ class CanvasTalkBox extends Floating {
   #turn(item: Ask) {
     const { desk } = this, busy = isBusy(item);
     return html`<div class="turn"><p class="mine">${item.text}</p>${item.say ? html`<p class="say">${item.say}</p>` : ''}
-      ${busy ? html`${etaOf(item)}<div class="wait"><span class="spin"></span><span>${doingOf(item)} · <awiw-canvas-since .from=${item.at}></awiw-canvas-since></span><button type="button" class="btn small" @click=${() => desk.go(desk.boards.answerAsk(item.id, false))}>${tr('aiStop')}</button></div>`
+      ${busy ? html`<div class="wait"><span class="spin"></span><span>${doingOf(item)} · <awiw-canvas-since .from=${item.at}></awiw-canvas-since></span><button type="button" class="btn small" @click=${() => desk.go(desk.boards.answerAsk(item.id, false))}>${tr('aiStop')}</button></div>`
         : item.status === 'waiting' ? leaveOf(desk, item) : this.#ended(item)}</div>`;
   }
   #choose(what: 'provider' | 'model' | 'depth', label: string, rows: [string, string][], now?: string) {

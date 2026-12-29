@@ -1,7 +1,6 @@
 // Director's canvas: the endless board with its cards and lines, and the hands on it — press, drag, wheel, keys, files dropped.
 // What the hands do is in desk.ts; each thing seen on or over the board is a piece of its own.
 import { css, html, LitElement } from 'lit';
-import { keyed } from 'lit/directives/keyed.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Kind } from '../../data/director-types.ts';
 import { base, deepFocus, motionReduced } from '../../parts/base.ts';
@@ -15,7 +14,6 @@ import { Desk } from './desk.ts';
 import type { DeskOptions, From } from './desk.ts';
 import type { CanvasGroups } from './groups.ts';
 import { deskStyles } from './part.ts';
-import { isSong } from '../../../shared/canvas-short.js';
 import { WIDTH } from './rules.ts';
 import { hold, pointsApart } from './surface.ts';
 import type { Point } from './surface.ts';
@@ -30,16 +28,8 @@ import type { CanvasBoards } from './boards.ts';
 import './boards.ts';
 import './groups.ts';
 import './people.ts';
-import type { CanvasShort } from './short.ts';
-import './short.ts';
-import type { CanvasMv } from './mv.ts';
-import './mv.ts';
-import './mv-songs.ts';
-import './short-stories.ts';
-import './short-bar.ts';
-import './short-choose.ts';
-import type { ShortPlay } from './short-play.ts';
-import './short-play.ts';
+import type { FilmPlay } from './film-play.ts';
+import './film-play.ts';
 import './start.ts';
 import './talk-box.ts';
 import './tools.ts';
@@ -66,7 +56,6 @@ class DirectorCanvas extends LitElement {
     .viewport.panning { cursor: grabbing; }
     .viewport { transition: opacity .45s, filter .45s; }
     .viewport.behind { opacity: .16; filter: blur(26px); }
-    .viewport.laying { opacity: 0; transition: none; }
     .viewport.adding { opacity: .22; filter: blur(5px); }
     .panning .layer { will-change: transform; }
     .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -141,7 +130,7 @@ class DirectorCanvas extends LitElement {
   #askFiles() { const field = this.renderRoot.querySelector<HTMLInputElement>('input[type=file]')!; this.#asking = true; field.click(); }
   #filesChosen(event: Event) {
     const field = event.target as HTMLInputElement, to = this.desk.uploadTo, files = [...field.files || []];
-    this.#asking = false; this.desk.uploadTo = null; field.value = ''; if (!files.length) this.desk.forget();
+    this.#asking = false; this.desk.uploadTo = null; field.value = '';
     if (to && files.length) this.desk.go(this.desk.addFiles(files, to.at, to.from));
   }
   #over(event: DragEvent) { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); }
@@ -151,11 +140,6 @@ class DirectorCanvas extends LitElement {
     event.preventDefault(); this.desk.go(this.desk.addFiles(files, this.#toCanvas(event)));
   }
 
-  /** A song dropped on the songs to choose from is the one. */
-  #dropSong(event: DragEvent) {
-    const files = [...event.dataTransfer?.files || []].filter(file => file.type.startsWith('audio/')).slice(0, 1), { desk } = this; if (!files.length) return;
-    event.preventDefault(); desk.bringOne('audio', card => desk.takeSong(card), true); desk.uploadTo = null; desk.go(desk.addFiles(files, [0, 0]));
-  }
 
   // --- the hands -----------------------------------------------------------
   #toCanvas(event: { clientX: number; clientY: number }) { return this.desk.surface.toCanvas(pointOn(this, event)); }
@@ -260,17 +244,15 @@ class DirectorCanvas extends LitElement {
   #wheel = (event: WheelEvent) => {
     if (this.#under(event).find('textarea')) return;
     const { desk } = this; event.preventDefault(); desk.surface.zoomAt(Math.exp(-event.deltaY * .0015), pointOn(this, event));
-    if (event.deltaY > 0 && desk.surface.far && !desk.dragging && !desk.menu && !desk.opened && !desk.planning) desk.go(desk.openBoards());
+    if (event.deltaY > 0 && desk.surface.far && !desk.dragging && !desk.menu && !desk.opened) desk.go(desk.openBoards());
   };
   /** Keys that belong to the board. (What is open over it takes its own first.) */
   #keys = (event: KeyboardEvent) => {
     const { desk } = this, at = event.composedPath()[0], key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey, does = (act: () => void) => { event.preventDefault(); act(); };
     if (!desk.board || event.defaultPrevented || !(event.composedPath().includes(this) || at === document.body)) return;
     if (desk.boardsOpen) return this.renderRoot.querySelector<CanvasBoards>('awiw-canvas-boards')?.key(event);
-    const playing = this.renderRoot.querySelector<ShortPlay>('awiw-canvas-short-play'), plan = this.renderRoot.querySelector<CanvasShort | CanvasMv>('awiw-canvas-short, awiw-canvas-mv');
+    const playing = this.renderRoot.querySelector<FilmPlay>('awiw-canvas-film-play');
     if (playing) return playing.key(event);
-    if (desk.planning && !plan && !desk.opened) return;
-    if (plan) return at instanceof Element && at.matches(FIELDS) ? undefined : plan.key(event);
     const opened = this.renderRoot.querySelector<OpenCard>('awiw-canvas-open-card');
     if (opened) return opened.key(event);
     if (at instanceof Element && at.matches(FIELDS)) { if (event.key === 'Escape') deepFocus()?.blur(); return; }
@@ -317,18 +299,18 @@ class DirectorCanvas extends LitElement {
       <canvas class="threads"></canvas></div>`;
   }
   render() {
-    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, apart = pointsApart(k), still = !desk.dragging, over = desk.boardsOpen && !desk.arriving, opened = desk.opened, planning = desk.planning && !(board?.short?.laid && desk.opened), short = board?.short, hands = board ? desk.talk.hands() : [], mv = isSong(short) || !short && (desk.talk.starting && desk.talk.startingPreset === 'mv' || desk.boards.asks.running.some(item => item.preset === 'mv'));
+    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, apart = pointsApart(k), still = !desk.dragging, over = desk.boardsOpen && !desk.arriving, opened = desk.opened, hands = board ? desk.talk.hands() : [];
     if (!board) return html`<div class="viewport"></div><awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`;
-    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''} ${desk.laying ? 'laying' : ''}" ?inert=${desk.boardsOpen} tabindex="0" style="background-size:${apart}px ${apart}px;background-position:${x}px ${y}px"
+    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''}" ?inert=${desk.boardsOpen} tabindex="0" style="background-size:${apart}px ${apart}px;background-position:${x}px ${y}px"
         @wheel=${this.#wheel} @pointerdown=${this.#down} @dblclick=${this.#twice} @dragover=${this.#over} @drop=${this.#drop}>${this.#board()}${this.#marquee()}</div>
       ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : over ? '' : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}
       ${desk.boardsOpen ? html`<awiw-canvas-boards .desk=${desk}></awiw-canvas-boards>` : ''}
-      ${desk.picked.size && still && !opened && !planning ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
+      ${desk.picked.size && still && !opened ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
-      ${planning || short ? '' : repeat(hands, item => item.id, item => html`<awiw-canvas-ai-hand .desk=${desk} .item=${item} ?hidden=${Boolean(over || opened || desk.menu && !desk.menu.from)}></awiw-canvas-ai-hand>`)}
+      ${repeat(hands, item => item.id, item => html`<awiw-canvas-ai-hand .desk=${desk} .item=${item} ?hidden=${Boolean(over || opened || desk.menu && !desk.menu.from)}></awiw-canvas-ai-hand>`)}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
-      ${planning ? keyed(board.id, mv ? short?.song ? html`<awiw-canvas-mv .desk=${desk}></awiw-canvas-mv>` : html`<awiw-canvas-mv-songs .desk=${desk} @dragover=${this.#over} @drop=${this.#dropSong}></awiw-canvas-mv-songs>` : short?.cuts.length ? html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>` : html`<awiw-canvas-stories .desk=${desk}></awiw-canvas-stories>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
-      ${board.nodes.length || planning || short || desk.menu || desk.talk.box || hands.length || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
+      ${desk.playing ? html`<awiw-canvas-film-play .desk=${desk}></awiw-canvas-film-play>` : ''}
+      ${board.nodes.length || desk.menu || desk.talk.box || hands.length || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
       ${desk.picking?.what === 'character' ? html`<awiw-canvas-people .desk=${desk}></awiw-canvas-people>` : ''}
       <input type="file" hidden multiple accept=${FILES} @change=${this.#filesChosen} @cancel=${this.#filesChosen}>`;
   }

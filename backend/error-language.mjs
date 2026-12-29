@@ -35,7 +35,6 @@ export async function localizedCanvas(data, locale) {
     return next;
   }, all = rows => Promise.all(rows.map(said));
   const next = await said(data);
-  if (data.short) next.short = await said(data.short);
   if (data.results) next.results = Object.fromEntries(await Promise.all(Object.entries(data.results).map(async ([id, row]) => [id, await said(row)])));
   for (const key of ['items', 'running', 'asks']) if (Array.isArray(data[key])) next[key] = await all(data[key]);
   return next;

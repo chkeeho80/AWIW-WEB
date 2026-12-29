@@ -9,11 +9,9 @@ import { changeRole, videoSize, wireRole } from '../../../shared/canvas-direct.j
 import { FarPictures } from './far-pictures.ts';
 import { DIRECT_KINDS, plannedSize, say, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
-import { isSong } from '../../../shared/canvas-short.js';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
 import { BoardView, WIDTH } from './rules.ts';
 import type { Drawing } from './wires.ts';
-import { SongDeck } from './song-deck.ts';
 import { Strands } from './strands.ts';
 import { Surface } from './surface.ts';
 import type { Point } from './surface.ts';
@@ -43,7 +41,6 @@ export class Desk {
   readonly boards: DirectorBoards;
   readonly ai: DirectorAi;
   readonly talk: Talk;
-  readonly songs: SongDeck;
   readonly surface: Surface;
   readonly strands = new Strands();
   /** The small pictures of the canvases seen from far away. */
@@ -59,12 +56,6 @@ export class Desk {
   picking: Picking | null = null;
   /** The card that is opened over the board. */
   opened = '';
-  /** The frames of a short's plan are on the way to their cards. */
-  laying = false;
-  /** A video on a song is seen as its cards for now, not on the song. */
-  asCards = false;
-  /** What happens with the one file being brought in, once its card is there. */
-  #wanted: { kind: Kind; then: (card: Card) => void } | null = null;
   /** The joining card whose film plays over the cards of its cuts. */
   playing = '';
   /** Wires an AI has laid that its hand has not drawn yet, and the one it is drawing (ai-hand.ts). */
@@ -92,7 +83,7 @@ export class Desk {
       storage, fetcher, pollMs, fallback: () => tr('error'), report: this.report, handsOn: () => this.dragging,
       elsewhere: () => toast(tr('changedElsewhere')), changed: (what, reread) => this.#boardChanged(what === 'board' && !reread),
     });
-    this.talk = new Talk(this); this.songs = new SongDeck(this);
+    this.talk = new Talk(this);
     this.boards.recall = recallFor?.({
       board: () => this.boards.board, selected: () => this.dragging ? null : this.only, checkpoint: () => this.boards.checkpoint(),
       touch: () => this.boards.touch(), paint: () => this.paint(), request: (path, body, headers) => this.boards.request(path, body, headers),
@@ -127,21 +118,13 @@ export class Desk {
   #boardChanged(fresh: boolean) {
     if (this.board) {
       if (fresh) {
-        this.picked = new Set(); this.wire = ''; this.menu = null; this.opened = ''; this.laying = this.asCards = false; this.playing = ''; this.#wanted = null;
+        this.picked = new Set(); this.wire = ''; this.menu = null; this.opened = ''; this.playing = '';
         this.surface.heights.clear(); this.talk.reset(); this.toFit = {};
       }
       const known = new Set(this.board.nodes.map(card => card.id));
       this.picked = new Set([...this.picked].filter(id => known.has(id)));
-      this.songs.keep(known);
     }
     this.paint();
-  }
-  /** A short is being planned here: its cuts stand where the cards will, or are still being written. */
-  get planning() { const { board } = this; return Boolean(board && (this.laying || (board.short ? isSong(board.short) ? !this.asCards : !board.short.laid : this.talk.starting || this.boards.asks.running.some(item => ['shorts', 'mv'].includes(item.preset || ''))))); }
-  /** The plan becomes cards: its frames go to where they stand (short.ts), and the canvas is there. */
-  async layShort() {
-    if (this.laying) return; this.laying = true;
-    try { await this.boards.short({ do: 'lay' }); this.toFit = {}; } catch (error) { this.laying = false; throw error; } finally { this.paint(); }
   }
   async start(link: URLSearchParams) {
     this.boards.start();
@@ -152,7 +135,7 @@ export class Desk {
     if (opened === 'linked' && !this.show(card, to)) this.toast(tr('referenceGone'));
   }
   stop() {
-    this.songs.stop(); this.boards.stop();
+    this.boards.stop();
     this.menu = this.picking = null; this.boardsOpen = this.arriving = this.dragging = false; this.talk.close();
   }
   /** Brings a card (and the one it goes into) into view on the canvas, picked. */
@@ -208,7 +191,6 @@ export class Desk {
     if (from && source) { const [a, b] = from.side === 'out' ? [source.id, card.id] : [card.id, source.id]; if (this.view.canWire(a, b)) this.#wire(a, b); }
     this.menu = null; this.boards.touch(); if (!file && !props) this.opened = card.id;
     this.pick([card.id]);
-    if (this.#wanted && (file || props?.assetId)) { const { kind: one, then } = this.#wanted; this.#wanted = null; if (one === kind) this.go(Promise.resolve().then(() => then(card))); }
     return card;
   }
   /** Where a card made from another lands: to its right (or left when it feeds it), in the first empty place. */
@@ -321,12 +303,6 @@ export class Desk {
       } catch (error) { this.report(error); }
     }
   }
-  /** Brings one sound or video for the plan that is open: from the library, or from the computer. */
-  bringOne(kind: Kind, then: (card: Card) => void, files = false) { this.#wanted = { kind, then }; if (files) this.chooseFiles([0, 0]); else this.pickFrom('library'); }
-  /** Nothing was brought after all. */
-  forget() { this.#wanted = null; }
-  /** The song a music video is cut to, one the person brought. */
-  async takeSong(card: Card, more: { text?: string; ratio?: string } = {}) { card.mode = 'music'; this.boards.touch(); await this.ai.load(); await this.boards.short({ do: 'song', nodeId: card.id, ...(this.ai.who() || { provider: 'claude' }), ...more }); }
   /** Asks the person for files; the screen opens the window for them. */
   chooseFiles(at: Point, from: From | null = null) { this.uploadTo = { at, from }; this.menu = null; this.paint(); }
   pickFrom(what: Picking['what']) { this.picking = { what, from: this.menu?.from || null, at: this.menu?.at || null }; this.menu = null; this.paint(); }
@@ -385,7 +361,7 @@ export class Desk {
   closeBoards() { this.boardsOpen = this.arriving = false; this.paint(); }
   async newBoard() {
     // (An empty film is a new one already.)
-    if (this.board && !this.board.nodes.length && !this.board.short) return this.toast(tr('newBoardHere'));
+    if (this.board && !this.board.nodes.length) return this.toast(tr('newBoardHere'));
     if (!this.boards.environments.length) throw new Error(tr('noEnvironment'));
     await this.boards.create(number => tr('boardName', { number }));
   }

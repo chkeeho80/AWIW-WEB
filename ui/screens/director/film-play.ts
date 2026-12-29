@@ -3,15 +3,15 @@
 import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
 import { DeskPart, deskStyles } from './part.ts';
-import { words } from './short-rules.ts';
+import { tr } from './words.ts';
 import { JoinClock } from './join-clock.ts';
 import { hold } from './surface.ts';
 
 const GROWN = 1.32, EDGE = 24, MENU = 76;
-export class ShortPlay extends DeskPart {
+export class FilmPlay extends DeskPart {
   static styles = [base, deskStyles, css`
     :host { position: absolute; z-index: var(--layer-canvas-tool); inset: 0; background: color-mix(in srgb, var(--canvas-ground) 74%, transparent); animation: dark .5s both; cursor: pointer; }
-    video { position: absolute; border-radius: var(--radius-short); background: var(--canvas-black); object-fit: cover; box-shadow: var(--shadow-short-held); transition: left .8s var(--ease-short), top .8s var(--ease-short), width .8s var(--ease-short), height .8s var(--ease-short); }
+    video { position: absolute; border-radius: var(--radius-film); background: var(--canvas-black); object-fit: cover; box-shadow: var(--shadow-film); transition: left .8s var(--ease-film), top .8s var(--ease-film), width .8s var(--ease-film), height .8s var(--ease-film); }
     .along { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--canvas-accent); }
     @keyframes dark { from { opacity: 0; } }
     :host-context([data-motion=reduced]), :host-context([data-motion=reduced]) * { animation: none; transition: none; }
@@ -32,14 +32,12 @@ export class ShortPlay extends DeskPart {
   /** Puts the picture on the card of the cut it is at. */
   #stand() {
     const video = this.renderRoot.querySelector('video'), film = this.#film, { desk } = this; if (!video || !film) return;
-    // (Seen on its song, the film stands large in the middle.)
-    if (desk.planning) { const { width, height } = desk.surface, tall = Math.min(height - 2 * EDGE, (width - 2 * MENU) * desk.shape(film)), wide = tall / desk.shape(film); this.renderRoot.querySelector<HTMLElement>('.along')!.style.width = video.currentTime / (video.duration || 1) * 100 + '%'; return void Object.assign(video.style, { left: (width - wide) / 2 + 'px', top: (height - tall) / 2 + 'px', width: wide + 'px', height: tall + 'px' }); }
     const clock = this.#clock ||= new JoinClock(desk, () => this.#film, () => null, () => {}); clock.read(); const rows = clock.cuts, total = clock.seconds, t = video.currentTime * (video.duration ? total / video.duration : 1), row = [...rows].reverse().find(item => t >= item.at) || rows[0], card = row?.card || film, { surface } = desk;
     this.renderRoot.querySelector<HTMLElement>('.along')!.style.width = video.currentTime / (video.duration || 1) * 100 + '%';
     const { k } = surface.view, [x, y] = surface.toScreen(card.x, card.y), w = card.w * k * GROWN, h = w * desk.shape(film), left = hold(x - (w - card.w * k) / 2, MENU, surface.width - w - EDGE), top = hold(y - (h - h / GROWN) / 2, EDGE, surface.height - h - EDGE), stands = [left, top, w, h].map(Math.round).join();
     if (stands === this.dataset.stands) return; this.dataset.stands = stands; Object.assign(video.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
   }
-  render() { const film = this.#film, shown = film && this.desk.media(film); return shown ? html`<video src=${shown.url} aria-label=${words('play')} playsinline @ended=${this.#end}></video><div class="along"></div>` : ''; }
+  render() { const film = this.#film, shown = film && this.desk.media(film); return shown ? html`<video src=${shown.url} aria-label=${tr('playFilm')} playsinline @ended=${this.#end}></video><div class="along"></div>` : ''; }
 }
-customElements.define('awiw-canvas-short-play', ShortPlay);
-declare global { interface HTMLElementTagNameMap { 'awiw-canvas-short-play': ShortPlay } }
+customElements.define('awiw-canvas-film-play', FilmPlay);
+declare global { interface HTMLElementTagNameMap { 'awiw-canvas-film-play': FilmPlay } }

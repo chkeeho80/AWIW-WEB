@@ -7,11 +7,10 @@ import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { selectBoard } from '../../shared/board-selection.js';
 import { CHARACTER_VIEWS } from '../../shared/canvas-direct-person.js';
-import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
 import { source } from './library-film.ts';
-import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Short, Shown, SketchCard, Take, Use, View } from './director-types.ts';
+import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Shown, SketchCard, Take, Use, View } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
@@ -103,9 +102,6 @@ export class DirectorBoards {
   #controller: AbortController | null = null;
   #dirty = false;
   #modelsAt = 0;
-  /** The plan of a short was changed here and is not saved yet. */
-  #planned = false;
-  #planTimer: ReturnType<typeof setTimeout> | undefined;
   #saveTimer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,7 +133,7 @@ export class DirectorBoards {
   start() { this.#controller = new AbortController(); }
   /** Leaving: what is unsaved is sent first, and only then are the requests let go. */
   stop() {
-    const ending = this.#controller, last = (this.#dirty || this.#planned) && this.board ? this.flush().catch(() => {}) : Promise.resolve();
+    const ending = this.#controller, last = this.#dirty && this.board ? this.flush().catch(() => {}) : Promise.resolve();
     clearTimeout(this.#timer); this.#round += 1; this.recall?.cancel();
     void last.finally(() => ending?.abort());
     this.#controller = null;
@@ -182,7 +178,7 @@ export class DirectorBoards {
   #show(board: Board, linked: boolean) {
     if (!this.open) return;
     this.recall?.reset();
-    this.linked = linked; this.board = board; this.#dirty = this.#planned = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
+    this.linked = linked; this.board = board; this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
     this.#changed('board');
@@ -210,8 +206,7 @@ export class DirectorBoards {
     clearTimeout(this.#saveTimer); this.#saveTimer = setTimeout(() => void this.flush().catch(this.#options.report), 700);
   }
   async flush(): Promise<void> {
-    // (The cards first: a plan may be made of one that was just put down.)
-    await this.#saveBoard(); if (this.#planned) await this.#savePlan();
+    await this.#saveBoard();
   }
   async #saveBoard(): Promise<void> {
     clearTimeout(this.#saveTimer);
@@ -240,11 +235,6 @@ export class DirectorBoards {
   #absorb(data: Partial<Board>) {
     if (!this.board || data.id && data.id !== this.board.id) return;
     for (const key of ['results', 'state', 'files', 'revision', 'takes', 'shown'] as const) if (data[key] !== undefined) Object.assign(this.board, { [key]: data[key] });
-    if (data.short && !this.#planned) {
-      // (A plan still being written in keeps the words exactly as they are typed.)
-      const { short: now } = this.board, plan = (short: Short) => JSON.stringify(cleanPlan(short, this.board!.nodes.map(card => card.id)));
-      this.board.short = now && !data.short.laid && plan(now) === plan(data.short) ? { ...data.short, title: now.title, story: now.story, materials: now.materials, cuts: now.cuts } : data.short;
-    }
   }
   /** The board as the server has it now: changed in another window, or by something other than this screen. */
   async reread() {
@@ -280,23 +270,6 @@ export class DirectorBoards {
     if (own?.status === 'done') this.board!.results[toId] = structuredClone(own);
     if (this.board!.takes?.[fromId]) { this.board!.takes[toId] = structuredClone(this.board!.takes[fromId]); this.board!.shown![toId] = this.board!.shown![fromId]; }
     this.#copies[toId] = fromId;
-  }
-
-  // --- a short -------------------------------------------------------------
-  /** The person changed the plan: saved a moment later. */
-  touchPlan() { this.#planned = true; clearTimeout(this.#planTimer); this.#planTimer = setTimeout(() => void this.flush().catch(this.#options.report), 600); }
-  async #savePlan() {
-    clearTimeout(this.#planTimer);
-    const board = this.board; if (!board?.short || !this.#planned) return;
-    this.#planned = false;
-    const { title, story, limit, materials, cuts } = board.short;
-    try { await this.request(this.#base(board) + '/short', { do: 'set', plan: { title, story, ...(isSong(board.short) ? {} : { limit }), materials, cuts } }); }
-    catch (error) { if (this.board === board && !isAbort(error)) this.#planned = true; throw error; }
-  }
-  /** Chooses the story of a short, lays its cards out, makes them, stops, or answers a choice. */
-  async short(body: { do: 'set' | 'pick' | 'others' | 'back' | 'song' | 'sing' | 'span' | 'lay' | 'make' | 'stop' | 'choose' | 'other'; story?: number; again?: boolean; nodeId?: string; takeId?: string; whole?: boolean; make?: boolean; text?: string; ratio?: string } & Partial<Who>) {
-    await this.flush(); this.#take(await this.request(this.#base() + '/short', body), true);
-    if (['pick', 'others', 'span'].includes(body.do)) await this.readAsks();
   }
 
   // --- changing it through the server --------------------------------------
@@ -382,11 +355,11 @@ export class DirectorBoards {
   #schedule(soon = false) {
     clearTimeout(this.#timer);
     if (!this.open || !this.board) return;
-    const pollMs = this.#options.pollMs || 1500, busy = this.board.state?.active || this.board.state?.queued?.length || this.board.state?.short || this.asks.running.length;
+    const pollMs = this.#options.pollMs || 1500, busy = this.board.state?.active || this.board.state?.queued?.length || this.asks.running.length;
     this.#timer = setTimeout(() => void this.#poll().catch(() => {}).then(() => this.#schedule()), soon ? 400 : busy ? pollMs : pollMs * 4);
   }
   async #poll() {
-    const id = this.board!.id, stands = () => JSON.stringify([this.board!.results, this.board!.state, this.board!.shown, this.board!.short]), before = stands(), data = await this.request(this.#base() + '/state');
+    const id = this.board!.id, stands = () => JSON.stringify([this.board!.results, this.board!.state, this.board!.shown]), before = stands(), data = await this.request(this.#base() + '/state');
     if (!this.#is(id)) return;
     this.#absorb(data);
     const asks = JSON.stringify(data.asks || null);
@@ -395,8 +368,8 @@ export class DirectorBoards {
     // Opened while ComfyUI was off or starting: what it can make with is asked again until it answers.
     if (!this.models.image && Date.now() - this.#modelsAt > 15000) void this.readModels();
     // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
-    const { short, songs, layoutRevision } = this.board!, timed = Boolean(short?.span && short.song && !songs?.[short.song]);
-    if ((timed || Number.isInteger(data.layoutRevision) && data.layoutRevision !== layoutRevision) && !this.unsettled && !this.#options.handsOn()) {
+    const { layoutRevision } = this.board!;
+    if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== layoutRevision && !this.unsettled && !this.#options.handsOn()) {
       // (Which cards an AI at work has put there is known before they are seen: its hand draws them, ai-hand.ts.)
       if (this.asks.running.length) await this.readAsks();
       if (this.#is(id)) await this.reread();

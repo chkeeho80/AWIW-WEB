@@ -58,7 +58,7 @@ The **Library** shows each kind of file in its own way: **Images** as one large 
 
 <!-- screenshot: canvas -->
 
-In **Director**, **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, or start from a preset such as **Make a short**, **Make a drama** or **Make a music video**. Watch the finished film right there, say what should change, and only that cut is made again.
+In **Director**, **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, also for a whole short or music video. Watch the finished film right there, say what should change, and only that cut is made again.
 
 ### SYNAVIQUE and Reminique
 

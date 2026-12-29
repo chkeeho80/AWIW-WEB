@@ -40,15 +40,9 @@ The add window has two ways: **Tell the AI** or **Make it yourself**.
 
 Select cards and press **AI**, or double-click an empty spot, and say what should happen, for example "keep the framing, make it daytime" or "a rainy alley scene in three pictures". A hand with the AI's name then moves over the canvas, puts the cards down and leaves its answer there. Point at its name to stop it. Choose which AI, model and depth in the same box. On a new canvas, the start screen asks **What shall we make?**; **Send to the AI** or **Make it yourself**.
 
-### Presets
+### A whole film from one line
 
-Presets lay out a whole piece from one line:
-
-- **Shorts** (30, 45 or 60 s): press **Shorts** on the start screen of a new canvas, write a line or two and press **Show me stories**. You get three stories, each with its ending; press one and it is split into cuts. Say what should change ("the third, but let it end with a hug") and only that story changes, or ask for **Three others**. **Other stories** takes you back from the cuts. The cuts are shown before anything is made: edit the words in place, drag the right edge of a cut for its length, drag a cut to move it, or say what to change in the line below. **Lay out as cards** turns the cuts into the same cards you make by hand. Making them all stops only for you to choose the face and the place; each place comes in three different looks, and **None of these** makes three others. With **Once more if it is off** on, a cut that differs from what was asked is made once more, with the reason under its card.
-- **Make a drama** (90 s): a scene told in talk. The AI writes a script timed to the length, decides who is seen while each line is spoken, makes faces and the place first, then each cut in the speaker's own voice.
-- **Make a music video**: uses a song card you picked, or writes and makes a song first. It measures the song, writes cuts on the song's clock, and the singer's mouth follows the real song.
-
-Dramas and music videos work in stages (direction, faces, voices, places, props, pictures, videos, joined). Cards waiting for you have a green frame. Look at them and press **Approve and go on**, or **Say what to change**. Laying out a preset the first time usually takes a few minutes, and it keeps going if you close the page.
+Ask for a short, a music video or a small story in the same line, for example "make a music video to this song". The AI first tells you the idea and the cuts in order, and puts the cards down and makes them once you agree. Say "make it right away" and it starts without asking. Press play on a finished joined film to watch it walk from cut to cut.
 
 ### Keep what you made
 

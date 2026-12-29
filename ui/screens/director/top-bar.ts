@@ -30,7 +30,7 @@ export class CanvasTopBar extends DeskPart {
   protected boardMoved() { this.requestUpdate(); }
   #tools() {
     const { desk } = this, { board, boards } = desk, tool = (label: string, does: () => void) => html`<button type="button" class="t" @click=${does}>${label}</button>`;
-    if (!board || desk.planning) return ''; // (A plan has its own line below: short-bar.ts.)
+    if (!board) return '';
     return html`${boards.canUndo ? tool(tr('undo'), () => desk.undo()) : ''}${desk.astray ? tool(tr('fit'), () => desk.fit()) : ''}`;
   }
   render() {

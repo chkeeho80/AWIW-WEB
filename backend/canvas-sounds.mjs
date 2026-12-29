@@ -6,14 +6,13 @@ import { fail } from './app-error.mjs';
 import { chosenTake } from './canvas-direct.mjs';
 import { binding, fileIndex, mark, sourceId, stopped } from './canvas-jobs.mjs';
 import { canvasMedia, canvasPlaceLine, ID, words } from './canvas-layout.mjs';
-import { judgeSound, soundtrack } from './director-canvas-frames.mjs';
+import { soundtrack } from './director-canvas-frames.mjs';
 import { probeClip, runFfmpeg, soundSamples } from './director-canvas-join.mjs';
 import { measureSong } from './director-canvas-song.mjs';
 import { SOUND_MUSIC_BELOW, soundCourse, soundFlatness } from './director-canvas-sound-measure.mjs';
 import { voiceRunMoved, waitForJob } from './job-wait.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { isObject as plain } from './plain-values.mjs';
-import { isSong } from '../shared/canvas-short.js';
 import { lineLanguage } from '../shared/spoken-lines.js';
 
 const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -61,7 +60,7 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
     // So is one measured before songs were drawn: it has no shape to draw yet; and one timed on a voice not known to be its own.)
     if (!item) return Promise.resolve(null);
-    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && (songText(board, node) || isSong(board.short)) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
@@ -74,7 +73,7 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       let sung = null, apart = ''; const listen = !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = filePath(owned(id), fileId); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
       let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
-      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, voice: sung, listen: listen && (Boolean(sung) || isSong(board.short)), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
+      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, voice: sung, listen: listen && Boolean(sung), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
       if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
@@ -96,15 +95,6 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: text ? lineLanguage(text) : 'Auto' }, sourceId: source?.id || source?.source?.id }), signal, late);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }
     catch (error) { if (signal?.aborted) throw error; return null; }
-  }
-  // Null when it cannot be heard (no transcriber ready): the video is then used unchecked.
-  async function hear(board, item, lines, signal) {
-    try {
-      const { bytes } = await fromVideo(board, item, 'sound.wav', (ffmpeg, input, output) => soundtrack(ffmpeg, input, output, { signal }));
-      const source = await voice.putSource({ name: 'canvas-video-check.wav', dataUrl: 'data:audio/wav;base64,' + bytes.toString('base64') });
-      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lines.length ? lineLanguage(lines.join(' ')) : 'Auto' }, sourceId: source?.id || source?.source?.id }), signal);
-      return run?.status === 'complete' && typeof run.result?.text === 'string' ? judgeSound({ lines, heard: run.result.text }) : null;
-    } catch (error) { if (signal?.aborted) throw stopped(); return null; }
   }
   /** What can be told of a sound without ears, in words for an AI: how loud it is along its length, where it is still or stops all at
    *  once, and — `spoken` — the words heard in its first two minutes. '' when it has no sound or cannot be read. */
@@ -173,5 +163,5 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       return lines.map(line => { const at = timed.findIndex((row, index) => index >= from && row.text?.trim() === line); if (at < 0) return null; from = at + 1; return timed[at].about ? null : [timed[at].from, timed[at].to]; }); }); }
     catch (error) { if (signal?.aborted) throw error; console.warn('AWIW canvas: the lines could not be timed:', error?.message || error); return []; }
   }
-  return { ownVoice, own, line, stretchFor, ownVoiceFor, measure, hear, tell, musicByHand, speechByHand, linesHeard };
+  return { ownVoice, own, line, stretchFor, ownVoiceFor, measure, tell, musicByHand, speechByHand, linesHeard };
 }

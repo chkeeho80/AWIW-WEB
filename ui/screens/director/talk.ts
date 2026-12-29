@@ -16,9 +16,6 @@ export const isBusy = (item: Ask) => BUSY.includes(item.status);
 const spotOf = ([x, y]: Point) => ({ x: Math.round(x), y: Math.round(y) });
 export class Talk {
   box: Box | null = null;
-  /** The words of a short just asked for, until its request stands among the others. */
-  starting = '';
-  startingPreset: 'shorts' | 'mv' = 'shorts';
   readonly #desk: Desk;
   readonly #unread: Set<string>;
   constructor(desk: Desk) { this.#desk = desk; let kept: unknown; try { kept = JSON.parse(desk.storage?.getItem(UNREAD) || '[]'); } catch { /* none */ } this.#unread = new Set(Array.isArray(kept) ? kept : []); }
@@ -35,13 +32,13 @@ export class Talk {
     void desk.ai.load().then(() => desk.paint());
   }
   close() { this.box = null; }
-  reset() { this.box = null; this.starting = ''; }
+  reset() { this.box = null; }
   /** The requests a hand is on the board for (ai-hand.ts): those at work, and the last one after that until its answer was read. */
   hands(): Ask[] {
-    const { items, running } = this.#boards.asks, now = running.filter(row => !row.preset);
+    const { items, running } = this.#boards.asks;
     // (What was said before is in the box of the next request; on the board only the last answer stands.)
-    const over = items.filter(row => this.#unread.has(row.id)), old = now.length ? over : over.slice(0, -1);
-    if (old.length || now.some(row => !this.#unread.has(row.id))) { for (const row of old) this.#unread.delete(row.id); for (const row of now) this.#unread.add(row.id); this.#keep(); }
+    const over = items.filter(row => this.#unread.has(row.id)), old = running.length ? over : over.slice(0, -1);
+    if (old.length || running.some(row => !this.#unread.has(row.id))) { for (const row of old) this.#unread.delete(row.id); for (const row of running) this.#unread.add(row.id); this.#keep(); }
     return [...this.#unread].flatMap(id => running.find(row => row.id === id) || items.find(row => row.id === id) || []);
   }
   /** Its answer was read: the hand goes. */
@@ -73,11 +70,6 @@ export class Talk {
   }
   /** Something asked from elsewhere on the screen: of these cards, or of the whole board. */
   async ask(text: string, cardIds: string[] = []) { await this.#desk.ai.load(); await this.#tell(text, this.#who, { cardIds }); }
-  /** A short asked for, or a music video: the AI writes its stories or its songs, and the screen shows them. */
-  async startShort(text: string, preset: 'shorts' | 'mv', options: object) {
-    this.starting = text; this.startingPreset = preset; this.#desk.paint();
-    try { await this.#desk.ai.load(); await this.#tell(text, this.#desk.ai.who() || { provider: 'claude' }, { preset, options }); } finally { this.starting = ''; this.#desk.paint(); }
-  }
   async #tell(text: string, who: Who = this.#who, more: object = {}) { await this.#boards.ask({ text, cardIds: [], ...who, ...more }); }
 
   // --- what a request did ---------------------------------------------------
