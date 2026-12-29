@@ -17,6 +17,8 @@
 
 </div>
 
+https://github.com/user-attachments/assets/10867a35-50f0-4ed3-97cb-519016e8243b
+
 AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이에요. 내장된 ComfyUI와 내 PC의 모델로 만들고, 가진 것을 한 라이브러리에 모아 두고, 이미 쓰는 AI(Claude, Codex, Gemini, Grok)의 도움도 받을 수 있어요.
 
 [둘러보기](#see-it) · [필요한 것](#requirements) · [설치](#install-and-first-run) · [데이터가 있는 곳](#where-your-data-lives) · [안내 문서](#guides) · [만든 이유](#why-i-built-it)

@@ -17,6 +17,8 @@
 
 </div>
 
+https://github.com/user-attachments/assets/10867a35-50f0-4ed3-97cb-519016e8243b
+
 AWIW is a creative app that runs on your own Windows PC and opens in your browser. Make things with local models through a built-in ComfyUI, keep everything you own in one library, and let an AI you already use (Claude, Codex, Gemini or Grok) lend a hand.
 
 [See it](#see-it) · [Requirements](#requirements) · [Install](#install-and-first-run) · [Your data](#where-your-data-lives) · [Guides](#guides) · [Why I built it](#why-i-built-it)
