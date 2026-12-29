@@ -33,6 +33,8 @@ export const skyStyle=css`
     color:var(--color-home-day);text-shadow:0 0 24px color-mix(in srgb,var(--color-accent) 25%,transparent);opacity:0;will-change:transform,opacity}
   .marks div::before,.marks div::after{content:'';width:calc(120px*var(--unit));height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--color-accent) 60%,transparent))}
   .marks div::after{transform:scaleX(-1)}
+  .when{position:absolute;left:0;right:0;top:50%;z-index:var(--layer-home-marks);translate:0 -50%;opacity:0;text-align:center;white-space:nowrap;pointer-events:none;
+    font-size:var(--font-size-home-day);font-weight:650;letter-spacing:-.025em}
 
   .front{position:absolute;left:50%;top:50%;z-index:var(--layer-home-front);width:min(calc(1000px*var(--unit)),80%);text-align:center;display:flex;flex-direction:column;align-items:center;
     gap:calc(22px*var(--unit));transform:translate(-50%,-50%);transition:top 1.1s cubic-bezier(.65,0,.35,1);will-change:transform,opacity}

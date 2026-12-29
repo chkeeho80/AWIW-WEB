@@ -2,6 +2,7 @@ import {comet} from './comet.ts';
 import {constellation} from './constellation.ts';
 import {nebula} from './nebula.ts';
 import {glow,type Lights} from './light.ts';
+import {showerNow} from './season.ts';
 
 /** What an event sees of the sky. Sizes are in the page's pixels, time in seconds, turn in radians. */
 export type View={time:number;width:number;height:number;unit:number;turn:number;calm:boolean;lights:Lights;taken:(x:number,y:number)=>boolean};
@@ -14,7 +15,7 @@ const side=()=>Math.random()<.5?-1:1;
 /**
  * Rare things that happen in Home's sky while it is calm: single meteors, a meteor shower, a slow comet, a breathing
  * nebula, a constellation that draws itself, and a forgotten result drifting closer. Only one rare event runs at a
- * time; single meteors come and go between.
+ * time; single meteors come and go between. In the nights of a real meteor shower they keep falling from one point.
  */
 export class SkyEvents {
   private meteors:Meteor[]=[];
@@ -22,6 +23,10 @@ export class SkyEvents {
   private eventAt=0;
   private current?:SkyEvent&{name:string;from:number};
   private view?:View;
+  private falling=showerNow();
+  private askedAt=0;
+  /** Where the shower's meteors come from, as a share of the width. */
+  private readonly radiant=random(.2,.6);
   private readonly remember:()=>boolean;
   constructor(remember:()=>boolean){this.remember=remember;}
 
@@ -36,11 +41,16 @@ export class SkyEvents {
   draw(g:CanvasRenderingContext2D,view:View){
     const {time}=view;
     this.view=view;
-    this.meteorAt||=time+random(3,3);
+    if(time>this.askedAt){this.askedAt=time+60;this.falling=showerNow();}
+    this.meteorAt||=time+(this.falling?random(1,1.5):random(3,3));
     this.eventAt||=time+random(8,5);
-    if(view.calm&&time>this.meteorAt&&!this.meteors.length&&this.current?.name!=='shower'){
-      this.meteor(view);
-      this.meteorAt=time+random(14,20);
+    if(view.calm&&time>this.meteorAt&&this.current?.name!=='shower'){
+      if(this.falling){
+        // As dense as the real one: a shower of 150 an hour drops one about every two seconds, one of 10 every six.
+        const pause=2*Math.sqrt(150/this.falling.hourly);
+        this.fallFrom(view,view.width*this.radiant,0);
+        this.meteorAt=time+random(pause*.4,pause*1.2);
+      }else if(!this.meteors.length){this.meteor(view);this.meteorAt=time+random(14,20);}
     }
     if(!this.current&&view.calm&&time>this.eventAt&&!this.show(this.choose()))this.eventAt=time+10;
     if(this.current){
@@ -68,14 +78,14 @@ export class SkyEvents {
       vx:(left?1:-1)*speed*Math.cos(angle),vy:speed*Math.sin(angle),length:height*random(.14,.12),life:random(.9,.6)});
   }
   /** Six to nine meteors fan out from one point above the screen within a few seconds. */
-  private shower({time,width,height}:View):SkyEvent{
-    const x=width*random(.25,.5),y=-height*.06,count=6+Math.floor(Math.random()*4);
-    for(let i=0;i<count;i++){
-      const angle=Math.PI/2+side()*random(.2,.75),speed=width*random(.6,.4),away=height*random(.05,.3),cos=Math.cos(angle),sin=Math.sin(angle);
-      this.meteors.push({from:time+i*.38+random(0,.3),x:x+cos*away,y:y+sin*away,vx:cos*speed,vy:sin*speed,
-        length:height*random(.08,.1),life:random(.6,.45)});
-    }
+  private shower(view:View):SkyEvent{
+    const x=view.width*(this.falling?this.radiant:random(.25,.5)),count=6+Math.floor(Math.random()*4);
+    for(let i=0;i<count;i++)this.fallFrom(view,x,i*.38+random(0,.3));
     return {life:count*.38+2};
+  }
+  private fallFrom({time,width,height}:View,x:number,late:number){
+    const angle=Math.PI/2+side()*random(.2,.75),speed=width*random(.6,.4),away=height*random(.05,.3),cos=Math.cos(angle),sin=Math.sin(angle);
+    this.meteors.push({from:time+late,x:x+cos*away,y:-height*.06+sin*away,vx:cos*speed,vy:sin*speed,length:height*random(.08,.1),life:random(.6,.45)});
   }
   private drawMeteors(g:CanvasRenderingContext2D,{time,unit,lights}:View){
     this.meteors=this.meteors.filter(m=>time-m.from<m.life);

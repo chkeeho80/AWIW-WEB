@@ -34,8 +34,10 @@ const midnight=(date:Date)=>new Date(date).setHours(0,0,0,0);
 export function dayLabel(at:string){
   const date=new Date(at),days=Math.round((midnight(new Date())-midnight(date))/864e5);
   if(Number.isNaN(days))return '';
-  return days<=0?tr('today'):days===1?tr('yesterday'):date.toLocaleDateString(getLocale(),{month:'long',day:'numeric'});
+  return days<=0?tr('today'):days===1?tr('yesterday'):date.toLocaleDateString(getLocale(),{...date.getFullYear()!==new Date().getFullYear()&&{year:'numeric'},month:'long',day:'numeric'});
 }
+/** The month of a day written as 2026-04-08. */
+export const monthOf=(day?:string)=>day?new Date(day+'T00:00').toLocaleDateString(getLocale(),{year:'numeric',month:'long'}):'';
 export function fullDate(at:string){
   const date=new Date(at);
   return Number.isNaN(date.getTime())?'':date.toLocaleDateString(getLocale(),{year:'numeric',month:'long',day:'numeric'});

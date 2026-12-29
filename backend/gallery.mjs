@@ -80,7 +80,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   const metadataReader=createImageMetadataReader();
   const queries=createGalleryQueries({db,searchIndex,presenceIndex,isScanning:id=>scans.has(id),isWatching:id=>!!watchers.get(id)?.watcher});
   const facetReader=createCatalogReadWorker({kind:'gallery-facets',filename:path.join(dataDir,'gallery.sqlite3')});
-  const {listSources,listImages,listCollections}=queries;
+  const {listDays,listSources,listImages,listCollections}=queries;
   const productionLinks=createGalleryProductionLinks(db);
   // What stays out of the general list by where it was made (gallery-origins.mjs).
   const origins=createGalleryOrigins(db);
@@ -203,7 +203,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     revision:()=>[catalogImagesRevision(),catalogRevision(),tableRevision()]});
   const details=createGalleryDetail({db,readImageForEdit:fileAccess.readImageForEdit,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live});
   const fileOperations=createGalleryFileOperations({cacheDir,cacheFile,checked,clearPreparationTimer,clearProgressTimer,db,deletionSources,metadataJobs,openFile,preparationProgress,productionLinks,publishMetadata,queries,readOpenedMetadata,removingSources,row,scanSource,scans,schedulePreparation,scheduleRelations,scheduleSearch,source,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,validateRoot,live});
-  const routes=createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail:details.detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord:fileOperations.removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live});
+  const routes=createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail:details.detail,facetReader,listCollections,listDays,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord:fileOperations.removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live});
   // Old rows still hold each ComfyUI graph twice; rewrite them compactly while nothing else is busy.
   const stopCompaction=startMetadataCompaction(db,{log:message=>console.log(message),isBusy:()=>!!(preparing||searching||relating||deletionSources.size)});
   // Stop producers before HTTP drains their consumers. In particular, waiting

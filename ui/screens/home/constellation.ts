@@ -1,7 +1,8 @@
 import {getLocale} from '../../../shared/i18n.js';
-import {CONSTELLATIONS,constellationShape} from './constellations.ts';
+import {CONSTELLATIONS,constellationShape,middleHours} from './constellations.ts';
 import type {SkyEvent,View} from './events.ts';
 import {clamp,glow} from './light.ts';
+import {eveningWeight} from './season.ts';
 
 const random=Math.random,TINT={r:'red',o:'orange',y:'core'} as const;
 type Spot={x:number;y:number};
@@ -23,12 +24,18 @@ function place(shape:Spot[],{width,height,taken}:View){
   }
   return null;
 }
+/** Any of them may come; the ones that stand high this evening come far more often. */
+function ofSeason(){
+  const weights=CONSTELLATIONS.map(({stars})=>eveningWeight(middleHours(stars)));
+  let pick=random()*weights.reduce((sum,weight)=>sum+weight,0);
+  return CONSTELLATIONS[Math.max(0,weights.findIndex(weight=>(pick-=weight)<=0))]!;
+}
 /**
  * A real constellation wakes in one corner of the sky: its stars bloom one after another, a single point of light
  * traces the figure with a thread so fine it never touches the stars, its name surfaces faintly, then it fades.
  */
 export function constellation(view:View):SkyEvent|null{
-  const figure=CONSTELLATIONS[Math.floor(random()*CONSTELLATIONS.length)]!,shape=constellationShape(figure),spots=place(shape,view);
+  const figure=ofSeason(),shape=constellationShape(figure),spots=place(shape,view);
   if(!spots)return null;
   const TRAVEL=.8,order=[...new Set([...figure.lines.flat(),...shape.keys()])];
   const woken=order.length*.32+.5,traced=woken+figure.lines.length*TRAVEL,life=Math.max(traced+9,16);

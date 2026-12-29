@@ -4,19 +4,28 @@ import {bodyOf,loudnessOf,type Loudness} from './sounds.ts';
 import type {SoundBody} from './sound-body.ts';
 import {clamp,glow,hash,isSound,seeded,type Lights,type Sprite,type Starlight} from './light.ts';
 import type {Memory} from './memory.ts';
+import {Origin} from './origin.ts';
 
-/** A result and its place in the sky. x and y are around the middle of the screen, z is how far away it is. */
-export type Item=SkyEntry&{day:string;x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
+type Placed=SkyEntry&{day:string;place:number};
+/** A result and its place in the sky, counted from the newest. x and y are around the middle of the screen, z is how far away it is. */
+export type Item=Placed&{x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
   element?:HTMLElement;seen:{x:number;y:number;radius:number;opacity:number;scale:number;unit:number};
   /** A sound: how loud it is, once read, and what it looks like while it is in sight. */
   loudness?:Loudness;reading?:boolean;body?:SoundBody;lit:number;hover:number};
 type Star={x:number;y:number;z:number;size:number;colour:string;glow:Starlight;phase:number;speed:number};
 type Glint={star:Star;from:number;life:number;size:number};
-type Parts={canvas:HTMLCanvasElement;stage:HTMLElement;front:HTMLElement;items:HTMLElement;marks:HTMLElement};
-type Hooks={lights:Lights;signal:AbortSignal;resized:(unit:number)=>void;nearEnd:()=>void;remember:()=>boolean;forgotten:()=>void};
+type Parts={canvas:HTMLCanvasElement;stage:HTMLElement;front:HTMLElement;items:HTMLElement;marks:HTMLElement;when:HTMLElement};
+type Hooks={lights:Lights;signal:AbortSignal;resized:(unit:number)=>void;/** The eye is, or will come to rest, at this place: what lies around it is needed. */
+  near:(place:number)=>void;
+  /** What to call the time at a place while flying past too fast to see the results. */
+  when:(place:number)=>string;remember:()=>boolean;forgotten:()=>void};
 type Spot={x:number;y:number;z:number;k:number;turnedX:number;turnedY:number};
 
 const DEPTH=9000;
+// The fastest the stars pass, in their own depth a frame; faster than this they would only flicker.
+const FASTEST=240;
+// A sky with fewer results than this has no far end to find.
+const DEEP=12;
 // Star colours by temperature, like a real night sky: mostly white, some blue, a fair share of yellow and orange, and
 // a few red ones. Kept soft so none of it reads as a warning colour.
 const TEMPERATURES:[number,string,Starlight][]=[[.12,'rgb(205,216,255)','blue'],[.62,'rgb(238,241,255)','white'],
@@ -34,10 +43,13 @@ function makeStars():Star[]{
 /**
  * The sky behind Home: stars, the results waiting among them, and the travel through both. Scrolling moves the eye
  * forward; newer results are near, older ones wait far away as stars. Nothing on screen says so; it is found by
- * scrolling. The results are ordinary elements the screen renders; every frame the sky puts them in their place.
+ * scrolling. Scrolling on without a rest goes faster and faster, until the days fly by and only the stars and the month
+ * are left; the oldest result waits at the end. Only the results around the eye are here. They are ordinary elements the screen renders; every frame the sky puts them in their place.
  */
 export class Sky {
   items:Item[]=[];
+  /** How many results there are in all. */
+  total=0;
   memory?:Memory;
   /** A result is being made: the question stays up, travel waits and the results step back. */
   busy=false;
@@ -60,6 +72,15 @@ export class Sky {
   private shift=0;
   private still=0;
   private moving=0;
+  private heading=0;
+  private rolled=0;
+  /** Steps of the wheel without a rest; they give the speed. */
+  private charge=0;
+  /** How fast the stars pass now, and how far they have. */
+  private flow=0;
+  private flown=0;
+  private warp=0;
+  private readonly origin=new Origin();
   private dim=1;
   private question=1;
   private quiet=0;
@@ -81,15 +102,23 @@ export class Sky {
   private get unit(){return this.height/1080}
   private get gap(){return this.height*.28}
   private get start(){return this.height*.56}
+  private get deep(){return this.total>=DEEP}
+  /** As far as the eye goes: just before the oldest result, which stands alone in the middle. */
+  private get end(){return Math.max(0,this.start+(this.total-1)*this.gap-this.height*(this.deep?.66:.18))}
+  /** Everything but the oldest result fades as the eye comes to the end. */
+  private get others(){return this.deep?clamp((this.end-this.eye)/(this.height*.5)):1}
+  private get atEnd(){return this.deep&&this.end-this.eye<this.height*.04}
+  private placeAt(eye:number){return clamp(Math.round((eye-this.start+this.height*.66)/this.gap),0,Math.max(0,this.total-1))}
 
   // The app zooms the page on large screens (html zoom 1.5 at 4K): a bounding box comes back multiplied by that zoom
   // while drawing and CSS positions use the page's own pixels, so the sky is sized from clientWidth.
   private resize(){
-    const {stage}=this.parts,zoom=stage.getBoundingClientRect().width/stage.clientWidth||1;
+    const {stage}=this.parts,before=this.height,zoom=stage.getBoundingClientRect().width/stage.clientWidth||1;
     this.width=Math.max(1,stage.clientWidth);this.height=Math.max(1,stage.clientHeight);
     this.sizeCanvas(this.g,Math.min(2,devicePixelRatio*zoom));
     this.hooks.resized(this.unit);
-    this.items.forEach((item,i)=>{item.z=this.start+i*this.gap});
+    this.eye*=this.height/before;this.eyeTo*=this.height/before;
+    this.items.forEach(item=>{item.z=this.start+item.place*this.gap});
     this.keepInside();
   }
   private sizeCanvas(g:CanvasRenderingContext2D,density:number){
@@ -103,33 +132,52 @@ export class Sky {
     return g;
   }
 
-  add(entries:(SkyEntry&{day:string})[]){
-    const {star,kind}=this.hooks.lights;
+  add(entries:Placed[]){
+    const {star,kind}=this.hooks.lights,here=new Set(this.items.map(item=>item.assetId));
     for(const entry of entries){
-      const i=this.items.length,random=seeded(hash(entry.assetId)),angle=.6+i*2.39996+(random()-.5)*.5,away=this.height*(.28+random()*.34);
+      if(here.has(entry.assetId))continue;
+      const i=entry.place,random=seeded(hash(entry.assetId)),angle=.6+i*2.39996+(random()-.5)*.5,away=this.height*(.28+random()*.34);
       this.items.push({...entry,x:Math.cos(angle)*away*1.25,y:Math.sin(angle)*away*.8,z:this.start+i*this.gap,twinkle:random()*6,
         sprite:isSound(entry.kind)?kind[entry.kind].sprite:entry.fromHome?star.lime:random()<.5?star.blue:star.white,
         seen:{x:0,y:0,radius:0,opacity:0,scale:0,unit:this.unit},lit:0,hover:0});
     }
+    this.items.sort((a,b)=>a.place-b.place);
     this.keepInside();
   }
+  /** Lets go of the results for which this is not true. */
+  keep(wanted:(place:number)=>boolean){this.items=this.items.filter(item=>item===this.heard||wanted(item.place))}
   /** A finished result becomes the nearest star; the others make room behind it. */
   join(entry:SkyEntry&{day:string}){
-    this.add([entry]);
-    const item=this.items.pop()!;
-    for(const other of this.items)other.z+=this.gap;
+    for(const other of this.items){other.place++;other.z+=this.gap;}
+    this.total++;
+    this.add([{...entry,place:0}]);
     this.shift=-this.gap;
+    const item=this.items.shift()!;
     this.items.unshift({...item,x:-this.height*.48,y:-this.height*.16,z:this.start,twinkle:1,joined:true});
   }
   /** Every result stays inside the screen when it comes nearest. */
   private keepInside(){
     const near=this.start/(this.height*.667),x=this.width*.36*near,y=this.height*.34*near;
     for(const item of this.items){item.x=clamp(item.x,-x,x);item.y=clamp(item.y,-y,y);}
+    for(const item of this.items)if(this.deep&&item.place===this.total-1)item.x=item.y=0;
   }
   travel(delta:number){
-    const end=Math.max(0,this.start+(this.items.length-1)*this.gap-this.height*.18);
-    this.eyeTo=clamp(this.eyeTo+delta*1.5*this.unit,0,end);
-    if(this.eyeTo>end-this.gap*8)this.hooks.nearEnd();
+    if(!delta||this.origin.bursting)return;
+    const time=performance.now()/1000,notches=Math.abs(delta)/100,rest=time-this.rolled;
+    this.rolled=time;
+    if(Math.sign(delta)!==this.heading){
+      // Turning the other way brakes at once.
+      if(this.warp>.05)this.eyeTo=this.eye;
+      this.heading=Math.sign(delta);this.charge=0;
+    }
+    if(delta>0&&this.atEnd){
+      this.origin.toward(notches,time);
+      return;
+    }
+    this.charge=Math.max(0,this.charge-Math.max(0,rest-.5)*30)+notches;
+    // Slow for the first dozen steps, then faster and faster. At full speed the whole sky takes about sixty steps.
+    const faster=Math.min(Math.max(1,this.total/30),Math.exp(Math.max(0,this.charge-14)*.11));
+    this.eyeTo=clamp(this.eyeTo+delta*1.5*this.unit*faster,0,this.end);
   }
   home(){this.eyeTo=0}
 
@@ -140,7 +188,7 @@ export class Sky {
   /** Where a star is now. The whole sky turns very slowly around the middle, one turn in about nine minutes. */
   private spot(star:Star,turn:number):Spot{
     const cos=Math.cos(turn),sin=Math.sin(turn),{unit}=this;
-    let z=star.z-this.eye/unit%DEPTH;
+    let z=(star.z-this.flown)%DEPTH;
     if(z<=1)z+=DEPTH;
     const k=this.height*.667/unit/z,turnedX=(star.x*cos-star.y*sin)*unit,turnedY=(star.x*sin+star.y*cos)*unit;
     return {z,k,turnedX,turnedY,x:this.width/2+turnedX*k,y:this.height/2+turnedY*k};
@@ -151,6 +199,7 @@ export class Sky {
     const step=Math.min(50,now-(this.last||now))/16.7,{g,width,height,unit}=this,time=now/1000,turn=time*.012;
     this.last=now;
     if(document.hidden)return;
+    if(this.origin.turned(time)){this.eye=this.eyeTo=0;this.charge=0;}
     const before=this.eye;
     this.eye+=(this.eyeTo-this.eye)*.075*step;
     const speed=this.eye-before,travelling=Math.abs(speed)>.25||Math.abs(this.eyeTo-this.eye)>6;
@@ -159,19 +208,32 @@ export class Sky {
     this.shift-=this.shift*.06*step;
     this.dim+=((this.busy?.3:1)-this.dim)*.04*step;
     this.quiet+=(Number(!!this.heard&&this.covered)-this.quiet)*.1*step;
-    const streak=Math.min(40,Math.abs(speed)/unit*1.2),calm=streak<=1.5;
+    // The stars keep up with the eye as far as an eye can follow them.
+    const {origin}=this,passing=FASTEST*Math.tanh(speed/unit/FASTEST)+origin.flow(time);
+    this.flow+=(passing-this.flow)*(origin.bursting?.3:.5)*step;
+    this.flown=(this.flown+this.flow*step)%DEPTH;
+    this.warp+=(clamp((Math.abs(speed)/unit-90)/500)-this.warp)*.12*step;
+    origin.at(this.atEnd,time,this.rolled,step);
+    if(time-this.rolled>.12||Math.abs(this.eyeTo-this.eye)<this.gap*30)this.hooks.near(this.placeAt(this.eyeTo));
+    const streak=Math.min(40,Math.abs(this.flow)*1.2),calm=streak<=1.5&&!origin.pull;
     g.clearRect(0,0,width,height);
     g.globalCompositeOperation='lighter';
-    this.drawStars(time,turn,streak,speed/unit);
+    this.drawStars(time,turn,streak,this.flow);
     if(calm)this.drawGlints(time,turn,step);
     else this.glints=[];
-    for(const item of this.items)this.drawItem(item,time,step);
+    if(this.warp>.02){
+      g.globalAlpha=.3*this.warp;glow(g,this.hooks.lights.star.blue,width/2,height/2,height*.9,height*.6);
+      g.globalAlpha=.35*this.warp;glow(g,this.hooks.lights.star.white,width/2,height/2,height*.16);
+    }
+    const born=origin.born(time),{others}=this;
+    for(const item of this.items)this.drawItem(item,time,step,item.place===this.total-1?born:born*others);
+    origin.draw(g,time,width,height,this.hooks.lights);
     this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!this.busy&&!this.covered&&calm&&this.still>20,
       taken:(x,y)=>this.items.some(({seen})=>seen.opacity>.15&&Math.hypot(x-seen.x,y-seen.y)<seen.radius+height*.04)});
     if(this.memory&&!this.memory.draw(g,time,unit,this.dim,this.hooks.lights)){this.memory=undefined;this.hooks.forgotten();}
     g.globalAlpha=1;g.globalCompositeOperation='source-over';
     this.placeMarks();
-    this.placeQuestion(step);
+    this.placeQuestion(step,born);
   };
   private drawStars(time:number,turn:number,streak:number,speed:number){
     const {g,width,height,unit}=this;
@@ -200,12 +262,12 @@ export class Sky {
       g.globalAlpha=.9*swell;glow(g,lights.white,x,y,(3+6*swell)*size*u);
     }
   }
-  private drawItem(item:Item,time:number,step:number){
+  private drawItem(item:Item,time:number,step:number,born:number){
     const {g,width,height,unit}=this,{element,seen}=item,at=this.project(item.x,item.y,item.z+this.shift),passed=height*.11;
     if(!element)return;
     if(!at||at.far<passed){seen.opacity=0;element.style.opacity='0';element.style.pointerEvents='none';return;}
     const {x,y,k,far}=at,near=clamp((height*1.75-far)/(height*.55)),leaving=clamp((far-passed)/(height*.62-passed));
-    const light=(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6)*(1-this.quiet);
+    const light=(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6)*(1-this.quiet)*born;
     if(light>.02){
       const radius=Math.max(6,67.2*k)*(.75+.25*Math.sin(time*1.7+item.twinkle));
       g.globalAlpha=light;glow(g,item.sprite,x,y,radius);
@@ -213,7 +275,7 @@ export class Sky {
     }
     // Results step aside for the question in the middle.
     const aside=clamp((Math.hypot((x-width/2)/(width*.25),(y-height/2)/(height*.36))-.8)/.3);
-    const opacity=near*leaving*(1-this.question*(1-aside))*this.dim*(1-this.quiet);
+    const opacity=near*leaving*(1-this.question*(1-aside))*this.dim*(1-this.quiet)*born;
     Object.assign(seen,{x,y,radius:height*.168*k,opacity,scale:k*1.05*unit,unit});
     Object.assign(element.style,{opacity:opacity.toFixed(3),pointerEvents:opacity>.4?'auto':'none',zIndex:String(Math.round(10000-far)),
       transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${(k*1.05).toFixed(4)})`});
@@ -240,20 +302,23 @@ export class Sky {
     return;
   }
   /** The days between the results, seen only while travelling. */
-  get days(){return this.items.filter((item,i)=>i&&this.items[i-1]!.day!==item.day)}
+  get days(){return this.items.filter((item,i)=>i&&this.items[i-1]!.place===item.place-1&&this.items[i-1]!.day!==item.day)}
   private placeMarks(){
     const {height}=this;
     this.days.forEach((item,i)=>{
       const mark=this.parts.marks.children[i] as HTMLElement|undefined,at=this.project(0,-height*.055,item.z+this.shift-this.gap*.5);
       if(!mark)return;
-      const opacity=at?clamp((height*2.4-at.far)/(height*.83))*clamp((at.far-height*.13)/(height*.33))*this.moving:0;
+      const opacity=at?clamp((height*2.4-at.far)/(height*.83))*clamp((at.far-height*.13)/(height*.33))*this.moving*this.others*(1-clamp(this.warp*8)):0;
       mark.style.opacity=opacity.toFixed(3);
       if(at)mark.style.transform=`translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px) translate(-50%,-50%) scale(${(at.k*1.1).toFixed(4)})`;
     });
+    const {when}=this.parts,shown=clamp(this.warp*5);
+    if(shown>.01)when.textContent=this.hooks.when(this.placeAt(this.eye));
+    when.style.opacity=shown.toFixed(3);
   }
   /** The question flies past when leaving now, and rises again once travel stops. */
-  private placeQuestion(step:number){
-    const {front}=this.parts,{eye,height}=this,to=this.busy||this.still>40?1:clamp(1-eye/(height*.3));
+  private placeQuestion(step:number,born:number){
+    const {front}=this.parts,{eye,height}=this,to=this.busy||this.still>40&&!this.atEnd?born:born*clamp(1-eye/(height*.3));
     this.question+=(to-this.question)*(to>this.question?.045:.12)*step;
     const passing=eye<height*.3&&this.still<=40;
     front.style.setProperty('--touch',this.question*(1-this.quiet)>.6?'auto':'none');

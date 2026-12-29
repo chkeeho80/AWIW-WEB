@@ -349,5 +349,11 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   }
 
   function invalidateFolders() { folderCache = Object.create(null); facetCache.clear(); }
-  return { listSources, listImages, listCollections, listFacets, invalidateFolders, resolvedBases };
+  // How many results each day has, newest first, in the order the unfiltered recent list has them.
+  function listDays() {
+    const scope = browseScope({});
+    return { days: db.prepare(`SELECT date(i.modified,'localtime') AS day,COUNT(*) AS n FROM images i WHERE i.availability='available'
+      AND i.source_id IN(SELECT id FROM sources WHERE status<>'error')${scope.sql ? ' AND ' + scope.sql : ''} GROUP BY day ORDER BY day DESC`).all(...scope.args).map(row => [row.day, row.n]) };
+  }
+  return { listDays, listSources, listImages, listCollections, listFacets, invalidateFolders, resolvedBases };
 }

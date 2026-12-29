@@ -39,6 +39,11 @@ export const CONSTELLATIONS:Constellation[]=[
     lines: [[0, 1], [2, 3]] },
 ];
 
+/** The hour of right ascension in the middle of a figure; hours go round at 24. */
+export function middleHours(stars:readonly Star[]){
+  const x=stars.reduce((sum,[hours])=>sum+Math.cos(hours*Math.PI/12),0),y=stars.reduce((sum,[hours])=>sum+Math.sin(hours*Math.PI/12),0);
+  return (Math.atan2(y,x)*12/Math.PI+24)%24;
+}
 type Vector=[number,number,number];
 const dot=(a:Vector,b:Vector)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 /** Flat positions of a constellation as seen from Earth: projected onto the plane touching the sky at its middle, east left and north up. */

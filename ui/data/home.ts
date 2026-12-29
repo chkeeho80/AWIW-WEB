@@ -38,7 +38,6 @@ export const create=(body:object):Promise<HomeJob>=>home('create',body);
 export const stopMaking=()=>home('stop',{});
 export const currentJob=async(signal:AbortSignal):Promise<HomeJob|null>=>(await home('job',undefined,signal)).job;
 
-const present=(row?:Row)=>!row?.availability||row.availability==='available';
 const SOUNDS:Record<string,SkyEntry['kind']>={music:'music',voice:'voice',radio:'voice'};
 const mediaKind=(row:{kind?:string;mediaType?:string;audioKind?:string}):SkyEntry['kind']=>
   (row.kind==='image'?'image':SOUNDS[row.audioKind||'']||row.mediaType||row.kind||'image') as SkyEntry['kind'];
@@ -47,43 +46,28 @@ const soundOf=(row?:Row):Pick<SkyEntry,'says'|'by'|'seconds'>|undefined=>row?.au
   {says:row.title||row.audioCreation.hook?.replace(/[,،、]$/,''),by:[row.name,row.audioCreation.description].join(' '),seconds:row.duration};
 const fromLibrary=(row:Row):SkyEntry=>({assetId:row.id,kind:mediaKind(row),idea:'',model:row.audioCreation?.model||'',at:row.modified,fromHome:false,name:row.name||row.file||'',...soundOf(row)});
 
-/** The results of the sky, newest first: the library a page at a time until it runs out, with what Home made at its own date among them. */
+/** What Home remembers of a result it made: the sentence, the model and the lyrics. */
+type Made=Pick<SkyEntry,'assetId'|'idea'|'model'|'lyrics'>;
+/** The results of the sky, newest first, a page of the library at a time from anywhere in it. `place` counts from the newest. */
 export function skyPages(signal:AbortSignal){
-  const PAGE=48,seen=new Set<string>();
-  let offset=0,ended=false,reading=false,waiting:SkyEntry[]=[];
-  const fresh=(id:string)=>!seen.has(id)&&!!seen.add(id);
-  async function page(){
-    const rows=(await images({limit:PAGE,offset},signal)).items||[];
-    offset+=rows.length;ended=rows.length<PAGE;
-    return rows;
-  }
-  /** A page of the library with what Home made in that time; what is older waits for its page. */
-  function inOrder(rows:Row[]){
-    const oldest=ended?-Infinity:Date.parse(rows[rows.length-1].modified),due=waiting.filter(entry=>Date.parse(entry.at)>=oldest);
-    waiting=waiting.filter(entry=>!due.includes(entry));
-    return [...due,...rows.filter(row=>present(row)&&fresh(row.id)).map(fromLibrary)].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
-  }
+  const made=new Map<string,Made>();
+  let remembered:Promise<void>|undefined;
   return {
-    async first(){
-      const [made,rows]=await Promise.all([home('sky',undefined,signal).catch(()=>({})),page().catch(():Row[]=>{ended=true;return []})]);
-      signal.throwIfAborted();
-      const known=new Map(rows.map(row=>[row.id,row]));
-      const mine=((made.items||[]) as (Omit<SkyEntry,'at'>&{createdAt:string})[]).filter(row=>fresh(row.assetId)&&present(known.get(row.assetId)));
-      waiting=mine.map((row):SkyEntry=>({assetId:row.assetId,kind:mediaKind(row),idea:row.idea||'',model:row.model||'',at:row.createdAt,
-          fromHome:true,name:known.get(row.assetId)?.name||'',lyrics:row.lyrics,...soundOf(known.get(row.assetId))}));
-      return inOrder(rows);
+    size:48,
+    async read(page:number):Promise<{entries:(SkyEntry&{place:number})[];total:number}>{
+      remembered??=home('sky',undefined,signal).then(({items=[]}:{items?:Made[]})=>{for(const item of items)if(!made.has(item.assetId))made.set(item.assetId,item);}).catch(()=>{});
+      const offset=page*this.size,[{items=[],total=0}]=await Promise.all([images({limit:this.size,offset,availability:'available'},signal),remembered]);
+      return {total,entries:items.map((row,i)=>{
+        const entry=fromLibrary(row),mine=made.get(row.id);
+        return {...entry,...mine&&{idea:mine.idea||'',model:mine.model||entry.model,lyrics:mine.lyrics,fromHome:true},place:offset+i};
+      })};
     },
-    async older(){
-      if(ended||reading)return [];
-      reading=true;
-      try{return inOrder(await page())}
-      catch{ended=true;return inOrder([])}
-      finally{reading=false}
-    },
-    /** A result that just joined the sky: the library must not bring it in a second time. */
-    joined:(id:string)=>fresh(id),
+    /** A result that just joined the sky, so that it is known again when its page is read later. */
+    joined(entry:Made){made.set(entry.assetId,entry);},
   };
 }
+/** Every day with results and how many it has, newest first. */
+export const skyDays=async(signal:AbortSignal):Promise<[day:string,count:number][]>=>(await appRequest('/api/gallery/days',{signal,cache:'no-store'})).days;
 
 /** A picture from the older part of the library, at random; nothing when there is hardly any library. */
 export async function forgottenPicture(signal:AbortSignal):Promise<SkyEntry|undefined>{

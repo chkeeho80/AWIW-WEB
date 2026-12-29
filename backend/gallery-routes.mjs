@@ -12,7 +12,7 @@ import { registerSourceBatch } from './source-registration.mjs';
 import { waveformBins } from './gallery-waveform.mjs';
 import { failure, finite, json, now } from './gallery-common.mjs';
 
-export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row:imageRow,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live}){
+export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail,facetReader,listCollections,listDays,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row:imageRow,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live}){
   const galleryTableMedia=value=>{if(value!==undefined&&!['image','video'].includes(value))throw failure(400,'The library table shows pictures or videos.');};
   async function handle({method,path:route,query={},body={},signal}){
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(live.closed)throw failure(503,'Gallery is closed.');
@@ -59,6 +59,7 @@ export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform
       if(typeof q.v==='string'&&q.v===drawn)file.immutable=true;
       return{file};
     }
+    if(route==='/api/gallery/days'&&method==='GET')return{data:listDays()};
     if(route==='/api/gallery/images'&&method==='GET')return{data:{...listImages(q),...productionStatus(productionState)}};
     if(route==='/api/gallery/batch'&&method==='POST'){
       if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>500||body.ids.some(value=>typeof value!=='string'))throw failure(400,'Select between 1 and 500 Gallery images.');

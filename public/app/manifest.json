@@ -1573,7 +1573,7 @@
     },
     {
       "path": "ui/data/home.ts",
-      "sha256": "c715541c6643f4ca7db8d9faaf9b17d72f73af080cfb3677b2a6a0c6413b99db"
+      "sha256": "95b3c503af7b4ff54578ba688a96f370905d7b44675d24402fbb6090700da82e"
     },
     {
       "path": "ui/data/image-assistance.ts",
@@ -3065,15 +3065,15 @@
     },
     {
       "path": "ui/screens/home/constellation.ts",
-      "sha256": "a6ed4dafa798922db650c8a0a9dbde651f5e60aab8e8d9184c5255a6b224b67c"
+      "sha256": "a357b3d1b3e98bbc142a228035ea17af22aede64eaa4cdfd4ec1b69ae61d31f5"
     },
     {
       "path": "ui/screens/home/constellations.ts",
-      "sha256": "7d82083fb8566f5a53c6ec49cbb65b4e517232b0ed3402bd40fa1e831cb58f36"
+      "sha256": "ae85cb69ccf3e856edbe9da9c47429b257242a6cc48a5df47f11a24a6035f8c0"
     },
     {
       "path": "ui/screens/home/events.ts",
-      "sha256": "bf6bd65d6f25ca2aac3b073d2d6ad06597687505739298368b7b3a3d976bd068"
+      "sha256": "c5740eeb064ea2cad549b327e30b82c0af06a67b04cd219856cd4a0626ad41d7"
     },
     {
       "path": "ui/screens/home/faces.ts",
@@ -3124,6 +3124,10 @@
       "sha256": "b421a35dca823f9a9c2bc2a14e4cb271ed7d9035002a188f4df8143008b16b28"
     },
     {
+      "path": "ui/screens/home/origin.ts",
+      "sha256": "6bd8d0b5d4344f3fe07a2b8dbe9d7be6425cc4591cb851f175195ee7a830dfa6"
+    },
+    {
       "path": "ui/screens/home/player.ts",
       "sha256": "df00450f5763b09a0a75e956a91dd69ea81874d444771c0cf43d286657981fd9"
     },
@@ -3136,16 +3140,20 @@
       "sha256": "edc453c451bc7b7c90d845928140f4c3e870b4e931a49d8fd546533ab10203d3"
     },
     {
+      "path": "ui/screens/home/season.ts",
+      "sha256": "45ecc29101dbcbdef27d642b8e9a3e2610fb26fd1d2e68ae24dbb60e7c25b38c"
+    },
+    {
       "path": "ui/screens/home/sky-screen.ts",
-      "sha256": "8d785466a71aa8709a381ac0a072e65eaa5c204d3089065521d5e1454abe2cc6"
+      "sha256": "d5b909c0ed5eea8a24d60a6bc3a3d658a2d9666484f6088c42a31ac4ff2d61c9"
     },
     {
       "path": "ui/screens/home/sky-style.ts",
-      "sha256": "f153caf46640024591d9eb9b05ce17f1ce9b6023ff38266efeaef74c1378c880"
+      "sha256": "450036cd022d6eaab17556b34fc00d15511f39a63120886c6e9529b9ee97c30b"
     },
     {
       "path": "ui/screens/home/sky.ts",
-      "sha256": "4100b8064ea78a68c514b2540a26bacc06fec29b5541153090f63eed05605e6f"
+      "sha256": "42bb9fba19e0bd4ad75fbe9d3100104df89c77d0b5000f2e7d41c0b584210d4c"
     },
     {
       "path": "ui/screens/home/song-galaxy.ts",
@@ -3169,7 +3177,7 @@
     },
     {
       "path": "ui/screens/home/text.ts",
-      "sha256": "fc523d7243f84588b0aedce4d84df7d298de148bc49f14e9969e60f06799f8c3"
+      "sha256": "8f208019c32ce2fe6a41125441c7237dd8c87b2ae987e24b480bdad6b3d8394f"
     },
     {
       "path": "ui/screens/library-characters/actions.ts",
@@ -3588,7 +3596,7 @@
     {
       "path": "public/app/app.js",
       "size": 235434,
-      "sha256": "23c6578860bb53e257e6e32be673e24a36ea8e9a5eccaaca178dd2dc9b05666a"
+      "sha256": "f45968eb2a903d4933dc99e7aab16b6d621c9029c7b56c40ade2cd18fb45de90"
     },
     {
       "path": "public/app/chunks/asset-picker-AABR44IU.js",
@@ -4286,9 +4294,9 @@
       "sha256": "ec0b6eff6d580d72d5a8da741ebb54e0282f10095009e4337b0a4616d0761a4b"
     },
     {
-      "path": "public/app/chunks/home-OFSDTJN5.js",
-      "size": 214348,
-      "sha256": "bfd48055243abc891b6c46e973bbc79166f5cb590973275ed560e02d9348241e"
+      "path": "public/app/chunks/home-WIX3F4GD.js",
+      "size": 220211,
+      "sha256": "799d1b536de6c11e85dab65b153fc932cf356bf8583faf7795d225fc3be2d235"
     },
     {
       "path": "public/app/chunks/library-characters-E75XWFYO.js",
@@ -4475,7 +4483,7 @@
     "/ui/screens/director/index.ts": "/public/app/chunks/director-UHFGBHFZ.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-TIMEWF25.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-QMZV6UR5.js",
-    "/ui/screens/home/index.ts": "/public/app/chunks/home-OFSDTJN5.js",
+    "/ui/screens/home/index.ts": "/public/app/chunks/home-WIX3F4GD.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-E75XWFYO.js",
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-7HJLLECL.js",
     "/ui/screens/library-images/index.ts": "/public/app/chunks/library-images-56K6BENN.js",

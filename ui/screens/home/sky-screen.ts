@@ -2,7 +2,7 @@ import {LitElement,html,nothing} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {live} from 'lit/directives/live.js';
 import {repeat} from 'lit/directives/repeat.js';
-import {forgottenPicture,skyPages,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
+import {forgottenPicture,skyDays,skyPages,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
 import {original,thumbnail} from '../../data/library-media.ts';
 import {getTrack,lyricTiming,soundWords} from '../../data/library-tracks.ts';
 import {base} from '../../parts/base.ts';
@@ -21,13 +21,15 @@ import {textPoints} from './points.ts';
 import {bodyOf,loudnessOf} from './sounds.ts';
 import {Sky,type Item} from './sky.ts';
 import {skyStyle} from './sky-style.ts';
-import {dayLabel,fullDate,modelName,tr} from './text.ts';
+import {dayLabel,fullDate,modelName,monthOf,tr} from './text.ts';
 
 type Entry=SkyEntry&{day:string};
+/** Pages of results kept on each side of the eye. */
+const AROUND=2;
 const light=(kind?:Kind)=>`--light:var(--home-light-${kind??'image'})`;
 /** The first sentence of what is said, and the next one too when that is only a greeting. */
 const opening=(says:string)=>says.match(/^(?:[^.?!]{1,11}[.?!]+\s)?[^.?!]+[.?!]*/)?.[0].trim()??says;
-const dated=(entry:SkyEntry):Entry=>({...entry,day:dayLabel(entry.at)});
+const dated=<T extends SkyEntry>(entry:T):T&{day:string}=>({...entry,day:dayLabel(entry.at)});
 
 /**
  * Home: one question in the middle of a quiet sky. A sentence becomes a small spiral galaxy while the result is made,
@@ -52,6 +54,11 @@ export class HomeSky extends LitElement {
   private making!:Making;
   private galaxy?:Galaxy;
   private pages=skyPages(this.life.signal);
+  private loaded=new Set<number>();
+  private reading=false;
+  private readAgain=0;
+  /** The last place of every day, for telling the time at a place without reading what is there. */
+  private days?:{day:string;until:number}[];
   private pairs?:ReturnType<HomeContext['mountAssistantPairs']>;
   private review?:HTMLDialogElement;
   private lastJob:HomeJob|null|undefined;
@@ -78,10 +85,11 @@ export class HomeSky extends LitElement {
   protected override firstUpdated(){
     const {signal}=this.life;
     this.lights=readLights(this);
-    this.sky=new Sky({canvas:this.find('.stars'),stage:this.find('.sky'),front:this.find('.front'),items:this.find('.items'),marks:this.find('.marks')},{
+    this.sky=new Sky({canvas:this.find('.stars'),stage:this.find('.sky'),front:this.find('.front'),items:this.find('.items'),marks:this.find('.marks'),when:this.find('.when')},{
       lights:this.lights,signal:this.life.signal,
       resized:unit=>{this.style.setProperty('--unit',unit.toFixed(4));if(this.galaxy)this.sky!.layer(this.find('.galaxy'));},
-      nearEnd:()=>void this.pages.older().then(entries=>this.place(entries)),
+      near:place=>void this.readAround(place),
+      when:place=>monthOf(this.days?.find(({until})=>place<until)?.day),
       remember:()=>{if(this.sky!.memory)return false;void this.remember();return true;},
       forgotten:()=>this.requestUpdate(),
     });
@@ -89,7 +97,7 @@ export class HomeSky extends LitElement {
       context:()=>!this.making.busy&&!this.viewing&&(this.kind==='image'||this.kind==='auto')
         ?{surface:this.kind==='image'?'home-image':'home',id:this.kind,revision:this.turn}:null});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!this.review?.open)this.closeView();},{signal});
-    void this.pages.first().then(entries=>this.place(entries)).catch(()=>{});
+    void this.readAround(0);
     void this.making.resume().then(job=>{this.lastJob??=job?.review?job:null;});
   }
   override disconnectedCallback(){
@@ -110,10 +118,31 @@ export class HomeSky extends LitElement {
       this.renderRoot.querySelector<HTMLElement>('.status [data-focus]')?.focus({preventScroll:true});
     }
   }
-  private place(entries:SkyEntry[]){
-    if(this.life.signal.aborted||!entries.length)return;
-    this.sky!.add(entries.map(dated));
-    this.requestUpdate();
+  /** Reads the nearest missing page around a place, one at a time, and lets go of what is far from it. */
+  private async readAround(place:number){
+    const {size}=this.pages,sky=this.sky!,middle=Math.floor(place/size),last=Math.max(0,Math.floor((sky.total-1)/size));
+    const missing=[Math.floor(Math.max(0,place-6)/size),middle,Math.floor((place+60)/size)].map(page=>Math.min(page,last)).find(page=>!this.loaded.has(page));
+    if(missing===undefined||this.reading||performance.now()<this.readAgain)return;
+    this.reading=true;
+    try{
+      const {entries,total}=await this.pages.read(missing);
+      if(this.life.signal.aborted)return;
+      sky.total=total;
+      this.loaded.add(missing);
+      const wanted=(page:number)=>Math.abs(page-middle)<=AROUND;
+      for(const page of this.loaded)if(!wanted(page))this.loaded.delete(page);
+      sky.keep(at=>wanted(Math.floor(at/size)));
+      sky.add(entries.map(dated));
+      this.requestUpdate();
+    }catch{this.readAgain=performance.now()+3000;}
+    finally{this.reading=false;}
+  }
+  /** Read once, when travel begins. */
+  private async readDays(){
+    if(this.days)return;
+    this.days=[];
+    let until=0;
+    this.days=await skyDays(this.life.signal).then(days=>days.map(([day,count])=>({day,until:until+=count}))).catch(()=>undefined);
   }
   private focusField(){void this.updateComplete.then(()=>this.find('.sentence').focus())}
 
@@ -197,7 +226,7 @@ export class HomeSky extends LitElement {
     this.quiet('.result');
     const {assetId,lyrics}=job.result!,sky=this.sky!,{sound}=this.result??{};
     this.leaving=true;
-    this.pages.joined(assetId);
+    this.pages.joined({assetId,idea:job.idea||'',model:job.model||'',lyrics});
     if(!sky.items.some(item=>item.assetId===assetId))
       sky.join(dated({assetId,kind:job.kind,idea:job.idea||'',model:job.model||'',at:new Date().toISOString(),fromHome:true,name:'',lyrics,...sound}));
     this.later(1300,()=>{this.result=undefined;this.leaving=false;this.making.settle();});
@@ -294,6 +323,7 @@ export class HomeSky extends LitElement {
         memory?html`<button type="button" class="item memory ${memory.near?'':'star'}" aria-label=${tr('memory')} @click=${()=>this.touchMemory(memory)}>
           <img src=${thumbnail(memory.entry.assetId)} alt=""><span class="caption"><b>${tr('memory')}</b> · ${fullDate(memory.entry.at)}</span></button>`:nothing}</div>
       <div class="marks">${sky?.days.map(({day})=>html`<div>${day}</div>`)}</div>
+      <div class="when" aria-hidden="true"></div>
       <canvas class="galaxy"></canvas>
       <form class="front ${making.said?'up':''}" autocomplete="off" @submit=${this.submit}>
         <h1>${tr('ask')}</h1>
@@ -315,6 +345,7 @@ export class HomeSky extends LitElement {
   private wheel(event:WheelEvent){
     if(this.making.busy||this.viewing)return;
     event.preventDefault();
+    void this.readDays();
     this.sky!.travel(event.deltaY);
   }
   static override styles=[base,pairStyle,skyStyle];
