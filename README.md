@@ -95,7 +95,7 @@ Models are not included. The Model Hub shows what each one needs, how big it is 
 3. A small window prepares everything. When it is ready, press **Open AWIW**.
 4. Answer the welcome questions on Home, or skip them.
 
-After that, start AWIW with the `AWIW.lnk` shortcut in the same folder. The [first-run guide](docs/first-run.en.md) explains each step and what to do if setup stops.
+The first start puts an **AWIW** shortcut in the same folder; from then on, start AWIW with that. It holds this PC's folder path, so it is made on your PC and is not among the files here. If you move the folder, delete the shortcut and run `start.cmd` again. The [first-run guide](docs/first-run.en.md) explains each step and what to do if setup stops.
 
 ## Where your data lives
 

@@ -8,8 +8,8 @@ Windows x64에 AWIW를 설치하고 홈을 처음 여는 과정을 안내해요.
 
 | 가진 것 | 시작하는 방법 |
 | --- | --- |
-| 릴리스의 **Source code (zip)** 이나 Git으로 받은 폴더 | ZIP 전체를 쓰기 가능한 새 폴더에 풀고(또는 clone하고) `start.cmd`를 실행해요. 다음부터는 `AWIW.lnk`로 시작해요. |
-| 따로 준비된 앱 빌드 | 빌드 전체를 풀고 `start.cmd`를 실행해요. 다음부터는 `AWIW.lnk`로 시작해요. |
+| 릴리스의 **Source code (zip)** 이나 Git으로 받은 폴더 | ZIP 전체를 쓰기 가능한 새 폴더에 풀고(또는 clone하고) `start.cmd`를 실행해요. 그러면 폴더에 **AWIW** 바로 가기가 생기고, 다음부터는 그걸로 시작해요. |
+| 따로 준비된 앱 빌드 | 빌드 전체를 풀고 `start.cmd`를 실행해요. 그러면 폴더에 **AWIW** 바로 가기가 생기고, 다음부터는 그걸로 시작해요. |
 
 Node.js, npm, Python, Git을 미리 설치하지 않아도 돼요. 소스 패키지는 Node.js 26 LTS를 내려받아 공식 SHA-256을 확인하고, 앱 전용으로 `runtimes/node`에 둬요. 시스템 PATH는 바꾸지 않아요. 준비된 빌드는 안에 든 Node.js를 써요.
 

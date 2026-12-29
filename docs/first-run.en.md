@@ -8,8 +8,8 @@ This guide covers installing AWIW on Windows x64 and the first visit to Home. Fo
 
 | What you have | How to start |
 | --- | --- |
-| **Source code (zip)** of a release, or a Git clone | Extract the whole ZIP (or clone) into a new folder you can write to and run `start.cmd`. Later, use `AWIW.lnk`. |
-| A separately prepared application build | Extract the complete build and run `start.cmd`. Later, use `AWIW.lnk`. |
+| **Source code (zip)** of a release, or a Git clone | Extract the whole ZIP (or clone) into a new folder you can write to and run `start.cmd`. That puts an **AWIW** shortcut in the folder; use it from then on. |
+| A separately prepared application build | Extract the complete build and run `start.cmd`. That puts an **AWIW** shortcut in the folder; use it from then on. |
 
 You do not need to install Node.js, npm, Python or Git first. The source package downloads Node.js 26 LTS, checks its official SHA-256, and keeps it under `runtimes/node` for the app alone. It does not change your system PATH. A prepared build uses the Node.js it already contains.
 

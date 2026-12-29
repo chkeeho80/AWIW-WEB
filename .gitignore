@@ -35,16 +35,6 @@ node_modules/
 /.development/
 /.awiw-*.json
 
-# Raw verification captures may contain local paths and personal creative work.
-# Curated, synthetic product screenshots are kept separately in docs/images.
-/docs/screenshots/
-/docs/verification/
-
-# Past QA and implementation diaries are retained locally after source cleanup.
-# Keep docs/archive/README.md as the public guide to the current documentation.
-/docs/archive/2026-09/
-/docs/archive/2026-10/
-
 # Python execution caches
 __pycache__/
 *.py[cod]
@@ -82,69 +72,14 @@ Desktop.ini
 AWIW.lnk
 .idea/
 
-# Reviewed development records remain local even if regenerated at old paths.
-/.development/README.md
-/AGENTS.md
-/design-qa.md
-/docs/anythingwhatiwant-node-audit-2026-09-25.md
-/docs/civitai-no-match-fixed-2026-09-27.png
-/docs/components-library-2026-09-27.png
-/docs/components-scan-fixture-2026-09-27.png
-/docs/components-selection-scroll-2026-09-27.png
-/docs/composer-image-fixed-header-2026-09-27.png
-/docs/composer-image-tools-2026-09-27.png
-/docs/composer-prompt-fixed-header-2026-09-27.png
-/docs/desktop-settings-runtime-audit.md
-/docs/desktop-settings-ui-audit.md
-/docs/director-stabilization-2026-10-20.md
-/docs/external-review-2026-10-20.md
-/docs/gallery-real-data-check.md
-/docs/h3-audio-diagnosis-2026-10-17.md
-/docs/h3-v12-length-test-2026-10-17.md
-/docs/h3-v12-public-example-test-2026-10-17.md
-/docs/images/awiw-image-en.jpg
-/docs/images/awiw-image-ko.jpg
-/docs/images/awiw-library-en.jpg
-/docs/images/awiw-library-ko.jpg
-/docs/images/readme-activity.webp
-/docs/images/readme-assets.webp
-/docs/images/readme-image.webp
-/docs/images/readme-model-hub.webp
-/docs/images/readme-music.webp
-/docs/images/readme-prompt.webp
-/docs/images/readme-synavique.webp
-/docs/images/readme-video.webp
-/docs/integration-review.md
-/docs/model-hub-inventory-2026-09-27.png
-/docs/model-source-identity-2026-09-27.png
-/docs/node-audit-2026-09-25/generation.md
-/docs/node-audit-2026-09-25/output.md
-/docs/node-audit-2026-09-25/text.md
-/docs/node-guide-actual-2026-09-27.png
-/docs/node-guide-native-size-2026-09-27.png
-/docs/node-guide-wireless-2026-09-27.png
-/docs/node-only-pack-2026-09-25.patch
-/docs/prompt-source-analysis-ui-2026-09-27.png
-/docs/prompt-subject-remix-ui-2026-09-27.png
-/docs/qwen21-ready-2026-09-27.png
-/docs/second-pass-review.md
-/docs/verification-jobs-2026-09-27.json
-/eslint.config.mjs
-/jsconfig.frontend-quality.json
-/jsconfig.quality.json
+# Checks that live beside the voice runtime stay local.
 /resources/awiw-voice-runtime/test-runtime.mjs
 /resources/awiw-voice-runtime/test_contract.py
-/scripts/benchmark-assets.mjs
-/scripts/benchmark-gallery-search.mjs
-/scripts/cleanup-verification-jobs.mjs
-/scripts/create-studio-article-example.mjs
-/scripts/verify-curate-throughput.mjs
 
 # Only approved startup/rebuild scripts belong in the public scripts tree.
 /scripts/*
 !/scripts/app-server-worker.mjs
 !/scripts/build-app-browser.mjs
-!/scripts/build-studio-editor.mjs
 !/scripts/build-update-source.mjs
 !/scripts/export-brand-assets.mjs
 !/scripts/first-run-preparation.ps1
@@ -153,7 +88,6 @@ AWIW.lnk
 !/scripts/patch-filerobot-crop-zoom.mjs
 !/scripts/run-awiw.mjs
 !/scripts/start-awiw.ps1
-!/scripts/studio-browser-bundles.mjs
 !/scripts/synavique-cli-login.ps1
 
 # New test/fixture/benchmark artifacts belong in local development folders.
@@ -163,22 +97,9 @@ AWIW.lnk
 **/*.test.*
 **/*.spec.*
 
-# Retained local documentation captures; excluded from future source archives.
-/docs/components-selection-applied-2026-09-27.png
-/docs/composer-image-2026-09-27.png
-/docs/composer-image-lora-cards-2026-09-27.png
-/docs/composer-image-lora-weight-2026-09-27.png
-/docs/composer-image-portrait-preview-2026-09-27.png
-/docs/composer-image-refined-2026-09-27.png
-/docs/composer-image-top-generate-2026-09-27.png
-/docs/composer-rename-2026-09-27.png
-/docs/prompt-subject-remix-applied-2026-09-27.png
-/docs/prompt-subject-remix-detail-2026-09-27.png
-
 # Public documentation is opt-in after content review; new development notes stay local.
 /docs/**
 !/docs/brand/
-!/docs/images/
 !/docs/README.en.md
 !/docs/README.md
 !/docs/api.en.md
@@ -200,16 +121,10 @@ AWIW.lnk
 !/docs/director.en.md
 !/docs/current-support.en.md
 !/docs/current-support.md
-!/docs/director-film-audio.md
-!/docs/director-mcp-authoring.md
-!/docs/director-mcp-film.md
-!/docs/director-mcp-shot-execution.md
 !/docs/first-run.en.md
 !/docs/first-run.md
-!/docs/local-mcp-partner-2026-10-19.md
 !/docs/local-mcp.en.md
 !/docs/local-mcp.md
-!/docs/mcp-events.md
 !/docs/media/
 !/docs/media/canvas.webp
 !/docs/media/connect.webp

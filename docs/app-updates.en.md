@@ -31,7 +31,7 @@ If the power fails in the middle of replacing files, the records and backups sta
 
 ## For publishers
 
-Match the package version to the release tag. Stage the reviewed product changes, run `node scripts/build-update-source.mjs`, and stage the generated `resources/app-update-source-files.json` (paths, sizes and SHA-256 of the source files). Rebuild it whenever a product file changes. Check `resources/app-update-contract.json` for the protocol, data epoch and Node major version (Node 24). Updates download the source ZIP of the pinned commit over HTTPS; there is no separate publisher signature. Test the actual release before publishing it. See [Release notes](releases.en.md) for what changed in each version.
+Match the package version to the release tag. Stage the reviewed product changes, run `node scripts/build-update-source.mjs`, and stage the generated `resources/app-update-source-files.json` (paths, sizes and SHA-256 of the source files). Do this last: any later change to a product file makes the catalog wrong, and installations of that release could then not update inside the app. `node scripts/build-update-source.mjs --check` tells whether it still matches. Check `resources/app-update-contract.json` for the protocol, data epoch and Node major version (Node 26). Updates download the source ZIP of the pinned commit over HTTPS; there is no separate publisher signature. Test the actual release before publishing it. See [Release notes](releases.en.md) for what changed in each version.
 
 ## Updating Node.js by itself
 

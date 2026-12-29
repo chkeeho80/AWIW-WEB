@@ -31,7 +31,7 @@ ComfyUI와 노드 업데이트는 따로 **ComfyUI › 실행 환경**과 **커�
 
 ## 배포하는 사람을 위해
 
-패키지 버전과 릴리스 태그를 맞춰요. 검토한 제품 변경을 스테이징하고 `node scripts/build-update-source.mjs`를 실행한 뒤, 생성된 `resources/app-update-source-files.json`(소스 파일의 경로·크기·SHA-256)도 스테이징해요. 제품 파일이 바뀌면 다시 만들어요. `resources/app-update-contract.json`의 protocol, data epoch, Node 주 버전(Node 24)도 확인해요. 업데이트는 고정한 커밋의 소스 ZIP을 HTTPS로 받고, 별도의 배포자 서명은 없어요. 게시하기 전에 실제 릴리스로 시험해 보세요. 버전별 변경은 [릴리스 노트](releases.md)에 있어요.
+패키지 버전과 릴리스 태그를 맞춰요. 검토한 제품 변경을 스테이징하고 `node scripts/build-update-source.mjs`를 실행한 뒤, 생성된 `resources/app-update-source-files.json`(소스 파일의 경로·크기·SHA-256)도 스테이징해요. 이 일은 맨 마지막에 해요. 그 뒤에 제품 파일이 하나라도 바뀌면 목록이 틀려져서, 그 릴리스를 설치한 사람이 앱 안에서 업데이트할 수 없어요. `node scripts/build-update-source.mjs --check`로 목록이 맞는지 확인해요. `resources/app-update-contract.json`의 protocol, data epoch, Node 주 버전(Node 26)도 확인해요. 업데이트는 고정한 커밋의 소스 ZIP을 HTTPS로 받고, 별도의 배포자 서명은 없어요. 게시하기 전에 실제 릴리스로 시험해 보세요. 버전별 변경은 [릴리스 노트](releases.md)에 있어요.
 
 ## Node.js만 올리기
 

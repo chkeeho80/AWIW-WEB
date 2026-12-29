@@ -1,14 +1,15 @@
 // Publisher utility: snapshot only the reviewed Git index, never local data.
+// With --check nothing is written: it says whether the catalog still matches the index.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { isUpdateProductPath } from '../backend/app-update-files.mjs';
 
 const exec = promisify(execFile), manifest = 'resources/app-update-source-files.json';
-export async function buildUpdateSourceManifest({ root = resolve(fileURLToPath(new URL('..', import.meta.url))) } = {}) {
+export async function buildUpdateSourceManifest({ root = resolve(fileURLToPath(new URL('..', import.meta.url))), check = false } = {}) {
   const git = async args => (await exec('git', ['-C', root, ...args], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, windowsHide: true })).stdout;
   const entries = (await git(['ls-files', '--stage', '-z'])).toString('utf8').split('\0').filter(Boolean).map(row => {
     const separator = row.indexOf('\t'), head = row.slice(0, separator), path = row.slice(separator + 1), [mode, oid, stage] = head.split(' ');
@@ -46,7 +47,15 @@ export async function buildUpdateSourceManifest({ root = resolve(fileURLToPath(n
     files.push({ path: entry.path, sha256: createHash('sha256').update(canonical).digest('hex'), size: canonical.length, text });
   }
   files.sort((left, right) => left.path.localeCompare(right.path, 'en'));
-  await writeFile(resolve(root, manifest), JSON.stringify({ protocol: 1, files }, null, 2) + '\n');
+  const catalog = JSON.stringify({ protocol: 1, files }, null, 2) + '\n';
+  if (check) {
+    if ((await readFile(resolve(root, manifest), 'utf8')).replace(/\r\n/g, '\n') !== catalog) throw new Error('The update file catalog is out of date. Run node scripts/build-update-source.mjs, then stage ' + manifest + '.');
+    return { files: files.length, path: manifest, current: true };
+  }
+  await writeFile(resolve(root, manifest), catalog);
   return { files: files.length, path: manifest };
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(JSON.stringify(await buildUpdateSourceManifest()));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { console.log(JSON.stringify(await buildUpdateSourceManifest({ check: process.argv.includes('--check') }))); }
+  catch (error) { console.error('update-source: ' + error.message); process.exitCode = 1; }
+}
