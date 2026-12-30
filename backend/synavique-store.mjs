@@ -262,7 +262,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
   }
   const isGeneralRoom = id => Boolean(db.prepare("SELECT 1 FROM rooms WHERE id=? AND purpose='general'").get(id));
   function addMessage(roomId, value) {
-    const room=getRoom(roomId);
+    getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
     db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at,attachments)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
@@ -458,7 +458,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
-      const room=getRoom(previous.room_id);
+      getRoom(previous.room_id);
       const execution = 'execution' in patch ? (patch.execution ? { ...(decode(previous.execution) || {}), ...patch.execution } : null) : decode(previous.execution);
       db.prepare('UPDATE messages SET content=?,status=?,usage=?,execution=?,updated_at=? WHERE id=?').run(
         patch.content ?? previous.content, patch.status ?? previous.status,

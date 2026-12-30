@@ -8,7 +8,6 @@ const scaled=(value,factor)=>sized(value.width*factor,value.height*factor);
 export const validImageSize=value=>Boolean(value&&Number.isSafeInteger(value.width)&&Number.isSafeInteger(value.height)&&value.width>0&&value.height>0&&value.width*value.height<=maxPixels);
 const gcd=(left,right)=>right?gcd(right,left%right):left;
 export const presetLabels={original:['Original size','원본 크기'],half:['50%','50%'],long1080:['Long edge 1080','긴 변 1080'],long2048:['Long edge 2048','긴 변 2048'],double:['200%','200%'],custom:['Custom','직접 입력']};
-export const imagePostprocessingResizePresets=Object.freeze(Object.keys(presetLabels));
 
 /** `share` is the part of the output that is kept (levelShare); sizes are of the whole output, long edges of what is kept. */
 export function imagePostprocessingResizeView(state,source,share={width:1,height:1}){

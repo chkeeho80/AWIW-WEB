@@ -37,7 +37,7 @@ export function createUpdatesProvider({ fetchImpl, signal }) {
       response = await updateResponse(fetchImpl, 'https://civitai.com' + route, { headers: {
         Accept: 'application/json', 'User-Agent': 'AWIW-WEB/0.3',
         ...(referer ? { Referer: 'https://civitai.com/changelog' } : {}) }, redirect: 'error' }, requestSignal);
-    } catch (error) {
+    } catch {
       assertUpdatesActive(signal);
       throw fail(503, 'Civitai could not be reached. Saved updates remain available.');
     }

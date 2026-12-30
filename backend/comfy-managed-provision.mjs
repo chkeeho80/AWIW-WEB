@@ -2,7 +2,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, lstat, readdir, readFile, writeFile, rename, unlink, statfs } from 'node:fs/promises';
-import { join, dirname, relative, isAbsolute, sep } from 'node:path';
+import { join, dirname, sep } from 'node:path';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';

@@ -56,7 +56,7 @@ export function createAwiwTools(http, options = {}) {
   });
   return [
     tool('environments_list', 'ComfyUI environments', 'List registered ComfyUI environments, ownership, default-for-new-work preference, safe execution registry binding and last observed connection state. Connected and default do not establish the requested model/processor readiness. Check the requested Composer catalog; if it is unavailable, inspect other registered environments and the execution registry before reporting that the task cannot run. Does not change the default, connect, launch or disclose credentials/installation paths.',
-      { offset, limit }, input => ({ path: '/api/comfy/environments' }), pageEnvironments),
+      { offset, limit }, () => ({ path: '/api/comfy/environments' }), pageEnvironments),
     tool('runtime_read', 'ComfyUI runtime status and sessions', 'Read the current AWIW-owned ComfyUI runtime status and bounded launch history with session IDs for runtime_log_read. No launch, restart, raw command or log body. Ready requires readyAt; starting/starting-slow is not Ready.',
       { ...env, runId: id.optional() }, input => ({ path: `${route(input)}/runtime`, query: { view: 'summary', ...fields(input, ['runId']) } }), runtimeSummary),
     tool('resources_read', 'PC resources', 'Read current CPU, RAM and GPU memory through the existing cached PC sampler. Does not release models or reset memory.',

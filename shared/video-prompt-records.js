@@ -23,4 +23,4 @@ export function restoreVideoPromptAssistance(value) {
   const restoredRun = run && typeof run.environmentId === 'string' && run.environmentId.length <= 1024 && typeof run.promptId === 'string' && run.promptId && run.promptId.length <= 1024 && active(run) && Object.hasOwn(records, run.contextKey) && run.snapshot && typeof run.snapshot === 'object' ? { environmentId: run.environmentId, promptId: run.promptId, status: run.status, contextKey: run.contextKey, snapshot: promptSnapshot(run.snapshot) } : null;
   return { records, run: restoredRun };
 }
-export {STORAGE, CACHE_LIMIT, bounded, active, contextKey, number, duration};
+export { STORAGE, bounded, active, contextKey, number, duration };

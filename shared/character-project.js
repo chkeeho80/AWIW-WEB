@@ -16,7 +16,7 @@ import { appRequestInit } from './app-request.js';
 // One owner of character collection changes, generation receipts and edit returns.
 export function createCharacterProject({signal,fetcher,toast,openImageEdit,storage,sessionStorage,pollMs,visible,
   paint,paintStatus,paintResults,paintLibrary,paintBatchStatus,paintFaceScores,repaintSynced,environments}){
-  const tryScores=new Map(),scoresPending=new Set();
+  const tryScores=new Map();
   let defaultsTimer=null;
   const cs={referenceDefaults:{},
     collection:undefined,
@@ -95,7 +95,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   const transientCapacityBlocked = () => transientIds.has(cs.collection.activeId)&&ownItems().length>=64;
   const currentView = () => characterCurrentView(current());
   // The home screen is a view, not a mutation of the saved workspace tabs.
-  function clearReviewState(){cs.reviewRole='';cs.viewStep=null;cs.candidateLook='';cs.looking={role:'',assetId:''};tryScores.clear();scoresPending.clear();backNotes.clear();}
+  function clearReviewState(){cs.reviewRole='';cs.viewStep=null;cs.candidateLook='';cs.looking={role:'',assetId:''};tryScores.clear();backNotes.clear();}
   function showCharacter(id){const draft=liveItems().find(item=>item.id===id);if(!draft)return false;if(cs.collection.activeId!==id)clearReviewState();cs.presentationEpoch++;cs.home=false;cs.collection.activeId=id;if(!cs.collection.openIds.includes(id))cs.collection.openIds.push(id);cs.selectedAsset=draft.canonicalId||'';if(!visible())cs.pendingOpenId=id;return true;}
   async function openWork(value){
     if(signal?.aborted)return false;
@@ -311,11 +311,11 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     if(!referenceIdentityReady()||['back','fullbodyBack','bodyBack'].includes(role))return;
     const identity=current().canonicalId;
     const ids=triesFor(role).map(item=>item.row.assetId).filter(id=>!tryScores.has(id));if(!ids.length)return;
-    for(const id of ids){tryScores.set(id,null);scoresPending.add(id);}
+    for(const id of ids)tryScores.set(id,null);
     void fetcher('/api/character-studio/face-similarity/score',appRequestInit({characterId:current().id,assetIds:ids}))
-      .then(response=>response.ok?response.json():null).then(data=>{if(current()?.canonicalId!==identity)return;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);}for(const id of ids)scoresPending.delete(id);if(visible())paintResults();})
+      .then(response=>response.ok?response.json():null).then(data=>{if(current()?.canonicalId!==identity)return;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);}if(visible())paintResults();})
       // A failed request (server restarting, offline) is asked again only after a pause, never straight from the repaint it causes.
-      .catch(()=>{if(current()?.canonicalId!==identity)return;for(const id of ids)scoresPending.delete(id);if(visible())paintResults();setTimeout(()=>{if(current()?.canonicalId!==identity)return;for(const id of ids)if(tryScores.get(id)===null)tryScores.delete(id);if(visible())paintResults();},30000);});
+      .catch(()=>{if(current()?.canonicalId!==identity)return;if(visible())paintResults();setTimeout(()=>{if(current()?.canonicalId!==identity)return;for(const id of ids)if(tryScores.get(id)===null)tryScores.delete(id);if(visible())paintResults();},30000);});
   }
   function stepProgress(draft){
     const chosen=Boolean(draft.canonicalId),created=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]).length,approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length;
@@ -543,5 +543,5 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     const result=retry?cs.referenceQueue.retryFailed():cs.referenceQueue.start(resume?{...input,resume:true}:{...input,roles});paintBatchStatus();
     await result;if(visible())paint();
   }
-  return {cs,savedWorks,withFace,chooseFace,chooseAsset,batch,tr,ex,api,store,setReferenceDefault,faceSimilarity,tryScores,scoresPending,transientIds,liveItems,current,transientCapacityBlocked,currentView,showCharacter,openWork,effectiveEnvironment,nativeBusy,busy,pending,canonical,referenceIdentityReady,recipe,named,sync,generation,loraModel,receiveEditedAsset,editImage,lifecycle,persist,facePresentation,syncFaceSimilarity,triesFor,thumbUrl,cutUrl,loadTryScores,stepProgress,freshFace,viewedStep,displayRow,loadUsedIn,studioMaking,studioScore,roomReview,refresh,addDraft,runCandidates,ROOM_NEEDED,AUTO_ROLES,NO_FACE,backNotes,autoReferences,submitReference,poll,importFile,adoptTry,schedule,notifyJobWaiters};
+  return {cs,savedWorks,withFace,chooseFace,chooseAsset,batch,tr,ex,api,store,setReferenceDefault,faceSimilarity,tryScores,transientIds,current,currentView,showCharacter,openWork,effectiveEnvironment,nativeBusy,busy,pending,canonical,recipe,named,sync,generation,loraModel,receiveEditedAsset,editImage,lifecycle,persist,syncFaceSimilarity,thumbUrl,cutUrl,loadTryScores,viewedStep,displayRow,loadUsedIn,studioMaking,studioScore,roomReview,refresh,addDraft,runCandidates,ROOM_NEEDED,AUTO_ROLES,NO_FACE,backNotes,autoReferences,submitReference,poll,importFile,adoptTry,schedule};
 }

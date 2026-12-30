@@ -1,7 +1,7 @@
 // The steps an AI takes on a canvas whose cards are made by hand: the same cards, values, wires and ticks a person's hand puts there,
 // and what the canvas looks like in words. Taken by the canvas's own AI and by the MCP tools alike.
 import { isObject as plain } from './plain-values.mjs';
-import { chosenTake, cleanUse } from './canvas-direct.mjs';
+import { cleanUse } from './canvas-direct.mjs';
 import { CARE, changeRole, cleanView, DIRECT_ROLES, inputKey, kindOf, LEAST_VIEW, rolesFor, wireRole } from '../shared/canvas-direct.js';
 import { CAPTIONS } from '../shared/canvas-direct-join.js';
 import { CAPTION_LOOKS } from '../shared/caption-looks.js';

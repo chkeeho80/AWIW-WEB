@@ -111,7 +111,6 @@ export function createComfyMusicService({ getEnvironment, request, readTogether 
   }
   return { catalog: id => run(() => catalog(id)), prepare: (id, body) => run(() => prepare(id, body), id),
     source: (id, body) => run(() => { getEnvironment(id); if (!sources) throw fail(409, 'Registered Music source access is unavailable.'); return sources.source(id, body); }, id),
-    getSource: (id, sourceId) => run(() => { getEnvironment(id); if (!sources) throw fail(409, 'Registered Music source access is unavailable.'); return sources.get(id, sourceId); }),
     generate: (id, body, admission) => run(() => generate(id, body, admission), id), listJobs, getJob, handle,
     isPreparing: id => id == null ? preparing.size > 0 : preparing.has(id),
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => {}); return closing; },

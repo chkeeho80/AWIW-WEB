@@ -38,11 +38,6 @@ export function videoFpsLimits(recipe, { generateAudio = false } = {}) {
     && !(fps.min !== undefined && fps.max !== undefined && fps.min > fps.max) ? fps : null;
 }
 
-function snappedFrames(seconds, fps, range) {
-  return Math.max(range.minFrames, Math.min(range.maxFrames,
-    Math.round((seconds * fps - range.frameOffset) / range.frameStep) * range.frameStep + range.frameOffset));
-}
-
 /** Align authored duration to the model grid without replacing it with a supported limit. */
 export function requestedVideoFrameCount(seconds, fps, { frameStep = 8, frameOffset = 1 } = {}) {
   if (!positive(seconds) || !positive(fps) || !Number.isSafeInteger(fps)
@@ -52,13 +47,6 @@ export function requestedVideoFrameCount(seconds, fps, { frameStep = 8, frameOff
   const minimum = frameOffset || frameStep;
   const frames = Math.max(minimum, Math.round((target - frameOffset) / frameStep) * frameStep + frameOffset);
   return Number.isSafeInteger(frames) && frames > 0 ? frames : null;
-}
-
-// Bounded compatibility helper. Authored duration uses requestedVideoFrameCount.
-export function snapVideoFrameCount(seconds, fps, { frameStep = 8, frameOffset = 1, minFrames = 9, maxFrames = 257 } = {}) {
-  if (!(positive(seconds) && positive(fps))) return minFrames;
-  const range = frameRange({ frameStep, frameOffset, minFrames, maxFrames });
-  return range ? snappedFrames(seconds, fps, range) : minFrames;
 }
 
 function durationContext(recipe, requestedFps, generateAudio) {

@@ -574,7 +574,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   for(const type of ['pointerdown','keyup','focusout','wheel','input'])document.addEventListener(type,activity,{capture:true,passive:true});
   document.addEventListener('visibilitychange',dismiss);
   for(const type of ['blur','hashchange','pagehide','awiw:languagechange'])window.addEventListener(type,dismiss);
-  document.addEventListener('keydown',event=>{
+  document.addEventListener('keydown',()=>{
     if(writing)dismiss();
   },true);
   return {show,hide,local,recall,failure,dismiss,greeting};

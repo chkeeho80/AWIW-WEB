@@ -225,7 +225,6 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     }
   };
   return Object.freeze({
-    getLocalAppUrl: () => base.origin,
     getCivitaiVisitDomain: () => civitaiVisitDomain,
     request(request, options = {}) {
       const call = run(request, options); pending.add(call);

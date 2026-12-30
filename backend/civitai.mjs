@@ -4,7 +4,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, plainText, networkFailure } from './civitai-client.mjs';
+import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, networkFailure } from './civitai-client.mjs';
 import { resolveCivitaiHash } from './civitai-hash-resolution.mjs';
 import { writeAll, fileIdentity, recoverDownloadStage, syncDirectory } from './civitai-download.mjs';
 import { selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
@@ -25,7 +25,7 @@ import { createCivitaiSettings } from './civitai-settings.mjs';
 import { createCivitaiSettingsHttpHandler, isCivitaiSettingsPath } from './civitai-settings-http.mjs';
 import { createCivitaiOwnedFilesIndex, decorateCivitaiOwnedFiles } from './civitai-owned-files.mjs';
 import { canLinkGalleryReference } from './gallery-model-links.mjs';
-import { normalizeMediaRating, requireContentRatings, mediaAllowed } from './civitai-content-ratings.mjs';
+import { normalizeMediaRating, mediaAllowed } from './civitai-content-ratings.mjs';
 import { validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory, assertDownloadDirectory, createDownloadDirectory, downloadRegistrationRoot } from './download-routing.mjs';
 import { fileSignature as statSignature } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
@@ -36,7 +36,6 @@ const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
 // A provisional AutoV1 match is written before the file has a SHA-256. It stays
 // shown, still marked unverified, until the SHA-256 pass replaces it.
 const matchFits=(rowRevision,item,provisional)=>rowRevision===revision(item)||provisional===true&&rowRevision===revision({...item,hash:''});
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
 const primaryModelRole=value=>['checkpoint','checkpointtrained','diffusion','diffusionmodel','model'].includes(String(value||'').toLowerCase().replace(/[\s_-]/g,''));
 function commonCachedGenerationBase(reference,versions,hashes,fileFits){
@@ -223,7 +222,6 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     const ownedIndex=createCivitaiOwnedFilesIndex(allModels()),store=value=>storeVersion(value,{ownedIndex});
     return {...result,...(result.versions?{versions:result.versions.map(store)}:{}),...(result.items?{items:result.items.map(item=>({...item,versions:item.versions.map(store)}))}:{})};
   }
-  function getMatch(id){return adaptMatch(parse(db.prepare('SELECT data FROM matches WHERE asset_id=?').get(id)?.data));}
   function creatorPage(after,limit) {
     if (!settings().configured) return [];
     return db.prepare('SELECT asset_id FROM matches WHERE asset_id>? ORDER BY asset_id LIMIT ?')

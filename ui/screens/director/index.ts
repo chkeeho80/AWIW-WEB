@@ -292,7 +292,7 @@ class DirectorCanvas extends LitElement {
   #board() {
     const { desk } = this, { surface } = desk, drag = this.#drag, asked = new Map(desk.talk.hands().flatMap(item => item.status === 'waiting' ? (item.wants || []).map(row => [row.id, toneOf(item)] as const) : []));
     this.#shown = threadsOf(desk);
-    return html`<div class="layer" style="transform:translate(${surface.view.x}px, ${surface.view.y}px) scale(${surface.view.k});--unzoom:${surface.unzoom}">
+    return html`<div class="layer" style="transform:translate(${surface.view.x}px, ${surface.view.y}px) scale(${surface.view.k})">
       <awiw-canvas-groups .desk=${desk}></awiw-canvas-groups>
       <canvas class="threads"></canvas><svg class="wires" aria-hidden="true">${wireLines(desk, this.#shown)}</svg>
       ${repeat(desk.standing, card => card.id, card => { const { near, away, lit } = this.#leaning(card, drag), tone = asked.get(card.id); return html`<awiw-canvas-direct-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}${tone ? `;--lit:${tone}` : ''}" ?near=${near || tone} ?away=${away} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)} .small=${surface.small(card)}></awiw-canvas-direct-card>`; })}

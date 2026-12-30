@@ -81,7 +81,7 @@ export function motionCatalog(schemas) {
 export const ANALYSIS_FPS = 8, ANALYSIS_EDGE = 256;
 export function analysisWorkflow({ video, image, models }) {
   const small = (id, input) => ({ class_type: 'ResizeImageMaskNode', inputs: { input, resize_type: 'scale longer dimension', 'resize_type.longer_size': ANALYSIS_EDGE, scale_method: 'area' } });
-  const preview = (images, prefix) => ({ class_type: 'PreviewImage', inputs: { images } });
+  const preview = images => ({ class_type: 'PreviewImage', inputs: { images } });
   const graph = {
     1: { class_type: 'LoadVideo', inputs: { file: video } },
     2: { class_type: 'GetVideoComponents', inputs: { video: ['1', 0] } },
@@ -146,48 +146,6 @@ export function typicalBox(frames, width, height, threshold = 40) {
   const middle = key => { const values = boxes.map(box => key(box)).sort((a, b) => a - b); return values[Math.floor(values.length / 2)]; };
   const h = middle(box => box.h), w = middle(box => box.w), cx = middle(box => box.x + box.w / 2), top = middle(box => box.y);
   return { x: cx - w / 2, y: top, w, h, frames: boxes.length };
-}
-
-// Where to cut the video so the person sits in it as the person sits in the picture.
-// The scale comes from the faces when both are known (a knee-up picture gets a knee-up cut), otherwise from the bodies.
-// The place comes from the whole stretch the person moves through: the highest the head goes sits where the head
-// sits in the picture, and the middle of the movement sits where the person sits, so a jump or a turn stays inside.
-// Returned in pixels of the video, inside it, in the shape of the result.
-export function framingCrop({ video, person, basePerson, face, baseFace, aspect }) {
-  const [W, H] = video;
-  if (!person && !face) return null;
-  let ch;
-  if (face && baseFace && face.h > 0 && baseFace.h > 0) ch = face.h * H / baseFace.h;
-  else if (person && basePerson) ch = person.h * H / Math.max(0.2, Math.min(1, basePerson.h));
-  else return null;
-  ch = Math.min(ch, H, W / aspect); const cw = ch * aspect;
-  const anchorX = basePerson ? basePerson.x + basePerson.w / 2 : baseFace ? baseFace.x + baseFace.w / 2 : 0.5;
-  const anchorTop = basePerson ? basePerson.y : baseFace ? Math.max(0, baseFace.y - baseFace.h * 0.25) : 0.05;
-  const cx = person ? (person.x + person.w / 2) * W : (face.x + face.w / 2) * W;
-  const top = person ? person.y * H : Math.max(0, face.y * H - face.h * H * 0.25);
-  let x = cx - (anchorX - 0.5) * cw - cw / 2, y = top - anchorTop * ch;
-  x = Math.max(0, Math.min(W - cw, x)); y = Math.max(0, Math.min(H - ch, y));
-  const even = value => Math.max(2, Math.round(value / 2) * 2);
-  return { x: Math.round(x), y: Math.round(y), w: even(cw), h: even(ch), by: face && baseFace ? 'face' : 'person' };
-}
-
-// The cut's place over time: each analysed frame's person box, smoothed over about half a second, so the cut glides.
-export function followPath({ crop, video, person, basePerson, baseFace, fps }) {
-  const [W, H] = video;
-  if (!person?.frames?.length) return [{ t: 0, x: crop.x, y: crop.y }];
-  const anchorX = basePerson ? basePerson.x + basePerson.w / 2 : baseFace ? baseFace.x + baseFace.w / 2 : 0.5;
-  const anchorTop = basePerson ? basePerson.y : baseFace ? Math.max(0, baseFace.y - baseFace.h * 0.25) : 0.05;
-  let last = null;
-  const raw = person.frames.map(frame => { const box = boxOf([frame], person.width, person.height); if (box) last = box; return last; });
-  const firstSeen = raw.find(Boolean); if (!firstSeen) return [{ t: 0, x: crop.x, y: crop.y }];
-  const boxes = raw.map(box => box || firstSeen), half = Math.max(1, Math.round(fps / 4));
-  return boxes.map((_, index) => {
-    const near = boxes.slice(Math.max(0, index - half), index + half + 1), mean = key => near.reduce((sum, box) => sum + key(box), 0) / near.length;
-    const cx = mean(box => box.x + box.w / 2) * W, top = mean(box => box.y) * H;
-    const x = Math.round(Math.max(0, Math.min(W - crop.w, cx - (anchorX - 0.5) * crop.w - crop.w / 2)));
-    const y = Math.round(Math.max(0, Math.min(H - crop.h, top - anchorTop * crop.h)));
-    return { t: index / fps, x, y };
-  });
 }
 
 // How much of the person a picture shows, from the person's box and the face's box (fractions of the frame).
@@ -302,7 +260,7 @@ const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Num
 export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
-  let jobs = [], saving = Promise.resolve(), closed = false; const running = new Map();
+  let jobs = [], saving = Promise.resolve(); const running = new Map();
   const ready = (async () => {
     await fs.mkdir(work, { recursive: true });
     try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) jobs = []; } catch { jobs = []; }
@@ -558,7 +516,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
           baseSourceId: job.baseSourceId, referenceSourceId: job.referenceSourceId, start: job.start, seconds: job.seconds, width: job.width, height: job.height, options: job.options, ...(job.source ? { referenceSource: job.source } : {}) } });
         if (asset?.assetId) job.result.assetId = asset.assetId;
       }
-    } catch (error) { job.warnings.push('assetNotRegistered'); }
+    } catch { job.warnings.push('assetNotRegistered'); }
     step(job, 'generate', { status: 'done', detail: { pieces } });
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -753,5 +711,5 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   return { busy: environmentId => jobs.some(row => running.has(row.id) && (!environmentId || row.environmentId === environmentId)), catalog, start, get, stop, file, handle,
     resultAssets: ids => { const wanted = new Set(ids); return Object.fromEntries(jobs.flatMap(job => wanted.has(job.id) && job.result?.assetId ? [[job.id, job.result.assetId]] : wanted.has(job.id) && COME_TO_NOTHING.has(job.status) ? [[job.id, null]] : [])); }, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
-    async close() { closed = true; for (const controller of running.values()) controller.abort(); await saving; } };
+    async close() { for (const controller of running.values()) controller.abort(); await saving; } };
 }

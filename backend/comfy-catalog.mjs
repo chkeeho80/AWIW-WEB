@@ -31,12 +31,6 @@ export function createComfyCatalog({ getState, save, commitEnvironments, getEnvi
   function ready() {
     if (isClosing()) throw fail(503, 'ComfyUI services are shutting down.');
   }
-  function input(body) {
-    ready();
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'A ComfyUI request must be a JSON object.');
-    // An asynchronous caller must not be able to change inputs during checks.
-    return snapshot(body);
-  }
   function listWorkflows() {
     ready();
     return snapshot(getState().workflows);

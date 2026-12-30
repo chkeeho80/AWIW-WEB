@@ -299,7 +299,7 @@ export function createAppManagementTools(http) {
   tools.push(tool('comfy_managed_setup_review', 'Review managed Comfy installation', 'Review exact new installation target/profile/port or resume a specific interrupted managed job. Existing owner checks destination ownership, collisions and release metadata. No payload install starts. Review includes explicit target and release; apply requires that owner-retained reviewId, expiring within ten minutes or restart.',
     z.union([z.strictObject({ target: localPath, name: label, port: z.number().int().min(1024).max(65535), profile: z.enum(['nvidia-cu130', 'nvidia-cu128', 'cpu']) }), z.strictObject({ resumeJobId: uuid })]),
     input => ({ method: 'POST', path: '/api/comfy/setup/managed/review', body: input }),
-    async (value, _input) => {
+    async value => {
       if (!uuid.safeParse(value?.reviewId).success) throw fail(502, 'The owner returned an invalid managed installation review.');
       return managedReview(await http.request({ path: `/api/comfy/setup/managed/reviews/${value.reviewId}` }));
     },

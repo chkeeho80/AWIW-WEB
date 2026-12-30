@@ -66,8 +66,7 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
   }
   return {
     runtime,
-    status, setPreferences, prepareRuntime, cancelRuntimePreparation,
-    async handle({ method, path: route, body = {} }) {
+    status, setPreferences, prepareRuntime, async handle({ method, path: route, body = {} }) {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
       if (route === PREFIX + '/status' && method === 'GET') return { data: await status() };

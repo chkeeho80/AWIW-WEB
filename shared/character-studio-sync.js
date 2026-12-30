@@ -145,5 +145,5 @@ export function createCharacterStudioSync({api,localStore,storage,sessionStorage
       }finally{recovering=false;}
     });
   }
-  return {initialize,stage,save,flush,loadLatest,retryPreservingLocal,getStatus:()=>({...status}),getPending:()=>pending?clone(pending.state):null,async close(){await flush();disposed=true;}};
+  return {initialize,stage,save,flush,loadLatest,retryPreservingLocal,getStatus:()=>({...status}),async close(){await flush();disposed=true;}};
 }

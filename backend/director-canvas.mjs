@@ -5,10 +5,10 @@
 // layout never loses a result and a result never moves a card.
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fail } from './app-error.mjs';
-import { backToTake, chooseTake, chosenTake, createDirectMaking, keepTakes, useOf } from './canvas-direct.mjs';
+import { backToTake, chooseTake, chosenTake, createDirectMaking, keepTakes } from './canvas-direct.mjs';
 import { createCardEnglish } from './canvas-direct-english.mjs';
 import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
 import { createCanvasFiles } from './canvas-files.mjs';
@@ -65,7 +65,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const casting = createCanvasCasting({ characters }), jobs = createCanvasJobs({ boards, update, pollMs, videoCancel });
   // (The small pictures of a canvas in the trash are still seen: the trash shows canvases as they were.)
   const seen = async id => boards.get(id) || await tidying.inBin(id) || owned(id);
-  const files = createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }), { bringFile, bytesOf, dropUnusedFile, factsOf, filePath, fromVideo, keepFile, lastOf, sizeOf, stripOf } = files;
+  const files = createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }), { bringFile, bytesOf, dropUnusedFile, factsOf, filePath, lastOf, sizeOf, stripOf } = files;
   const pictures = createCanvasPictures({ owned, files, jobs, imageEdit });
   const sounds = createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets });
   const videos = createCanvasVideos({ owned, files, jobs, sounds, pollMs, videoSource, videoGenerate, videoJob, motion, memoryOf, releaseMemory, restartComfy, readAsset });

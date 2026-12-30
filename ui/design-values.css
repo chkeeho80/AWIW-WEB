@@ -60,7 +60,6 @@
   --motion-title: 500ms;
   --motion-scene: 700ms;
   --ease-motion: cubic-bezier(.2,.8,.2,1);
-  --radius-motion-picker: 28px;
   --font-size-motion-label: 17px;
   --radius-motion-frame: 18px;
   --shadow-motion-glow: 0 0 70px;
@@ -112,7 +111,6 @@
   --fix-beam: linear-gradient(100deg, transparent 34%, rgb(255 214 140 / .7) 49%, rgb(255 246 224 / .95) 50%, rgb(255 214 140 / .7) 51%, transparent 66%);
   --shadow-create-float: 0 8px 28px -14px rgb(0 0 0 / .55);
   --shadow-create-dot: 0 0 10px currentColor;
-  --radius-create-dock: 22px;
   --font-size-create-sheet: 30px;
   --font-size-create-prompt: 15.5px;
   --font-size-create-body: 13.5px;
@@ -125,7 +123,6 @@
   --layer-film-shine: 1;
   --layer-film-words: 2;
   --layer-create-settings: 2;
-  --layer-create-toolbar: 3;
   --layer-work-wall:5;
   --layer-work-bar:6;
   --layer-work-undo:7;
@@ -509,12 +506,7 @@
   --color-table-hint: rgb(18 18 19 / .78);
   --color-table-memory: #88e6dc;
   --color-table-tile-back: #1d1d1f;
-  --color-table-hover: rgb(255 255 255 / .85);
-  --color-table-badge: rgb(12 12 13 / .84);
-  --color-table-year: #9a988f;
   --color-table-group: #f1efe8;
-  --color-table-selected: rgb(216 243 106 / .2);
-  --font-family-table-group: Inter, "Noto Sans KR", system-ui, sans-serif;
   --shadow-table-lens: 0 0 0 1px rgb(255 255 255 / .07), 0 14px 40px rgb(0 0 0 / .45);
   --shadow-table-button: inset 0 0 0 1px rgb(255 255 255 / .14);
   --table-header: linear-gradient(rgb(12 12 13 / .9) 25%,rgb(12 12 13 / 0));
@@ -1023,14 +1015,13 @@
   --canvas-line: rgb(255 255 255 / .12); --canvas-ink: #F2F3F5; --canvas-soft: #9AA0AA; --canvas-hover: rgb(127 127 127 / .16);
   --canvas-field: rgb(255 255 255 / .07); --canvas-field-lit: rgb(255 255 255 / .13);
   --canvas-bad: #FF8A80; --canvas-on-stage: #1D1400;
-  --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
+  --canvas-ok: #4ADE80; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
   --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F;
-  --canvas-sing: #FFC48C; --canvas-dance: #C9A2FF; --canvas-scene: #8FD3E8;
   --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
-  --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-low: rgb(0 0 0 / .4); --canvas-shade-deep: rgb(8 8 10 / .97);
-  --canvas-glass-lit: rgb(14 16 20 / .78); --canvas-glass-line: rgb(255 255 255 / .2);
+  --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-deep: rgb(8 8 10 / .97);
+  --canvas-glass-lit: rgb(14 16 20 / .78);
   --shadow-open-words: 0 1px 14px rgb(0 0 0 / .6);
-  --radius-canvas-bubble: 13px 13px 4px 13px; --radius-canvas-said: 10px 10px 10px 3px; --radius-6: 6px;
+  --radius-canvas-bubble: 13px 13px 4px 13px; --radius-6: 6px;
   --font-size-canvas-title: clamp(26px, 1.8vw, 36px); --font-size-canvas-lead: clamp(14px, .78vw, 16px); --font-size-canvas-hand: clamp(18px, 1.15vw, 22px);
   --shadow-canvas-line: inset 0 0 0 1px var(--canvas-line);
   --shadow-join-picked: 0 0 0 2px var(--canvas-accent); --shadow-join-held: 0 18px 40px rgb(0 0 0 / .55);
@@ -1181,7 +1172,7 @@ awiw-home-sky {
 /* The star (ui/parts/star): asked, and speaking first. Its light, and what stands in it. */
 :root {
   --layer-star: 8; --layer-star-back: 1; --layer-star-light: 2; --layer-star-front: 3; --layer-star-held: 4; --duration-star: .8s; --duration-star-back: .4s; --font-size-star: clamp(18px, 1.2vw, 28px); --layer-star-voice: 989; --font-size-star-voice: clamp(18px, 1.25vw, 36px); --font-size-star-known: clamp(21px, 1.7vw, 49px); --font-size-star-answer: clamp(15px, .84vw, 24px);
-  --star-ink: #f4f1ea; --star-soft: #aeb4c4; --star-off: #6f7484; --star-lit: #c5e6ff; --star-look: #9fd8ff; --star-gold: #ffe0b0; --star-blue: #a9d2ff; --star-violet: #c9b4ff;
+  --star-ink: #f4f1ea; --star-soft: #aeb4c4; --star-off: #6f7484; --star-lit: #c5e6ff; --star-look: #9fd8ff; --star-gold: #ffe0b0;
   --star-ground: #0b0d14; --star-night: rgb(16 20 38 / .82); --star-pill: rgb(14 17 27 / .92); --star-field: rgb(38 43 60 / .78);
   --star-hush: rgb(9 11 18 / .84); --star-dusk: rgb(24 38 92 / .5); --star-answer: rgb(35 42 66 / .94); --star-rose: rgb(92 24 74 / .5);
   --star-lift: 0 30px 80px rgb(0 0 0 / .6); --star-ring: 0 0 0 1.5px rgb(159 216 255 / .45), 0 0 44px rgb(110 170 255 / .16);

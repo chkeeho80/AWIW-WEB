@@ -34,8 +34,6 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
   const native = '/api/mcp-composers/image-edit-native';
   return {
     catalog,
-    legacyCatalog: environmentId => request(image(environmentId) + '/catalog'),
-    loraChoices: async (environmentId, options = {}) => (await catalog(environmentId,{...options,choiceField:'loras',choiceOffset:options.choiceOffset??options.offset??0,choiceLimit:options.choiceLimit??options.limit??100})).options?.loras || [],
     async allLoraChoices(environmentId, options = {}) {
       const items=[];let offset=0;
       while(offset<8192){

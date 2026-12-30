@@ -62,11 +62,4 @@ function restoreMossSettings(value) {
   return Object.fromEntries([...names.map(key=>[key,value[key]]),['loraStrength',1],['cfg',4],['shift',5]]);
 }
 
-/** Convert coordinates on the displayed image, not on its outer letterbox. */
-export function imageEditorPoint(event, rect, source) {
-  if (!rect || ![event?.clientX,event?.clientY,rect.left,rect.top,rect.width,rect.height,source?.width,source?.height].every(Number.isFinite) || rect.width <= 0 || rect.height <= 0 || source.width <= 0 || source.height <= 0) return null;
-  const x = event.clientX - rect.left, y = event.clientY - rect.top;
-  if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
-  return { x: Math.min(source.width - 1, Math.floor(x * source.width / rect.width)), y: Math.min(source.height - 1, Math.floor(y * source.height / rect.height)) };
-}
-export { safeUrl, copy, editNumber, editEngines, defaultSteps, guideModes, restoreMossSettings };
+export { safeUrl, copy, defaultSteps, guideModes };

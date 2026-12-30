@@ -399,11 +399,10 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     if(name==='duplicate'){if(home||!current())return;return add(await duplicateSnapshot(copy(current().snapshot)),workText('copy',{title:current().title}),true);}
     if(name==='choose')return select(workId);
   }
-  function showHome(){if(applying)return false;capture();home=true;explicitOpenPending=false;notify();return true;}
   function list(search){
     const query=search.trim().toLocaleLowerCase(),visible=state.items.filter(item=>!composerWorkIsDeleted(item)&&accepts(item)&&savedWorkMatches(kind,item,query)).sort((a,b)=>(b.savedAt||b.updatedAt).localeCompare(a.savedAt||a.updatedAt));
     return visible;
   }
   function fail(cause){serverError=cause.message;notify();toast(cause.message,{kind:"error"});}
-  return {kind,action,rename,list,isMade:isMadeWork,current,blocked,titleBlocked,transitioning,fail,get waiting(){return loading||applying;},get listing(){return Boolean(pickerRefreshPromise);},mount,unmount,capture,fillDefaults,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,showHome,isHome:()=>home,isTransient:()=>draftActive,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home||!current()?'':current().id,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getState:()=>copy(state)};
+  return {kind,action,rename,list,isMade:isMadeWork,current,blocked,titleBlocked,transitioning,fail,get waiting(){return loading||applying;},get listing(){return Boolean(pickerRefreshPromise);},mount,unmount,capture,fillDefaults,save,recover,getSaveStatus,paint,flush,createWork,openWork:select,isTransient:()=>draftActive,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home||!current()?'':current().id,getState:()=>copy(state)};
 }

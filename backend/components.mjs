@@ -201,7 +201,7 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
     return{id:item.id,kind:item.componentKind,base:item.base&&item.base!=='Unknown'?item.base:'',baseSource:item.baseSource||'unknown',families,models:models.slice(0,60),modelTotal:models.length,loraCount:Object.values(loras).reduce((sum,count)=>sum+count,0),lorasByFamily:loras};
   }
   schedule();
-  return{requestFolders:()=>folderSync.request(),refreshFolders:()=>folderSync.refresh(),getJob:publicJob,activityJobs:()=>job?[publicJob()]:[],async handle({method,path:route,body={},query,signal}){
+  return{requestFolders:()=>folderSync.request(),refreshFolders:()=>folderSync.refresh(),getJob:publicJob,activityJobs:()=>job?[publicJob()]:[],async handle({method,path:route,body={},query}){
     if(!route.startsWith('/api/components'))return null;
     if(route==='/api/components'&&method==='GET'){
       const filters=Object.fromEntries(['q','sourceId','status','sort','offset','limit'].map(key=>[key,qget(query,key)]).filter(([,value])=>value!=null&&value!==''));

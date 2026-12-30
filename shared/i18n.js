@@ -42,12 +42,3 @@ export function setLocale(next) {
   return saved;
 }
 
-export function translateDocument(root = document) {
-  document.documentElement.lang = locale;
-  root.querySelectorAll('[data-i18n]').forEach(node => { node.textContent = t(node.dataset.i18n); });
-  for (const attribute of ['aria-label', 'title', 'placeholder']) {
-    root.querySelectorAll(`[data-i18n-${attribute}]`).forEach(node => {
-      node.setAttribute(attribute, t(node.getAttribute(`data-i18n-${attribute}`)));
-    });
-  }
-}

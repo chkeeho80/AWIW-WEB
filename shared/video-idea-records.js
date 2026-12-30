@@ -34,7 +34,7 @@ const isComfy = model => model?.provider === 'comfy';
 const unverified = model => isComfy(model) && model.compatibility === 'unverified';
 export const availableModels = (info,executionId) => (Array.isArray(info?.runtime?.models) ? info.runtime.models : []).filter(model => modelId(model?.id) && (!isComfy(model) || model.environmentId === executionId));
 export const modelIssue = (model,context) => !model ? 'modelUnavailable' : model.installed !== true ? 'modelNotPrepared' : hasImages(context) && !unverified(model) && !model.vision ? 'textModelOnly' : hasImages(context) && !unverified(model) && model.vision.installed !== true ? 'modelNeedsVision' : context.mode === 'reference' && !isComfy(model) && referenceIds(context).length > 6 ? 'modelReferenceLimit' : context.mode === 'reference' && isComfy(model) && referenceIds(context).length > 1 && model.supportsEndingFrame !== true ? 'modelReferencesUnsupported' : isComfy(model) && context.lastSourceId && model.supportsEndingFrame !== true ? 'modelEndingUnsupported' : isComfy(model) && model.available !== true ? 'comfyOffline' : '';
-export {STORAGE, text, hasImages, modelCredit, snapshot, isComfy};
+export { STORAGE, text, modelCredit, snapshot };
 
 export function trimVideoHistory(records,currentKey,run) {
     const keys = Object.keys(records).sort((a, b) => records[a].touchedAt - records[b].touchedAt);

@@ -1,6 +1,6 @@
 import { listRecipes } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { validatePrompt } from './comfy-workflows.mjs';
-import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectPoseGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
+import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
 import { PLACE_WORDS } from './comfy-image-edit-places.mjs';
 import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
 import { spokenInstruction } from '../shared/spoken-edit.js';

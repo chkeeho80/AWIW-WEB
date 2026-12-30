@@ -52,5 +52,3 @@ export const CANVAS_RECIPE_SETS = Object.freeze([
 ]);
 
 export const canvasRecipe = id => CANVAS_RECIPES.find(row => row.id === id) || null;
-// The first [blank] in a recipe's words, to select it when the card opens.
-export const firstBlank = text => { const at = String(text || '').indexOf('['), end = at < 0 ? -1 : String(text).indexOf(']', at); return at < 0 || end < 0 ? null : [at, end + 1]; };

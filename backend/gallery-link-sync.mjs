@@ -9,7 +9,7 @@ import { mediaTypeOf } from './gallery-media-types.mjs';
 import path from 'node:path';
 import { failure, json } from './gallery-common.mjs';
 
-export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,productionLinks,queries,live}){
+export function createGalleryLinkSync({db,listSources,productionLinks,queries,live}){
   const characterLinks=createGalleryCharacterLinks(db);
   let characterLinksProvider=null,characterRefreshing=null;
   function syncCharacterLinks(rows){const result=characterLinks.replace(rows);if(result.changed)queries.invalidateFolders();return result;}

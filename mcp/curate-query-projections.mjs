@@ -18,7 +18,6 @@ const safeLabel = (value, max) => {
   return value;
 };
 const array = (value, max) => Array.isArray(value) && value.length <= max ? value : unsupported();
-const optional = (value, fields) => Object.fromEntries(Object.entries(fields).filter(([key]) => Object.hasOwn(value, key)).map(([key, project]) => [key, project(value[key])]));
 
 // Reject getters and non-JSON input before Zod inspects either union branch.
 export function assertCurateInput(value) {

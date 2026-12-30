@@ -489,6 +489,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, frame, audioSegment, outputPreview, convert, purgeExports,
+  return { probe, probeAudio, frame, audioSegment, convert, purgeExports,
     get, open, openSource, handle, close };
 }

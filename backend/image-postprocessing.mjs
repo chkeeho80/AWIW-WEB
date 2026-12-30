@@ -264,5 +264,5 @@ export async function createImagePostprocessingService({ directory, sharedDirect
     throw fail(404, 'This image editing action is unavailable.');
   }
   async function close() { if (closing) return closing; closed = true; closing = (async () => { for (const stop of stops) stop(); await Promise.allSettled([...saving, ...(active ? [new Promise(done => idleResolvers.push(done))] : [])]); db.close(); })(); return closing; }
-  return { signatures, stampAsset, createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, transformPreview, transformSave, handle, close };
+  return { signatures, createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, transformPreview, transformSave, handle, close };
 }

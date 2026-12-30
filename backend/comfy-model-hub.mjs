@@ -73,7 +73,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     if(typeof getVoiceInventory!=='function'||!isVoiceHubBundle(chosen.id))return described;
     // One application-wide inspection per request/inventory; never cache a
     // previous ready result across later file moves or runtime removal.
-    index.voiceInventory??=Promise.resolve().then(()=>getVoiceInventory({signal})).catch(error=>{signal?.throwIfAborted();return null;});
+    index.voiceInventory??=Promise.resolve().then(()=>getVoiceInventory({signal})).catch(()=>{signal?.throwIfAborted();return null;});
     const voiceInventory=await index.voiceInventory;signal?.throwIfAborted();
     return attachVoiceHubAvailability(described,voiceInventory,ctx,now());
   }

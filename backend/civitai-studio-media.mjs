@@ -303,5 +303,5 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     return finishAttachment(draft, asset, draft.uploads[asset.id], { signal, expectedCredentialHash: options.expectedCredentialHash });
   }
 
-  return { readGallery, digestGalleryVideo, readAttachment, openAttachment, put, uploadImage, uploadVideo, finishAttachment, uploadAttachment };
+  return { readGallery, digestGalleryVideo, readAttachment, openAttachment, put, uploadImage, uploadVideo, uploadAttachment };
 }

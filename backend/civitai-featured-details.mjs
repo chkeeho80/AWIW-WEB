@@ -85,7 +85,7 @@ export async function createFeaturedDetailsCache({ dataDir, ttlMs = 7 * DAY, max
   const serialize = task => { const result = tail.then(task); tail = result.catch(() => {}); return result; };
   const persist = async next => {
     try { await store?.save(state(next)); entries = next; error = null; }
-    catch (cause) { error = failure(); throw fail(503, 'Featured image information could not be saved. Retry the metadata check.'); }
+    catch { error = failure(); throw fail(503, 'Featured image information could not be saved. Retry the metadata check.'); }
   };
   return {
     get(imageId, policyKey = 'public') {

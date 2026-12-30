@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Create › Motion, "swap the person in the video": the dance video keeps its stage, camera and movement, and only the

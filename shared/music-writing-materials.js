@@ -1,5 +1,4 @@
-import { musicStyles } from './music-sound-core.js';
-export { musicStyles, musicSoundChoices, MUSIC_SOUND_VERSION, musicSoundDefaults, restoreMusicSound, buildMusicStyle, mergeMusicSoundStyle, randomMusicSound } from './music-sound-core.js';
+export { musicStyles, musicSoundChoices, MUSIC_SOUND_VERSION, musicSoundDefaults, restoreMusicSound, buildMusicStyle, mergeMusicSoundStyle } from './music-sound-core.js';
 import { getLocale } from './i18n.js';
 
 export const musicMaterialChoices = {
@@ -38,22 +37,10 @@ export const musicThemeIdeas = [
   idea('long-distance','A long-distance promise','멀리서 건네는 약속','Two people keeping their connection through small long-distance rituals','Same moon, different windows','멀리 떨어진 두 사람이 작은 습관으로 마음을 잇는 이야기','다른 창문에 같은 달이 떠'),
 ];
 
-const choose = (values, random) => {
-  const sample = Number(random());
-  return values[Math.min(values.length - 1, Math.max(0, Math.floor((Number.isFinite(sample) ? sample : 0) * values.length)))];
-};
-const chooseChanged = (values, current, random) => {
-  const alternatives = values.filter(value => value !== current);
-  return choose(alternatives.length ? alternatives : values,random);
-};
 const validLocale = locale => locale === 'ko' ? 'ko' : 'en';
 const textLocale = (language, locale) => language === 'ko' || language === 'en' ? language : validLocale(locale);
-const readLocks = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] === true).map(key => [key,true]));
-const findThemeIdea = current => musicThemeIdeas.find(item => ['en','ko'].some(language => item.theme[language] === current.theme?.trim()));
-const findHookIdea = current => musicThemeIdeas.find(item => ['en','ko'].some(language => item.keyphrase[language] === current.keyphrase?.trim()));
 
 export const musicStyleName = style => style[getLocale()] || style.en;
-export const randomMusicStyle = (random = Math.random) => choose(musicStyles, random);
 
 export function musicThemeIdeaValues(value, language = 'en', locale = getLocale()) {
   const selected = musicThemeIdeas.find(item => item.id === (typeof value === 'string' ? value : value?.id));
@@ -63,26 +50,3 @@ export function musicThemeIdeaValues(value, language = 'en', locale = getLocale(
     : {theme:'',keyphrase:'',themeIdea:''};
 }
 
-export function randomMusicMaterials(current = {}, random = Math.random, locale = getLocale()) {
-  const locks = readLocks(current.locks,['theme','keyphrase',...Object.keys(musicMaterialChoices)]);
-  const language = locks.language ? current.language || '' : musicMaterialChoices.language.includes(current.language) ? current.language : validLocale(locale);
-  const next = {...current,locks,language};
-  const knownTheme = findThemeIdea(current), knownHook = findHookIdea(current);
-  if (!locks.theme && !locks.keyphrase) {
-    const previous = knownTheme?.id || knownHook?.id || current.themeIdea;
-    const selected = chooseChanged(musicThemeIdeas.map(item => item.id),previous,random);
-    Object.assign(next,musicThemeIdeaValues(selected,language,locale));
-  } else if (locks.theme && !locks.keyphrase) {
-    // A manually locked theme has no trustworthy authored hook. Keep its hook
-    // (or leave it blank) until the user writes one or asks the writing AI.
-    if (knownTheme) Object.assign(next,{keyphrase:musicThemeIdeaValues(knownTheme,language,locale).keyphrase,themeIdea:knownTheme.id});
-    else next.themeIdea = '';
-  } else if (locks.keyphrase && !locks.theme) {
-    if (knownHook) Object.assign(next,{theme:musicThemeIdeaValues(knownHook,language,locale).theme,themeIdea:knownHook.id});
-    else next.themeIdea = '';
-  } else next.themeIdea = knownTheme?.id === knownHook?.id ? knownTheme?.id || '' : '';
-  for (const [key, choices] of Object.entries(musicMaterialChoices)) {
-    if (key !== 'language' && !locks[key]) next[key] = chooseChanged(choices,current[key],random);
-  }
-  return next;
-}

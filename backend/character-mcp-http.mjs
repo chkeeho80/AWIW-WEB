@@ -18,7 +18,7 @@ const publicJob=row=>({...Object.fromEntries(['requestId','environmentId','canon
   ...(row.preSubmitCanceled===true?{preSubmitCanceled:true}:{}),...(['failed','uncertain','unknown'].includes(row.status)?{errorCode:typeof row.errorCode==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(row.errorCode)?row.errorCode:'CHARACTER_OWNER_REVIEW_REQUIRED',recovery:'Read the exact original owner request and current environment catalog before another generation. Missing owner history is not proof nothing ran.'}:{})});
 // What the Character room needs before its person can be seen from every distance (the screen's "Make the pictures still missing").
 const ROOM_ROLES=['front','portrait','back','fullbody'];
-function publicCharacter(row,characters){
+function publicCharacter(row){
   if(characterIsPurged(row))return select(row,['id','lifecycleVersion','deletedAt','purgedAt']);
   row=characterCurrentView(row);
   return {...select(row,['id','canvasId','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind','covers','coverId']),name:redactSensitiveText(row.name),
@@ -34,7 +34,7 @@ function publicCharacter(row,characters){
 const summary=row=>({...select(row,['id','canvasId','canonicalId','updatedAt','deletedAt','lifecycleVersion']),name:redactSensitiveText(row.name),candidates:row.candidates.length,references:Object.values(row.references).filter(Boolean).length,approvedReferences:Object.values(row.references).filter(value=>value?.approved).length,pendingJobs:row.jobs.filter(row=>!terminal(row)).length});
 function response(saved,id,extra={}){
   const row=saved.state.items.find(item=>item.id===id);
-  return {revision:saved.revision,character:row?publicCharacter(row,saved.state.items):null,...extra,reviewPath:'#composer/character-studio',mediaTools:{inspect:'awiw_media_results_get',preview:'awiw_show_media'}};
+  return {revision:saved.revision,character:row?publicCharacter(row):null,...extra,reviewPath:'#composer/character-studio',mediaTools:{inspect:'awiw_media_results_get',preview:'awiw_show_media'}};
 }
 
 /** The same collection, API adapter and pure generation builders used by the Character UI. */

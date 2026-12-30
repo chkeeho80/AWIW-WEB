@@ -98,7 +98,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     get productionRefreshing(){return linkSync.productionRefreshing;},get productionLinksState(){return linkSync.productionLinksState;},
     get preparing(){return preparing;},set preparing(value){preparing=value;},
     get searchTimer(){return searchTimer;},set searchTimer(value){searchTimer=value;},get relationTimer(){return relationTimer;},set relationTimer(value){relationTimer=value;}};
-  const linkSync=createGalleryLinkSync({db,listSources,managedSourceIds,origins,productionLinks,queries,live});
+  const linkSync=createGalleryLinkSync({db,listSources,productionLinks,queries,live});
   const {productionStatus,refreshCharacterLinks,refreshProductionLinks}=linkSync;
   function source(id){const row=db.prepare('SELECT * FROM sources WHERE id=?').get(id);if(!row)throw failure(404,'The Gallery folder could not be found.');return row;}
   function row(id){const r=db.prepare('SELECT i.*,p.metadata_state,p.thumbnail_state,s.path AS source_path,s.identity AS source_identity,s.name AS source_name,s.status AS source_status FROM images i JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature WHERE i.id=?').get(id);if(!r)throw failure(404,'The image could not be found.');return r;}

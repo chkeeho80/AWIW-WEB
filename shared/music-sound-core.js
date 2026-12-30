@@ -15,14 +15,6 @@ export const musicStyles = [
   {id:'country',en:'Country folk',ko:'컨트리 포크',text:'Country folk, warm storytelling vocals, acoustic guitar, subtle pedal steel, steady brushed drums, singable chorus, 100 BPM'},
 ];
 
-const choose = (values, random) => {
-  const sample = Number(random());
-  return values[Math.min(values.length - 1, Math.max(0, Math.floor((Number.isFinite(sample) ? sample : 0) * values.length)))];
-};
-const chooseChanged = (values, current, random) => {
-  const alternatives = values.filter(value => value !== current);
-  return choose(alternatives.length ? alternatives : values,random);
-};
 const readLocks = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] === true).map(key => [key,true]));
 
 export const musicSoundChoices = {
@@ -161,15 +153,4 @@ export function mergeMusicSoundStyle(previousSound, incomingStyle = '') {
     sound[key] = previous[key]; sound.locks[key] = true;
   }
   return {sound,style:buildMusicStyle(sound)};
-}
-
-export function randomMusicSound(current = {}, random = Math.random) {
-  const next = restoreMusicSound(current), {locks} = next;
-  if (!locks.preset) next.preset = chooseChanged(musicStyles.map(item => item.id),next.preset,random);
-  const parts = styleParts[next.preset];
-  if (!parts) return next; // A locked custom style remains exactly editable.
-  for (const [key,choices] of [['vocalist',musicSoundChoices.vocalist],['vocals',parts.voices.filter(choice => musicSoundChoices.vocals.includes(choice))],['instruments',parts.arrangements],['tempo',parts.tempos]]) {
-    if (!locks[key]) next[key] = chooseChanged(choices,next[key],random);
-  }
-  return next;
 }

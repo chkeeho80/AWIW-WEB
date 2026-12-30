@@ -134,7 +134,7 @@ export async function createMcpOperationReceiptStore({ directory, now = Date.now
         // line boundary. Execution starts only after both writes succeed.
         await writeHead();
         return value;
-      } catch (error) {
+      } catch {
         await degrade('receipt-write-failed', ledgerFile, await files.readFile(ledgerFile).catch(() => undefined));
         throw fail(status().message);
       }

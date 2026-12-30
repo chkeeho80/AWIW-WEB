@@ -211,8 +211,7 @@ export function createCharacterPackService({ dataDir, outputDirectory, character
     }
   }
   const queuedImport = body => { const task = tail.then(() => importPack(body)); tail = task.catch(() => {}); return task; };
-  return { exportPack, importPack: queuedImport,
-    async handle({ method, path: route, body = {} } = {}) {
+  return { exportPack, async handle({ method, path: route, body = {} } = {}) {
       if (![prefix + '/export', prefix + '/import'].includes(route)) return null;
       if (method !== 'POST') throw fail(405, 'CHARACTER_PACK_METHOD_INVALID', 'Use the explicit character pack export or import action.');
       return { data: route.endsWith('/export') ? await exportPack(body) : await queuedImport(body) };

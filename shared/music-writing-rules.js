@@ -6,4 +6,4 @@ const ideaBundle = run => run?.kind==='ideas'||!!(run?.sourceIdea||run?.input?.s
 const hasLyrics = candidate => typeof candidate?.lyrics==='string'&&!!candidate.lyrics.trim();
 const candidateReady=(candidate,kind)=>candidate?.status==='ready'&&typeof candidate.style==='string'&&candidate.style.trim()&&(kind==='ideas'?candidate.materials&&materialKeys.some(key=>typeof candidate.materials[key]==='string'&&candidate.materials[key].trim()):typeof candidate.lyrics==='string'&&candidate.lyrics.trim());
 function inputTooLong(draft){return draft.style.length>4000||draft.lyrics.length>50000||(draft.materials?.theme||'').length>1200||(draft.materials?.keyphrase||'').length>400;}
-export {isActive,materialKeys,source,hasDraftBrief,ideaBundle,hasLyrics,candidateReady,inputTooLong};
+export { isActive,source,hasDraftBrief,ideaBundle,hasLyrics,candidateReady,inputTooLong };

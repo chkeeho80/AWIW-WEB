@@ -522,7 +522,6 @@ export class ComfyLauncher extends LitElement {
   setNotice(text: string) { this.notice = text; }
   get environmentId() { return this.#environmentId; }
   get environmentRoot() { return this.#environment?.root ?? ''; }
-  get runConfig() { return this.runtime.runtime.owned ? this.runtime.detail?.config : undefined; }
   get folderChooser() { return this.context.chooseFolder; }
   get signal() { return this.#actions.signal; }
 }

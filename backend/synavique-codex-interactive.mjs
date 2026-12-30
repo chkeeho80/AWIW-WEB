@@ -88,7 +88,7 @@ export function normalizeSynaviqueCodexItem(item, appProfile) {
 
 /** One app-server process and native turn; decisions never persist permission rules. */
 export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = () => {}, onInput = () => {}, onInteraction,
-  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, onAlive, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false,
+  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, onAlive, sessionId = null, prompt, images = [], settings = {}, ephemeral = false,
   appProfile, appConfig }) {
   if (ephemeral && sessionId) return Promise.reject(failure('INVALID_SESSION_MODE', 'A disposable Codex turn cannot resume a persistent thread.'));
   if (appProfile && (!appConfig || !ephemeral || sessionId || appProfile.serverName !== SYNAVIQUE_APP_SERVER

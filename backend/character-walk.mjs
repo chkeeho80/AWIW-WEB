@@ -63,8 +63,7 @@ export async function characterWalkClean(png,{tone=null,lift=1}={}){
    if(gains){const at=Math.min(2,Math.max(0,(y-here.top)/(here.bottom-here.top+1)*3-.5)),low=Math.floor(at),high=Math.min(2,low+1),mix=at-low;for(let c=0;c<3;c++)gain[c]=gains[low][c]*(1-mix)+gains[high][c]*mix;}
    for(let x=0;x<W;x++){
     const p=y*W+x;let a=alpha[p];if(!a)continue;
-    let edge=false;
-    if(x>0&&alpha[p-1]<a){a=alpha[p-1];edge=true;}if(x<W-1&&alpha[p+1]<a){a=alpha[p+1];edge=true;}if(y>0&&alpha[p-W]<a){a=alpha[p-W];edge=true;}if(y<H-1&&alpha[p+W]<a){a=alpha[p+W];edge=true;}
+    if(x>0&&alpha[p-1]<a)a=alpha[p-1];if(x<W-1&&alpha[p+1]<a)a=alpha[p+1];if(y>0&&alpha[p-W]<a)a=alpha[p-W];if(y<H-1&&alpha[p+W]<a)a=alpha[p+W];
     if(!a)continue;
     const i=p*4,k=a/255,r=Math.min(255,data[i]*gain[0]),g=Math.min(255,data[i+1]*gain[1]),b=Math.min(255,data[i+2]*gain[2]);
     out[i]=Math.round(r*k);out[i+1]=Math.round(g*k);out[i+2]=Math.round(b*k);out[i+3]=a;

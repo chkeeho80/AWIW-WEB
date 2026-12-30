@@ -75,12 +75,6 @@ export function analyzeSong(samples, sampleRate, { bpmHint, beatsPerBar = 4, dur
   return { bpm: Number((60 * frameRate / period).toFixed(2)), beatsPerBar, beats, downbeats, sections, method: 'onset-autocorrelation-v1' };
 }
 
-// Nearest downbeat within a tolerance, for snapping a moved cut.
-export function nearestDownbeat(analysis, time, tolerance = Infinity) {
-  let best = null; for (const value of analysis?.downbeats || []) if (Math.abs(value - time) <= tolerance && (best === null || Math.abs(value - time) < Math.abs(best - time))) best = value;
-  return best;
-}
-
 // Loudness per bin for drawing the song's shape on the timeline.
 export function songWaveform(samples, bins = 360) {
   const out = new Array(bins).fill(0), size = Math.max(1, Math.floor(samples.length / bins));

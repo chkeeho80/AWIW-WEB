@@ -1,4 +1,4 @@
-import { readFile, writeFile, readdir, lstat, realpath, mkdir, rename, cp } from 'node:fs/promises';
+import { readFile, writeFile, readdir, lstat, realpath, mkdir, cp } from 'node:fs/promises';
 import { join, dirname, basename, posix } from 'node:path';
 import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
@@ -584,5 +584,5 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     const found = new Map([first, ...rest].flatMap(reply => reply?.nodes || []).map(node => [node.id, node]));
     return { ...first, nodes: [...found.values()].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 100) };
   }
-  return { inventory, check, release, registry, ownerOf, versions, installedSource, review, execute, search };
+  return { inventory, check, release, registry, ownerOf, versions, review, execute, search };
 }

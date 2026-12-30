@@ -90,4 +90,4 @@ function graphFor(prompt, schemas) {
   return { version: .4, last_node_id: nodes.length, last_link_id: links.length, nodes, links, groups: [], config: {}, extra: { ds: { scale: .65, offset: [50, 50] } } };
 }
 
-export { graphFor, schemaInputs, widgetDefault, checkValue, scalar, definitions, choices, kind };
+export { graphFor, schemaInputs, checkValue, scalar, definitions, choices, kind };

@@ -1,6 +1,6 @@
 import { canonicalPublishAt, uploadMetadata } from './youtube-scheduling.mjs';
 import { createHash } from 'node:crypto';
-import { lstat, open, readdir, rm } from 'node:fs/promises';
+import { lstat, open, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createYouTubeCredentials } from './youtube-credentials.mjs';
 

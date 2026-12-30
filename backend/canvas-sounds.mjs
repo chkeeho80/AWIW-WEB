@@ -6,7 +6,6 @@ import { fail } from './app-error.mjs';
 import { chosenTake } from './canvas-direct.mjs';
 import { binding, fileIndex, mark, sourceId, stopped } from './canvas-jobs.mjs';
 import { canvasMedia, canvasPlaceLine, ID, words } from './canvas-layout.mjs';
-import { soundtrack } from './director-canvas-frames.mjs';
 import { probeClip, runFfmpeg, soundSamples } from './director-canvas-join.mjs';
 import { measureSong } from './director-canvas-song.mjs';
 import { SOUND_MUSIC_BELOW, soundCourse, soundFlatness } from './director-canvas-sound-measure.mjs';

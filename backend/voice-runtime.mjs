@@ -5,7 +5,7 @@ import { createVoiceSpeaker } from './voice-speaker.mjs';
 import ffmpegPath from 'ffmpeg-static';
 import { normalizeVoiceAudio, publishVoiceAudio } from './voice-audio-level.mjs';
 
-import { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+import { VOICE_TTS_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 import { fail as appFail } from './app-error.mjs';
 import { pathKey } from './file-paths.mjs';
 export { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';

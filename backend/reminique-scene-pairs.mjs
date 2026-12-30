@@ -3,10 +3,9 @@ import { sceneSimilarityGap, visualEvidence } from './reminique-visual-evidence.
 import { receiptKey } from './reminique-keys.mjs';
 import { modelExample, safeWord } from './reminique-recovery.mjs';
 import { currentVisualModel } from './reminique-image-knowledge.mjs';
-import { restrictsImagePair, wantsImagePair } from '../shared/reminique-pair-intent.js';
+import { restrictsImagePair } from '../shared/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
-import { specifiesPictureLook } from './reminique-style.mjs';
-import { automaticTopics, skipsSuggestions, skipsMemory } from './reminique-intent.mjs';
+import { skipsSuggestions, skipsMemory } from './reminique-intent.mjs';
 import { exampleChoice, pairRecipeId, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';

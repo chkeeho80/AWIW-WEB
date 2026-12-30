@@ -2,7 +2,7 @@ import { fail } from './app-error.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lstat, readdir, realpath } from 'node:fs/promises';
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { inspectComfyGitSource, comfyGitDiagnosticDetail } from './comfy-git-inspection.mjs';
 import { installBase, directoryIdentity, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
 import { fileSignatureMs } from './file-paths.mjs';

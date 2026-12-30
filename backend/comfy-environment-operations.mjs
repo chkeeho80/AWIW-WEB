@@ -6,7 +6,7 @@ import { environmentSummary } from './comfy-environment-mcp-projections.mjs';
 import { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision, comfyEnvironmentRevision } from './comfy-environment-identity.mjs';
 import { fail } from './app-error.mjs';
 import { caseKey as canonicalPath } from './file-paths.mjs';
-export { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision, comfyEnvironmentRevision } from './comfy-environment-identity.mjs';
+export { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision } from './comfy-environment-identity.mjs';
 
 const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);

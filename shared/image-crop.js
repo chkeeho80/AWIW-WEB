@@ -76,7 +76,7 @@ function nativeRect(state,source,requested,metadata={},changedField) {
   const snapshot=imagePostprocessingCropSnapshot({shownImageDimensions:original,adjustments:{crop}});
   return rebaseImagePostprocessingCrop(snapshot,shown,crop)||crop;
 }
-export { positive, clamp, close, number, rounded, normalizedRotation, frame, rotationParts, nativeRect };
+export { positive, clamp, close, number, rounded, normalizedRotation, frame, nativeRect };
 
 export function cropPreset(current,source,preset){
   const values=imagePostprocessingCropValues(current,source),ratio=ratioFor(preset.ratio,values.source),rect={...values.rect};

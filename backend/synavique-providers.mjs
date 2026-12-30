@@ -549,7 +549,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
         timeout,onAlive,
-        sessionId:sess,prompt:material.text,images,settings,readOnly:true,ephemeral:disposable,appProfile,appConfig});
+        sessionId:sess,prompt:material.text,images,settings,ephemeral:disposable,appProfile,appConfig});
     }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
