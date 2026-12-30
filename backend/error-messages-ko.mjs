@@ -2252,8 +2252,6 @@ export default {"messages":{
 "The bundled voice preset manifest could not be read.":"내장 음성 프리셋 매니페스트를 읽을 수 없었어요.",
 "The bundled voice preset manifest is invalid.":"내장 음성 프리셋 매니페스트가 올바르지 않아요.",
 "The bundled voice preset manifest repeats a voice.":"내장 음성 프리셋 매니페스트에 중복된 음성이 있어요.",
-"The bundled voice recording changed while opening.":"여는 동안 내장 음성 녹음이 바뀌었어요.",
-"The bundled voice recording changed.":"내장 음성 녹음이 바뀌었어요.",
 "The bundled voice recording is missing.":"내장 음성 녹음이 없어요.",
 "The cached Music source changed.":"캐시된 음악 소스가 바뀌었어요.",
 "The cached Music source changed. Import the registered audio again.":"캐시된 음악 소스가 바뀌었어요. 등록된 오디오를 다시 가져와 주세요.",

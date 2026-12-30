@@ -502,7 +502,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     });
     return structuredClone(setupState);
   }
-  async function catalog() { const value = await runtime.inspect(); return { ...value, voicePresets: (await presets.list()).map(preset => ({ ...preset, ...(preset.ready ? { sampleUrl: `/api/voice/presets/${preset.id}/file` } : {}) })), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VOICE_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: SPEECH_TEXT_LIMIT, maxDirectionCharacters: DIRECTION_LIMIT, maxTakes: SPEECH_TAKES, referenceMinSeconds: VOICE_REFERENCE_SECONDS[0], referenceMaxSeconds: VOICE_REFERENCE_SECONDS[1], voices: voices(), activeRunCount: state.runs.filter(active).length }; }
+  async function catalog() { const value = await runtime.inspect(); return { ...value, voicePresets: await presets.list(), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VOICE_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: SPEECH_TEXT_LIMIT, maxDirectionCharacters: DIRECTION_LIMIT, maxTakes: SPEECH_TAKES, referenceMinSeconds: VOICE_REFERENCE_SECONDS[0], referenceMaxSeconds: VOICE_REFERENCE_SECONDS[1], voices: voices(), activeRunCount: state.runs.filter(active).length }; }
   async function measuredWaveform(kind, id, query, signal) {
     const entries = query instanceof URLSearchParams ? [...query] : Object.entries(query);
     if (entries.some(([key]) => key !== 'bins') || entries.length > 1) throw fail(400, 'Choose waveform bins only.');
@@ -529,8 +529,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     if (route === '/api/voice/voices' && method === 'POST') return { status: 201, data: { voice: await track(() => keepVoice(structuredClone(body))) } };
     const kept = /^\/api\/voice\/voices\/([^/]+)$/.exec(route);
     if (kept && method === 'DELETE') return { data: await track(() => dropVoice(kept[1])) };
-    const preset = /^\/api\/voice\/presets\/([a-z-]+)\/file$/.exec(route);
-    if (preset && ['GET', 'HEAD'].includes(method)) return { file: await track(() => presets.open(preset[1])) };
     const waveform = /^\/api\/voice\/(runs|sources)\/([^/]+)\/waveform$/.exec(route);
     if (waveform) {
       if (method !== 'GET') throw fail(405, 'Use GET to read an audio waveform.');

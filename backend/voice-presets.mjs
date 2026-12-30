@@ -108,20 +108,5 @@ export function createVoicePresets({ directory = bundledDirectory } = {}) {
     catch (error) { if (error.code === 'ENOENT') throw fail(409, 'The bundled voice recording is missing.'); throw error; }
     return { preset, name: preset.id + '.wav', dataUrl: `data:audio/wav;base64,${bytes.toString('base64')}` };
   }
-  async function open(id) {
-    if (typeof id !== 'string' || !identifiers.has(id)) throw fail(400, 'Choose a bundled Voice preset.');
-    const preset = (await manifest()).find(item => item.id === id);
-    if (!preset) throw fail(404, 'The bundled Voice preset was not found.');
-    const bytes = await recording(preset), file = path.join(root, preset.id + '.wav'), before = await fs.lstat(file);
-    if (!before.isFile() || before.isSymbolicLink() || before.size !== bytes.length) throw fail(409, 'The bundled voice recording changed.');
-    const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-    try {
-      const verified = Buffer.alloc(bytes.length); let position = 0;
-      while (position < verified.length) { const { bytesRead } = await handle.read(verified, position, verified.length - position, position); if (!bytesRead) throw fail(409, 'The bundled voice recording changed while opening.'); position += bytesRead; }
-      if (signature(await handle.stat()) !== signature(before) || !verified.equals(bytes)
-        || fold(await fs.realpath(root)) !== fold(root)) throw fail(409, 'The bundled voice recording changed while opening.');
-      return { handle, mime: 'audio/wav', cacheKey: preset.sha256 };
-    } catch (error) { await handle.close(); throw error; }
-  }
-  return { list, load, open };
+  return { list, load };
 }

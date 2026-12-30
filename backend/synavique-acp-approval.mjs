@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {sanitizeActivityText} from './synavique-activity.mjs';
 import {synaviqueAppApprovedTools} from './synavique-app-permissions.mjs';
+import { listenLocal } from './local-port.mjs';
 
 /** Mandatory per-call boundary, independent of remembered native CLI grants. */
 export async function createSynaviqueAcpApproval({profile,settings,onInteraction,signal}) {
@@ -27,7 +28,7 @@ export async function createSynaviqueAcpApproval({profile,settings,onInteraction
     finally{controllers.delete(controller);signal?.removeEventListener('abort',abort);response.removeListener('close',abort);}
   });
   server.requestTimeout=0;
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  return {env:{AWIW_ACP_APPROVAL_URL:`http://127.0.0.1:${server.address().port}/approve`,AWIW_ACP_APPROVAL_TOKEN:token},
+  const port=await listenLocal(server);
+  return {env:{AWIW_ACP_APPROVAL_URL:`http://127.0.0.1:${port}/approve`,AWIW_ACP_APPROVAL_TOKEN:token},
     async close(){for(const controller of controllers)controller.abort();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}};
 }

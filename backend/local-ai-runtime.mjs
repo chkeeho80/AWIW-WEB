@@ -11,6 +11,7 @@ import {pipeline} from 'node:stream/promises';
 import {LOCAL_AI_CATALOG} from './local-ai-catalog.mjs';
 import {replaceAtomicFile} from './atomic-file-replace.mjs';
 import { containsPath as inside } from './file-paths.mjs';
+import { listenLocal } from './local-port.mjs';
 
 const error = (code,message,statusCode=503) => Object.assign(new Error(message),{code,statusCode});
 const stopped = () => error('generation-cancelled','Local AI work was cancelled.',499);
@@ -113,8 +114,7 @@ function validateLocalAiOutputAt(value,schema,location,root){
 
 async function availablePort(){
   const server=net.createServer();
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;
+  const port=await listenLocal(server);await new Promise(resolve=>server.close(resolve));return port;
 }
 
 // ZIP extraction stays inside an exclusively created directory. A verified archive
