@@ -1,4 +1,4 @@
-import { pathKey as key } from './file-paths.mjs';
+import { containsPath } from './file-paths.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
@@ -6,16 +6,17 @@ import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // First-run state for Home. The welcome flow shows while nothing of the
 // user's own is registered, or once it has begun until it is finished or
-// skipped: bringing in folders must not end it before the later steps. The
-// built-in ComfyUI output folder is registered by the app itself and does not count.
+// skipped: bringing in folders must not end it before the later steps. The model
+// folders and the output folder of the built-in ComfyUI are registered by the app
+// itself and do not count: with them a fresh installation was never welcomed.
 const STEPS = ['assets', 'engine', 'civitai', 'ai', 'picture'];
 
 export function createOnboarding({ dataDir, appRoot, listModelSources, listImageSources }) {
   const file = path.join(dataDir, 'onboarding.json');
   async function read() { try { return JSON.parse(await readFile(file, 'utf8')); } catch { return {}; } }
   async function state() {
-    const saved = await read(), managed = key(managedComfyPaths(appRoot).outputDirectory);
-    const modelSources = listModelSources().length, imageSources = listImageSources().filter(source => key(source.path) !== managed).length;
+    const saved = await read(), { root, outputDirectory } = managedComfyPaths(appRoot), own = ({ path: folder }) => ![root, outputDirectory].some(place => containsPath(place, folder));
+    const modelSources = listModelSources().filter(own).length, imageSources = listImageSources().filter(own).length;
     const completedAt = typeof saved.completedAt === 'string' ? saved.completedAt : null;
     const step = STEPS.includes(saved.step) ? saved.step : null;
     return { firstRun: !completedAt && (step !== null || (modelSources === 0 && imageSources === 0)), step, completedAt, outcome: saved.outcome || null, modelSources, imageSources };

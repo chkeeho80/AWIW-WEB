@@ -41,13 +41,14 @@ export async function bringAssets(welcome:Welcome){
     const item=await pickFolder(welcome);
     if(useful(item))found=[item];
   }
-  await bringIn(welcome,await keep(welcome,found));
+  const chosen=await keep(welcome,found);
+  if(chosen.length)await bringIn(welcome,chosen);
 }
 async function pickFolder({talk,data,context}:Welcome){
   const path=await context.chooseFolder({signal:talk.signal});
   return path?talk.working(data.inspectFolder(path)):null;
 }
-/** The found places as cards; the person leaves out what should not come in. */
+/** The found places as cards; the person leaves out what should not come in, all of them too. */
 async function keep(welcome:Welcome,found:FoundFolder[]){
   const {talk}=welcome,places=found.map(item=>({item,on:true}));
   await talk.say(found.length>1?tr('foundN',{n:found.length}):tr('found1'));
@@ -71,8 +72,7 @@ async function keep(welcome:Welcome,found:FoundFolder[]){
       continue;
     }
     const chosen=places.filter(place=>place.on).map(place=>place.item);
-    if(!chosen.length)continue;
-    await talk.settle(tr('q_found'),tr('a_n',{n:chosen.length}));
+    await talk.settle(tr('q_found'),chosen.length?tr('a_n',{n:chosen.length}):tr('a_none'));
     return chosen;
   }
 }

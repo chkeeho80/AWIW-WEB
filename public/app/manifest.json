@@ -3097,7 +3097,7 @@
     },
     {
       "path": "ui/screens/home/bring.ts",
-      "sha256": "0f38b9aa806a5634b5adf6107e8233f5bad380ac8980e7127973acf363f4847c"
+      "sha256": "c00143d4e03e763d16c3b6335aec4f28db9739453ab33793d4f834d9cc64baf0"
     },
     {
       "path": "ui/screens/home/burst.ts",
@@ -3137,7 +3137,7 @@
     },
     {
       "path": "ui/screens/home/first-run-text.ts",
-      "sha256": "a14a625f01c1d11e7e0b50db227e477dc35d510e475750972498a78172ece5d0"
+      "sha256": "f7dbd04c4f932867b8d334500285b3269b673a9d0da88989834e0d3cec6425f2"
     },
     {
       "path": "ui/screens/home/first-run.ts",
@@ -3652,7 +3652,7 @@
     {
       "path": "public/app/app.js",
       "size": 236075,
-      "sha256": "e49ee38bf72d7d8b8767203d025ac24bc66766927399b95990b222f38b0c31fb"
+      "sha256": "aac618cb98a48899714ad4ffb680af08bcb5381bf691bae5247ce787d0ae5413"
     },
     {
       "path": "public/app/chunks/asset-picker-BVUV5NIO.js",
@@ -4370,9 +4370,9 @@
       "sha256": "326db5f6bbc5c845598671153e3ed2bfb912abde7d24675f73bd660e93e633ea"
     },
     {
-      "path": "public/app/chunks/home-PEHDKYNY.js",
-      "size": 230386,
-      "sha256": "c175813eda8a2d8fc519299aed21f009662b9a67d2dda17e5eec431e33d4af98"
+      "path": "public/app/chunks/home-XVQJUJT2.js",
+      "size": 230407,
+      "sha256": "c95fb0fcc4fe093033f7aae6ec5325a1da0f39c90b757db4830972932198b9b5"
     },
     {
       "path": "public/app/chunks/library-characters-AVYSEKNG.js",
@@ -4560,7 +4560,7 @@
     "/ui/screens/director/index.ts": "/public/app/chunks/director-JCK6DMEI.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-OF4QGEA6.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-FXXTUYD2.js",
-    "/ui/screens/home/index.ts": "/public/app/chunks/home-PEHDKYNY.js",
+    "/ui/screens/home/index.ts": "/public/app/chunks/home-XVQJUJT2.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-AVYSEKNG.js",
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-COIRK4ER.js",
     "/ui/screens/library-images/index.ts": "/public/app/chunks/library-images-YRZUTWIQ.js",
