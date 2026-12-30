@@ -134,11 +134,14 @@ export function catalogue(media:Media,fetcher?:Fetcher,films=false){
       ...(counts&&Number.isSafeInteger(counts.total)?{total:counts.total,favorites:counts.favorites}:{}),
       ...(Array.isArray(counts?.folders)?{folders:counts.folders}:{})};
   }
+  /** Those deleted since they were chosen are left out. */
+  const stillThere=async(rows:Asset[],signal:AbortSignal)=>(await Promise.all(rows.map(row=>get<Asset>(imagePath(row.id),signal).then(now=>now.availability==='missing'?null:row,
+    error=>(error as {status?:number}).status===404?null:row)))).filter((row):row is Asset=>!!row);
   async function page(scope:Scope,query:string,flow:string,sort:string,offset:number,nav:Rail,signal:AbortSignal,failure:string){
     const q=query.trim();
     if(scope.kind==='recent'||scope.kind==='character'){
       const ids=nav.characters?.find(p=>p.id===scope.characterId)?.ids||[];
-      const rows=scope.kind==='recent'?recent(media):(await Promise.all(ids.map(id=>optional<Asset>(imagePath(id),signal))))
+      const rows=scope.kind==='recent'?await stillThere(recent(media),signal):(await Promise.all(ids.map(id=>optional<Asset>(imagePath(id),signal))))
         .filter((i):i is Asset=>!!i&&supportedAsset(i,media)).sort((a,b)=>sort==='name'?String(a.file).localeCompare(String(b.file)):
           (sort==='oldest'?1:-1)*String(a.modified).localeCompare(String(b.modified)));
       const items=rows.filter(i=>{

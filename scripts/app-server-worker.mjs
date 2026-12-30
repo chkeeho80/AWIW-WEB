@@ -111,20 +111,9 @@ startup = (async () => {
       if (!action) await app.executionEnvironments.refresh();
     } catch (error) { console.error('Built-in runtime preparation: ' + error.message); }
   }
-  // The app's own (built-in) ComfyUI is started when the app is opened, with the launch setting chosen last — not only
-  // brought back after a restart. (Opened after a reboot or a crash, it stayed off until started by hand, and work sent
-  // to it stopped.) AWIW_COMFY_AUTOSTART=0 leaves it off.
-  if (!action && !restore.length && process.env.AWIW_COMFY_AUTOSTART !== '0') {
-    try {
-      for (const environment of await app.comfy.listEnvironments()) {
-        if (!(environment?.setup?.managed && environment.setup.origin === 'awiw')) continue;
-        const { runtime } = await app.comfy.runtime.readRuntime({ environmentId: environment.id });
-        if (runtime?.owned && ['starting', 'running', 'ready'].includes(runtime.state)) continue;
-        const options = await app.comfy.runtime.readLaunchOptions({ environmentId: environment.id });
-        if (options?.selectedPresetId) await app.comfy.runtime.startRuntime({ environmentId: environment.id, presetId: options.selectedPresetId, view: 'summary' });
-      }
-    } catch (error) { console.error('The built-in ComfyUI could not be started: ' + error.message); }
-  }
+  // Every ComfyUI set to start with AWIW (the built-in one unless switched off in the launcher) is started here and nowhere
+  // else, after the restart above: what came back already is left as it is. AWIW_COMFY_AUTOSTART=0 leaves them off.
+  if (!action && process.env.AWIW_COMFY_AUTOSTART !== '0') await app.comfy.startWithApp();
   if (updateOperationId && !action) await send({ type: 'awiw:update-restored', operationId: updateOperationId,
     restoration: { ownedComfyAttempted: restore.length, ownedComfyFailed, builtinPrepared } });
 })();

@@ -160,7 +160,7 @@ export async function extractLocalAiZip(archive,destination,{signal,maxBytes=3*1
   }finally{await handle.close();}
 }
 
-export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,renameRuntimeDirectory=(from,to)=>fs.rename(from,to),startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,onNativeRequestFailure,nowMs=Date.now,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
+export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,renameRuntimeDirectory=(from,to)=>fs.rename(from,to),startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=120000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,onNativeRequestFailure,nowMs=Date.now,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
   if(onNativeRequestFailure!==undefined&&typeof onNativeRequestFailure!=='function')throw error('invalid-ai-execution','Use a valid local AI diagnostic callback.',400);
   if(!dataDir)throw error('local-ai-storage-required','Local AI requires an application data directory.',500);
   if(typeof runtimeRoot!=='string'||!path.isAbsolute(runtimeRoot))throw error('local-ai-runtime-required','Local AI requires an absolute application runtime directory.',500);
@@ -336,7 +336,10 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     let offset=(await fs.lstat(partial).catch(()=>null))?.size||0;
     if(offset>spec.bytes){await fs.unlink(partial);offset=0;}
     if(offset<spec.bytes){
-      const response=await fetchImpl(spec.url,{headers:offset?{Range:`bytes=${offset}-`}:{},signal:AbortSignal.any([signal,AbortSignal.timeout(downloadTimeoutMs)]),redirect:'follow'});
+      // Given up when nothing arrives for that long, not when it takes long.
+      const quiet=new AbortController();let timer;const heard=()=>{clearTimeout(timer);timer=setTimeout(()=>quiet.abort(error('ai-download-failed','The AI download stopped responding. Retry to resume it.')),downloadTimeoutMs);};heard();
+      try{
+      const response=await fetchImpl(spec.url,{headers:offset?{Range:`bytes=${offset}-`}:{},signal:AbortSignal.any([signal,quiet.signal]),redirect:'follow'});
       if(!response.ok){await response.body?.cancel();throw error('ai-download-failed',`Downloading ${spec.name||spec.id} failed (HTTP ${response.status}).`);}
       if(offset&&response.status===206){const range=response.headers.get('content-range');if(range!==`bytes ${offset}-${spec.bytes-1}/${spec.bytes}`){await response.body?.cancel();throw error('ai-download-range-invalid','The AI download returned an unexpected byte range.');}}
       else if(response.status===200)offset=0;
@@ -345,10 +348,11 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
       await assertPrivate(partial);const handle=await fs.open(partial,offset?'a':'w',0o600);let received=offset;const before=preparation.downloadedBytes;preparation.downloadedBytes=before+offset;
       try{
         if(!response.body)throw error('ai-download-failed','The AI download has no response body.');
-        for await(const chunk of response.body){signal.throwIfAborted();received+=chunk.length;if(received>spec.bytes)throw error('ai-download-size-invalid','The AI download exceeds its expected size.');let position=0;while(position<chunk.length){const {bytesWritten}=await handle.write(chunk,position,chunk.length-position,null);if(!bytesWritten)throw error('ai-download-write-failed','The AI download could not be saved.');position+=bytesWritten;}preparation.downloadedBytes=before+received;}
+        for await(const chunk of response.body){signal.throwIfAborted();heard();received+=chunk.length;if(received>spec.bytes)throw error('ai-download-size-invalid','The AI download exceeds its expected size.');let position=0;while(position<chunk.length){const {bytesWritten}=await handle.write(chunk,position,chunk.length-position,null);if(!bytesWritten)throw error('ai-download-write-failed','The AI download could not be saved.');position+=bytesWritten;}preparation.downloadedBytes=before+received;}
         await handle.sync();
       }finally{await handle.close();}
       if(received!==spec.bytes)throw error('ai-download-size-invalid','The AI download was incomplete. Retry to resume it.');
+      }finally{clearTimeout(timer);}
     }else preparation.downloadedBytes+=offset;
     phase='verifying';if(await digestFile(partial,signal)!==spec.sha256){await fs.unlink(partial);throw error('ai-download-hash-invalid','The AI package checksum did not match. Retry to download a fresh copy.');}
     await assertPrivate(target);await replaceAtomicFile(partial,target);return target;

@@ -13,13 +13,22 @@ export type Missing={id:string;file:string;path?:string;relativePath?:string;fol
 export type FolderTask='pause'|'scan'|'resume'|'watch'|'remove-yes';
 
 const sources='/api/gallery/sources';
+/** All of them, a page at a time: the window removes what it lists. */
+async function everyMissing(query:string,read:<T>(path:string)=>Promise<T>){
+  const items:Missing[]=[];
+  for(;;){
+    const page=await read<{items:Missing[];total:number}>('/api/gallery/images?'+query+'&availability=missing&limit=120&offset='+items.length);
+    items.push(...page.items);
+    if(!page.items.length||!(items.length<page.total))return {items,total:page.total};
+  }
+}
 export async function readSources(media:'image'|'audio'|'video',signal:AbortSignal,lost:boolean,issues:boolean){
   const read=<T>(path:string):Promise<T>=>appRequest(path,{signal,cache:'no-store'});
   const query='mediaType='+media;
   const [group,total,missing,failed]=await Promise.all([
     read<{items:Source[]}>(sources+'?'+query),
     read<{items:Source[]}>(sources).catch(()=>null),
-    lost?read<{items:Missing[];total:number}>('/api/gallery/images?'+query+'&availability=missing&limit=200').catch(()=>null):null,
+    lost?everyMissing(query,read).catch(()=>null):null,
     issues?read<{items:Issue[]}>('/api/gallery/preparation/issues?'+query+'&offset=0&limit=200').catch(()=>null):null
   ]);
   return {group:group.items||[],total:total?.items,missing,failed:failed?.items};

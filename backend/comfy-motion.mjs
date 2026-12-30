@@ -263,12 +263,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   let jobs = [], saving = Promise.resolve(); const running = new Map();
   const ready = (async () => {
     await fs.mkdir(work, { recursive: true });
-    try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) jobs = []; } catch { jobs = []; }
+    try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) throw new Error('Not a list.'); }
+    catch (error) { jobs = []; if (error.code !== 'ENOENT') { console.error('The list of motions could not be read and was set aside:', error.message); await fs.rename(jobsFile, `${jobsFile}.unread-${Date.now()}`).catch(() => {}); } }
     // A job the app was making when it closed did not finish, and what it was working on is of no more use.
     for (const entry of await fs.readdir(work, { withFileTypes: true })) if (entry.isDirectory() && /^(?:motion_|look-)[0-9a-f-]{36}$/.test(entry.name)) await fs.rm(path.join(work, entry.name), { recursive: true, force: true }).catch(() => {});
     for (const job of jobs) if (['queued', 'running'].includes(job.status)) Object.assign(job, { status: 'failed', error: 'The app closed while this was being made.' });
   })();
-  const save = () => (saving = saving.then(() => fs.writeFile(jobsFile, JSON.stringify(jobs, null, 1))).catch(() => {}));
+  const save = () => (saving = saving.then(async () => { await fs.writeFile(jobsFile + '.tmp', JSON.stringify(jobs, null, 1)); await fs.rename(jobsFile + '.tmp', jobsFile); }).catch(error => console.error('The list of motions could not be saved:', error.message)));
   const view = job => structuredClone({ ...job, work: undefined });
 
   // How long the last ones took here, newest first, without the time they stood behind other work: what a new one is expected

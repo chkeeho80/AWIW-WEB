@@ -27,6 +27,8 @@ export class CharacterLibrary extends LitElement{
   private pending?:AbortController;
   private audio?:HTMLAudioElement;
   private trash=false;
+  private unread=false;
+  private castOf=false;
   private naming=false;
   private drag?:{x:number;from:number;moved:number;still:boolean};
   private wheelAt=0;
@@ -93,9 +95,13 @@ export class CharacterLibrary extends LitElement{
   private async load(keep=''){
     this.pending?.abort();const {signal}=this.pending=new AbortController(),s=this.scene;
     let cast:Person[]=[],making=new Map<string,string>();
-    try{({cast,making}=await people(this.trash,signal));}catch{if(!signal.aborted)this.context.toast(L('The characters could not be read.','캐릭터를 읽지 못했습니다.'),{kind:'error'});}
+    let read=true;
+    try{({cast,making}=await people(this.trash,signal));}catch{read=false;if(!signal.aborted)this.context.toast(L('The characters could not be read.','캐릭터를 읽지 못했습니다.'),{kind:'error'});}
     if(signal.aborted||this.signal.aborted)return;
-    this.loading=false;s.cast=cast;s.figs.forEach(still);this.stop();this.walk.reset(making);
+    this.loading=false;this.unread=!read;
+    // Those standing here stay when the same list could not be read again.
+    if(!read&&s.cast.length&&this.castOf===this.trash){this.refresh();return;}
+    this.castOf=this.trash;s.cast=cast;s.figs.forEach(still);this.stop();this.walk.reset(making);
     const i=keep?cast.findIndex(p=>p.id===keep):-1;
     s.target=s.pos=i>=0?i:clamp(s.target,0,Math.max(0,cast.length-1));
     const stage=this.slotOf('stage');stage.replaceChildren();s.shown=s.on=-1;s.lit=0;
@@ -252,7 +258,7 @@ export class CharacterLibrary extends LitElement{
       <aside class="lu-near" ?inert=${mode!=='near'}><button type="button" class="lu-word lu-back" data-lu="back">← ${L('Back to the stage', '무대로 돌아가기')}</button>
       ${mode==='near'&&p?this.near(p):noChange}</aside>
       <img class="lu-shot" data-lu="shot" alt=""><a class="lu-word lu-shot-link" data-lu="shotLink" ?hidden=${!link} href=${link||nothing}>${L('See it in Images', '이미지에서 자세히 보기')} →</a>
-      <div class="lu-empty" data-lu="empty" ?hidden=${this.loading||!!cast.length}><p data-lu="emptyText">${this.trash?L("The trash is empty.","휴지통이 비어 있습니다."):L("No one is here yet. Make the first one in Create.","아직 아무도 없습니다. 만들기에서 첫 사람을 만들어 보세요.")}</p><a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div>
+      <div class="lu-empty" data-lu="empty" ?hidden=${this.loading||!!cast.length}><p data-lu="emptyText">${this.unread?html`${L('The characters could not be read.','캐릭터를 읽지 못했어요.')} <button type="button" class="lu-word" data-lu="again" @click=${()=>void this.load()}>${L('Try again','다시 읽기')}</button>`:this.trash?L("The trash is empty.","휴지통이 비어 있습니다."):L("No one is here yet. Make the first one in Create.","아직 아무도 없습니다. 만들기에서 첫 사람을 만들어 보세요.")}</p><a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div>
       <p class="lu-hint">${L('Wheel or ← → to choose · click the person to come near', '휠이나 ← → 로 고르기 · 사람을 눌러서 가까이')}</p>
     </section>${this.files.view()}`;
   }

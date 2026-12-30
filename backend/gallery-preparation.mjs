@@ -6,6 +6,8 @@ import { galleryMetadataRevision, normalizeGeneration } from './gallery-metadata
 import { galleryMediaTypeSql, isAudio, isVideo } from './gallery-media-types.mjs';
 import { fileSignature as signature } from './file-paths.mjs';
 import { workflowPresence } from './gallery-records.mjs';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { failure, json } from './gallery-common.mjs';
 
 // A video or a sound still being written cannot be read yet: one that changed just now waits a little first.
@@ -78,7 +80,13 @@ export function createGalleryPreparation({db,deletionSources,metadataJobs,metada
       const resting=db.prepare("SELECT 1 FROM images i JOIN preparation p ON p.image_id=i.id WHERE i.source_id=? AND i.availability='available' AND (p.metadata_state='pending' OR p.thumbnail_state='pending') AND "+RESTING+' LIMIT 1');
       return availableSources.some(s=>resting.get(s.id,...fresh))?'later':false;
     }
-    const r=row(next.image_id),p=json(sourceRow(r.source_id).progress);if(p){p.current=r.file;writeProgress(r.source_id,p);}
+    const r=row(next.image_id);
+    // The list knows the time of the last folder read; a file still being written has a later one and waits too.
+    if(isVideo(r.format)||isAudio(r.format)){
+      const info=await fs.lstat(path.resolve(r.source_path,r.relative_path)).catch(()=>null);
+      if(info&&Date.now()-info.mtimeMs>=0&&Date.now()-info.mtimeMs<SETTLE_MS){db.prepare('UPDATE images SET modified=? WHERE id=?').run(info.mtime.toISOString(),r.id);return 'later';}
+    }
+    const p=json(sourceRow(r.source_id).progress);if(p){p.current=r.file;writeProgress(r.source_id,p);}
     let task=db.prepare('SELECT * FROM preparation WHERE image_id=?').get(r.id);
     if(task.metadata_state==='pending')try{await readMetadata(r,{background:true});}catch(error){if(!live.closed)preparationIssues.record(r.id,r.signature,'metadata',error);}
     if(live.closed||removingSources.has(r.source_id)||sourceRow(r.source_id).paused)return true;

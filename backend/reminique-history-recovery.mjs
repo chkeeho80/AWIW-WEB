@@ -32,7 +32,7 @@ export function createHistoryRecovery(dataDir){
   }
   function open(){
     if(queue)return queue;
-    const db=new DatabaseSync(file);
+    const db=new DatabaseSync(file, { timeout: 1000 });
     try{
       db.exec(`CREATE TABLE IF NOT EXISTS recovery(id INTEGER PRIMARY KEY CHECK(id=1), missing INTEGER NOT NULL, acknowledged INTEGER NOT NULL);
         INSERT OR IGNORE INTO recovery VALUES(1,0,0);

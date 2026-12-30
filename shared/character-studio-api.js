@@ -7,7 +7,9 @@ const requestId = value => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw new Error('Keep one stable lowercase UUID for this generation request.');
   return value;
 };
-const receipt = value => ({ ...value, ...(value?.asset?.assetId ? { assetId: value.asset.assetId } : {}), ...(value?.asset?.sourceId ? { sourceId: value.asset.sourceId } : {}) });
+// A picture ComfyUI lost (it stopped, or AWIW was closed meanwhile) has failed: nothing more comes of it.
+const settled = status => status === 'interrupted' ? 'failed' : status;
+const receipt = value => ({ ...value, ...(value?.status ? { status: settled(value.status) } : {}), ...(value?.asset?.assetId ? { assetId: value.asset.assetId } : {}), ...(value?.asset?.sourceId ? { sourceId: value.asset.sourceId } : {}) });
 const nameFields = value => {
   if (value === undefined || value === '') return {};
   if (typeof value !== 'string') throw new Error('Use a short image name.');
@@ -62,6 +64,7 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
       const admitted = await request(native + '/jobs/' + requestId(value) + '?environmentId=' + id(environmentId));
       if (!admitted.nativeId) return receipt(admitted);
       const nativeJob = await request(edit(environmentId) + '/jobs/' + id(admitted.nativeId));
+      nativeJob.status = settled(nativeJob.status);
       const status = ['failed', 'canceled'].includes(nativeJob.status) ? nativeJob.status
         : ['failed', 'canceled'].includes(admitted.status) ? admitted.status
           : nativeJob.status === 'complete' ? nativeJob.outputsFinalized === true && nativeJob.result?.id ? 'complete' : 'running'

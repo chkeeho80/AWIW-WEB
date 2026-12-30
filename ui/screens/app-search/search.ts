@@ -12,16 +12,18 @@ type Shell = { places(): Place[]; go(route: string): void; openMedia(id: string,
 
 export class AppSearch extends LitElement {
   static styles = [base, searchStyles];
-  static properties = { words: { state: true }, found: { state: true }, looking: { state: true } };
+  static properties = { words: { state: true }, found: { state: true }, looking: { state: true }, unread: { state: true } };
   declare shell: Shell;
   declare private words: string;
   declare private found: FoundMedia[];
   /** The library has been asked and has not answered: "nothing found" is not true yet. */
   declare private looking: boolean;
+  /** The library did not answer. */
+  declare private unread: boolean;
   private request = new AbortController();
   private pause = 0;
 
-  constructor() { super(); this.words = ''; this.found = []; this.looking = false; }
+  constructor() { super(); this.words = ''; this.found = []; this.looking = this.unread = false; }
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener('keydown', this.shortcut);
@@ -49,14 +51,14 @@ export class AppSearch extends LitElement {
   private stop = () => { clearTimeout(this.pause); this.request.abort(); };
   private look(words: string) {
     this.stop();
-    this.words = words; this.found = []; this.looking = words.trim().length > 1;
+    this.words = words; this.found = []; this.unread = false; this.looking = words.trim().length > 1;
     if (this.looking) this.pause = window.setTimeout(this.ask, 240);
   }
   private ask = async () => {
     const { signal } = this.request = new AbortController();
     // Without the library the pages can still be reached.
-    const found = await findAnyMedia(this.words.trim(), signal).catch(() => []);
-    if (!signal.aborted) { this.found = found; this.looking = false; }
+    const found = await findAnyMedia(this.words.trim(), signal).catch(() => null);
+    if (!signal.aborted) { this.found = found || []; this.unread = !found; this.looking = false; }
   };
 
   private keys(event: KeyboardEvent) {
@@ -90,7 +92,7 @@ export class AppSearch extends LitElement {
         ${places.length ? html`<h3>${koEn('작업 공간', 'Workspaces')}</h3>${places.map(place => html`<a class="line" href=${'#' + place.route} @click=${(event: Event) => this.go(event, place)}>
           <span>${place.title}</span><small>${place.section}</small></a>`)}` : nothing}
         ${this.found.length ? html`<h3>${koEn('자산', 'Assets')}</h3>${this.found.map(item => this.media(item))}` : nothing}
-        ${places.length || this.found.length || this.looking ? nothing : html`<p>${koEn('일치하는 작업 공간이나 자산이 없어요.', 'No matching workspaces or assets.')}</p>`}
+        ${places.length || this.found.length || this.looking ? nothing : html`<p>${this.unread ? koEn('지금은 자산을 찾지 못했어요. 잠시 뒤에 다시 찾아 주세요.', 'Assets could not be searched just now. Try again in a moment.') : koEn('일치하는 작업 공간이나 자산이 없어요.', 'No matching workspaces or assets.')}</p>`}
       </div>
     </dialog>`;
   }

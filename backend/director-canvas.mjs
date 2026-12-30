@@ -50,7 +50,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 });
     // (On Windows the rename is refused for an instant while anything else has the board's file open — a backup, a virus scan, a tool
     // reading it: a card that had just been made was marked failed with "EPERM … rename". It is tried again for a second.)
-    for (let tries = 0; ; tries += 1) { try { await rename(temp, file); return; } catch (error) { if (tries >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error; await new Promise(done => setTimeout(done, 50)); } } };
+    for (let tries = 0; ; tries += 1) { try { await rename(temp, file); return; } catch (error) { if (tries >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) { await rm(temp, { force: true }).catch(() => {}); throw error; } await new Promise(done => setTimeout(done, 50)); } } };
   const born = Date.now();
   // (A save that changes nothing — done by itself when a canvas is opened — keeps its "last changed", so opening one does not
   // move it to the top of the list.)
@@ -61,16 +61,18 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       memoryHistory?.commit('canvas',before,next,canvasMedia,madeFrom);
       return next; });
     locks.set(id, run); return run; };
+  /** Waits for the change under way on this canvas, and lets the next one wait for it. */
+  const locked = (id, work) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(work); locks.set(id, run); return run; };
   const atWork = id => active?.boardId === id || queue.some(job => job.boardId === id);
   const casting = createCanvasCasting({ characters }), jobs = createCanvasJobs({ boards, update, pollMs, videoCancel });
   // (The small pictures of a canvas in the trash are still seen: the trash shows canvases as they were.)
   const seen = async id => boards.get(id) || await tidying.inBin(id) || owned(id);
   const files = createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }), { bringFile, bytesOf, dropUnusedFile, factsOf, filePath, lastOf, sizeOf, stripOf } = files;
   const pictures = createCanvasPictures({ owned, files, jobs, imageEdit });
-  const sounds = createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets });
+  const sounds = createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets, recycleFile });
   const videos = createCanvasVideos({ owned, files, jobs, sounds, pollMs, videoSource, videoGenerate, videoJob, motion, memoryOf, releaseMemory, restartComfy, readAsset });
   const library = createCanvasLibrary({ boards, owned, update, filePath, keepVideo, assetOf, assetsOf, assetsAt, forgetAssets });
-  const tidying = createCanvasTidying({ boards, owned, update, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
+  const tidying = createCanvasTidying({ boards, owned, update, locked, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
   const view = board => ({ ...clone(board), state: state(board), limits: { cards: LIMITS.nodes, files: LIMITS.files } });

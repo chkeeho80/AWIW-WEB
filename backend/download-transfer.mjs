@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { normalizeDownloadTransfer } from './download-transfer-settings.mjs';
 import { findAria2, downloadAria2, recoverAria2Control } from './download-aria2.mjs';
 import { fileIdentity, identityMatches, recoverDownloadStage } from './civitai-download.mjs';
@@ -104,4 +105,39 @@ export async function downloadVerifiedAria2({ job, root, target, sizeBytes, sha2
     clearInterval(timer); await capturing; await handle?.close().catch(() => {});
     if (!verified) save(job);
   }
+}
+
+/** Said before a download begins, not after it filled the drive. */
+export async function assertDownloadRoom(root, sizeBytes, { statfs = fs.statfs } = {}) {
+  const disk = await statfs(root, { bigint: true }).catch(() => null); if (!disk || !(sizeBytes > 0)) return;
+  const free = Number(disk.bavail * disk.bsize), gb = bytes => (bytes / 1024 ** 3).toFixed(1);
+  if (free < sizeBytes) throw fail('download-disk-space', `This file needs ${gb(sizeBytes)} GB and the drive has ${gb(free)} GB free. Make room or choose another folder.`);
+}
+
+// The built-in downloader reads one stream. When the line drops it is opened again from where it stood (up to eight times
+// without a byte), so a short cut does not lose a large file. Reads like the response's own reader.
+export function continuedReader(response, { open, sizeBytes, signal, wait = ms => pause(ms, undefined, { signal }) }) {
+  let reader = response.body.getReader(), received = 0, tries = 0;
+  async function again(cause) {
+    for (;;) {
+      if (signal?.aborted || ++tries > 8) throw cause;
+      await wait(Math.min(1000 * 2 ** (tries - 1), 15000));
+      let next; try { next = await open(`bytes=${received}-`); } catch (error) { signal?.throwIfAborted(); if (error.statusCode && error.statusCode < 500 && error.statusCode !== 429) throw error; cause = error; continue; }
+      // A server that cannot go on from the middle begins anew: that is not what stands on the disk.
+      if (next.status !== 206 || !String(next.headers.get('content-range')).startsWith(`bytes ${received}-`)) { await next.body?.cancel().catch(() => {}); throw cause; }
+      reader = next.body.getReader(); return;
+    }
+  }
+  return {
+    async read() {
+      for (;;) {
+        let part, cause;
+        try { part = await reader.read(); } catch (error) { if (signal?.aborted || !(sizeBytes > 0)) throw error; cause = error; }
+        if (part && !part.done) { received += part.value.byteLength; tries = 0; return part; }
+        if (part && (!(sizeBytes > 0) || received >= sizeBytes)) return part;
+        await again(cause || fail('download-interrupted', 'The connection was lost before the whole file arrived.'));
+      }
+    },
+    cancel: reason => reader.cancel(reason),
+  };
 }

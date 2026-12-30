@@ -13,6 +13,8 @@ import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,preparationIssues,preparationProgress,removingSources,renderThumbnail,row,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,thumbnailWaiters,videoProcessor,waveformRequests,waveforms,live}){
   let thumbnailActive=0;
+  // While files are deleted or moved, only those files are out of reach; the rest of their folder still opens.
+  const held=r=>removingSources.has(r.source_id)||!!deletionSources.get(r.source_id)?.snapshots.has(r.id);
   async function validateRoot(s){const info=await fs.lstat(s.path,{bigint:true}).catch(()=>{throw failure(409,'The registered Gallery folder is unavailable.');});if(!info.isDirectory()||info.isSymbolicLink()||identity(info)!==s.identity)throw failure(409,'The registered Gallery folder changed. Register it again.');const real=await fs.realpath(s.path);if(key(real)!==key(s.path))throw failure(409,'The Gallery folder points to a different location.');}
   async function checked(s,relative){
     if(typeof relative!=='string'||path.isAbsolute(relative)||relative.includes('\0'))throw failure(403,'Invalid Gallery file path.');
@@ -30,7 +32,7 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
     const task=(async()=>{
       if(live.closed)throw failure(503,'Gallery is closed.');
       const record=read();if(!isAudio(record.format))throw failure(400,'Choose an audio asset for a waveform preview.');
-      if(removingSources.has(record.source_id)||deletionSources.has(record.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+      if(held(record))throw failure(409,'This Gallery folder has an active file operation.');
       const opened=await openFile(record);
       try{return await waveforms.read({...opened,bins,signal,revision:createHash('sha256').update(record.id+':'+record.signature).digest('hex'),assertCurrent:async()=>{if(live.closed)throw failure(503,'Gallery is closed.');const current=read();if(current.signature!==record.signature)throw failure(409,'The audio changed. Rescan its folder.');const verified=await openFile(current);await verified.handle.close();}});}
       finally{await opened.handle.close();}
@@ -40,7 +42,7 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
   async function readImageForEdit(id,{original:originalBytes=false}={}){
     const r=row(id);
     if(!['.png','.jpg','.jpeg','.webp','.avif'].includes(path.extname(r.file).toLowerCase()))throw failure(400,'Choose a still image for editing.');
-    if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+    if(held(r))throw failure(409,'This Gallery folder has an active file operation.');
     const original=await openFile(r);let opened=original;
     try{
       opened=originalBytes?original:await openImagePreview(r)||original;
@@ -84,7 +86,7 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
   async function thumbnail(id,options={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
     const r=row(id);
-    if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+    if(held(r))throw failure(409,'This Gallery folder has an active file operation.');
     // Include cache lookup and queue admission: a request may yield before a
     // renderer job exists, so waiting for thumbnailJobs alone leaves a race.
     const task=thumbnailFile(id,options);thumbnailRequests.set(task,r.source_id);try{return await task;}finally{thumbnailRequests.delete(task);}
@@ -98,7 +100,7 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
   async function cachedPicturePreview({id,revision},signal){
     const r=row(id);
     if(live.closed||r.signature!==revision||r.thumbnail_signature!==revision||r.availability!=='available'||
-       r.source_status!=='ready'||removingSources.has(r.source_id)||deletionSources.has(r.source_id))return;
+       r.source_status!=='ready'||held(r))return;
     const cached=await thumbnailCache(thumbName(r));
     if(!cached)return;
     try{
@@ -125,13 +127,13 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
     if(live.closed)throw failure(503,'Gallery is closed.');
     const r=row(id);
     if(isAudio(r.format)||isVideo(r.format))throw failure(400,'Choose a still image.');
-    if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+    if(held(r))throw failure(409,'This Gallery folder has an active file operation.');
     const task=drawn(r,buffer=>({buffer,mime:'image/webp'}),{edge:1600,quality:82});thumbnailRequests.set(task,r.source_id);try{return await task;}finally{thumbnailRequests.delete(task);}
   }
   async function thumbnailFile(id,{fresh=false,background=false}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
     const r=row(id);
-    if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+    if(held(r))throw failure(409,'This Gallery folder has an active file operation.');
     // A registered asset owns its derived file even while the original is offline
     // or being replaced. Original-file actions still go through openFile().
     if(!fresh&&r.thumbnail_signature){const cached=await thumbnailCache(thumbName(r,r.thumbnail_signature));if(cached)return cached;}

@@ -115,6 +115,9 @@ export class Wall {
     this.paint();
   }
 
+  /** The words could not be looked up: not the same as nothing matching. */
+  unread() { this.hint = L('지금은 찾지 못했어요. 잠시 뒤에 다시 찾아 주세요.','Could not search just now. Try again in a moment.'); this.paint(); }
+
   results(q: string, hits: number[] = []) {
     clearTimeout(this.preview);
     this.hold = Date.now()+6000;

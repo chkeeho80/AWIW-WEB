@@ -85,6 +85,12 @@ export function createCurateProvider({ client, concurrency = 4, ttlMs = 30000, m
     if (timer) { clearTimeout(timer); timer = null; }
     if (closed || !queue.length || active >= concurrency) return;
     const remaining = cooldownUntil - Date.now();
+    // A long wait is said at once, instead of a page that stays without a word until Civitai allows it again.
+    if (remaining > 2000) {
+      const limited = Object.assign(fail(429, 'Civitai is rate limiting requests. Retry later.'), { retryAfterMs: remaining }), waiting = queue; queue = [];
+      for (const entry of waiting) { inflight.delete(entry.path); for (const consumer of [...entry.consumers]) finishConsumer(entry, consumer, limited); }
+      return;
+    }
     if (remaining > 0) { timer = setTimeout(() => { timer = null; pump(); }, remaining); return; }
     while (!closed && queue.length && active < concurrency) {
       const entry = queue.shift();

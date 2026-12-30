@@ -59,6 +59,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   const storage = await anchor(directory), sources = await anchor(path.join(storage.root, 'sources'));
   const uploads = await anchor(path.join(storage.root, 'uploads')), jobs = await anchor(path.join(storage.root, 'jobs')), output = await anchor(outputDirectory);
   const stateFile = storage.owned('state.json'); let state = { version: 1, sources: [], uploads: [], works: [], jobs: [] };
+  const interrupted = [];
   try {
     const stat = await fs.lstat(stateFile); if (!stat.isFile() || stat.isSymbolicLink() || stat.size > VIDEO_EDIT_STATE_MAX_BYTES) throw fail(409, 'Video editing history needs recovery.');
     const loaded = JSON.parse(await fs.readFile(stateFile, 'utf8'));
@@ -68,7 +69,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     for (const job of loaded.jobs) if (!id(job.id, 'evj') || !id(job.workId, 'evw') || !['mp4', 'webm'].includes(job.settings?.output?.format)) throw fail(409, 'Video editing result history needs recovery.');
     for (const item of loaded.uploads) if (!id(item.id, 'evu') || !Object.hasOwn(KINDS, item.mediaType) || !Object.hasOwn(KINDS[item.mediaType], item.extension)) throw fail(409, 'Video upload history needs recovery.');
     state = loaded;
-    for (const job of state.jobs) if (active(job)) { job.status = 'failed'; job.error = { code: 'edit_interrupted', message: 'The app stopped before this render finished. Its source and editing settings were preserved.' }; }
+    for (const job of state.jobs) if (active(job)) { interrupted.push(job); job.status = 'failed'; job.error = { code: 'edit_interrupted', message: 'The app stopped before this render finished. Its source and editing settings were preserved.' }; }
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   // The works themselves live in works.sqlite3 with the other saved works (2026-12-16); sources, uploads and render
   // records stay in state.json. Brought in once and compared; the old state.json is kept as state.json.moved-<time>.
@@ -323,6 +324,24 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       return { work: publicWork(work) };
     });
   }
+  // Failed, stopped and interrupted outputs are not Assets. Only the exact files a render makes are removed; source
+  // snapshots and saved exports are untouched.
+  async function dropUnfinished(job) {
+    try {
+      const scratch = await anchor(jobs.owned(job.id), false);
+      const drop = async (folder, name) => { const file = folder.owned(name), info = await fs.lstat(file).catch(() => null); if (info?.isFile() && !info.isSymbolicLink()) await fs.unlink(file); };
+      for (const name of await fs.readdir(scratch.root)) if (/^(?:(?:result|edited)\.(?:mp4|webm)|poster\.png|subtitles\.(?:srt|ass)|text-\d+\.txt)$/.test(name)) await drop(scratch, name);
+      await dropUpscaleStage(scratch);
+    } catch { /* Retain inaccessible scratch files instead of guessing. */ }
+  }
+  // The common native owner uses this exact per-job temporary folder: only our two known staging files go.
+  async function dropUpscaleStage(scratch) {
+    try {
+      await scratch.guard(); const clip = await anchor(scratch.owned('upscale-clip-0000'), false);
+      for (const name of ['normalized.mkv', 'processed.mp4']) { const file = clip.owned(name), info = await fs.lstat(file).catch(() => null); if (info?.isFile() && !info.isSymbolicLink()) await fs.unlink(file); }
+      await fs.rmdir(clip.root).catch(() => {});
+    } catch { /* Never broaden cleanup after an inaccessible or moved scratch. */ }
+  }
   async function runJob(job) {
     const controller = controllers.get(job.id); let scratch;
     try {
@@ -360,19 +379,11 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       job.resultSignature = signature(await fs.stat(filename, { bigint: true })); job.status = 'succeeded'; job.progress = 1;
     } catch (error) {
       job.status = controller.signal.aborted || error.statusCode === 499 ? 'canceled' : 'failed'; job.error = { code: error.code || 'video_edit_failed', message: String(error.message || 'The render failed.').slice(0, 2000) };
-      // Failed/canceled scratch outputs are not Assets. Remove only exact files
-      // created by this job; source snapshots and saved exports are untouched.
-      if (scratch) try { await scratch.guard(); for (const name of await fs.readdir(scratch.root)) if (/^(?:(?:result|edited)\.(?:mp4|webm)|poster\.png|subtitles\.(?:srt|ass)|text-\d+\.txt)$/.test(name)) { const filename = scratch.owned(name), info = await fs.lstat(filename); if (info.isFile() && !info.isSymbolicLink()) await fs.unlink(filename); } } catch { /* Retain inaccessible scratch files instead of guessing. */ }
+      if (scratch) await dropUnfinished(job);
     }
     finally {
-      // The common native owner uses this exact per-job temporary folder. Keep
-      // the low-resolution comparison render, but discard only our two known
-      // staging files after native processing has settled (also on cancel).
-      if(scratch&&job.settings.upscale?.enabled)try{
-        await scratch.guard();const clip=await anchor(scratch.owned('upscale-clip-0000'),false);
-        for(const name of ['normalized.mkv','processed.mp4']){const file=clip.owned(name),info=await fs.lstat(file).catch(()=>null);if(info?.isFile()&&!info.isSymbolicLink())await fs.unlink(file);}
-        await fs.rmdir(clip.root).catch(()=>{});
-      }catch{/* Never broaden cleanup after an inaccessible or moved scratch. */}
+      // The low-resolution comparison render stays (also on success).
+      if (scratch && job.settings.upscale?.enabled) await dropUpscaleStage(scratch);
       job.updatedAt = stamp(); await persist().catch(() => {}); controllers.delete(job.id); observe(job);
     }
   }
@@ -515,6 +526,12 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   }
   const busy = () => pending.size > 0 || state.jobs.some(active);
   async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...measuring]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); works?.close(); })(); return closing; }
+  // What the last run of the app left half made: a render it did not finish, and files it did not finish taking in.
+  if (interrupted.length || state.uploads.some(item => !item.sourceId)) await mutate(async () => {
+    for (const job of interrupted) await dropUnfinished(job);
+    for (const item of state.uploads.filter(item => !item.sourceId)) await fs.unlink(uploads.owned(item.id + item.extension)).catch(() => {});
+    state.uploads = state.uploads.filter(item => item.sourceId); await persist();
+  });
   void dropSavedRenders();
   return { reminiqueWorks(collect) { open(); collect(state); },
     catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,

@@ -139,7 +139,10 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, l
   const extended = kind => ['core-update', 'core-restore', 'nodes-update', 'git-update', 'node-registry-install', 'node-version'].includes(kind);
   const CORE = new Set(['core-update', 'core-restore']);
   const coreChanges = id => jobs.filter(job => job.environmentId === id && CORE.has(job.kind) && job.status === 'complete');
-  const lastCoreChange = id => { const job = coreChanges(id).at(-1); return job?.sourceRecovery ? structuredClone(job) : null; };
+  // An update of ComfyUI that AWIW or the PC went off in: its source is the new one already, its Python parts may be half put in.
+  for (const job of jobs) if (job.kind === 'core-update' && job.status === 'interrupted' && job.sourceRecovery && (job.environmentReady || !job.environmentBackup))
+    job.halfway = await git(job.sourceRecovery[0].path, ['rev-parse', 'HEAD']).catch(() => '') === job.sourceRecovery[0].targetHead;
+  const lastCoreChange = id => { const job = jobs.filter(job => job.environmentId === id && CORE.has(job.kind) && (job.status === 'complete' || job.halfway)).at(-1); return job?.sourceRecovery ? structuredClone(job) : null; };
   const updatePreview = kind => ['core-update', 'core-restore', 'nodes-update', 'git-update', 'node-version'].includes(kind);
   const runtimeActive = runtime => runtime.owned || ['starting', 'starting-slow', 'running', 'stopping'].includes(runtime.state);
   function operation(env, { ignoreInspection = false, externalListening = false } = {}) {
@@ -440,6 +443,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, l
       return {
         past: changes.map(job => ({ version: versionOf(job), at: job.finishedAt || null })).filter(row => row.version).reverse().slice(0, 8),
         previous: there ? { version: last.versions?.from || versionOf(changes.at(-2) || {}) || last.sourceRecovery[0].originalHead.slice(0, 8), backupId: last.backup ? basename(last.backup) : null, since: [...new Set(since.flatMap(job => job.nodeNames?.length ? job.nodeNames : [job.name]))] } : null,
+        halfway: Boolean(there && last.halfway),
         typicalMs: took.length ? took[Math.floor(took.length / 2)] : null,
       };
     }),

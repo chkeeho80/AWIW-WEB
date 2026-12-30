@@ -18,7 +18,7 @@ import '../../../parts/progress/progress.ts';
 import { Leaf, aiHead, row, toggle } from '../rows.ts';
 import { count, when } from '../text.ts';
 import { flow, flowStyles, type FlowStep } from './flow.ts';
-import { remoteDraftOf, remoteView, type RemoteDraft } from './view.ts';
+import { capabilitiesOf, remoteDraftOf, remoteView, type RemoteDraft } from './view.ts';
 import { sayAi, tra } from './text.ts';
 
 const SERVICES: Record<RemoteService, { name: string; connectors: string; guide: string }> = {
@@ -184,7 +184,7 @@ export class RemotePage extends Leaf {
         ${view.addresses.partner ? address(tra('partnerAddress'), view.addresses.partner, tra('copyPartner'), 'partner') : ''}`)}
       <div class="apart" data-settings>
       ${view.tools ? toggle('app-use', tra('mayDoAll'), `${tra('fullBrief')} · ${tra(full ? 'scopeFull' : 'scopePlanning', { count: count(toolCount) })}`, full, locked,
-        on => this.#edit({ toolCapabilities: on ? ['app-use'] : data.configuration.toolCapabilities.includes('app-use') ? [] : data.configuration.toolCapabilities }), [tra('allOfAwiw'), tra('lookOnly')]) : ''}
+        on => this.#edit({ toolCapabilities: on ? ['app-use'] : capabilitiesOf(data).includes('app-use') ? [] : capabilitiesOf(data) }), [tra('allOfAwiw'), tra('lookOnly')]) : ''}
       ${row(tra('addressMethod'), html`${choices({ label: tra('addressMethod'), size: 'large', value: draft.provider, disabled: locked,
           onPick: id => this.#edit({ provider: id as RemoteDraft['provider'] }),
           options: [{ id: 'quick', label: tra('provider-quick') }, { id: 'tailscale', label: tra('provider-tailscale') }] })}

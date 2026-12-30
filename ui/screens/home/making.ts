@@ -91,12 +91,21 @@ export class Making {
       this.fail(code==='no-engine'?tr('noEngine'):tr('failed',{message}));
     }
   }
+  /** The AI is asked; it can be given up while it thinks. */
+  private async suggested(request:object){
+    const stop=new AbortController();
+    this.answer=()=>stop.abort();
+    this.say({text:tr('thinking'),options:[{id:'cancel',label:tr('cancel')}]});
+    try{return await suggest(request,AbortSignal.any([this.signal,stop.signal]));}
+    catch(error){throw stop.signal.aborted?new GivenUp():error;}
+    finally{this.answer=undefined;if(!this.signal.aborted)this.say({text:tr('thinking')});}
+  }
   private async plan(request:object){
-    const plan=await suggest(request,this.signal),offer=plan.writerOffer;
+    const plan=await this.suggested(request),offer=plan.writerOffer;
     if(!offer)return plan;
     const {text,options}=this.context.pictureWriter(offer);
     const id=await this.ask({text,wide:'writer',options:[...options.map(({id,title,best})=>({id,label:title,main:!!best})),{id:'cancel',label:tr('cancel'),focus:true}]});
-    return suggest({...request,writerChoice:{token:offer.token,id}},this.signal);
+    return this.suggested({...request,writerChoice:{token:offer.token,id}});
   }
   private async adjust(plan:Plan){
     const result=await new Promise<Adjusted|null>(done=>{this.adjusted=done;this.draft=plan;this.say(null)});
@@ -163,7 +172,8 @@ export class Making {
       let job:HomeJob|null;
       try{job=await currentJob(this.signal)}
       catch{if(!await this.pause(2000))return;continue;}
-      if(!job)return;
+      // The app was started again meanwhile: nothing is being made any more.
+      if(!job){if(this.busy){this.stage.dissolve();this.settle();}return;}
       if(ACTIVE.includes(job.status)){
         if(!this.busy){this.busy=true;this.said=job.idea||'';this.stage.gather('',job.kind);}
         this.say({text:[made?.writer,progress(job)].filter(Boolean).join(' · '),options:[{id:'stop',label:tr('stop')}]});

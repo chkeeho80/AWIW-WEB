@@ -20,7 +20,7 @@ async function anchors(paths){const result=new Map();for(const target of paths){
 // onFilesMoved([{from,to}]) lets the records that point at a file by its place (a ComfyUI job's result, a canvas's made
 // files) follow it, so a result moved in the library is not taken for deleted.
 export async function createAssetMovesService({dataDir,library,gallery,assertModelRemovable=()=>{},io=fs,clock=()=>Date.now(),onActivity=()=>{},onFilesMoved=async()=>{}}){
-  await fs.mkdir(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'asset-moves.sqlite3'));
+  await fs.mkdir(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'asset-moves.sqlite3'), { timeout: 1000 });
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS moves(id TEXT PRIMARY KEY,payload TEXT NOT NULL);');
   let closed=false;const active=new Map(),reviews=new Set(),provider=kind=>kind==='model'?library:gallery;
   const expose=(op,review=false)=>({id:op.id,kind:op.kind,name:op.name,status:op.status,createdAt:op.createdAt,updatedAt:op.updatedAt,destination:op.destination,files:op.items.flatMap(i=>i.files.map(f=>({from:f.from,to:f.to,role:f.role,sizeBytes:f.sizeBytes}))),items:op.items.map(i=>({kind:i.kind,assetId:i.assetId,name:i.name,status:i.status,error:i.error||'',asset:i.asset||null,files:i.files.map(f=>({from:f.from,to:f.to,role:f.role,sizeBytes:f.sizeBytes}))})),warnings:op.warnings||[],error:op.error||'',...(review?{nonce:op.nonce,expiresAt:op.expiresAt}:{})});

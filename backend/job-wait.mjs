@@ -10,6 +10,7 @@
 //   moving, not its whole running time: a long job that keeps moving is never stopped, one that stands still is.
 import { setTimeout as pause } from 'node:timers/promises';
 import { fail as problem } from './app-error.mjs';
+import { plainEngineError } from './comfy-engine-state.mjs';
 export const jobStopped = (code) => problem(499, 'Stopped.', code);
 export const jobTooLong = () => problem(504, 'This took too long and was stopped.');
 export const jobLost = () => problem(503, 'AWIW lost contact with the engine while waiting for this job, so it was stopped.', 'job_wait_lost');
@@ -50,7 +51,7 @@ export async function waitForJob({
 // ComfyUI's own record of one prompt: finished when it says completed or error.
 export const comfyHistoryDone = record => Boolean(record?.status?.completed || record?.status?.status_str === 'error');
 export const comfyHistoryError = record => record?.status?.status_str === 'error'
-  ? String(record.status.messages?.find(row => row[0] === 'execution_error')?.[1]?.exception_message || '')
+  ? plainEngineError(String(record.status.messages?.find(row => row[0] === 'execution_error')?.[1]?.exception_message || ''))
   : null;
 // AWIW's job records: over once they reach one of these; a complete job may still be listing its files.
 export const JOB_OVER = Object.freeze(['complete', 'failed', 'canceled', 'interrupted']);
@@ -63,11 +64,22 @@ export const jobMoved = job => [job?.status, job?.queuePosition, job?.phase, job
 export const voiceRunMoved = (job, now = Date.now) => job?.status === 'queued' ? ['queued', now()] : jobMoved(job);
 export const jobListingFiles = job => job?.status === 'complete' && job.outputsFinalized === false;
 // Waiting on ComfyUI's own record of one prompt (for services that read it directly rather than through a job record).
-// Stopped (the caller's own abort reason is passed on) or too long, that prompt and only it is cancelled.
-export function waitForComfyPrompt({ request, item, promptId, signal, cancel, ...options }) {
+// Stopped (the caller's own abort reason is passed on) or too long, that prompt and only it is cancelled. A prompt that
+// ComfyUI no longer has (started again meanwhile, or taken out of its queue) never comes into its record: every few reads the
+// queue is asked too, and in neither twice, the wait ends.
+export const JOB_GONE = 'ComfyUI no longer has this job: it left the queue without finishing.';
+export function waitForComfyPrompt({ request, item, promptId, signal, cancel, lostContact = () => true, ...options }) {
+  let empty = 0, missing = 0;
+  const record = async () => (await request(item, 'history/' + encodeURIComponent(promptId), { signal }))?.[promptId];
   return waitForJob({
-    stopped: () => signal.reason, ...options, signal,
-    read: async () => (await request(item, 'history/' + encodeURIComponent(promptId), { signal }))?.[promptId],
+    stopped: () => signal.reason, ...options, signal, lostContact: error => error?.code !== 'comfy_job_gone' && lostContact(error),
+    read: async () => {
+      const found = await record(); if (found || ++empty % 4) return found;
+      const queue = await request(item, 'queue', { signal }), rows = [queue?.queue_running, queue?.queue_pending];
+      if (!rows.every(Array.isArray) || rows.flat().some(row => row?.[1] === promptId)) { missing = 0; return; }
+      const late = await record(); if (!late && ++missing > 1) throw problem(502, JOB_GONE, 'comfy_job_gone');
+      return late;
+    },
     done: comfyHistoryDone, cancel: cancel && (() => cancel(item, promptId)),
   });
 }

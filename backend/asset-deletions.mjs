@@ -36,7 +36,7 @@ async function deleteOriginal(file,options){
 }
 export async function createAssetDeletionsService({dataDir,library,gallery,assertModelRemovable=()=>{},removeFile=deleteOriginal,clock=()=>Date.now(),onActivity=()=>{}}){
   await fs.mkdir(dataDir,{recursive:true});
-  const db=new DatabaseSync(path.join(dataDir,'asset-deletions.sqlite3'));
+  const db=new DatabaseSync(path.join(dataDir,'asset-deletions.sqlite3'), { timeout: 1000 });
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS deletions(id TEXT PRIMARY KEY,payload TEXT NOT NULL);');
   let closed=false;const active=new Map(),reviews=new Set();
   const provider=kind=>kind==='model'?library:gallery;

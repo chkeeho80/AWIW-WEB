@@ -149,7 +149,7 @@ export class FileActions {
 
   private results(s:Session,r:Outcome){
     return html`<section class="file-report">
-      <ul>${(r.items||r.results)?.map(i=>html`<li><strong>${i.name||(!s.move&&s.items.find(a=>a.assetId===(i.assetId||i.id))?.file)||i.assetId||i.id}</strong><small>${i.error||i.status}</small></li>`)}</ul>
+      <ul>${(r.items||r.results)?.map(i=>html`<li><strong>${i.name||(!s.move&&s.items.find(a=>a.assetId===(i.assetId||i.id))?.file)||i.assetId||i.id}</strong><small>${i.error||(i.status==='completed'?s.move?L('옮겼어요','Moved'):L('지웠어요','Deleted'):i.status==='partial'?L('일부만 됐어요','Only partly done'):L('하지 못했어요','Not done'))}</small></li>`)}</ul>
       ${s.move?html`<p>${L('결과는 활동 기록에 저장됩니다. 이동하지 못한 파일은 선택을 유지합니다.','Results are saved in Activity. Files that could not be moved remain selected.')}</p>`:
         html`<small>${L('지우지 못한 파일은 그대로 있어요.','Files that were not deleted stay where they were.')}</small>`}
     </section><footer><button class="main-action" @click=${this.close}>${L('닫기','Close')}</button></footer>`;

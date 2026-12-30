@@ -40,7 +40,7 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
 export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, jobEvidence, memoryHistory, videoWorks, aiBrain, dreamHost, pairHost }) {
-  const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
+  const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'), { timeout: 1000 });
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS links(

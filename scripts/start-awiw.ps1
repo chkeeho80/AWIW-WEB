@@ -51,6 +51,34 @@ function Assert-AwiwUpdateReady([string]$workspace) {
     throw $blockedMessage
 }
 
+# An update that the PC or the updater left midway is finished here by the updater kept in its private folder: it puts the
+# version before back, or keeps the new one if that was accepted already. One that is still at work is left alone.
+function Repair-AwiwUpdate([string]$workspace) {
+    try { Assert-AwiwUpdateReady $workspace; return } catch { }
+    $updatesRoot = Join-Path $workspace 'runtimes\app-updates'
+    $pointerPath = Join-Path $updatesRoot 'active.json'
+    try {
+        $pointer = [System.IO.File]::ReadAllText($pointerPath) | ConvertFrom-Json
+        if ($pointer.operationId -notmatch '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$') { return }
+        $operationRoot = Join-Path $updatesRoot $pointer.operationId
+        $transactionPath = Join-Path $operationRoot 'transaction.json'
+        $transaction = [System.IO.File]::ReadAllText($transactionPath) | ConvertFrom-Json
+        $runner = Join-Path $operationRoot 'runner.mjs'
+        $node = [string]$transaction.nodeExecutable
+        if (-not (Test-Path -LiteralPath $runner -PathType Leaf) -or -not $node -or -not (Test-Path -LiteralPath $node -PathType Leaf)) { return }
+    } catch { return }
+    $lockFile = Join-Path $operationRoot 'runner.lock'
+    $busy = $false
+    if (Test-Path -LiteralPath $lockFile) {
+        # The updater keeps this file open for as long as it lives, so nobody else can have it alone meanwhile.
+        try { [System.IO.File]::Open($lockFile, 'Open', 'Read', 'None').Dispose() } catch { $busy = $true }
+    } else { $busy = (Get-Item -LiteralPath $pointerPath -Force).LastWriteTime -gt (Get-Date).AddSeconds(-90) }
+    if ($busy) { throw 'AWIW is being updated right now. It opens by itself when that is done; if it does not, start it again in a few minutes.' }
+    $quietOut = Join-Path $operationRoot 'recover.out.log'; $quietErr = Join-Path $operationRoot 'recover.err.log'
+    $repair = Start-Process -FilePath $node -ArgumentList ((Quote-Argument $runner) + ' --transaction ' + (Quote-Argument $transactionPath) + ' --recover') -WorkingDirectory $operationRoot -WindowStyle Hidden -RedirectStandardOutput $quietOut -RedirectStandardError $quietErr -PassThru
+    $repair.WaitForExit()
+}
+
 function Get-AwiwReleaseRepairMessage([string]$reason, [string]$logPath) {
     $message = "AWIW could not use the runtime included in this application package.`r`n`r`n" + $reason +
         "`r`n`r`nDownload the complete Windows application package again and extract it into a new folder. Keep your .awiw-data, runtimes and output folders; do not overwrite or delete them." +
@@ -333,6 +361,7 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
     $trial = $false; $launcher = $null
     # Check before Node import/probing or automatic dependency preparation can
     # execute a partially replaced application after an interrupted update.
+    Repair-AwiwUpdate $workspace
     Assert-AwiwUpdateReady $workspace
     Set-Location -LiteralPath $workspace
     try {

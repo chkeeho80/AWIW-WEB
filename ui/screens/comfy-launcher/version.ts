@@ -104,7 +104,10 @@ export function versionView(input: VersionInput) {
       line.go = { key: 'coreRetry' };
     }
   } else if (core) {
-    if (nodesMove) line.mark = { bad: false, phrase: { key: 'nodesMove' } };
+    if (core.halfway && previous && !MOVING.includes(power)) {
+      line.mark = { bad: true, phrase: { key: 'coreHalfway' } };
+      sentence = { key: 'coreHalfwaySay', values: { from: previous.version, to: installed } }; acts = [{ id: 'back', label: { key: 'coreBack', values: { to: previous.version } }, look: 'primary' }];
+    } else if (nodesMove) line.mark = { bad: false, phrase: { key: 'nodesMove' } };
     else if (core.available) {
       line.to = latest;
       if (power === 'elsewhere') line.mark = { bad: false, phrase: { key: 'updateElsewhere' } };

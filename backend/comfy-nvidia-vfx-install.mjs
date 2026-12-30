@@ -86,17 +86,20 @@ export async function inspectNvidiaVfxInstall({ comfyRoot, python, runPython = r
 export async function downloadVerified(item, target, { fetcher, signal, onProgress }) {
   try { const existing = await fs.readFile(target); if (existing.length === item.bytes && hash(existing) === item.sha256) return; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const response = await fetcher(item.url, { redirect: 'error', signal: AbortSignal.any([signal || new AbortController().signal, AbortSignal.timeout(300000)]) });
-  if (!response.ok || !response.body) throw failure(`The official RTX VSR download failed (${response.status}).`);
+  // Given up when nothing arrives for a minute, not when it takes long.
+  const quiet = new AbortController(); let timer; const heard = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(failure('The official RTX VSR download stopped responding. Try again.')), 60000); }; heard();
+  signal = AbortSignal.any([signal || new AbortController().signal, quiet.signal]);
+  const response = await fetcher(item.url, { redirect: 'error', signal }).catch(error => { clearTimeout(timer); throw error; });
+  if (!response.ok || !response.body) { clearTimeout(timer); throw failure(`The official RTX VSR download failed (${response.status}).`); }
   let size = 0, lastReport = 0; const digest = createHash('sha256'), temporary = target + '.' + randomUUID() + '.part';
   try {
     await pipeline(Readable.fromWeb(response.body), new Transform({ transform(chunk, _, callback) {
-      size += chunk.length; if (size > item.bytes) { callback(failure('The official RTX VSR download exceeded its expected size.')); return; }
+      heard(); size += chunk.length; if (size > item.bytes) { callback(failure('The official RTX VSR download exceeded its expected size.')); return; }
       digest.update(chunk); if (size - lastReport > 4 * 1024 ** 2) { lastReport = size; onProgress({ stage: 'downloading', downloadedBytes: size, downloadBytes: item.bytes }); } callback(null, chunk);
     } }), createWriteStream(temporary, { flags: 'wx' }), { signal });
     if (size !== item.bytes || digest.digest('hex') !== item.sha256) throw failure('The official RTX VSR download did not match its pinned SHA256. Nothing was installed.');
     await replaceAtomicFile(temporary, target);
-  } finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+  } finally { clearTimeout(timer); await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
 }
 export async function installNvidiaVfx({ comfyRoot, python, cacheDir, signal, beforeMutate = async () => {},
   onProgress = () => {}, fetcher = fetch, runPython = runNvidiaPython, download = downloadVerified } = {}) {

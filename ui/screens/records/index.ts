@@ -85,7 +85,6 @@ class Records extends LitElement {
   }
   private input=(e: Event)=>{
     window.clearTimeout(this.debounce);
-    if ((e as InputEvent).isComposing) return;
     const text=(e.target as HTMLInputElement).value;
     if (text!==this.state.text) this.debounce=window.setTimeout(()=>this.state.search(text),180);
   };

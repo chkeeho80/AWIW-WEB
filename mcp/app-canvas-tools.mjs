@@ -42,7 +42,7 @@ export function createAppCanvasTools(http) {
   const request = (spec, options) => { options?.signal?.throwIfAborted(); return http.request(spec, options); };
   const add = (name, title, description, shape, readOnly, execute) => { const inputSchema = z.strictObject(shape);
     tools.push({ name: `awiw_canvas_${name}`, title, description: description + (readOnly ? '' : recover), inputSchema, annotations: { ...(readOnly ? readonlyHints : writeHints) },
-      appEffect: { domain: 'video', action: readOnly ? 'read' : name, confirmation: ['trash_purge', 'sweep', 'lipsync_prepare'].includes(name) ? 'required' : 'none', summary: title },
+      appEffect: { domain: 'video', action: readOnly ? 'read' : name, confirmation: ['trash_purge', 'clear', 'sweep', 'lipsync_prepare'].includes(name) ? 'required' : 'none', summary: title },
       async execute(input, options = {}) { const parsed = inputSchema.parse(input); options.signal?.throwIfAborted(); const value = await execute(parsed, options);
         if (Buffer.byteLength(JSON.stringify(value)) > 390000) throw fail(413, 'The canvas response is too large.'); return value; } });
   };
@@ -108,6 +108,8 @@ export function createAppCanvasTools(http) {
   add('trash_purge', 'Delete a canvas in the trash for good', 'Delete a canvas in the canvas trash for good, by its key. Without confirm it only counts what would go (found: files, own files); with confirm: true it deletes: the pictures, videos and sounds only that canvas made go to the Recycle Bin, its own folder is removed, and the people it cast who were never grown into characters go to the Characters trash. What is in Assets, what a character uses and what other canvases use stay. Count first and tell the person what will go; delete only when they asked for it.',
     { key: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/), confirm: z.literal(true).optional() }, false,
     (input, options) => request({ method: 'POST', path: '/api/canvas/trash', body: { purge: input.key, ...(input.confirm ? { confirm: true } : {}) } }, options)); tools.at(-1).annotations.destructiveHint = true;
+  // The approval window names the canvas: its key says nothing to a person.
+  tools.at(-1).prepareApproval = async input => { const row = (await request({ method: 'GET', path: '/api/canvas/trash' })).items.find(item => item.key === input.key); return row && { canvas: row.name, removedAt: row.removedAt, cards: row.cards }; };
   // A canvas's cleanup: takes no longer used, and leftovers of earlier makes.
   add('clear', 'Clear what is unused', 'Find the takes the cards do not show and nothing uses any more, and the canvas\'s own files no card points to (joins made again, replaced tries), as "Clear unused" under a canvas in the list of canvases does. Without confirm it only says what it found (found.files and found.own); with confirm: true it sends them to the Recycle Bin.',
     { boardId: id, confirm: z.literal(true).optional() }, false,

@@ -190,7 +190,7 @@ export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, pre
           const owner = JSON.parse(await readFile(join(resolve(dataDir), 'runtime', 'app-server.lock'), 'utf8'));
           if (owner.supervisorId !== live.supervisorId || resolve(owner.projectRoot) !== projectRoot)
             throw failure('update_instance_changed', 'The running application changed. Reopen the update screen.');
-          const transaction = { schema: 1, operationId: id, projectRoot, dataDir: resolve(dataDir), parentPid: owner.pid,
+          const transaction = { schema: 1, operationId: id, projectRoot, dataDir: resolve(dataDir), parentPid: owner.pid, nodeExecutable: process.execPath,
             supervisorId: live.supervisorId, runtimeInstanceId: live.instanceId, port: owner.port, oldVersion: version, version: body.version, release: confirmed.release, plan };
           await writeUpdateJson(join(operationDir, 'transaction.json'), transaction);
           // Freeze the minimal helper before any application source is replaced.

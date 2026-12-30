@@ -29,7 +29,7 @@ export async function createCharacterPermanentDelete({ dataDir, characterStudio,
     || typeof beginReferenceDeletion !== 'function' || typeof getAssetUsage !== 'function' || !purgeToken)
     throw new TypeError('Use the shared Character, Gallery, reference and reviewed deletion owners.');
   await mkdir(dataDir, { recursive: true });
-  const db = new DatabaseSync(join(dataDir, 'character-deletions.sqlite3'));
+  const db = new DatabaseSync(join(dataDir, 'character-deletions.sqlite3'), { timeout: 1000 });
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS character_deletions(id TEXT PRIMARY KEY,character_id TEXT NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL);');
   const pending = new Set(), active = new Map(); let closed = false, closing;
   const open = () => { if (closed) throw fail(503, 'CHARACTER_DELETE_STOPPING', 'Character deletion is stopping.'); };

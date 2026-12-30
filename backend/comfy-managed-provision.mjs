@@ -1,6 +1,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
+import { folderUsage } from './storage-cleanup.mjs';
 import { mkdir, open, lstat, readdir, readFile, writeFile, rename, unlink, statfs } from 'node:fs/promises';
 import { join, dirname, sep } from 'node:path';
 import { createServer } from 'node:net';
@@ -36,7 +37,8 @@ export const managedInstallMinimumFreeBytes = profile => (profile === 'cpu' ? 8 
 
 // A storage reading is a dated observation, not a download-size estimate or a
 // promise that generation models will fit. Failure to read it is never hidden.
-export async function inspectManagedInstallStorage(target, profile, { statfsImpl = statfs, now = Date.now } = {}) {
+// An installation that goes on needs only what is not there yet.
+export async function inspectManagedInstallStorage(target, profile, { statfsImpl = statfs, now = Date.now, resuming = false } = {}) {
   const result = { target, profile, minimumFreeBytes: managedInstallMinimumFreeBytes(profile), freeBytes: null,
     checkedPath: null, checkedAt: new Date(now()).toISOString(), status: 'unavailable',
     scope: 'execution-environment-only', modelsIncluded: false };
@@ -46,7 +48,8 @@ export async function inspectManagedInstallStorage(target, profile, { statfsImpl
     const disk = await statfsImpl(parent, { bigint: true });
     const freeBytes = Number(disk.bavail * disk.bsize);
     if (!Number.isSafeInteger(freeBytes) || freeBytes < 0) return result;
-    return { ...result, checkedPath: parent, freeBytes, status: 'measured' };
+    const held = resuming && parent === target ? (await folderUsage(target))?.bytes || 0 : 0;
+    return { ...result, minimumFreeBytes: Math.max(result.minimumFreeBytes - held, 2 * 1024 ** 3), checkedPath: parent, freeBytes, status: 'measured' };
   } catch (error) { return { ...result, issue: ['EACCES', 'EPERM'].includes(error.code) ? 'permission-denied' : 'storage-unavailable' }; }
 }
 
@@ -98,9 +101,11 @@ function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture
     let output = '', line = '', spawnError, timedOut = false, overflow = false;
     const abort = () => { if (systemInstaller) child.kill(); else void terminate(child); };
     control.signal.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(() => { timedOut = true; abort(); }, timeout);
+    // Stopped when nothing is heard for that long, not when it takes long: a slow line still finishes.
+    const late = () => { timedOut = true; abort(); }; let timer = setTimeout(late, timeout);
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8'); stream.on('data', text => {
+        if (!timedOut) { clearTimeout(timer); timer = setTimeout(late, timeout); }
         if (onLine && stream === child.stdout) {
           const lines = (line + text).split('\n'); line = lines.pop();
           text = lines.filter(value => !onLine(value.trim())).map(value => value + '\n').join('');
@@ -270,7 +275,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
     throw fail(504, 'ComfyUI did not become ready. Check the startup log and resume.');
   }
   return {
-    checkPort, ready, requirements: job => inspectStorage(job.target, job.profile),
+    checkPort, ready, requirements: job => inspectStorage(job.target, job.profile, { resuming: job.resuming === true }),
     accelerators: (job, control) => sage.ensure(job, control),
     async prepareFallback(job, control) {
       await control.guard();
@@ -290,7 +295,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       const guardFile = await present(job.processGuard);
       if (guardFile && (!guardFile.isFile() || guardFile.isSymbolicLink())) throw fail(409, 'The process supervisor was redirected.');
       await writeFile(job.processGuard, await readFile(processGuardSource));
-      job.requirements = await inspectStorage(job.target, job.profile);
+      job.requirements = await inspectStorage(job.target, job.profile, { resuming: true });
       if (job.requirements.status !== 'measured') throw fail(409, 'Available disk space could not be checked for this installation folder.',
         job.requirements.issue === 'permission-denied' ? 'managed-install-permission' : 'managed-install-space-unavailable');
       if (job.requirements.freeBytes < job.requirements.minimumFreeBytes) throw fail(409, 'There is not enough free disk space for this execution environment.', 'managed-install-disk-space');
@@ -349,6 +354,9 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
           '--report', join(job.target, 'dependency-plan.json'), '--extra-index-url', index,
           '-r', join(job.root, 'requirements.txt'), '-c', constraints], job.root, { capture: true });
       } catch (error) {
+        // (Without a connection pip says "No matching distribution found" too, after trying again a few times.)
+        if (/Retrying \(Retry|Connection(?:Error| broken| aborted| reset)|NewConnectionError|NameResolutionError|Read timed out|getaddrinfo failed/i.test(error.diagnostic || ''))
+          throw fail(502, 'The connection was lost while the packages were being looked up. Continue the installation when you are online again.', 'managed-install-network');
         if (!control.signal.aborted && /ResolutionImpossible|requires a different Python|No matching distribution found|Could not find a version|conflicting dependencies|Cannot install/i.test(error.diagnostic || ''))
           error.compatibilityFailure = true;
         throw error;

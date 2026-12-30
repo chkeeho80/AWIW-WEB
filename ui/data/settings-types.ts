@@ -32,7 +32,7 @@ type RemoteStage = 'tunnel' | 'dns' | 'https' | 'ready' | string;
 export type RemoteConnection = {
   supported: boolean; profile: string; toolCount: number;
   configuration: { provider: 'quick' | 'tailscale'; rememberApproval: boolean; autoStart: boolean; allowImageGeneration: boolean;
-    toolCapabilities: string[]; publicUrl?: string | null; imageUrl?: string | null };
+    /** Missing until it has been chosen once. */ toolCapabilities?: string[]; publicUrl?: string | null; imageUrl?: string | null };
   toolPermissions?: ToolPermissions;
   tailscale?: { installed: boolean; loggedIn: boolean; hostname?: string | null; ready: boolean; lastError: string | null; setupUrl: string | null };
   client: ClientInstall;

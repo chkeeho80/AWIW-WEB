@@ -106,7 +106,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-request-actor.mjs';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './shared/civitai-visit-links.js';
-import { errorLocale, localizedCanvas, localizedErrorMessage, localizedState } from './backend/error-language.mjs';
+import { errorLocale, localizedErrorMessage, localizedState } from './backend/error-language.mjs';
 import { fail as failure } from './backend/app-error.mjs';
 import { caseKey } from './backend/file-paths.mjs';
 
@@ -891,7 +891,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
           else if(Buffer.isBuffer(result.buffer)&&(service===gallery||pathname.startsWith('/api/image-postprocessing/'))){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
-          else send(request,response,result.status||200,await (service===directorCanvas?localizedCanvas:localizedState)(result.data??{},errorLocale(request)),service===youtube||service===youtubeAnalytics||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
+          else send(request,response,result.status||200,await localizedState(result.data??{},errorLocale(request)),service===youtube||service===youtubeAnalytics||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
           return;
         }
         if(pathname==='/api/health'&&['GET','HEAD'].includes(method)){
@@ -1073,7 +1073,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(response.headersSent){response.destroy();return;}
       const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
       const code=error.statusCode||(shutdownAbort?503:['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)?404:500);
-      if(code===500){if(pathname===GOOGLE_OAUTH_CALLBACK_PATH||pathname?.startsWith('/api/youtube/'))console.error('AWIW YouTube request failed.');else console.error('AWIW request failed:',error.message);}
+      if(code===500){if(pathname===GOOGLE_OAUTH_CALLBACK_PATH||pathname?.startsWith('/api/youtube/'))console.error('AWIW YouTube request failed.');else console.error('AWIW request failed:',new Date().toISOString(),request.method,pathname,error.message);}
       const detail={message:await localizedErrorMessage(shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message,errorLocale(request))};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
       if(pathname==='/api/character-studio/pack/import'&&error.code==='CHARACTER_PACK_IMPORT_PARTIAL'&&code===502&&error.details){

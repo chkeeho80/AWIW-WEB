@@ -29,6 +29,8 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
       catch(error){if(currentWatch(id,item))db.prepare('UPDATE sources SET watch_error=? WHERE id=?').run(error.message,id);}
     },Math.max(25,watchDebounceMs));item.timer.unref?.();
   }
+  // A file being deleted or moved is out of reach; a new one beside it can be put on the list meanwhile.
+  const held=(id,full)=>removingSources.has(id)||[...deletionSources.get(id)?.snapshots.values()||[]].some(item=>key(item.path)===key(full));
   function startWatch(id,{reconcile=true}={}){
     if(live.closed)return Promise.resolve();stopWatch(id);const s=source(id);if(!s.watch_enabled||removingSources.has(id))return Promise.resolve();
     const item={watcher:null,timer:null,paths:new Set(),full:false,starting:true,cancelReconcile:false};watchers.set(id,item);
@@ -87,10 +89,10 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     let registered=listSources().find(s=>inside(s.path,full));
     if(!registered){const managed=managedComfyPaths(appRoot).outputDirectory;registered=await registerSource(output,{scan:false,watch:false,managedOutput:key(output)===key(managed)});}
     const s=source(registered.id);
-    if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This image folder has an active file operation.');
+    if(held(s.id,full))throw failure(409,'This image folder has an active file operation.');
     if(scans.has(s.id))await scans.get(s.id).promise;
     if(live.closed)throw failure(503,'Gallery is closed.');
-    if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This image folder has an active file operation.');
+    if(held(s.id,full))throw failure(409,'This image folder has an active file operation.');
     await validateRoot(s);
     // Existing sources may cover a parent of outputRoot. Reuse the normal
     // registered-file checks so linked intermediate folders are rejected too.
@@ -125,9 +127,9 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
         registered=await registerSource(output,{scan:false,watch:false,managedOutput:key(output)===key(managed)});
       }else registered=inside(managed,full)?await addManagedOutputSource():await addSource(path.dirname(full),{scan:false});
     }
-    const s=source(registered.id);if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This film folder has an active file operation.');
+    const s=source(registered.id);if(held(s.id,full))throw failure(409,'This film folder has an active file operation.');
     if(scans.has(s.id))await scans.get(s.id).promise;
-    if(live.closed)throw failure(503,'Gallery is closed.');if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This film folder has an active file operation.');
+    if(live.closed)throw failure(503,'Gallery is closed.');if(held(s.id,full))throw failure(409,'This film folder has an active file operation.');
     await validateRoot(s);
     let parent=path.dirname(full);while(key(parent)!==key(s.path)){const entry=await fs.lstat(parent);if(!entry.isDirectory()||entry.isSymbolicLink()||key(await fs.realpath(parent))!==key(parent))throw failure(403,'Film folders cannot be redirected.');parent=path.dirname(parent);}
     const current=await fs.lstat(full,{bigint:true});if(signature(current)!==signature(info))throw failure(409,'The film changed before it could be indexed.');
@@ -264,6 +266,7 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     for(const stage of ['metadata','thumbnail'])db.prepare(`UPDATE preparation SET ${stage}_state='pending',${stage}_error='',${stage}_reason='' WHERE source_id=? AND ${stage}_state='skipped' AND ${stage}_reason LIKE 'video-%'`).run(id);
     db.prepare("UPDATE preparation SET metadata_error=CASE WHEN metadata_state='failed' THEN '' ELSE metadata_error END,metadata_reason=CASE WHEN metadata_state='failed' THEN '' ELSE metadata_reason END,thumbnail_error=CASE WHEN thumbnail_state='failed' THEN '' ELSE thumbnail_error END,thumbnail_reason=CASE WHEN thumbnail_state='failed' THEN '' ELSE thumbnail_reason END,metadata_state=CASE WHEN metadata_state='failed' THEN 'pending' ELSE metadata_state END,thumbnail_state=CASE WHEN thumbnail_state='failed' THEN 'pending' ELSE thumbnail_state END,error='' WHERE source_id=?").run(id);
     searchIndex.retry(id);relationIndex.retry(id);scheduleSearch();
+    if(source(id).watch_enabled&&!watchers.has(id))await startWatch(id,{reconcile:false});
     return scanSource(id);
   }
   return{get waitForScans(){return waitForScans;},get addSource(){return addSource;},get addManagedOutputSource(){return addManagedOutputSource;},get indexImageAsset(){return indexImageAsset;},get indexSavedFilm(){return indexSavedFilm;},get indexGeneratedMusic(){return indexGeneratedMusic;},get scanSource(){return scanSource;},get pauseSource(){return pauseSource;},get resumeSource(){return resumeSource;},get startWatch(){return startWatch;},get stopWatch(){return stopWatch;}};

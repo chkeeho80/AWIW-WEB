@@ -146,10 +146,11 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
         finish({ ok: clean, action: 'update', operationId: record.operationId, runtimeInstanceId: record.instanceId, restore: clean ? record.restore : [],
           reason: clean ? 'Server stopped for application update.' : 'Server cleanup failed; update was canceled.', code, signal });
       } else if (record.action === 'restart') {
-        // The closed acknowledgement proves service cleanup finished; exit
-        // proves the old process no longer owns databases or the listen port.
-        if (clean) launch(record.restore);
-        else finish({ ok: false, reason: 'Server cleanup failed; restart was canceled.', code, signal });
+        // Exit proves the old process no longer owns databases or the listen
+        // port. Without a clean close nothing is known of what ran, but the
+        // person asked for a restart: the application is opened all the same.
+        if (!clean) report({ type: 'restart-unclean', code, signal });
+        launch(clean ? record.restore : []);
       } else if (!record.ready || record.startupFailed) {
         finish({ ok: false, reason: 'Server startup failed. See the runtime log.', code, signal });
       } else if (crashRestarts < maxCrashRestarts) {

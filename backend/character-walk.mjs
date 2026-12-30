@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { waitForJob } from './job-wait.mjs';
+import { jobOver, waitForJob } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
@@ -134,7 +134,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
     // Too long, or a read that fails: the walk's own ComfyUI prompt is cancelled.
     let promptId=null;
     const made=await waitForJob({intervalMs:pollMs,timeoutMs,sleepFirst:true,sleep:ms=>wait(ms),timedOut:()=>fail(504,'The walk video took too long.'),
-      done:row=>['complete','failed','error','cancelled','canceled','rejected'].includes(row?.status),
+      done:row=>jobOver(row)||['error','cancelled','rejected'].includes(row?.status),
       cancel:()=>promptId&&app({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/cancel',body:{promptId}}),
       read:async()=>{const row=(await app({path:'/api/mcp-composers/video/jobs/'+requestId,query:{environmentId:environment}})).data;if(row?.nativeId)promptId=row.nativeId;return row;}});
     if(made.status!=='complete')throw fail(502,'The walk video could not be made'+(made.error?.message?': '+String(made.error.message).slice(0,300):'.'));

@@ -1,3 +1,4 @@
+import { replaceCharacterVoice } from './character-voice-file.mjs';
 import { mkdir, readFile, writeFile, readdir, rm, open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -83,7 +84,7 @@ function directionMessages({ character, line, wish }) {
   ];
 }
 
-export async function createVoiceCharacterService({ dataDir, voiceRoot, environments, videoCatalog, videoGenerate, videoJob, videoCancel = null, videoSource, readOutput, releaseMemory = null, collection, characterAssets, runtime = null, ffmpegPath = null, pollMs = 1500, onActivity = () => {} } = {}) {
+export async function createVoiceCharacterService({ recycleVoice, dataDir, voiceRoot, environments, videoCatalog, videoGenerate, videoJob, videoCancel = null, videoSource, readOutput, releaseMemory = null, collection, characterAssets, runtime = null, ffmpegPath = null, pollMs = 1500, onActivity = () => {} } = {}) {
   const root = join(dataDir, 'voice-character'), runsRoot = join(root, 'auditions');
   await mkdir(runsRoot, { recursive: true });
   const ffmpeg = async () => ffmpegPath || (await import('ffmpeg-static')).default;
@@ -221,10 +222,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
     if (!row || row.status !== 'complete') throw fail(400, 'Choose a finished voice to keep.');
     const bytes = await readFile(join(folder(run.id), `${index + 1}.wav`)).catch(() => null);
     if (!bytes || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(409, 'This voice can no longer be used.');
-    await mkdir(voiceRoot, { recursive: true });
-    for (const kind of AUDIO_EXTS) await rm(join(voiceRoot, `${run.characterId}.${kind}`), { force: true });
-    await writeFile(join(voiceRoot, `${run.characterId}.wav`), bytes, { mode: 0o600 });
-    await characterAssets(run.characterId, { voice: { text: run.line } });
+    await replaceCharacterVoice({ voiceRoot, characterId: run.characterId, bytes, ext: 'wav', recycle: recycleVoice, keepWords: () => characterAssets(run.characterId, { voice: { text: run.line } }) });
     run.kept = { index, at: now() }; await save(run);
     return clone(run);
   }

@@ -1,7 +1,7 @@
-import { waitForJob } from './job-wait.mjs';
+import { jobOver, waitForJob } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
 
-const over = job => ['complete', 'failed', 'canceled', 'error', 'unknown'].includes(job.status);
+const over = job => jobOver(job) || job.status === 'unknown';
 const pause = ms => new Promise(done => setTimeout(done, ms));
 const placeOf = environmentId => `/api/comfy/environments/${encodeURIComponent(environmentId)}`;
 

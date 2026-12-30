@@ -46,7 +46,7 @@ function storage(view: Managed) {
   return html`<section ?hidden=${view.storageStale} aria-label=${tr('managedStorageTitle')}><h3>${tr('managedStorageTitle')}</h3>
     ${factList([{ label: tr('managedTarget'), value: value.target }, { label: tr('managedMinimumFree'), value: bytes(value.minimum) },
       { label: tr('managedMeasuredFree'), value: value.free === null ? '' : bytes(value.free) },
-      ...(value.free === null ? [] : [{ label: tr('managedMeasuredPath'), value: value.checkedPath }, { label: tr('managedMeasuredAt'), value: value.checkedAt }])])}
+      ...(value.free === null ? [] : [{ label: tr('managedMeasuredPath'), value: value.checkedPath }, { label: tr('managedMeasuredAt'), value: new Date(value.checkedAt).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) }])])}
     <small>${tr('managedStorageScope')}</small>${value.free === null ? html`<p role="status">${tr('managedStorageUnknown')}</p>` : nothing}</section>
     ${view.storageStale ? html`<p class="notice">${tr('managedStorageUnknown')}</p>` : nothing}`;
 }

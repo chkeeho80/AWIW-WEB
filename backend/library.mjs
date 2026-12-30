@@ -36,7 +36,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   await fs.mkdir(dataDir, { recursive: true });
   const previewCacheDir = path.join(dataDir, 'model-previews');
   await fs.mkdir(previewCacheDir, { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'library.sqlite3'));
+  const db = new DatabaseSync(path.join(dataDir, 'library.sqlite3'), { timeout: 1000 });
   try {
     initializeLibrarySchema(db);
   } catch (cause) {
@@ -252,6 +252,8 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     requireSource(id);await yieldBackgroundHashes();ensureOpen();
     const source = requireSource(id), excluded = readExcludedFolders(source.excluded);
     if (sourceWork.has(id)) throw error(409, 'This folder already has an active scan or hash.');
+    // Reading one changed file cannot settle a folder that failed as a whole: it is read again completely.
+    if (paths && source.status === 'error') paths = null;
     if (paths !== null && (!Array.isArray(paths) || !paths.length || paths.some(value => typeof value !== 'string'))) throw error(400, 'Changed model paths must be a non-empty array.');
     const requested = paths?.map(value => path.isAbsolute(value) ? path.resolve(value) : path.resolve(source.path, value));
     if (requested?.some(value => !inside(source.path, value))) throw error(400, 'Changed paths must be inside their registered folder.');
@@ -367,9 +369,8 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
             if(row.availability!=='missing'||!retainedDeletion.get(row.id,row.signature))markMissing.run(row.id);
             progress.missing++;
           }
-          const previousError=!fullScan&&source.status==='error'?source.error:'';
-          progress.status=previousError?'error':'complete';progress.phase='complete';progress.current='';progress.error=previousError;progress.thumbnails.total=thumbnailCandidates;publish();
-          db.prepare('UPDATE sources SET status=?,error=?,scan=NULL,last_scan_at=? WHERE id=?').run(previousError?'error':'ready',previousError,new Date().toISOString(),id);
+          progress.status='complete';progress.phase='complete';progress.current='';progress.error='';progress.thumbnails.total=thumbnailCandidates;publish();
+          db.prepare('UPDATE sources SET status=?,error=?,scan=NULL,last_scan_at=? WHERE id=?').run('ready','',new Date().toISOString(),id);
           db.exec('COMMIT');
         }catch(cause){db.exec('ROLLBACK');throw cause;}
       }catch(cause){

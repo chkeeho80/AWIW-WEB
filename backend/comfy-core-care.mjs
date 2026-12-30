@@ -90,7 +90,7 @@ export function createComfyCoreCare({ care, management, board, runtime, stopRead
       management.getCoreHistory(env.id), management.getRecoveryBackups(env.id).catch(() => ({ backups: [] })),
       readdir(join(env.root, 'custom_nodes'), { withFileTypes: true }).catch(() => [])]);
     const { previous } = history, starts = runtime.activityRuns().filter(run => run.environmentId === env.id && run.readyAt).slice(-5).map(run => Date.parse(run.readyAt) - Date.parse(run.startedAt));
-    return { ...release, unread, past: history.past, typicalSeconds: history.typicalMs ? Math.round((history.typicalMs + median(starts)) / 1000) : null,
+    return { ...release, unread, halfway: history.halfway, past: history.past, typicalSeconds: history.typicalMs ? Math.round((history.typicalMs + median(starts)) / 1000) : null,
       previous: previous && { version: previous.version, since: previous.since, bytes: backups.find(copy => copy.id === previous.backupId)?.bytes ?? null },
       // Copies made by changes of the nodes: nothing goes back to them once the change is done.
       copies: backups.filter(copy => copy.removable).map(copy => ({ id: copy.id, bytes: copy.bytes })),

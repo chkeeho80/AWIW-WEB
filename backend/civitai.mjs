@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, networkFailure } from './civitai-client.mjs';
 import { resolveCivitaiHash } from './civitai-hash-resolution.mjs';
 import { writeAll, fileIdentity, recoverDownloadStage, syncDirectory } from './civitai-download.mjs';
-import { selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
+import { assertDownloadRoom, continuedReader, selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
 import { publishDownload } from './download-publication.mjs';
 import { openCivitaiDownload } from './civitai-download-response.mjs';
 import { modelHashes, referenceHash, referenceHashes, hashMatch, matchedHash, strongHash, modelName, nameMatch, uniqueFilenameMatch, kindMatch, sameFormat } from './resource-evidence.mjs';
@@ -715,13 +715,13 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
           temporary=result.temporary;verifiedStat=result.verifiedStat;clearTimeout(idleTimer);
         }else{
         if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;job.resumeAvailable=false;}
-        response=await openResponse();
+        await assertDownloadRoom(root,review?.sizeBytes||Math.round(file.sizeKB*1024));response=await openResponse();
         const declared=Number(response.headers.get('content-length')),checkLength=response.headers.has('content-length')&&!response.headers.get('content-encoding');
         if(checkLength&&(!Number.isSafeInteger(declared)||declared<0||declared>100*1024**3))throw fail(413,'The model download size is invalid or exceeds the limit.');
         if(review&&checkLength&&declared!==review.sizeBytes)throw civitaiReviewError('The download size differs from the reviewed file.','review-stale');
         job.total=review?.sizeBytes||declared||Math.round(file.sizeKB*1024);job.title=file.name;job.destination=target;job.staging={root,path:temporary,rootIdentity:fileIdentity(rootInfo)};saveJob(job);
         downloadSignal.throwIfAborted();await assertDownloadDirectory(snapshot);handle=await fs.open(temporary,'wx',0o600);job.staging.fileIdentity=fileIdentity(await handle.stat({bigint:true}));saveJob(job);await assertDownloadDirectory(snapshot);
-        const hash=createHash('sha256');let last=0;reader=response.body.getReader();resetTimeout(120000);
+        const hash=createHash('sha256');let last=0;reader=continuedReader(response,{open:range=>openResponse({range}),sizeBytes:review?.sizeBytes||(checkLength?declared:0),signal:downloadSignal});resetTimeout(120000);
         while(true){downloadSignal.throwIfAborted();const {done,value:chunk}=await transfer(()=>reader.read());downloadSignal.throwIfAborted();if(done)break;resetTimeout(120000);if(job.completed+chunk.byteLength>(review?.sizeBytes||100*1024**3))throw fail(413,'The model exceeds the download limit.');await writeAll(handle,chunk,downloadSignal);hash.update(chunk);job.completed+=chunk.byteLength;if(Date.now()-last>250){saveJob(job);last=Date.now();}}
         clearTimeout(idleTimer);if(checkLength&&job.completed!==declared)throw fail(409,'The model download ended before its declared length was received.');
         if(review&&job.completed!==review.sizeBytes)throw fail(409,'The model download does not match its reviewed size.');

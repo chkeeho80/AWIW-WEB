@@ -35,4 +35,8 @@ export function requireEngine(connection) {
 
 export const isEngineOffline = error => error?.messageCode === ENGINE_OFFLINE;
 /** ComfyUI keeps a model that was let go in its list of loaded ones, and then fails at everything until it is started again. */
-export const isEngineStuck = error => /'NoneType' object (has no attribute 'model_size'|is not callable)/.test(error?.message || '');
+const STUCK = 'ComfyUI is stuck on a model it already let go. Start ComfyUI again in the launcher, then make this once more.';
+const stuck = message => message === STUCK || /'NoneType' object (has no attribute 'model_size'|is not callable)/.test(message || '');
+export const isEngineStuck = error => stuck(error?.message);
+/** What an error of ComfyUI means to a person, where AWIW knows it. */
+export const plainEngineError = message => stuck(message) ? STUCK : message;

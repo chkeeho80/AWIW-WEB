@@ -82,7 +82,7 @@ export class Desk {
     this.ai = new DirectorAi(storage, fetcher);
     this.boards = new DirectorBoards({
       storage, fetcher, pollMs, fallback: () => tr('error'), report: this.report, handsOn: () => this.dragging,
-      elsewhere: () => toast(tr('changedElsewhere')), changed: (what, reread) => this.#boardChanged(what === 'board' && !reread),
+      changed: (what, reread) => this.#boardChanged(what === 'board' && !reread),
     });
     this.talk = new Talk(this);
     this.boards.recall = recallFor?.({

@@ -1,6 +1,7 @@
 // The sounds of a canvas: songs and the lines sung in them, voices, what is said in a video, and the songs, sounds and speech its
 // cards make.
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { replaceCharacterVoice } from './character-voice-file.mjs';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fail } from './app-error.mjs';
 import { chosenTake } from './canvas-direct.mjs';
@@ -19,7 +20,7 @@ const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 
 // (the engine's reference store takes an uploaded file or a library item, not "what that job made").
 export const AUDIO_MIME = mimeTypesFor(['flac', 'wav', 'ogg', 'mp3']);
 
-export function createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets }) {
+export function createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets, recycleFile }) {
   const { bytesOf, filePath, fromVideo, heldBytes, inFolder, keepFile } = files, { once, stopPrompt, wait } = jobs;
   async function songUpload(board, item) { const bytes = await bytesOf(board, item), kind = AUDIO_EXT(bytes); return { dataUrl: `data:${AUDIO_MIME[kind]};base64,${bytes.toString('base64')}`, name: (item.fileId && board.files[item.fileId].name) || 'Canvas song.' + kind }; }
   // A character's own voice, kept from a canvas: every video of theirs speaks with it from then on.
@@ -38,10 +39,9 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       if (!item) throw fail(400, 'Choose a sound or video card that holds the voice.');
       const bytes = node.kind === 'video' ? (await fromVideo(board, item, 'voice.wav', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-i', input, '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', output])).catch(() => { throw fail(409, 'This video has no sound to keep as a voice.'); })).bytes : await heldBytes(board, item);
       if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(400, 'The voice sample cannot be used.');
-      await mkdir(voiceRoot, { recursive: true }); for (const kind of Object.keys(AUDIO_MIME)) await rm(join(voiceRoot, `${characterId}.${kind}`), { force: true });
-      await writeFile(join(voiceRoot, `${characterId}.${AUDIO_EXT(bytes)}`), bytes, { mode: 0o600 }); change.voice = { text: words(body.voice.text, 300).replace(/[\r\n]+/g, ' ').trim() }; }
-    if (!Object.keys(change).length) throw fail(400, 'Say what to keep: a voice.');
-    return { character: await characterAssets(characterId, change) }; }
+      change.voice = { text: words(body.voice.text, 300).replace(/[\r\n]+/g, ' ').trim() };
+      return { character: await replaceCharacterVoice({ voiceRoot, characterId, bytes, ext: AUDIO_EXT(bytes), recycle: recycleFile, keepWords: () => characterAssets(characterId, change) }) }; }
+    throw fail(400, 'Say what to keep: a voice.'); }
   // A line of a song is put where it is sung — by hand (dragged along the song) or by an AI: the same step either way.
   // The lines beside it give way: none begins before the one before it, and none runs into the next.
   async function line(id, body) { const board = owned(id); if (!plain(body) || !board.songs?.[body.nodeId]) throw fail(400, 'Choose a line of a song on this canvas.');

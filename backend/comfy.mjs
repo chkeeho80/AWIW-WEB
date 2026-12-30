@@ -18,7 +18,7 @@ import { filterImageModelInputs } from './comfy-image-workflow.mjs';
 import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
 import { composerRecentJob } from './composer-recent-job.mjs';
 import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
-import { engineStateOf, requireEngine } from './comfy-engine-state.mjs';
+import { engineStateOf, plainEngineError, requireEngine } from './comfy-engine-state.mjs';
 import {captureComfyExecutionBinding} from './comfy-execution-binding.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
@@ -28,7 +28,7 @@ import { createComfyResourceOperations } from './comfy-resource-operations.mjs';
 import { createComfyInspectionOperations } from './comfy-inspection-operations.mjs';
 import { createComfyInspectionHttpHandler } from './comfy-inspection-http.mjs';
 import { createComfyJobOperations } from './comfy-job-operations.mjs';
-import { JOB_OVER } from './job-wait.mjs';
+import { JOB_GONE, JOB_OVER } from './job-wait.mjs';
 import { createComfyObservationWindow } from './comfy-observation-window.mjs';
 import { createComfyPreviewStore, BASE_PREVIEW_MAX_BYTES, validComfyPreviewImage } from './comfy-preview.mjs';
 import { createComfyManagement } from './comfy-management.mjs';
@@ -212,6 +212,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const stoppedWith = (environmentId, why) => { const at = new Date().toISOString(), hit = state.jobs.filter(job => job.environmentId === environmentId && ['queued', 'running'].includes(job.status));
     for (const job of hit) { Object.assign(job, { status: 'interrupted', observedAt: at, error: why }); delete job.activityUnverified; } return hit; };
   const builtIn = item => Boolean(item?.setup?.managed && item.setup.origin === 'awiw');
+  // (What was being handed to it when AWIW went off is over too: it would be waited for without end.)
+  for (const job of interruptedSubmissions) if (builtIn(state.environments.find(item => item.id === job.environmentId))) job.status = 'queued';
   const stoppedAtStart = state.environments.filter(builtIn).flatMap(item => stoppedWith(item.id, 'ComfyUI stopped before this finished (it is started and stopped with AWIW).'));
   if (stoppedAtStart.length) await save();
   const live = new Map(), executionStates = new Map(), pendingSubmissions = new Map();
@@ -441,7 +443,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         const seen = new Set([...(queue.queue_running || []), ...(queue.queue_pending || [])].map(row => row[1])), now = Date.now();
         const gone = remaining.filter(job => ['queued', 'running'].includes(job.status) && !seen.has(job.promptId) && now - (Date.parse(job.submittedAt || '') || now) > 20000);
         for (const job of gone) { await history(item, job.promptId);
-          if (['queued', 'running'].includes(job.status)) { Object.assign(job, { status: 'interrupted', observedAt: new Date().toISOString(), error: 'ComfyUI no longer has this job: it left the queue without finishing.' }); delete job.activityUnverified; changed = true; } }
+          if (['queued', 'running'].includes(job.status)) { Object.assign(job, { status: 'interrupted', observedAt: new Date().toISOString(), error: JOB_GONE }); delete job.activityUnverified; changed = true; } }
         if (changed) await save();
         if (live.get(item.id)?.connection !== 'connected') await check(item);
         else attachEvents(item);
@@ -540,7 +542,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         if (type !== 'execution_start') job.finishedAt = new Date().toISOString();
         // The engine says it is done a moment before its files are listed: until they are read, whoever waits reads again.
         if (type === 'execution_success' && !job.outputsFinalized) job.outputsFinalized = false;
-        if (data.exception_message && job.status !== 'canceled') job.error = data.exception_message;
+        if (data.exception_message && job.status !== 'canceled') job.error = plainEngineError(data.exception_message);
         if (persist) void save().catch(error => log(item.id, 'error', `Execution state could not be saved: ${error.message}`));
       }
       if (type.includes('error')) log(item.id, 'error', data.exception_message || type);
@@ -659,7 +661,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         job.status = status; delete job.activityUnverified;
         if (['complete', 'failed', 'canceled'].includes(status)) job.finishedAt ||= new Date().toISOString();
         else job.observedAt = new Date().toISOString();
-        const error = messages.find(row => row[0] === 'execution_error')?.[1]; if (error && status !== 'canceled') job.error = error.exception_message;
+        const error = messages.find(row => row[0] === 'execution_error')?.[1]; if (error && status !== 'canceled') job.error = plainEngineError(error.exception_message);
         changed = true;
       }
       if (!job.startedAt && Number.isFinite(started?.timestamp)) { job.startedAt = new Date(started.timestamp).toISOString(); changed = true; }
@@ -772,7 +774,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const runtimeActivity = event => { onActivity(event); const run = event?.kind === 'comfy-runtime' ? event.data : null;
     if (run?.finishedAt && ['failed', 'stopped'].includes(run.state)) { try { executionManager?.forgetObserved?.({ adapterId: 'comfy', environmentId: run.environmentId }); } catch {} }
     if (run?.finishedAt && ['failed', 'stopped'].includes(run.state) && builtIn(state.environments.find(item => item.id === run.environmentId)) && stoppedWith(run.environmentId, 'ComfyUI stopped before this finished.').length) void save().catch(() => {}); };
-  runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity,
+  runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity, startsUnlessOff: () => state.environments.filter(builtIn).map(item => item.id),
     isClosing: () => stopping || lifecycle.closing,
     // Says which action holds the environment, so a refused start names it (a start stayed refused after a crash with no clue why).
     isEnvironmentBusy: id => catalog?.environmentBusy(id) ? 'model catalog' : maintenanceBusy(id, !nvidiaRuntimeActions.has(id)) ? 'maintenance'
@@ -1323,12 +1325,12 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     } finally { observing = false; }
   }, 5000);
   observer.unref?.();
-  // ComfyUI set to start with AWIW starts once everything here is ready (a moment after, so the app answers first).
-  { const later = setTimeout(() => { if (!stopping && !lifecycle.closing) void runtime.startWithApp?.().catch(() => {}); }, 1500); later.unref?.(); }
   const imageCutout=createComfyImageCutout({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history});
   const signatureMaker=createComfySignatureMaker({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,prepare:(id,body)=>imageService.prepare(id,body)});
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
+    /** Asked once by the launcher, after what ran before a restart was brought back. */
+    startWithApp: async () => stopping || lifecycle.closing ? [] : await runtime.startWithApp?.() ?? [],
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
     setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},
     // The output files of finished jobs, as far as this app still remembers them (null where it does not).

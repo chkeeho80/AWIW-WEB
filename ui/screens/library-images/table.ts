@@ -106,9 +106,17 @@ export class ImageLibrary extends LitElement {
     const observer=new ResizeObserver(()=>this.moveSegment());
     observer.observe(this.renderRoot.querySelector('.lt-seg')!);
     signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    let data:ImageTable|undefined;
+    // Asked again by itself until it can be read.
+    while(!data)try{data=await readTable(signal);}
+    catch(e){
+      if(signal.aborted)return;
+      this.message=L('그림을 읽지 못해 다시 읽고 있어요: ','The pictures could not be read. Trying again: ')+(e as Error).message;
+      this.requestUpdate();
+      await new Promise(done=>setTimeout(done,3000));
+    }
+    if(signal.aborted)return;
     try {
-      const data=await readTable(signal);
-      if (signal.aborted) return;
       const place=last;last=undefined;
       this.install(data);
       const c=this.desk!.camera;
@@ -349,7 +357,7 @@ export class ImageLibrary extends LitElement {
         if(request.signal.aborted||this.desk!==d)return;
         this.hits=hits;
         show(true);
-      }catch{ /* leave local name matches available */ }
+      }catch{ if(!request.signal.aborted&&this.desk===d&&this.landing&&!this.count)this.wall.unread(); }
     },320);
   }
 

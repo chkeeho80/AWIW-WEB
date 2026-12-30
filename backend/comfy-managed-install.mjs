@@ -118,8 +118,8 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
         status: ['pending', 'running', 'complete', 'failed', 'skipped'].includes(step.status) ? step.status : 'pending' })),
       progress: managedPreparationProgress(job), vcRuntime: preparationVcRuntime(job) });
   }
-  async function requirementsFor(target, profile) {
-    try { if (provision.requirements) return await provision.requirements({ target, profile }); } catch {}
+  async function requirementsFor(target, profile, resuming = false) {
+    try { if (provision.requirements) return await provision.requirements({ target, profile, resuming }); } catch {}
     return { target, profile, minimumFreeBytes: managedInstallMinimumFreeBytes(profile), freeBytes: null, checkedPath: null,
       checkedAt: new Date(now()).toISOString(), status: 'unavailable', scope: 'execution-environment-only', modelsIncluded: false };
   }
@@ -188,7 +188,9 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     const modernGpu = /RTX\s*(?:[2-5]\d{3}|[A-Z]?\d+)|GTX\s*16\d{2}|\b(?:[AHL]\d{2,3}|L4|T4)\b/i.test(nvidia?.name || '');
     let port = 8188;
     const taken = new Set(getEnvironments().map(item => { try { return Number(new URL(item.url).port || 80); } catch { return 0; } }));
-    while (taken.has(port)) port++;
+    // The first one nobody answers on: another ComfyUI that is open often holds 8188.
+    const used = async value => taken.has(value) || await provision.checkPort(value).then(() => false, error => error.code === 'managed-install-port-in-use');
+    while (port < 8288 && await used(port)) port++;
     const paths = managedComfyPaths(appRoot);
     const profile = nvidia ? driverMajor >= 580 && modernGpu ? 'nvidia-cu130' : 'nvidia-cu128' : 'cpu';
     return { supported, ...(supported ? {} : { reason: 'Automatic installation currently supports Windows x64. Existing installations can still be connected.' }),
@@ -231,7 +233,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     available(); signal?.throwIfAborted();
     validateManagedSoftware(selection.software, MANAGED_COMFY_PROFILE);
     const result = { reviewId: randomUUID(), target, root, python: join(root, 'venv', 'Scripts', 'python.exe'), name, port, profile,
-      outputDirectory: managedComfyPaths(appRoot).outputDirectory, requirements: await requirementsFor(target, profile),
+      outputDirectory: managedComfyPaths(appRoot).outputDirectory, requirements: await requirementsFor(target, profile, Boolean(prior)),
       comfyVersion: selection.software.comfyVersion, software: selection.software, release: selection.release, steps: stages.map(id => ({ id, label: id })),
       expiresAt: now() + 10 * 60_000, ...(prior ? { resumeJobId: prior.id } : {}) };
     reviews.set(result.reviewId, result);

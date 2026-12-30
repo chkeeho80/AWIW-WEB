@@ -89,7 +89,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,making=busy,
     if (closed) throw fail(503,'Asset search closed.');
     if (writer) return;
     try {
-      writer = new DatabaseSync(file);
+      writer = new DatabaseSync(file, { timeout: 1000 });
       writer.exec(`PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL);`);
       setupEmbeddings(writer);
@@ -111,7 +111,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,making=busy,
     if (reader) return;
     try {
       if (encoder.key) checkWidth(encoder);
-      reader = new DatabaseSync(file,{readOnly:true});
+      reader = new DatabaseSync(file,{readOnly:true,timeout:1000});
       reader.prepare('ATTACH DATABASE ? AS catalog').run(join(dataDir,'gallery.sqlite3'));
       reader.function('allowed',id=>Number(allowed(id)));
       build=visualBuild({writer,reader,gallery,dataDir,pending});

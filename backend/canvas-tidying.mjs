@@ -7,12 +7,12 @@ import { canvasMedia, ID, words } from './canvas-layout.mjs';
 import { sketchOf } from './canvas-sketch.mjs';
 import { isObject as plain } from './plain-values.mjs';
 
-export function createCanvasTidying({ boards, owned, update, woken, busy, boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused, dropOwn, recycleFile }) {
+export function createCanvasTidying({ boards, owned, update, locked, woken, busy, boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused, dropOwn, recycleFile }) {
   // A canvas is put away, not destroyed: its file moves to the trash folder.
-  async function remove(id) { const board = owned(id); if (busy(id)) throw fail(409, 'This canvas is still making something. Stop it first.');
+  const remove = id => locked(id, async () => { const board = owned(id); if (busy(id)) throw fail(409, 'This canvas is still making something. Stop it first.');
     await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id);
     memoryHistory?.commit('canvas', board, null, canvasMedia);
-    return { removed: board.id }; }
+    return { removed: board.id }; });
   // What was put away: listed, brought back, or deleted for good. Deleting for good takes the canvas and its own files
   // (what was uploaded to it and the videos it joined); what it made stays with the engine's output and in Assets.
   const TRASHED = /^([A-Za-z0-9_-]+)-(\d{10,})\.json$/;

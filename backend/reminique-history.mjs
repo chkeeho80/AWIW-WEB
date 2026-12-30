@@ -125,7 +125,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   function open() {
     if (closed) throw new Error('History closed.');
     if (db) return db;
-    const connection=new DatabaseSync(join(dataDir,'reminique.sqlite'));
+    const connection=new DatabaseSync(join(dataDir,'reminique.sqlite'), { timeout: 1000 });
     try {
       connection.exec(`
         CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);

@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { DEFAULT_WAY, enlargedSize, isEnlarge } from '../shared/image-enlarge.js';
 import { fail } from './app-error.mjs';
-import { waitForJob } from './job-wait.mjs';
+import { jobOver, waitForJob } from './job-wait.mjs';
 
 const KEPT = 50, RUNNING = ['working', 'saving'];
-const over = job => job.status === 'complete' ? job.outputsFinalized : ['failed', 'canceled', 'error', 'unknown'].includes(job.status);
+const over = job => job.status === 'complete' ? job.outputsFinalized : jobOver(job) || job.status === 'unknown';
 
 // A larger copy of a picture, drawn by the engine: of a library picture as it is, or of a picture being edited with its edits
 // (what image-postprocessing.mjs saves). The original stays, and the prompt and the models go along into the copy.

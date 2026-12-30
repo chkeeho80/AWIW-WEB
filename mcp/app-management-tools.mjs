@@ -228,7 +228,7 @@ export function createAppManagementTools(http) {
     z.strictObject({ jobId: z.string().regex(/^job_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/) }),
     input => ({ method: 'POST', path: `/api/comfy/model-hub/jobs/${input.jobId}/retry`, body: {} }),
     value => { const job = value?.job || {}; return { jobId: job.id ?? null, status: job.status ?? null, file: job.filename ?? job.file ?? null, error: job.error ?? null }; },
-    effect('comfy', 'model-hub-retry', 'none', 'Retry one Model Hub download.'), { ...writes, openWorldHint: true }));
+    effect('comfy', 'model-hub-retry', 'required', 'Retry one Model Hub download.'), { ...writes, openWorldHint: true }));
   // Civitai › Curate: put the registered collections in a new order, as dragging them does.
   tools.push(tool('civitai_collections_reorder', 'Reorder registered Curate collections', 'Put the registered Curate collections in a new order, as dragging them does. Send every registered collection ID once in the new order, and expectedOrder as collections_list returned it; a changed list is refused with 409 (read it again). Only the local order changes.',
     z.strictObject({ collectionIds: z.array(z.number().int().min(1).max(2147483647)).min(1).max(500), expectedOrder: z.array(z.number().int().min(1).max(2147483647)).min(1).max(500) }),

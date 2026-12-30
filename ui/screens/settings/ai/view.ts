@@ -92,9 +92,11 @@ export function openaiView({ reading, draft, busy }: { reading: Reading<AiConnec
 
 /* ---------- ⑦ Claude · Grok · Gemini on the web ---------- */
 
+/** What the outside AI may use now: as chosen, or what holds while nothing was chosen yet. */
+export const capabilitiesOf = (data: RemoteConnection) => data.configuration.toolCapabilities ?? data.toolPermissions?.selected ?? [];
 export type RemoteDraft = { provider: 'quick' | 'tailscale'; rememberApproval: boolean; autoStart: boolean; toolCapabilities: string[]; consent: boolean };
 export const remoteDraftOf = (data: RemoteConnection): RemoteDraft => ({ provider: data.configuration.provider, rememberApproval: data.configuration.rememberApproval,
-  autoStart: data.configuration.autoStart, toolCapabilities: data.configuration.toolCapabilities, consent: false });
+  autoStart: data.configuration.autoStart, toolCapabilities: capabilitiesOf(data), consent: false });
 /** The three items share one connection; the item says only which service's evidence and wording to show. */
 export const serviceOf = (item: 'remote' | 'grok' | 'gemini-web'): RemoteService => item === 'remote' ? 'claude' : item === 'grok' ? 'grok' : 'gemini';
 const STAGE_ORDER = ['tunnel', 'dns', 'https'] as const;
@@ -106,7 +108,7 @@ export function remoteView({ reading, draft, service, busy }: { reading: Reading
   const ready = runtime.state === 'ready', working = Boolean(busy), running = !['stopped', 'error'].includes(runtime.state);
   const at = { tunnel: preparation?.tunnelConnectedAt, dns: preparation?.dnsReadyAt, https: preparation?.httpsReadyAt };
   const changed = draft.provider !== data.configuration.provider || draft.rememberApproval !== data.configuration.rememberApproval
-    || draft.autoStart !== data.configuration.autoStart || !sameSet(draft.toolCapabilities, data.configuration.toolCapabilities);
+    || draft.autoStart !== data.configuration.autoStart || !sameSet(draft.toolCapabilities, capabilitiesOf(data));
   return {
     state: 'ready' as const, error: reading.error, supported: data.supported,
     status: say(runtime.recovery?.pending ? 'remote-recovering' : data.oauth.pending.length ? 'remote-pending' : `remote-${runtime.state}`, { count: data.oauth.pending.length }),

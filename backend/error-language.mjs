@@ -16,42 +16,37 @@ async function load() { return table ??= compile((await import('./error-messages
 
 export const errorLocale = request => String(request?.headers?.['x-awiw-locale'] || '').toLowerCase() === 'ko' ? 'ko' : 'en';
 
-/** An answer that carries a problem as part of its state ({ error: { message } }, or { run: { error } } of a request to an
- * AI), said in the language it was asked for.
+/** What went wrong is kept in English with a folder, a job, a file, a card or a request to an AI, and said in the
+ * language of the screen that reads it. Only these places of an answer are looked at; names and words of a person stay.
  * @param {any} data @param {'en'|'ko'} locale */
 export async function localizedState(data, locale) {
-  if (typeof data?.run?.error === 'string') { const said = await localizedErrorMessage(data.run.error, locale); return said === data.run.error ? data : { ...data, run: { ...data.run, error: said } }; }
-  const message = data?.error?.message, said = await localizedErrorMessage(message, locale);
-  return said === message ? data : { ...data, error: { ...data.error, message: said } };
-}
-
-/** A canvas as it is answered: what went wrong on a card, in a preset or with an AI's request is kept in English with the
- * canvas and said in the language of the screen that reads it.
- * @param {any} data @param {'en'|'ko'} locale */
-export async function localizedCanvas(data, locale) {
   if (locale !== 'ko' || !data || typeof data !== 'object') return data;
-  const said = async row => {
-    if (!row || typeof row !== 'object') return row;
-    const next = { ...row };
-    for (const key of ['error', 'trouble']) if (typeof row[key] === 'string') next[key] = await localizedErrorMessage(row[key], locale);
-    return next;
-  }, all = rows => Promise.all(rows.map(said));
-  const next = await said(data);
-  if (data.results) next.results = Object.fromEntries(await Promise.all(Object.entries(data.results).map(async ([id, row]) => [id, await said(row)])));
-  for (const key of ['items', 'running', 'asks']) if (Array.isArray(data[key])) next[key] = await all(data[key]);
-  return next;
+  const known = await load();
+  const said = (value, depth) => {
+    if (!value || typeof value !== 'object' || depth > 7 || Buffer.isBuffer(value)) return value;
+    if (Array.isArray(value)) { let next = null; value.forEach((item, index) => { const other = said(item, depth + 1); if (other !== item) (next ??= [...value])[index] = other; }); return next || value; }
+    let next = null;
+    for (const [key, item] of Object.entries(value)) {
+      const other = ['error', 'trouble', 'watchError'].includes(key) && typeof item === 'string' ? inKorean(item, known)
+        : key === 'error' && typeof item?.message === 'string' ? { ...item, message: inKorean(item.message, known) } : said(item, depth + 1);
+      if (other !== item) (next ??= { ...value })[key] = other;
+    }
+    return next || value;
+  };
+  return said(data, 0);
 }
 
 /** @param {string} message @param {'en'|'ko'} locale */
 export async function localizedErrorMessage(message, locale) {
-  if (locale !== 'ko' || typeof message !== 'string' || !message) return message;
-  const { messages, patterns } = await load(), exact = messages.get(message);
-  if (exact) return exact;
-  for (const { match, names, korean } of patterns) {
+  return locale !== 'ko' || typeof message !== 'string' || !message ? message : inKorean(message, await load());
+}
+function inKorean(message, known) {
+  const exact = known.messages.get(message);
+  if (exact || !message) return exact || message;
+  for (const { match, names, korean } of known.patterns) {
     const found = match.exec(message); if (!found) continue;
     // What stands inside may be a message of its own (a step that was refused, a card that failed): it is said in Korean too.
-    const inside = await Promise.all(found.slice(1).map(text => localizedErrorMessage(text, locale)));
-    return names.reduce((text, name, index) => text.split(name).join(inside[index]), korean);
+    return names.reduce((text, name, index) => text.split(name).join(inKorean(found[index + 1], known)), korean);
   }
   return message;
 }

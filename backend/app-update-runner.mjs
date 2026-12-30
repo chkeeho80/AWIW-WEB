@@ -280,42 +280,7 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
     // Nothing was replaced: the copies are of no use, and a full disk needs their space to write the result.
     if (!sourceTouched) await removeCopies(operationDir);
     await phase('rolling-back');
-    if (sourceTouched) {
-      if (plan.install.kind === 'git-source') {
-        // Only this exact transition may be reversed. A concurrent Git change is
-        // never reset, and unknown/untracked files are never cleaned.
-        const current = (await run(plan.install.gitExecutable || 'git', ['-C', projectRoot, 'rev-parse', 'HEAD'], { cwd: projectRoot })).stdout.trim();
-        if (![plan.install.head, transaction.release.commitSha].includes(current)) throw fail('update_concurrent_change', 'A concurrent Git change requires manual recovery. Automatic rollback did not overwrite it.');
-        const dirty = (await run(plan.install.gitExecutable || 'git', ['-C', projectRoot, 'status', '--porcelain', '--untracked-files=no'], { cwd: projectRoot })).stdout.trim();
-        if (dirty) throw fail('update_concurrent_change', 'Application files changed during the update. Automatic rollback did not overwrite them.');
-        await run(plan.install.gitExecutable || 'git', ['-c', 'core.hooksPath=' + join(operationDir, 'empty-hooks'), '-C', projectRoot, 'reset', '--hard', plan.install.head], { cwd: projectRoot });
-      } else {
-        const oldByPath = new Map(plan.oldFiles.map(entry => [entry.path, entry])), newByPath = new Map(plan.files.map(entry => [entry.path, entry]));
-        // Refuse rollback if a developer/other owner edited any touched file.
-        // Partial replacement permits the original, new, or removed bytes only.
-        for (const local of new Set([...oldByPath.keys(), ...newByPath.keys()])) {
-          try {
-            const target = await checkedUpdatePath(projectRoot, local), value = await readFile(target), hash = digest(value);
-            if (![oldByPath.get(local)?.sha256, newByPath.get(local)?.sha256].includes(hash)) throw fail('update_concurrent_change', 'Application files changed during the update. Automatic rollback did not overwrite them.');
-          } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
-        }
-        const oldSet = new Set(plan.oldFiles.map(entry => entry.path));
-        for (const entry of plan.files) if (!oldSet.has(entry.path)) {
-          const target = await checkedUpdatePath(projectRoot, entry.path, { missing: true });
-          try { await unlink(target); } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
-        }
-        for (const entry of plan.oldFiles) {
-          const source = await fileRecord(sourceBackup, entry), target = await checkedUpdatePath(projectRoot, entry.path, { missing: true });
-          await mkdir(dirname(target), { recursive: true }); await copyFile(source, target);
-        }
-      }
-    }
-    if (depsSaved) {
-      const dependencies = join(projectRoot, 'node_modules');
-      try { await rename(dependencies, join(operationDir, 'failed-node_modules')); } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
-      await rename(join(backup, 'node_modules'), dependencies);
-    }
-    if (sourceTouched) await restoreMetadata(dataDir, join(backup, 'metadata'), metadataRecords);
+    await putBack(transaction, { sourceTouched, depsSaved, metadataRecords }, { run });
     result = { ...result, status: 'rolled-back', phase: 'restoring-previous-version', error: { code: 'update_rolled_back', message: sourceTouched
       ? 'The update did not pass its checks. The previous application files, dependencies and backed-up metadata were restored.'
       : 'The update stopped before any file was replaced. The previous version was opened again.' } };
@@ -331,12 +296,79 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
   }
 }
 
+// Puts the version before the update back: its files, its dependencies and the backed-up metadata. After a power cut a
+// file may hold neither version; then (keepOdd) it is set aside in the operation folder instead of stopping everything.
+async function putBack(transaction, { sourceTouched, depsSaved, metadataRecords }, { run = command, keepOdd = false } = {}) {
+  const { projectRoot, dataDir, plan, operationId } = transaction, operationDir = dirname(plan.stageRoot), backup = join(operationDir, 'backup');
+  if (sourceTouched) {
+    if (plan.install.kind === 'git-source') {
+      // Only this exact transition may be reversed. A concurrent Git change is
+      // never reset, and unknown/untracked files are never cleaned.
+      const current = (await run(plan.install.gitExecutable || 'git', ['-C', projectRoot, 'rev-parse', 'HEAD'], { cwd: projectRoot })).stdout.trim();
+      if (![plan.install.head, transaction.release.commitSha].includes(current)) throw fail('update_concurrent_change', 'A concurrent Git change requires manual recovery. Automatic rollback did not overwrite it.');
+      const dirty = (await run(plan.install.gitExecutable || 'git', ['-C', projectRoot, 'status', '--porcelain', '--untracked-files=no'], { cwd: projectRoot })).stdout.trim();
+      if (dirty) throw fail('update_concurrent_change', 'Application files changed during the update. Automatic rollback did not overwrite them.');
+      await run(plan.install.gitExecutable || 'git', ['-c', 'core.hooksPath=' + join(operationDir, 'empty-hooks'), '-C', projectRoot, 'reset', '--hard', plan.install.head], { cwd: projectRoot });
+    } else {
+      const oldByPath = new Map(plan.oldFiles.map(entry => [entry.path, entry])), newByPath = new Map(plan.files.map(entry => [entry.path, entry]));
+      // Refuse rollback if a developer/other owner edited any touched file.
+      // Partial replacement permits the original, new, or removed bytes only.
+      for (const local of new Set([...oldByPath.keys(), ...newByPath.keys()])) {
+        try {
+          const target = await checkedUpdatePath(projectRoot, local), hash = digest(await readFile(target));
+          if ([oldByPath.get(local)?.sha256, newByPath.get(local)?.sha256].includes(hash)) continue;
+          if (!keepOdd) throw fail('update_concurrent_change', 'Application files changed during the update. Automatic rollback did not overwrite them.');
+          const aside = await checkedUpdatePath(join(operationDir), 'set-aside/' + local, { missing: true });
+          await mkdir(dirname(aside), { recursive: true }); await copyFile(target, aside);
+        } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
+      }
+      for (const entry of plan.files) {
+        const target = await checkedUpdatePath(projectRoot, entry.path, { missing: true });
+        for (const path of [target + '.update-' + operationId, ...(oldByPath.has(entry.path) ? [] : [target])])
+          try { await unlink(path); } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
+      }
+      for (const entry of plan.oldFiles) {
+        const source = await fileRecord(join(backup, 'source'), entry), target = await checkedUpdatePath(projectRoot, entry.path, { missing: true });
+        await mkdir(dirname(target), { recursive: true }); await copyFile(source, target);
+      }
+    }
+  }
+  if (depsSaved) {
+    const dependencies = join(projectRoot, 'node_modules'), failed = join(operationDir, 'failed-node_modules');
+    if (keepOdd) await rm(failed, { recursive: true, force: true });
+    try { await rename(dependencies, failed); } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
+    await rename(join(backup, 'node_modules'), dependencies);
+  }
+  if (sourceTouched) await restoreMetadata(dataDir, join(backup, 'metadata'), metadataRecords);
+}
+
+/** The PC or the updater went off midway: the start script asks this before it opens the app. Nothing replaced yet, or
+ * replaced and not yet accepted: the version before is put back. Accepted already: the new version stays. The caller has
+ * made sure that no updater runs any more, and opens the app itself. */
+export async function recoverUpdate(transaction, { run } = {}) {
+  const operationDir = dirname(transaction.plan.stageRoot), { operationId, projectRoot } = transaction;
+  const exists = path => lstat(path).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
+  let journal = null;
+  try { journal = JSON.parse(await readFile(join(operationDir, 'rollback.json'), 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (journal && journal.operationId !== operationId) throw fail('update_transaction_invalid', 'The update transaction was invalid.');
+  const accepted = journal?.stage === 'commit-sent';
+  if (journal && !accepted) await putBack(transaction, { sourceTouched: true, depsSaved: await exists(join(operationDir, 'backup', 'node_modules')), metadataRecords: journal.metadataRecords }, { run, keepOdd: true });
+  else if (!journal) await removeCopies(operationDir);
+  const result = { operationId, version: transaction.version, phase: 'complete', completedAt: new Date().toISOString(), ...(accepted ? { status: 'succeeded' }
+    : { status: 'rolled-back', failureCode: 'update_interrupted', error: { code: 'update_interrupted', message: 'The update was interrupted midway, so the previous version was put back. You can update again.' } }) };
+  await json(join(operationDir, 'result.json'), result);
+  await json(join(projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId, status: result.status, phase: result.phase });
+  await rm(join(operationDir, 'runner.lock'), { force: true });
+  return result;
+}
+
 async function main() {
   const index = process.argv.indexOf('--transaction');
-  if (index < 0 || index + 2 !== process.argv.length) throw fail('update_transaction_invalid', 'Use a private managed update transaction.');
+  if (index < 0 || index + 2 !== process.argv.length && (process.argv[index + 2] !== '--recover' || index + 3 !== process.argv.length)) throw fail('update_transaction_invalid', 'Use a private managed update transaction.');
   const path = resolve(process.argv[index + 1]), transaction = JSON.parse(await readFile(path, 'utf8'));
   const expected = join(resolve(transaction.projectRoot), 'runtimes', 'app-updates', transaction.operationId, 'transaction.json');
   if (path !== expected || transaction.schema !== 1 || !uuid.test(transaction.operationId || '') || !Number.isInteger(transaction.parentPid)) throw fail('update_transaction_invalid', 'The update transaction was invalid.');
+  if (process.argv.includes('--recover')) { await recoverUpdate(transaction); return; }
   const end = Date.now() + 60000;
   while (Date.now() < end) {
     let alive = true;
@@ -353,7 +385,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   main().catch(async error => {
     // A duplicate launch must not replace the result owned by the original
     // runner, including an interrupted marker that still requires recovery.
-    if (error.code === 'update_runner_pending') { process.exitCode = 1; return; }
+    // A recovery that could not finish leaves the record as it was, so that the next start tries again.
+    if (error.code === 'update_runner_pending' || process.argv.includes('--recover')) { if (error.code !== 'update_runner_pending') console.error(error.message); process.exitCode = 1; return; }
     const index = process.argv.indexOf('--transaction');
     if (index >= 0) {
       try {

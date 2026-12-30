@@ -1,5 +1,6 @@
 // One Director board and the list of boards: reading, saving, one step back, and every request made for it.
 // The layout is saved a moment after it was last touched; results are read again while something is being made.
+import { mergeLayout } from './board-merge.ts';
 import { NamedChoices } from './model-choices.ts';
 import type { ModelChoice, ModelLists } from './model-choices.ts';
 import { createLoraSource, forModel } from './create-loras.ts';
@@ -41,8 +42,6 @@ type Change = 'board' | 'layout' | 'results' | 'asks' | 'list' | 'setup' | 'save
 type Options = {
   storage: Storage | null; fetcher?: typeof fetch; pollMs?: number; fallback: () => string;
   changed: (what: Change, reread: boolean) => void; report: (error: unknown) => void;
-  /** The board was changed in another window while this one had unsaved changes. */
-  elsewhere: () => void;
   /** A card is being dragged: the board is not swapped under the hand. */
   handsOn: () => boolean;
 };
@@ -110,6 +109,8 @@ export class DirectorBoards {
   #history: string[] = [];
   #undoTo?: number;
   #copies: Record<string, string> = {};
+  /** The layout as this window and the server last agreed on it. */
+  #agreed = '';
   #asksSeen = '';
   #beat = 0;
   #round = 0;
@@ -180,7 +181,7 @@ export class DirectorBoards {
   #show(board: Board, linked: boolean) {
     if (!this.open) return;
     this.recall?.reset();
-    this.linked = linked; this.board = board; this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
+    this.linked = linked; this.board = board; this.#agree(board); this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
     this.#changed('board');
@@ -217,17 +218,17 @@ export class DirectorBoards {
     if (!board || !this.#dirty) return;
     this.#dirty = false;
     const copies = this.#copies; this.#copies = {};
-    const { name, nodes, wires, groups, layoutRevision } = board;
+    const { name, nodes, wires, groups, layoutRevision } = board, sent = JSON.stringify({ name, nodes, wires, groups });
     const headers = this.recall?.take(), undoTo = this.#undoTo;
     this.#undoTo = undefined;
     this.#saving = this.request(this.#base(board), { name, nodes, wires, groups, layoutRevision, copies },
       undoTo === undefined ? headers : { ...headers, 'X-AWIW-Canvas-Undo': String(undoTo) }).then(data => {
-      if (this.board?.id === board.id) { this.#absorb(data); this.board.layoutRevision = data.layoutRevision; }
+      if (this.board?.id === board.id) { this.#absorb(data); this.board.layoutRevision = data.layoutRevision; this.#agreed = sent; }
       if (this.saveError) { this.saveError = ''; this.#changed('save'); }
     }, async error => {
-      if (error?.code === 'canvas_changed_elsewhere') { this.#options.elsewhere(); return this.reread(); }
-      if (this.board === board && undoTo !== undefined) this.#rememberUndo(undoTo);
       this.#dirty = true; this.#copies = { ...copies, ...this.#copies };
+      if (error?.code === 'canvas_changed_elsewhere') return this.reread();
+      if (this.board === board && undoTo !== undefined) this.#rememberUndo(undoTo);
       if (!isAbort(error)) { this.saveError = error?.message || this.#options.fallback(); this.#changed('save'); }
       throw error;
     }).finally(() => { this.#saving = null; });
@@ -238,12 +239,20 @@ export class DirectorBoards {
     if (!this.board || data.id && data.id !== this.board.id) return;
     for (const key of ['results', 'state', 'files', 'revision', 'takes', 'shown'] as const) if (data[key] !== undefined) Object.assign(this.board, { [key]: data[key] });
   }
+  #agree({ name, nodes, wires, groups }: Board) { this.#agreed = JSON.stringify({ name, nodes, wires, groups }); }
+  /** The server's layout, with what was changed here and not saved yet put on it (and saved a moment later). */
+  #joined(data: Board): Board {
+    const mine = this.#dirty && this.board?.id === data.id ? mergeLayout(JSON.parse(this.#agreed), this.board, data) : null;
+    this.#agree(data);
+    if (mine) this.touch();
+    return mine || data;
+  }
   /** The board as the server has it now: changed in another window, or by something other than this screen. */
   async reread() {
     const id = this.board!.id, data: Board = await this.request(`${BOARDS}/${enc(id)}`);
     if (!this.#is(id)) return;
     this.recall?.reset();
-    this.board = data; this.asks.items = data.asks || []; this.#dirty = false; this.#copies = {}; this.#history = []; this.#undoTo = undefined;
+    this.board = this.#joined(data); this.asks.items = data.asks || []; if (!this.#dirty) this.#copies = {}; this.#history = []; this.#undoTo = undefined;
     this.#changed('board', true);
   }
   /** One step back for what was just moved, added, wired or removed (never for what was made). */
@@ -291,7 +300,7 @@ export class DirectorBoards {
   /** A reply that carries the whole layout: the server put cards down itself. */
   #take(data: Board, soon = false) {
     if (!this.#is(data.id)) return;
-    const { nodes, wires, groups, layoutRevision } = data;
+    const { nodes, wires, groups, layoutRevision } = this.#joined(data);
     Object.assign(this.board!, { nodes, wires, groups, layoutRevision });
     this.#absorb(data); this.#history = []; this.#undoTo = undefined;
     this.#changed('results'); this.#schedule(soon);

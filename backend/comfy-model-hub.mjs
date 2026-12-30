@@ -11,7 +11,7 @@ import {describeHubVariant,describeHubBundle} from './comfy-model-hub-status.mjs
 import {inspectHubSource,openHubDownload} from './comfy-model-hub-hf.mjs';
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,createDownloadDirectory,pathKey,safeDownloadFilename,validateDownloadPath} from './download-routing.mjs';
 import {writeAll,fileIdentity,recoverDownloadStage,syncDirectory} from './civitai-download.mjs';
-import {selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from './download-transfer.mjs';
+import {assertDownloadRoom,continuedReader,selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from './download-transfer.mjs';
 import {publishDownload} from './download-publication.mjs';
 import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
 import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
@@ -188,9 +188,9 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       }else{
       if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;job.resumeAvailable=false;}
       job.staging={root,path:temporary,rootIdentity:fileIdentity(await fs.stat(root,{bigint:true}))};save(job);
-      reset();response=await openHubDownload(file,{fetchImpl,signal:combined});await assertDownloadDirectory(snapshot);await unchanged(job,combined);combined.throwIfAborted();
+      await assertDownloadRoom(root,file.sizeBytes);reset();response=await openHubDownload(file,{fetchImpl,signal:combined});await assertDownloadDirectory(snapshot);await unchanged(job,combined);combined.throwIfAborted();
       handle=await fs.open(temporary,'wx',0o600);job.staging.fileIdentity=fileIdentity(await handle.stat({bigint:true}));save(job);await assertDownloadDirectory(snapshot);
-      const hash=createHash('sha256');reader=response.body.getReader();let last=0;
+      const hash=createHash('sha256');reader=continuedReader(response,{open:range=>openHubDownload(file,{fetchImpl,signal:combined,range}),sizeBytes:file.sizeBytes,signal:combined});let last=0;
       while(true){combined.throwIfAborted();const{done,value}=await reader.read();combined.throwIfAborted();if(done)break;reset();if(file.completedBytes+value.byteLength>file.sizeBytes)throw fail(409,'The download exceeded its verified file size.','hf-size-mismatch');await writeAll(handle,value,combined);hash.update(value);file.completedBytes+=value.byteLength;job.completedBytes=job.files.reduce((n,f)=>n+f.completedBytes,0);if(clock()-last>250){save(job);last=clock();}}
       if(file.completedBytes!==file.sizeBytes||hash.digest('hex')!==file.sha256)throw fail(409,'The model download did not match its verified size and SHA256.','hf-integrity');
       clearTimeout(idle);await handle.sync();verifiedStat=await handle.stat({bigint:true});job.staging.verifiedIdentity=fileIdentity(await handle.stat({bigint:true}));await handle.close();handle=null;

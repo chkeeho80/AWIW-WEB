@@ -231,6 +231,7 @@ export type CoreCare = { id: string; action: 'core'; way: 'update' | 'back'; fro
 /** GET …/core. `past`: the versions changed to, newest first; `previous`: the one kept, and the packs changed since. */
 export type CoreVersion = { installed: string | null; latest: string | null; available: boolean; url: string | null; unread: string; past: { version: string; at: string | null }[];
   typicalSeconds: number | null; previous: { version: string; since: string[]; bytes: number | null } | null; copies: { id: string; bytes: number | null }[]; packs: string[];
+  /** AWIW went off in the middle of an update: ComfyUI may lack parts until it goes back. */ halfway?: boolean;
   care: CoreCare | NodeCare | null; making?: boolean };
 export type NodeVersions = { via: string; current: string; items: { version: string | null; revision?: string; at: string | null; notes: string }[] };
 /** What a dropped workflow lacks, and the packs that bring it in. */

@@ -149,6 +149,7 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
         'AWIW could not prepare its app-owned Node runtime. Check your connection and available space, then run start.cmd again. Your system Node.js and settings were not changed.' = 'AWIW 전용 Node.js를 준비하지 못했어요. 인터넷 연결과 여유 공간을 확인한 뒤 start.cmd를 다시 실행해 주세요. PC에 설치된 Node.js와 설정은 바꾸지 않았어요.'
         'Logs:' = '로그:'
         'Help:' = '도움말:'
+        'AWIW is being updated right now. It opens by itself when that is done; if it does not, start it again in a few minutes.' = 'AWIW를 업데이트하고 있어요. 끝나면 저절로 열려요. 열리지 않으면 몇 분 뒤에 다시 켜 주세요.'
         'An interrupted AWIW update needs recovery before the application can start. Existing files and recovery backups were preserved.' = '중간에 멈춘 AWIW 업데이트를 먼저 복구해야 앱을 켤 수 있어요. 기존 파일과 복구용 백업은 보존했어요.'
         'AWIW could not use the runtime included in this application package.' = '이 앱 묶음에 든 실행 환경을 쓸 수 없어요.'
         'Download the complete Windows application package again and extract it into a new folder. Keep your .awiw-data, runtimes and output folders; do not overwrite or delete them.' = 'Windows용 앱 묶음 전체를 다시 받아 새 폴더에 풀어 주세요. .awiw-data, runtimes, output 폴더는 덮어쓰거나 지우지 말고 그대로 두세요.'
