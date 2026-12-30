@@ -1,70 +1,127 @@
 ﻿# Windows inbox WPF only. The installation worker is the ordinary launcher in
 # another process, so downloads and OS installation never block this UI thread.
-function Get-AwiwFirstRunThemeMode {
-    try {
-        $setting = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop
-        $value = $setting.AppsUseLightTheme
-        if (($value -is [int] -or $value -is [long]) -and $value -eq 0) { return 'Dark' }
-    } catch { }
-    return 'Light'
-}
-
+# The moving picture is first-run-ribbon.cs; this file is the words, the button and what they follow.
 function Get-AwiwFirstRunWindowText([string]$Text) {
     return Get-AwiwFirstRunText $Text $script:AwiwFirstRunView.Language
 }
 
-function Set-AwiwFirstRunTheme([ValidateSet('Light','Dark')][string]$Mode) {
-    $view = $script:AwiwFirstRunView
-    if ($view.ThemeMode -eq $Mode) { return }
-    $palette = if ($Mode -eq 'Dark') {
-        @{ Background='#19171F'; Foreground='#F2EFF7'; Ink='#EEE9F4'; Muted='#B1A7BC'; Faint='#A298AD'; Purple='#B18AF2'; Brand='#BE99F4'; Action='#8550CA'; ActionText='#FFFFFF'; Track='#342C40'; Badge='#30243F'; Green='#6DCE9C'; Red='#F18BA2' }
-    } else {
-        @{ Background='#FCFBFE'; Foreground='#24202E'; Ink='#292232'; Muted='#81788C'; Faint='#9A90A4'; Purple='#7544C7'; Brand='#6638B6'; Action='#7040BD'; ActionText='#FFFFFF'; Track='#EEEAF7'; Badge='#F0EAFB'; Green='#31916C'; Red='#AE3C52' }
-    }
-    $converter = [Windows.Media.BrushConverter]::new()
-    foreach ($name in $palette.Keys) { $view.Window.Resources['Theme' + $name] = $converter.ConvertFromString($palette[$name]) }
-    Set-AwiwFirstRunBrandLogo $Mode
-    $view.ThemeMode = $Mode
-    Set-AwiwFirstRunTitleBarTheme
-}
+# The share of the whole that a step usually takes, in the order the steps come: how far the ribbon is written.
+$script:AwiwFirstRunShares = @(
+    @('app-node', 6), @('app-dependencies', 7), @('app-app', 3), @('tools', 5), @('source', 6), @('python', 6), @('visual-cpp', 5),
+    @('dependencies', 30), @('nodes', 9), @('accelerators', 7), @('verify', 6), @('register', 4), @('start', 6)
+)
+$script:AwiwLaunchShares = @(@('app-node', 35), @('app-dependencies', 35), @('app-app', 30))
 
-function Set-AwiwFirstRunBrandLogo([ValidateSet('Light','Dark')][string]$Mode) {
-    $view = $script:AwiwFirstRunView
-    try {
-        if (-not $view.BrandImages.ContainsKey($Mode)) {
-            $name = if ($Mode -eq 'Dark') { 'awiw-wordmark-light.png' } else { 'awiw-wordmark.png' }
-            $stream = [IO.File]::OpenRead((Join-Path $view.BrandRoot $name))
-            try {
-                $bitmap = [Windows.Media.Imaging.BitmapImage]::new()
-                $bitmap.BeginInit(); $bitmap.CacheOption = 'OnLoad'; $bitmap.StreamSource = $stream; $bitmap.EndInit()
-                $bitmap.Freeze()
-                $view.BrandImages[$Mode] = $bitmap
-            } finally { $stream.Dispose() }
+function Get-AwiwFirstRunShare($Rows, [string]$Mode) {
+    $shares = if ($Mode -eq 'launching') { $script:AwiwLaunchShares } else { $script:AwiwFirstRunShares }
+    $before = 0; $done = 0.0
+    foreach ($share in $shares) {
+        $row = @($Rows | Where-Object { $_.id -eq $share[0] }) | Select-Object -Last 1
+        if ($row) {
+            # Only bytes that really arrived move it inside a step; a step of unknown length holds its place until it is done.
+            $part = if ($row.state -in @('complete', 'warning')) { 1 } elseif ($row.state -eq 'running' -and $row.mode -eq 'determinate' -and $row.totalBytes -gt 0 -and $row.receivedBytes -ge 0 -and $row.receivedBytes -le $row.totalBytes) { [double]$row.receivedBytes / [double]$row.totalBytes } else { 0 }
+            $done = $before + $share[1] * $part
         }
-        $view.BrandLogo.Source = $view.BrandImages[$Mode]
-        $view.BrandLogo.Visibility = 'Visible'; $view.BrandFallback.Visibility = 'Collapsed'
-    } catch {
-        # Branding must not block setup if an optional image is missing/damaged.
-        $view.BrandLogo.Source = $null; $view.BrandLogo.Visibility = 'Collapsed'; $view.BrandFallback.Visibility = 'Visible'
+        $before += $share[1]
     }
+    return $done / 100
 }
 
-function Set-AwiwFirstRunTitleBarTheme {
-    # Older Windows versions may retain their native caption. Cosmetic failure
-    # must never affect installation, readiness or the worker's lifecycle.
-    try {
-        $view = $script:AwiwFirstRunView
-        $handle = [Windows.Interop.WindowInteropHelper]::new($view.Window).Handle
-        if ($handle -ne [IntPtr]::Zero) { [Awiw.FirstRun.WindowTheme]::Apply($handle, ($view.ThemeMode -eq 'Dark')) }
-    } catch { }
+# What to say of the present state: the step at work, its detail and the bytes that arrived.
+function Get-AwiwFirstRunWords($State, [string]$Mode, $Copy) {
+    $words = @{ Title = $Copy.heading; Detail = $Copy.subtitle; Received = ''; Total = '' }
+    $row = @($State.rows | Where-Object { $_.state -eq 'running' }) | Select-Object -Last 1
+    if ($row -and $Mode -eq 'launching') { $words.Detail = [string]$row.title }
+    elseif ($row) {
+        $words.Title = [string]$row.title; $words.Detail = [string]$row.detail
+        if ($row.mode -eq 'determinate' -and $row.totalBytes -gt 0 -and $row.receivedBytes -ge 0 -and $row.receivedBytes -le $row.totalBytes) {
+            $words.Received = '{0:N1}' -f ($row.receivedBytes / 1000000.0); $words.Total = ' / {0:N1} MB' -f ($row.totalBytes / 1000000.0)
+        }
+    }
+    return $words
 }
 
-function Update-AwiwFirstRunTheme {
+function New-AwiwFirstRunAnimation([double]$From, [double]$To, [int]$Milliseconds, [int]$Delay = 0) {
+    $animation = [Windows.Media.Animation.DoubleAnimation]::new($From, $To, [TimeSpan]::FromMilliseconds($Milliseconds))
+    $animation.BeginTime = [TimeSpan]::FromMilliseconds($Delay)
+    $ease = [Windows.Media.Animation.QuinticEase]::new(); $ease.EasingMode = 'EaseOut'; $animation.EasingFunction = $ease
+    return $animation
+}
+
+function Move-AwiwFirstRunElement($Element, [double]$From, [double]$To, [double]$FromOpacity, [double]$ToOpacity, [int]$Milliseconds, [int]$Delay = 0) {
+    $shift = [Windows.Media.TranslateTransform]::new(0, $From); $Element.RenderTransform = $shift
+    $blur = [Windows.Media.Effects.BlurEffect]::new(); $blur.Radius = 9 * (1 - $FromOpacity); $Element.Effect = $blur
+    $Element.Opacity = $FromOpacity
+    $shift.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, (New-AwiwFirstRunAnimation $From $To $Milliseconds $Delay))
+    $blur.BeginAnimation([Windows.Media.Effects.BlurEffect]::RadiusProperty, (New-AwiwFirstRunAnimation (9 * (1 - $FromOpacity)) (9 * (1 - $ToOpacity)) $Milliseconds $Delay))
+    $fade = New-AwiwFirstRunAnimation $FromOpacity $ToOpacity $Milliseconds $Delay
+    if ($ToOpacity -eq 1) { $fade.Add_Completed({ $Element.Effect = $null }.GetNewClosure()) }
+    else { $fade.Add_Completed({ if ($Element.Parent) { $Element.Parent.Children.Remove($Element) } }.GetNewClosure()) }
+    $Element.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
+}
+
+function New-AwiwFirstRunLine([string]$Text, [double]$Size, [string]$Color, [bool]$Strong) {
+    $line = [Windows.Controls.TextBlock]::new(); $line.Text = $Text; $line.FontSize = $Size; $line.TextTrimming = 'CharacterEllipsis'
+    $line.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString($Color)
+    if ($Strong) { $line.FontFamily = $script:AwiwFirstRunView.TitleFont; $line.FontWeight = 'SemiBold' }
+    return $line
+}
+
+# One thing at a time: the next step rises in as the one before leaves.
+function Set-AwiwFirstRunWords($Words) {
     $view = $script:AwiwFirstRunView
-    $now = [Diagnostics.Stopwatch]::GetTimestamp()
-    if (($now - $view.ThemeCheckedAt) -lt [Diagnostics.Stopwatch]::Frequency) { return }
-    $view.ThemeCheckedAt = $now
-    Set-AwiwFirstRunTheme (Get-AwiwFirstRunThemeMode)
+    if (-not $view.Line -or $view.Line.Title.Text -cne $Words.Title) {
+        if ($view.Line) { Move-AwiwFirstRunElement $view.Line.Panel 0 -34 1 0 300 }
+        $panel = [Windows.Controls.DockPanel]::new(); $panel.VerticalAlignment = 'Bottom'; $panel.LastChildFill = $true
+        $bytes = [Windows.Controls.StackPanel]::new(); $bytes.Orientation = 'Horizontal'; $bytes.VerticalAlignment = 'Bottom'; [Windows.Controls.DockPanel]::SetDock($bytes, 'Right')
+        $received = New-AwiwFirstRunLine '' 24 '#F1EEE8' $true; $total = New-AwiwFirstRunLine '' 15 '#99F1EEE8' $true; $total.VerticalAlignment = 'Bottom'; $total.Margin = '0,0,0,3'
+        [Windows.Documents.Typography]::SetNumeralAlignment($received, 'Tabular')
+        $null = $bytes.Children.Add($received); $null = $bytes.Children.Add($total)
+        $texts = [Windows.Controls.StackPanel]::new()
+        $title = New-AwiwFirstRunLine $Words.Title 24 '#F1EEE8' $true; $detail = New-AwiwFirstRunLine '' 13 '#99F1EEE8' $false; $detail.Margin = '0,6,20,0'; $detail.MinHeight = 18
+        $null = $texts.Children.Add($title); $null = $texts.Children.Add($detail)
+        $null = $panel.Children.Add($bytes); $null = $panel.Children.Add($texts); $null = $view.Words.Children.Add($panel)
+        Move-AwiwFirstRunElement $panel 30 0 0 1 520 $(if ($view.Line) { 90 } else { 0 })
+        $view.Line = @{ Panel = $panel; Title = $title; Detail = $detail; Received = $received; Total = $total }
+    }
+    $view.Line.Detail.Text = $Words.Detail; $view.Line.Received.Text = $Words.Received; $view.Line.Total.Text = $Words.Total
+}
+
+function Set-AwiwFirstRunAction([string]$Text) {
+    $action = $script:AwiwFirstRunView.Action
+    if ($action.Visibility -eq 'Visible' -and $action.Content -ceq $Text) { $action.IsEnabled = $true; return }
+    $action.Content = $Text; $action.Visibility = 'Visible'; $action.IsEnabled = $true
+    Move-AwiwFirstRunElement $action 14 0 0 1 420
+}
+
+function Set-AwiwFirstRunSpot($Button, [double]$From, [double]$To) {
+    $spot = $Button.Template.FindName('Spot', $Button); if (-not $spot) { return }
+    $at = [Windows.Input.Mouse]::GetPosition($Button); $size = 2.2 * [Math]::Max(1, $Button.ActualWidth)
+    $spot.Width = $size; $spot.Height = $size; $spot.RenderTransformOrigin = '0.5,0.5'
+    [Windows.Controls.Canvas]::SetLeft($spot, $at.X - $size / 2); [Windows.Controls.Canvas]::SetTop($spot, $at.Y - $size / 2)
+    $grow = [Windows.Media.ScaleTransform]::new($From, $From); $spot.RenderTransform = $grow
+    foreach ($axis in @([Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty)) { $grow.BeginAnimation($axis, (New-AwiwFirstRunAnimation $From $To 480)) }
+}
+
+# The reason a start stopped takes the place of the words; the dot comes to rest beside its title.
+function Show-AwiwFirstRunStop([string]$Message, [string]$Action) {
+    $view = $script:AwiwFirstRunView
+    $view.Words.Visibility = 'Collapsed'; $view.Note.Text = ''
+    $view.StopTitle.Text = Get-AwiwFirstRunWindowText $(if ($view.Copy.paused) { $view.Copy.paused } else { 'Startup has paused. Existing files are preserved.' })
+    $view.ErrorText.Text = Get-AwiwFirstRunWindowText $Message
+    if ($view.ErrorText.Visibility -ne 'Visible') {
+        $view.ErrorText.Visibility = 'Visible'; $view.Stop.Visibility = 'Visible'
+        Move-AwiwFirstRunElement $view.Stop 16 0 0 1 560 220
+        if ($view.Ribbon) { $view.Ribbon.Fall() }
+    }
+    Set-AwiwFirstRunAction (Get-AwiwFirstRunWindowText $Action)
+}
+
+function Hide-AwiwFirstRunStop {
+    $view = $script:AwiwFirstRunView
+    $view.ErrorText.Text = ''; $view.ErrorText.Visibility = 'Collapsed'; $view.Stop.Visibility = 'Collapsed'; $view.Words.Visibility = 'Visible'
+    $view.Note.Text = Get-AwiwFirstRunWindowText $view.Copy.closing
+    if ($view.Ribbon) { $view.Ribbon.Rise() }
 }
 
 function Start-AwiwFirstRunWindowWorker([switch]$Retry) {
@@ -72,16 +129,10 @@ function Start-AwiwFirstRunWindowWorker([switch]$Retry) {
     if ($view.Mode -eq 'ready') { throw 'A ready launch window does not run installation or recovery.' }
     $view.Session = [Guid]::NewGuid().ToString('N')
     $view.StatePath = Get-AwiwPreparationSessionPath $view.Workspace $view.Session
-    $view.Sequence = -1; $view.Status = 'preparing'; $view.LastState = $null
-    $view.Action.IsEnabled = $false
-    $view.ErrorText.Visibility = 'Collapsed'; $view.Action.Visibility = 'Collapsed'; $view.Complete.Visibility = 'Collapsed'; $view.Content.Visibility = 'Visible'
-    $view.Heading.Text = Get-AwiwFirstRunWindowText $view.Copy.heading
-    $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.subtitle
-    $view.Rows.Clear(); $view.RowPanel.Children.Clear()
-    if ($view.Mode -eq 'launching') {
-        $view.Window.FindName('InitialHint').Text = Get-AwiwFirstRunWindowText 'Starting AWIW'
-        $null = $view.RowPanel.Children.Add($view.Window.FindName('InitialRow'))
-    }
+    $view.Sequence = -1; $view.Status = 'preparing'; $view.LastState = $null; $view.StateWritten = $null
+    $view.Action.IsEnabled = $false; $view.Action.Visibility = 'Collapsed'
+    Hide-AwiwFirstRunStop
+    Set-AwiwFirstRunWords @{ Title = (Get-AwiwFirstRunWindowText $view.Copy.heading); Detail = (Get-AwiwFirstRunWindowText $view.Copy.subtitle); Received = ''; Total = '' }
     $workerArguments = '-NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + (Quote-Argument $view.Launcher) + ' -PreparationWorker -PreparationSession ' + $view.Session + ' -PreparationLanguage ' + $view.Language + ' -PreparationMode ' + $view.Mode
     if ($Retry) { $workerArguments += ' -RetryPreparation' }
     $view.Worker = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $workerArguments -WorkingDirectory $view.Workspace -WindowStyle Hidden -PassThru
@@ -90,131 +141,61 @@ function Start-AwiwFirstRunWindowWorker([switch]$Retry) {
 
 function Set-AwiwFirstRunWindowMode([ValidateSet('launching','first-run','recovery','ready')][string]$Mode) {
     $view = $script:AwiwFirstRunView
-    if ($view.Mode -eq 'launching' -and $Mode -in @('first-run','recovery')) { $view.RowPanel.Children.Clear() }
     $view.Mode = $Mode; $view.Copy = Get-AwiwPreparationWindowCopy $Mode
     $view.Window.Title = Get-AwiwFirstRunWindowText $view.Copy.title
-    foreach ($entry in @{ FirstRunLabel='label'; Heading='heading'; Subtitle='subtitle'; CompleteTitle='complete'; ClosingNote='closing' }.GetEnumerator()) {
-        $view.Window.FindName($entry.Key).Text = Get-AwiwFirstRunWindowText $view.Copy.($entry.Value)
-    }
-    $view.Window.FindName('LogsButton').Content = Get-AwiwFirstRunWindowText $view.Copy.logs
-    $view.Window.FindName('LogsButton').Visibility = $(if ($Mode -eq 'ready') { 'Collapsed' } else { 'Visible' })
-    $view.Window.Height = $(if ($Mode -eq 'ready') { 270 } elseif ($Mode -eq 'launching') { 320 } else { 540 })
-    $view.Window.Content.RowDefinitions[1].Height = $(if ($Mode -eq 'ready') { [Windows.GridLength]::new(0) } elseif ($Mode -eq 'launching') { [Windows.GridLength]::new(64) } else { [Windows.GridLength]::new(1, [Windows.GridUnitType]::Star) })
-    $view.Content.Visibility = $(if ($Mode -eq 'ready') { 'Collapsed' } else { 'Visible' })
-    $view.Complete.Visibility = 'Collapsed'
-    $view.Action.Content = Get-AwiwFirstRunWindowText 'Open AWIW'
-    $view.Action.Visibility = $(if ($Mode -eq 'ready') { 'Visible' } else { 'Collapsed' })
-    $view.Action.IsEnabled = $Mode -eq 'ready'
+    $view.Note.Text = Get-AwiwFirstRunWindowText $view.Copy.closing
+    $view.Logs.Content = Get-AwiwFirstRunWindowText $(if ($view.Copy.logs) { $view.Copy.logs } else { 'Startup logs' })
 }
 
-# Presentation only: follow the growing list without a scrollbar, fading old
-# rows at the top. Installation progress still comes only from worker state.
-function Move-AwiwFirstRunViewport {
+function Show-AwiwFirstRunReady($State) {
     $view = $script:AwiwFirstRunView
-    if ($view.Content.Visibility -ne 'Visible') { return }
-    $target = $view.Scroll.ScrollableHeight
-    $offset = $view.Scroll.VerticalOffset
-    $delta = $target - $offset
-    if ([Math]::Abs($delta) -gt 0.3) { $view.Scroll.ScrollToVerticalOffset($offset + $delta * 0.22) }
-    elseif ($delta -ne 0) { $view.Scroll.ScrollToVerticalOffset($target) }
-    $view.Scroll.OpacityMask = if ($view.Scroll.VerticalOffset -gt 0.5) { $view.TopFade } else { $null }
+    $view.Status = 'ready'
+    # A step that could not be done but is not needed keeps its explanation.
+    $warning = @($State.rows | Where-Object { $_.state -eq 'warning' }) | Select-Object -Last 1
+    $detail = if ($warning) { [string]$warning.title + ' · ' + [string]$warning.detail } elseif ($view.Mode -in @('launching', 'ready')) { '' } else { Get-AwiwFirstRunWindowText 'Generation models can be added when you need them.' }
+    Set-AwiwFirstRunWords @{ Title = (Get-AwiwFirstRunWindowText 'Your workspace is ready'); Detail = $detail; Received = ''; Total = '' }
+    $view.Note.Text = Get-AwiwFirstRunWindowText 'AWIW keeps running if you close this window.'
+    $view.Logs.Visibility = 'Collapsed'
+    if ($view.Stop.Visibility -eq 'Visible') { Hide-AwiwFirstRunStop }
+    if ($view.Ribbon) { $view.Ribbon.Land() }
+    Set-AwiwFirstRunAction (Get-AwiwFirstRunWindowText 'Open AWIW')
 }
 
 function Update-AwiwFirstRunWindow {
     $view = $script:AwiwFirstRunView
-    if (-not $view.Worker) { return }
-    $state = Read-AwiwPreparationState $view.StatePath $view.Session
+    if (-not $view.Worker -or $view.Status -in @('ready', 'failed')) { return }
+    # Read only what was written since: reading in vain would make the picture stumble.
+    $written = [IO.File]::GetLastWriteTimeUtc($view.StatePath)
+    $state = if ($written -ne $view.StateWritten) { Read-AwiwPreparationState $view.StatePath $view.Session }
     if (-not $state) {
         $view.Worker.Refresh()
-        if ($view.Worker.HasExited) { $view.ErrorText.Text = Get-AwiwFirstRunWindowText 'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.'; $view.ErrorText.Visibility = 'Visible'; $view.Action.Content = Get-AwiwFirstRunWindowText 'Check again'; $view.Action.Visibility = 'Visible'; $view.Action.IsEnabled = $true; $view.Status = 'failed' }
-        return
+        if ($view.Worker.HasExited -and $view.Status -ne 'failed') {
+            # Its last words may have been written just now.
+            $state = Read-AwiwPreparationState $view.StatePath $view.Session
+            if (-not $state -or $state.sequence -le $view.Sequence) {
+                $view.Status = 'failed'
+                Show-AwiwFirstRunStop 'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.' 'Check again'
+                return
+            }
+        } else { return }
     }
+    $view.StateWritten = $written
     if ($state.sequence -le $view.Sequence) { return }
     $view.Sequence = $state.sequence; $view.LastState = $state; $view.Status = $state.status
     if ($state.mode -and $state.mode -ne $view.Mode) { Set-AwiwFirstRunWindowMode $state.mode }
-    if ($state.status -ne 'failed') { $view.ErrorText.Text = ''; $view.ErrorText.Visibility = 'Collapsed' }
-    if ($state.status -eq 'preparing') {
-        $view.Action.Visibility = 'Collapsed'
-        $view.Heading.Text = Get-AwiwFirstRunWindowText $view.Copy.heading
-        $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.subtitle
+    if ($state.status -eq 'ready') { Show-AwiwFirstRunReady $state; return }
+    if ($view.Ribbon) { $view.Ribbon.Go((Get-AwiwFirstRunShare $state.rows $view.Mode)) }
+    if ($state.status -eq 'failed') {
+        $row = @($state.rows | Where-Object { $_.state -eq 'failed' -and $_.detail }) | Select-Object -Last 1
+        $message = Get-AwiwFirstRunWindowText ([string]$state.message)
+        if ($row) { $message = [string]$row.title + ' · ' + [string]$row.detail + "`n" + $message }
+        Show-AwiwFirstRunStop $message $(if ($state.retryAllowed) { $view.Copy.retry } else { 'Check again' })
+        return
     }
-    if ($view.Mode -eq 'launching') {
-        # Real worker phases, without an installation checklist for normal use.
-        $running = @($state.rows | Where-Object { $_.state -eq 'running' }) | Select-Object -Last 1
-        if ($running) { $view.Window.FindName('InitialHint').Text = [string]$running.title }
-    }
-    $displayRows = @()
-    if ($view.Mode -notin @('launching','ready')) { $displayRows = @($state.rows) }
-    foreach ($item in $displayRows) {
-        if (-not $view.Rows.ContainsKey([string]$item.id)) {
-            $row = [Windows.Controls.StackPanel]::new(); $row.Margin = '0,0,0,10'
-            $line = [Windows.Controls.DockPanel]::new(); $line.MinHeight = 22
-            $icon = [Windows.Controls.TextBlock]::new(); $icon.Width = 25; $icon.FontSize = 15; $icon.FontFamily = [Windows.Media.FontFamily]::new('Segoe UI'); $icon.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'ThemePurple'); $icon.Text = '●'
-            [Windows.Controls.DockPanel]::SetDock($icon, 'Left'); $null = $line.Children.Add($icon)
-            $title = [Windows.Controls.TextBlock]::new(); $title.FontSize = 13; $title.FontWeight = 'SemiBold'; $title.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'ThemeInk'); $title.Text = Get-AwiwFirstRunWindowText ([string]$item.title); $title.TextWrapping = 'Wrap'
-            $null = $line.Children.Add($title); $null = $row.Children.Add($line)
-            $activity = [Windows.Controls.StackPanel]::new(); $activity.ClipToBounds = $true
-            $detail = [Windows.Controls.TextBlock]::new(); $detail.Margin = '25,2,0,0'; $detail.FontSize = 11; $detail.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'ThemeMuted'); $detail.TextWrapping = 'Wrap'
-            $null = $activity.Children.Add($detail)
-            $barHost = [Windows.Controls.Border]::new(); $barHost.Padding = '25,8,0,6'; $barHost.Height = 19
-            $bar = [Windows.Controls.ProgressBar]::new(); $bar.Height = 5; $bar.Minimum = 0; $bar.Maximum = 100; $bar.SetResourceReference([Windows.Controls.ProgressBar]::ForegroundProperty, 'ThemePurple'); $bar.SetResourceReference([Windows.Controls.ProgressBar]::BackgroundProperty, 'ThemeTrack'); $bar.BorderThickness = 0; $bar.IsIndeterminate = $true
-            $barHost.Child = $bar; $null = $activity.Children.Add($barHost); $null = $row.Children.Add($activity)
-            $null = $view.RowPanel.Children.Add($row)
-            $view.Rows[[string]$item.id] = @{ Panel=$row; Icon=$icon; Title=$title; Detail=$detail; Activity=$activity; Host=$barHost; Bar=$bar; State='' }
-            $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, [TimeSpan]::FromMilliseconds(240)); $row.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
-        }
-        $controls = $view.Rows[[string]$item.id]
-        $controls.Detail.Text = if ($item.state -eq 'complete') { '' } else { Get-AwiwFirstRunWindowText ([string]$item.detail) }
-        if ($item.state -eq 'running') {
-            $controls.Bar.IsIndeterminate = $item.mode -ne 'determinate'
-            if ($item.mode -eq 'determinate' -and $item.totalBytes -gt 0 -and $item.receivedBytes -ge 0 -and $item.receivedBytes -le $item.totalBytes) {
-                $percent = 100.0 * [double]$item.receivedBytes / [double]$item.totalBytes
-                $controls.Bar.Value = $percent
-                $controls.Detail.Text = (Get-AwiwFirstRunWindowText ([string]$item.detail)) + ('  {0:N1} / {1:N1} MB' -f ($item.receivedBytes / 1000000.0), ($item.totalBytes / 1000000.0))
-            }
-        }
-        if ($controls.State -ne $item.state) {
-            $controls.State = [string]$item.state
-            if ($item.state -eq 'running') {
-                $controls.Icon.Text = '●'; $controls.Icon.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'ThemePurple')
-                $controls.Activity.BeginAnimation([Windows.FrameworkElement]::HeightProperty, $null); $controls.Activity.Height = [double]::NaN
-                $controls.Activity.BeginAnimation([Windows.UIElement]::OpacityProperty, $null); $controls.Activity.Opacity = 1
-                $controls.Host.Visibility = 'Visible'
-            }
-            else {
-                $controls.Bar.IsIndeterminate = $false
-                $controls.Icon.Text = if ($item.state -eq 'complete') { '✓' } elseif ($item.state -eq 'warning') { '·' } else { '!' }
-                $colorKey = if ($item.state -eq 'complete') { 'ThemeGreen' } elseif ($item.state -eq 'warning') { 'ThemeMuted' } else { 'ThemeRed' }
-                $controls.Icon.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $colorKey)
-                # Collapse the complete detail + gauge, including their spacing.
-                # Warnings and errors retain their explanation; never fake 100%.
-                if ($item.state -eq 'complete') {
-                    $controls.Activity.Measure([Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
-                    $height = [Math]::Max($controls.Activity.ActualHeight, $controls.Activity.DesiredSize.Height)
-                    $collapse = [Windows.Media.Animation.DoubleAnimation]::new($height, 0, [TimeSpan]::FromMilliseconds(260))
-                    $collapse.EasingFunction = [Windows.Media.Animation.CubicEase]::new(); $collapse.EasingFunction.EasingMode = 'EaseInOut'
-                    $controls.Activity.BeginAnimation([Windows.FrameworkElement]::HeightProperty, $collapse)
-                    $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, [TimeSpan]::FromMilliseconds(180))
-                    $controls.Activity.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
-                } else {
-                    $controls.Activity.BeginAnimation([Windows.FrameworkElement]::HeightProperty, $null); $controls.Activity.Height = [double]::NaN
-                    $controls.Activity.BeginAnimation([Windows.UIElement]::OpacityProperty, $null); $controls.Activity.Opacity = 1
-                    $controls.Host.Visibility = 'Collapsed'
-                }
-            }
-        }
-    }
-    if ($state.status -eq 'ready') {
-        $view.Content.Visibility = 'Collapsed'; $view.Complete.Visibility = $(if ($view.Mode -eq 'ready') { 'Collapsed' } else { 'Visible' }); $view.Heading.Text = Get-AwiwFirstRunWindowText 'Your workspace is ready'; $view.Subtitle.Text = Get-AwiwFirstRunWindowText $(if ($view.Mode -eq 'ready') { "Open AWIW when you're ready." } else { 'Everything is in place. Make something yours.' })
-        $view.Action.Content = Get-AwiwFirstRunWindowText 'Open AWIW'; $view.Action.Visibility = 'Visible'; $view.Action.IsEnabled = $true
-        $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, [TimeSpan]::FromMilliseconds(320)); $view.Complete.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
-    } elseif ($state.status -eq 'failed') {
-        $view.ErrorText.Text = Get-AwiwFirstRunWindowText ([string]$state.message); $view.ErrorText.Visibility = 'Visible'
-        $view.Action.Content = Get-AwiwFirstRunWindowText $(if ($state.retryAllowed) { $view.Copy.retry } else { 'Check again' })
-        $view.Action.Visibility = 'Visible'; $view.Action.IsEnabled = $true
-        $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.paused
-        if ($view.Mode -eq 'launching') { $view.Window.Height = 420 }
-    }
+    if ($view.Stop.Visibility -eq 'Visible') { Hide-AwiwFirstRunStop }
+    $words = Get-AwiwFirstRunWords $state $view.Mode $view.Copy
+    foreach ($name in @('Title', 'Detail')) { $words[$name] = Get-AwiwFirstRunWindowText $words[$name] }
+    Set-AwiwFirstRunWords $words
 }
 
 function Invoke-AwiwFirstRunWindowAction {
@@ -222,31 +203,40 @@ function Invoke-AwiwFirstRunWindowAction {
     if (-not $view.Action.IsEnabled) { return }
     $view.Action.IsEnabled = $false
     try {
-        if ($view.Status -eq 'ready') { Open-AwiwPreparedBrowser $view.Workspace -Mode $view.Mode; $view.Window.Close() }
+        if ($view.Status -eq 'ready') {
+            Open-AwiwPreparedBrowser $view.Workspace -Mode $view.Mode
+            # The light fills the window, and the window goes with it.
+            if ($view.Ribbon) { $view.Front.IsHitTestVisible = $false; $view.Front.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-AwiwFirstRunAnimation 1 0 160)); $view.Ribbon.Flood() }
+            else { $view.Window.Close() }
+        }
         else { if ($view.Worker) { $view.Worker.Refresh() }; if (-not $view.Worker -or $view.Worker.HasExited) { Start-AwiwFirstRunWindowWorker -Retry:($view.LastState -and $view.LastState.retryAllowed) } else { $view.Action.IsEnabled = $true } }
-    } catch { $view.ErrorText.Text=Get-AwiwFirstRunWindowText $_.Exception.Message; $view.ErrorText.Visibility='Visible'; $view.Action.IsEnabled=$true; if ($view.Mode -eq 'ready') { $view.Window.Height=360 } }
+    } catch {
+        if ($view.Stop) { Show-AwiwFirstRunStop $_.Exception.Message ([string]$view.Action.Content) }
+        else { $view.ErrorText.Text = Get-AwiwFirstRunWindowText $_.Exception.Message; $view.ErrorText.Visibility = 'Visible' }
+        $view.Action.IsEnabled = $true
+    }
+}
+
+function New-AwiwFirstRunRibbon([string]$Workspace) {
+    # A PC that forbids compiling, or an older Windows without a part of it, gets the still logo: a picture must never stop the setup.
+    try {
+        if (-not ('Awiw.FirstRun.Ribbon' -as [type])) {
+            Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'first-run-ribbon.cs'))) -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml -ErrorAction Stop | Out-Null
+        }
+        return [Awiw.FirstRun.Ribbon]::new()
+    } catch { return $null }
+}
+
+function New-AwiwFirstRunStillLogo([string]$Workspace) {
+    try {
+        $bitmap = [Windows.Media.Imaging.BitmapImage]::new([Uri](Join-Path $Workspace 'public\brand\awiw-wordmark-light.png'))
+        $image = [Windows.Controls.Image]::new(); $image.Source = $bitmap; $image.Width = 624; $image.Margin = '68,92,68,0'; $image.VerticalAlignment = 'Top'
+        return $image
+    } catch { return $null }
 }
 
 function Show-AwiwFirstRunWindow([string]$Workspace, [string]$LauncherPath, [ValidateSet('launching','first-run','recovery','ready')][string]$Mode = 'first-run') {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase | Out-Null
-    if (-not ('Awiw.FirstRun.WindowTheme' -as [type])) {
-        try {
-            Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-namespace Awiw.FirstRun {
-    public static class WindowTheme {
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-        public static void Apply(IntPtr window, bool dark) {
-            int value = dark ? 1 : 0;
-            DwmSetWindowAttribute(window, 20, ref value, sizeof(int));
-        }
-    }
-}
-'@ -ErrorAction Stop | Out-Null
-        } catch { } # The native caption is optional; the client theme still works.
-    }
     $hasher = [Security.Cryptography.SHA256]::Create()
     try { $key = ([BitConverter]::ToString($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($Workspace).ToLowerInvariant())))).Replace('-','').Substring(0,32) } finally { $hasher.Dispose() }
     $mutex = [Threading.Mutex]::new($false, ('Local\AWIW.FirstRun.' + $key))
@@ -255,59 +245,70 @@ namespace Awiw.FirstRun {
         try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
         if (-not $owned) { return } # Existing preparation window owns this workspace.
         [xml]$markup = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="AWIW Setup" Width="450" Height="540" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Background="{DynamicResource ThemeBackground}" FontFamily="Segoe UI" Foreground="{DynamicResource ThemeForeground}" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="AWIW" Width="760" Height="480" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#0B0B0D" Foreground="#F1EEE8" UseLayoutRounding="True">
+  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0,0,0,1" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
   <Window.Resources>
-    <LinearGradientBrush x:Key="ListTopFade" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,28"><GradientStop Color="Transparent" Offset="0"/><GradientStop Color="White" Offset="1"/></LinearGradientBrush>
-    <Style TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="20,12"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.88"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonBorder" Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="Quiet" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#99F1EEE8"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#FF9D5C"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="#FF9D5C"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="Frame" TargetType="Button"><Setter Property="Width" Value="38"/><Setter Property="Height" Value="30"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Back" CornerRadius="6" Background="Transparent"><Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="#8CF1EEE8" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#17FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="Main" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#0E0E10"/><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border CornerRadius="24" Background="#F8F7F3" Height="48"><Grid><Canvas><Ellipse x:Name="Spot" Width="0" Height="0" Fill="#FF9D5C"/></Canvas><ContentPresenter Margin="26,0" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border></ControlTemplate></Setter.Value></Setter></Style>
   </Window.Resources>
-  <Grid Margin="26,20,26,18">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel Grid.Row="0" Margin="0,0,0,24"><StackPanel Orientation="Horizontal"><Grid Width="82" Height="28"><Image x:Name="BrandLogo" Width="82" Height="22" Stretch="Uniform" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="AWIW" Visibility="Collapsed"/><TextBlock x:Name="BrandFallback" Text="AWIW" FontFamily="Segoe UI" FontSize="21" FontWeight="ExtraBold" Foreground="{DynamicResource ThemeBrand}" VerticalAlignment="Center"/></Grid><TextBlock x:Name="FirstRunLabel" Text="FIRST RUN" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="12,3,0,0"/></StackPanel><TextBlock x:Name="Heading" Text="Preparing your workspace" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,4"/><TextBlock x:Name="Subtitle" Text="Initializing…" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
-    <Grid Grid.Row="1">
-      <Grid x:Name="InstallContent"><ScrollViewer x:Name="RowsScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Focusable="False" ClipToBounds="True"><StackPanel x:Name="RowsPanel"><StackPanel x:Name="InitialRow"><TextBlock x:Name="InitialHint" Text="Checking what AWIW needs…" FontSize="12" Foreground="{DynamicResource ThemeMuted}"/><ProgressBar IsIndeterminate="True" Height="5" Margin="0,12,0,16" Foreground="{DynamicResource ThemePurple}" BorderThickness="0" Background="{DynamicResource ThemeTrack}"/></StackPanel></StackPanel></ScrollViewer></Grid>
-      <StackPanel x:Name="CompletePanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,12"><Border Width="60" Height="60" CornerRadius="30" Background="{DynamicResource ThemeBadge}" Margin="0,0,0,18"><TextBlock Text="✓" FontFamily="Segoe UI" Foreground="{DynamicResource ThemePurple}" FontSize="30" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border><TextBlock x:Name="CompleteTitle" Text="Setup complete" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/><TextBlock x:Name="CompleteIntro" Text="Bring your assets. Find your next idea.&#10;Your workspace is ready when you are." FontSize="12" LineHeight="21" TextAlignment="Center" Foreground="{DynamicResource ThemeMuted}" Margin="0,10,0,0"/><TextBlock x:Name="CompleteNote" Text="Generation models can be added when you need them." FontSize="10" Foreground="{DynamicResource ThemeFaint}" Margin="0,22,0,0" TextAlignment="Center"/></StackPanel>
+  <Grid x:Name="Scene">
+    <Grid x:Name="Front">
+      <Grid x:Name="Words" Margin="44,0,44,72" Height="86" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+      <StackPanel x:Name="Stop" Visibility="Collapsed" Margin="78,122,44,0" VerticalAlignment="Top">
+        <TextBlock x:Name="StopTitle" FontSize="22" FontWeight="SemiBold"/>
+        <TextBox x:Name="ErrorText" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0" Padding="0" Margin="-2,8,0,0" MaxHeight="192" Foreground="#B8F1EEE8" SelectionBrush="#FF9D5C" CaretBrush="Transparent" FontSize="13" VerticalScrollBarVisibility="Hidden"/>
+      </StackPanel>
+      <Button x:Name="ActionButton" Style="{StaticResource Main}" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,44,72"/>
+      <TextBlock x:Name="ClosingNote" FontSize="12" Foreground="#6BF1EEE8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="44,0,0,32" IsHitTestVisible="False"/>
+      <Button x:Name="LogsButton" Style="{StaticResource Quiet}" Padding="0,6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,44,26"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"><Button x:Name="MinimizeButton" Style="{StaticResource Frame}" Tag="M0,5.5 H11"/><Button x:Name="CloseButton" Style="{StaticResource Frame}" Tag="M0,0 L10,10 M10,0 L0,10"/></StackPanel>
     </Grid>
-    <TextBlock Grid.Row="2" x:Name="ErrorText" Visibility="Collapsed" Foreground="{DynamicResource ThemeRed}" FontSize="12" TextWrapping="Wrap" MaxHeight="210" Margin="0,13,0,0"/>
-    <StackPanel Grid.Row="3" Margin="0,16,0,0"><Button x:Name="ActionButton" Visibility="Collapsed" Content="Open AWIW" Background="{DynamicResource ThemeAction}" Foreground="{DynamicResource ThemeActionText}" FontWeight="SemiBold" Margin="0,0,0,12"/><DockPanel><Button x:Name="LogsButton" Content="Setup logs" Padding="0,3" Background="Transparent" Foreground="{DynamicResource ThemeMuted}" FontSize="10" DockPanel.Dock="Right"/><TextBlock x:Name="ClosingNote" Text="Setup continues if you close this window.&#10;Run AWIW again to check its progress." FontSize="10" Foreground="{DynamicResource ThemeFaint}" LineHeight="15"/></DockPanel></StackPanel>
   </Grid>
 </Window>
 '@
         $reader = [Xml.XmlNodeReader]::new($markup)
         try { $window = [Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Close() }
-        $copy = Get-AwiwPreparationWindowCopy $Mode
-        $script:AwiwFirstRunView = @{ Workspace=$Workspace; Launcher=$LauncherPath; Window=$window; RowPanel=$window.FindName('RowsPanel'); Scroll=$window.FindName('RowsScroll'); TopFade=$window.FindResource('ListTopFade'); Rows=@{}; Heading=$window.FindName('Heading'); Subtitle=$window.FindName('Subtitle'); ErrorText=$window.FindName('ErrorText'); Action=$window.FindName('ActionButton'); Content=$window.FindName('InstallContent'); Complete=$window.FindName('CompletePanel'); BrandRoot=(Join-Path $Workspace 'public\brand'); BrandLogo=$window.FindName('BrandLogo'); BrandFallback=$window.FindName('BrandFallback'); BrandImages=@{}; Language=(Get-AwiwFirstRunLanguage); Copy=$copy; Mode=$Mode; ThemeMode=''; ThemeCheckedAt=0; Status='preparing'; Worker=$null; Session=$null; StatePath=$null }
-        $window.Title = $copy.title
-        foreach ($entry in @{ FirstRunLabel='label'; Heading='heading'; Subtitle='subtitle'; CompleteTitle='complete'; ClosingNote='closing' }.GetEnumerator()) { $window.FindName($entry.Key).Text = $copy.($entry.Value) }
-        $window.FindName('LogsButton').Content = $copy.logs
-        $window.FontFamily = [Windows.Media.FontFamily]::new($(if ($script:AwiwFirstRunView.Language -eq 'ko') { 'Malgun Gothic' } else { 'Segoe UI' }))
-        $window.Title = Get-AwiwFirstRunWindowText $window.Title
-        foreach ($name in @('FirstRunLabel','Heading','Subtitle','InitialHint','CompleteTitle','CompleteIntro','CompleteNote','ClosingNote')) {
-            $control = $window.FindName($name); $control.Text = Get-AwiwFirstRunWindowText $control.Text
-        }
-        foreach ($name in @('ActionButton','LogsButton')) {
-            $control = $window.FindName($name); $control.Content = Get-AwiwFirstRunWindowText ([string]$control.Content)
+        $script:AwiwFirstRunView = @{ Workspace=$Workspace; Launcher=$LauncherPath; Window=$window; Front=$window.FindName('Front'); Words=$window.FindName('Words'); Stop=$window.FindName('Stop'); StopTitle=$window.FindName('StopTitle'); ErrorText=$window.FindName('ErrorText'); Action=$window.FindName('ActionButton'); Note=$window.FindName('ClosingNote'); Logs=$window.FindName('LogsButton'); Language=(Get-AwiwFirstRunLanguage); Line=$null; Mode=$Mode; Status=''; Sequence=-1; Worker=$null; StatePath=''; StateWritten=$null; LastState=$null; Rendered=$false }
+        $view = $script:AwiwFirstRunView
+        $body = if ($view.Language -eq 'ko') { 'Malgun Gothic' } else { 'Segoe UI' }
+        $window.FontFamily = [Windows.Media.FontFamily]::new($body)
+        $view.TitleFont = try { [Windows.Media.FontFamily]::new([Uri]((Join-Path $Workspace 'resources\fonts\mv-subtitles\faces') + '\'), ('./#Pretendard, ' + $body)) } catch { $window.FontFamily }
+        $view.StopTitle.FontFamily = $view.TitleFont; $view.Action.FontFamily = $view.TitleFont
+        foreach ($name in @('MinimizeButton', 'CloseButton')) { [Windows.Automation.AutomationProperties]::SetName($window.FindName($name), (Get-AwiwFirstRunWindowText $(if ($name -eq 'CloseButton') { 'Close' } else { 'Minimize' }))) }
+        $view.Ribbon = New-AwiwFirstRunRibbon $Workspace
+        if ($view.Ribbon) { $window.FindName('Scene').Children.Insert(0, $view.Ribbon); $view.Ribbon.Add_Flooded({ $script:AwiwFirstRunView.Window.Close() }) }
+        else {
+            $still = New-AwiwFirstRunStillLogo $Workspace
+            if ($still) { $window.FindName('Scene').Children.Insert(0, $still) }
+            $window.Add_MouseLeftButtonDown({ $script:AwiwFirstRunView.Window.DragMove() })
         }
         Set-AwiwFirstRunWindowMode $Mode
-        if ($Mode -eq 'ready') { $script:AwiwFirstRunView.Status = 'ready' }
-        Update-AwiwFirstRunTheme
-        $window.Add_SourceInitialized({ Set-AwiwFirstRunTitleBarTheme })
-        $timer = [Windows.Threading.DispatcherTimer]::new(); $timer.Interval = [TimeSpan]::FromMilliseconds(220); $script:AwiwFirstRunView.Timer = $timer
-        $timer.Add_Tick({ try { Update-AwiwFirstRunTheme } catch { }; try { Update-AwiwFirstRunWindow } catch { $script:AwiwFirstRunView.ErrorText.Text=Get-AwiwFirstRunWindowText 'Unable to refresh setup status. Please check the setup logs.'; $script:AwiwFirstRunView.ErrorText.Visibility='Visible' } })
-        $scrollTimer = [Windows.Threading.DispatcherTimer]::new(); $scrollTimer.Interval = [TimeSpan]::FromMilliseconds(20); $script:AwiwFirstRunView.ScrollTimer = $scrollTimer
-        $scrollTimer.Add_Tick({ Move-AwiwFirstRunViewport })
+        $window.Add_SourceInitialized({ if ($script:AwiwFirstRunView.Ribbon) { [Awiw.FirstRun.Ribbon]::Darken($script:AwiwFirstRunView.Window) } })
+        $timer = [Windows.Threading.DispatcherTimer]::new(); $timer.Interval = [TimeSpan]::FromMilliseconds(220); $view.Timer = $timer
+        $timer.Add_Tick({ try { Update-AwiwFirstRunWindow } catch { Show-AwiwFirstRunStop 'Unable to refresh setup status. Please check the setup logs.' 'Check again' } })
         $window.Add_ContentRendered({
             $view = $script:AwiwFirstRunView
             if ($view.Rendered) { return }
             $view.Rendered = $true
-            $view.Timer.Start(); $view.ScrollTimer.Start()
-            if ($view.Mode -ne 'ready') {
-                try { Start-AwiwFirstRunWindowWorker }
-                catch { $view.Status='failed'; $view.ErrorText.Text=Get-AwiwFirstRunWindowText 'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.'; $view.ErrorText.Visibility='Visible'; $view.Action.Content=Get-AwiwFirstRunWindowText 'Check again'; $view.Action.Visibility='Visible'; $view.Action.IsEnabled=$true }
-            }
+            if ($view.Mode -eq 'ready') { Show-AwiwFirstRunReady $null; return }
+            try { Start-AwiwFirstRunWindowWorker }
+            catch { $view.Status = 'failed'; Show-AwiwFirstRunStop 'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.' 'Check again' }
+            $view.Timer.Start()
         })
-        $script:AwiwFirstRunView.Action.Add_Click({ Invoke-AwiwFirstRunWindowAction })
-        $window.FindName('LogsButton').Add_Click({ try { $folder=Join-Path (Get-AwiwPreparationDataRoot $script:AwiwFirstRunView.Workspace) 'runtime'; if([IO.Directory]::Exists($folder)){ $null=Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$folder+'"') -PassThru } } catch { } })
-        $window.Add_Closed({ $view=$script:AwiwFirstRunView; $view.Timer.Stop(); $view.ScrollTimer.Stop(); if($view.StatePath){try{Assert-AwiwPreparationPath ($view.StatePath+'.closed');[IO.File]::WriteAllText($view.StatePath+'.closed','closed')}catch{}} })
+        # The light spreads from where the pointer came in, and goes back to where it left.
+        $view.Action.Add_SizeChanged({ $this.Clip = [Windows.Media.RectangleGeometry]::new([Windows.Rect]::new(0, 0, $this.ActualWidth, 48), 24, 24) })
+        $view.Action.Add_MouseEnter({ Set-AwiwFirstRunSpot $this 0 1 }); $view.Action.Add_MouseLeave({ Set-AwiwFirstRunSpot $this 1 0 })
+        $view.Action.Add_Click({ Invoke-AwiwFirstRunWindowAction })
+        $window.FindName('MinimizeButton').Add_Click({ $script:AwiwFirstRunView.Window.WindowState = 'Minimized' })
+        $window.FindName('CloseButton').Add_Click({ $script:AwiwFirstRunView.Window.Close() })
+        $view.Logs.Add_Click({ try { $folder=Join-Path (Get-AwiwPreparationDataRoot $script:AwiwFirstRunView.Workspace) 'runtime'; if([IO.Directory]::Exists($folder)){ $null=Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$folder+'"') -PassThru } } catch { } })
+        $window.Add_Closed({ $view=$script:AwiwFirstRunView; $view.Timer.Stop(); if($view.StatePath){try{Assert-AwiwPreparationPath ($view.StatePath+'.closed');[IO.File]::WriteAllText($view.StatePath+'.closed','closed')}catch{}} })
         $null = $window.ShowDialog()
     } finally { if ($owned) { $mutex.ReleaseMutex() }; $mutex.Dispose() }
 }

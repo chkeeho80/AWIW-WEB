@@ -35,44 +35,35 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
     # file name: unknown technical/tool messages remain intact.
     $korean = @{
         'AWIW Setup' = 'AWIW 시작 준비'
-        'FIRST RUN' = '처음 실행'
-        'READY' = '실행 준비 완료'
-        'STARTING' = '실행 중'
         'Starting your workspace' = '작업실을 시작하고 있어요'
         'AWIW is starting. You can open it as soon as it is ready.' = 'AWIW를 시작하고 있어요. 준비가 끝나면 열 수 있어요.'
         'Checking the app-owned runtime' = '앱 실행 환경을 확인하고 있어요'
         'Checking application dependencies' = '앱 부품을 확인하고 있어요'
         'Startup logs' = '시작 로그'
         'Startup has paused. Existing files are preserved.' = '시작이 잠시 멈췄어요. 기존 파일은 보존돼요.'
-        "Open AWIW when you're ready." = '원할 때 아래 버튼으로 AWIW를 열어 주세요.'
         'AWIW keeps running if you close this window.' = '이 창을 닫아도 AWIW는 계속 실행돼요.'
         'AWIW is not ready anymore. Run AWIW again to check its current state.' = '앱 상태가 바뀌었어요. AWIW를 다시 실행해 현재 상태를 확인해 주세요.'
         'AWIW Environment Recovery' = 'AWIW 환경 복구'
-        'ENVIRONMENT RECOVERY' = '환경 복구'
         'Restoring your workspace' = '작업실 환경을 복구하고 있어요'
         'Checking existing components and recovering what needs attention.' = '기존 부품을 확인하고 필요한 부분을 복구해요.'
-        'Environment restored' = '환경 복구 완료'
         'Continue recovery' = '이어서 복구하기'
         'Recovery has paused. Existing files are preserved.' = '복구가 잠시 멈췄어요. 기존 파일은 보존돼요.'
         'Recovery logs' = '복구 로그'
         'Existing preparation records or required files need attention. Check the recovery logs and ComfyUI › Launcher in AWIW. Existing files are preserved.' = '기존 준비 기록이나 필수 파일을 확인해야 해요. 복구 로그와 AWIW의 ComfyUI › 실행 환경을 확인해 주세요. 기존 파일은 보존돼요.'
-        "Recovery continues if you close this window.`nRun AWIW again to check its progress." = "창을 닫아도 복구는 계속 진행돼요.`n다시 실행하면 진행 상태를 확인할 수 있어요."
+        'Recovery continues if you close this window.' = '창을 닫아도 복구는 계속돼요.'
         'Preparing your workspace' = '작업실을 준비하고 있어요'
         'Setting up what AWIW needs on this PC.' = '이 PC에서 AWIW를 시작할 준비를 하고 있어요.'
-        'Initializing…' = '초기화 중…'
-        'Checking what AWIW needs…' = '시작에 필요한 항목을 확인하고 있어요…'
         'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.' = '준비 상태를 읽지 못했어요. 기존 파일은 보존됐습니다. 로그를 확인한 뒤 다시 실행해 주세요.'
         'Check again' = '다시 확인'
         'Your workspace is ready' = '작업실이 준비됐어요'
-        'Everything is in place. Make something yours.' = '준비가 끝났어요. 이제 나만의 작업을 시작해 보세요.'
         'Open AWIW' = 'AWIW 열기'
+        'Close' = '닫기'
+        'Minimize' = '최소화'
         'Continue setup' = '이어서 준비하기'
         'Setup has paused. Completed files are preserved.' = '준비가 잠시 멈췄어요. 완료한 파일은 보존돼요.'
-        'Setup complete' = '준비가 완료됐어요'
-        "Bring your assets. Find your next idea.`nYour workspace is ready when you are." = "가진 자산을 둘러보고`n나만의 작업을 시작해 보세요."
         'Generation models can be added when you need them.' = '생성 모델은 필요한 기능에서 준비할 수 있어요.'
         'Setup logs' = '설치 로그'
-        "Setup continues if you close this window.`nRun AWIW again to check its progress." = "창을 닫아도 설치는 계속 진행돼요.`n다시 실행하면 진행 상태를 확인할 수 있어요."
+        'Setup continues if you close this window.' = '창을 닫아도 설치는 계속돼요.'
         'Unable to refresh setup status. Please check the setup logs.' = '상태 표시를 갱신하지 못했어요. 설치 로그를 확인해 주세요.'
         'Git tools' = 'Git 도구'
         'ComfyUI source' = 'ComfyUI 소스'
@@ -369,15 +360,15 @@ function Read-AwiwPreparationLive([string]$Workspace, [switch]$SkipComfyHealth) 
 
 function Get-AwiwPreparationWindowCopy([ValidateSet('launching','first-run','recovery','ready')][string]$Mode = 'first-run') {
     if ($Mode -eq 'launching') {
-        return [pscustomobject]@{ title = 'AWIW'; label = 'STARTING'; heading = 'Starting your workspace'; subtitle = 'AWIW is starting. You can open it as soon as it is ready.'; complete = ''; retry = 'Check again'; paused = 'Startup has paused. Existing files are preserved.'; logs = 'Startup logs'; closing = 'AWIW keeps running if you close this window.' }
+        return [pscustomobject]@{ title = 'AWIW'; heading = 'Starting your workspace'; subtitle = 'AWIW is starting. You can open it as soon as it is ready.'; retry = 'Check again'; paused = 'Startup has paused. Existing files are preserved.'; logs = 'Startup logs'; closing = 'AWIW keeps running if you close this window.' }
     }
     if ($Mode -eq 'ready') {
-        return [pscustomobject]@{ title = 'AWIW'; label = 'READY'; heading = 'Your workspace is ready'; subtitle = "Open AWIW when you're ready."; complete = ''; retry = 'Check again'; paused = ''; logs = ''; closing = 'AWIW keeps running if you close this window.' }
+        return [pscustomobject]@{ title = 'AWIW'; heading = 'Your workspace is ready'; subtitle = ''; retry = 'Check again'; paused = ''; logs = ''; closing = 'AWIW keeps running if you close this window.' }
     }
     if ($Mode -eq 'recovery') {
-        return [pscustomobject]@{ title = 'AWIW Environment Recovery'; label = 'ENVIRONMENT RECOVERY'; heading = 'Restoring your workspace'; subtitle = 'Checking existing components and recovering what needs attention.'; complete = 'Environment restored'; retry = 'Continue recovery'; paused = 'Recovery has paused. Existing files are preserved.'; logs = 'Recovery logs'; closing = "Recovery continues if you close this window.`nRun AWIW again to check its progress." }
+        return [pscustomobject]@{ title = 'AWIW Environment Recovery'; heading = 'Restoring your workspace'; subtitle = 'Checking existing components and recovering what needs attention.'; retry = 'Continue recovery'; paused = 'Recovery has paused. Existing files are preserved.'; logs = 'Recovery logs'; closing = 'Recovery continues if you close this window.' }
     }
-    return [pscustomobject]@{ title = 'AWIW Setup'; label = 'FIRST RUN'; heading = 'Preparing your workspace'; subtitle = 'Setting up what AWIW needs on this PC.'; complete = 'Setup complete'; retry = 'Continue setup'; paused = 'Setup has paused. Completed files are preserved.'; logs = 'Setup logs'; closing = "Setup continues if you close this window.`nRun AWIW again to check its progress." }
+    return [pscustomobject]@{ title = 'AWIW Setup'; heading = 'Preparing your workspace'; subtitle = 'Setting up what AWIW needs on this PC.'; retry = 'Continue setup'; paused = 'Setup has paused. Completed files are preserved.'; logs = 'Setup logs'; closing = 'Setup continues if you close this window.' }
 }
 
 function Get-AwiwPreparationRoute([string]$Workspace) {

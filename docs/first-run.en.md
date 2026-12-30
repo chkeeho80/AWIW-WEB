@@ -22,14 +22,14 @@ While the repository is private, you need to be signed in to a GitHub account wi
 
 ## 2. The setup window
 
-The first `start.cmd` opens a small setup window. It lists each step with a progress bar: Node.js, app dependencies, the Visual C++ runtime check, and the built-in ComfyUI (Git tools, ComfyUI source, its own Python, PyTorch and AWIW's bundled nodes). A finished step folds into a check mark.
+The first `start.cmd` opens a small setup window. It prepares these in turn and shows the step it is working on: Node.js, app dependencies, the Visual C++ runtime check, and the built-in ComfyUI (Git tools, ComfyUI source, its own Python, PyTorch and AWIW's bundled nodes). An orange dot writes the AWIW logo as it goes: what is written is how far it has come. When everything is ready, the dot lands on the i.
 
 - The window is in Korean when Windows is in Korean, otherwise English.
-- Downloads with a known size show real bytes. Steps without a reliable percentage show a moving bar instead of a made-up number.
+- Downloads with a known size show real bytes. Steps without a reliable percentage show no made-up number: the dot rocks in place until they finish.
 - If the Visual C++ runtime is missing, AWIW downloads Microsoft's official installer, checks its signature and runs it. Windows may ask for administrator permission. AWIW never restarts Windows by itself; the window tells you if a restart is needed.
 - When everything answers, press **Open AWIW**. Your browser opens at `http://127.0.0.1:4173`. The browser does not open before you press it.
 
-Closing the window does not cancel setup. Run `start.cmd` again to reconnect to it. If something stops, the same window turns into **Environment Recovery**: read **Recovery logs**, then use **Continue recovery** or **Check again**. Recovery does not download working files again and does not start a second Windows installer over one that is still running.
+Closing the window does not cancel setup. Run `start.cmd` again to reconnect to it. If something stops, the dot falls and the reason appears beside it. When you run it again, the same window continues as **Environment Recovery**: read **Recovery logs**, then use **Continue recovery** or **Check again**. Recovery does not download working files again and does not start a second Windows installer over one that is still running.
 
 Later starts show a short start window, check the installed files, and offer **Open AWIW** when ready. Closing that window leaves the server running.
 
