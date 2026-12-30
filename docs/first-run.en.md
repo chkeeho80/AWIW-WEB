@@ -8,12 +8,17 @@ This guide covers installing AWIW on Windows x64 and the first visit to Home. Fo
 
 | What you have | How to start |
 | --- | --- |
-| **Source code (zip)** of a release, or a Git clone | Extract the whole ZIP (or clone) into a new folder you can write to and run `start.cmd`. That puts an **AWIW** shortcut in the folder; use it from then on. |
-| A separately prepared application build | Extract the complete build and run `start.cmd`. That puts an **AWIW** shortcut in the folder; use it from then on. |
+| Git | In the folder where AWIW should live, run `git clone https://github.com/chkeeho80/AWIW-WEB.git`, then `start.cmd` in the new `AWIW-WEB` folder. This is always the newest code. |
+| **Source code (zip)** of a release | Extract the whole ZIP into a new folder you can write to and run `start.cmd`. This is that fixed version. |
+| A separately prepared application build | Extract the complete build and run `start.cmd`. |
 
-You do not need to install Node.js, npm, Python or Git first. The source package downloads Node.js 26 LTS, checks its official SHA-256, and keeps it under `runtimes/node` for the app alone. It does not change your system PATH. A prepared build uses the Node.js it already contains.
+Each way, the first start puts an **AWIW** shortcut in the folder; use it from then on.
 
-Take the ZIP from the [latest release](https://github.com/chkeeho80/AWIW-WEB/releases/latest), not **Code → Download ZIP**: the latter is whatever the branch holds at that moment. While the repository is private, download from a browser signed in to a GitHub account with access; the app itself has no GitHub sign-in.
+You do not need to install Node.js, npm or Python first. [Git for Windows](https://git-scm.com/download/win) is needed only for `git clone`. A source installation downloads Node.js 26 LTS, checks its official SHA-256, and keeps it under `runtimes/node` for the app alone. It does not change your system PATH. A prepared build uses the Node.js it already contains.
+
+To bring a cloned folder up to date, close AWIW, run `git pull` in it and start `start.cmd`. If the packages it needs have changed, they are put right as it starts. Take the ZIP from the [latest release](https://github.com/chkeeho80/AWIW-WEB/releases/latest); a folder from **Code → Download ZIP** cannot be updated with `git pull`.
+
+While the repository is private, you need to be signed in to a GitHub account with access: in the browser for the ZIP, and in the window Git opens for `git clone`. The app itself has no GitHub sign-in.
 
 ## 2. The setup window
 

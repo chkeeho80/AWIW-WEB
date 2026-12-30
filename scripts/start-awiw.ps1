@@ -219,6 +219,8 @@ function Invoke-AwiwNodeProbe($context, [string]$workspace, [string]$probeOut, [
     # Imports can otherwise succeed through an ancestor checkout's node_modules,
     # hiding missing dependencies in a fresh copy nested under that checkout.
     $probeCode += 'const fs=await import(''node:fs'');const path=await import(''node:path'');const pkg=JSON.parse(fs.readFileSync(''package.json'',''utf8''));if(!Object.keys(pkg.dependencies||{}).every(name=>fs.existsSync(path.join(''node_modules'',...name.split(''/''),''package.json''))))process.exit(27);'
+    # A git pull may bring another version of a package than the one installed.
+    $probeCode += 'if(fs.existsSync(''package-lock.json''))for(const [key,entry] of Object.entries(JSON.parse(fs.readFileSync(''package-lock.json'',''utf8'')).packages||{})){const file=path.join(key,''package.json'');if(key&&!entry.dev&&entry.version&&fs.existsSync(file)&&JSON.parse(fs.readFileSync(file,''utf8'')).version!==entry.version)process.exit(27);}'
     $probeCode += 'await import(''hash-wasm'');const sharp=(await import(''sharp'')).default;if(!sharp.versions.vips)process.exit(1);if(sharp.versions.emscripten)process.exit(28);await import(''./server.mjs'');'
     $probe = Invoke-AwiwNodeEnvironment $context {
         $child = Start-Process -FilePath $context.Node -ArgumentList ('--input-type=module -e ' + (Quote-Argument $probeCode)) -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru

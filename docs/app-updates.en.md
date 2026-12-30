@@ -6,6 +6,8 @@ Open **Settings → Version** to see the installed version and whether a newer o
 
 AWIW reads public releases from the official `chkeeho80/AWIW-WEB` repository. It does not install every change on main, use your connection keys or upload anything. Checks are cached and spaced out. A private repository, no published release, a network failure or a GitHub rate limit is reported without changing your installation. Stable installations move to newer stable versions; preview installations can also move to newer previews.
 
+To use the newest code on main without waiting for a release, close AWIW, run `git pull` in the cloned folder and start `start.cmd`. This way skips the checks, the data copy and the way back described below.
+
 > **Private repository:** while the repository is private, view the release and download its source ZIP in a browser signed in to a GitHub account with access. The app only reads public releases and has no GitHub sign-in. Read [Data and backups](user-data-backup.en.md) before installing by hand into another folder.
 
 This is separate from updating ComfyUI and its nodes, which is in **ComfyUI → Launcher** and **Custom Nodes** (see [ComfyUI](comfy.en.md#updates)).

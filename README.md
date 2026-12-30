@@ -84,17 +84,38 @@ Models are not included. The Model Hub shows what each one needs, how big it is 
 
 - **Windows x64**, an internet connection and free disk space. The built-in ComfyUI needs several GB, and models come on top of that.
 - An **NVIDIA graphics card** for practical picture, video and music making. AMD and Intel cards are not tested.
-- Nothing to install first: AWIW prepares its own Node.js, Python and Git tools.
+- AWIW prepares its own Node.js, Python and Git tools. Only getting it with `git clone` needs [Git for Windows](https://git-scm.com/download/win) on your PC first.
 - Optional: a Civitai API key, and a subscription to Claude, Codex, Gemini or Grok for the AI helpers.
 
 [Support and requirements](docs/current-support.en.md) lists the models and hardware limits.
 
 ## Install and first run
 
-1. Open the [latest release](https://github.com/chkeeho80/AWIW-WEB/releases/latest) and download **Source code (zip)**.
-2. Extract the whole ZIP into a new folder and run **`start.cmd`**.
-3. A small window prepares everything. When it is ready, press **Open AWIW**.
-4. Answer the welcome questions on Home, or skip them.
+### With Git (always the newest)
+
+Open PowerShell in the folder where AWIW should live:
+
+```powershell
+git clone https://github.com/chkeeho80/AWIW-WEB.git
+cd AWIW-WEB
+.\start.cmd
+```
+
+To update later, close AWIW and run this in the `AWIW-WEB` folder:
+
+```powershell
+git pull
+.\start.cmd
+```
+
+### With the release ZIP (no Git needed)
+
+Open the [latest release](https://github.com/chkeeho80/AWIW-WEB/releases/latest), download **Source code (zip)**, extract the whole ZIP into a new folder and run **`start.cmd`**. A release is a fixed version, so changes made after it are not in the ZIP.
+
+### The first start
+
+1. A small window prepares everything. When it is ready, press **Open AWIW**.
+2. Answer the welcome questions on Home, or skip them.
 
 The first start puts an **AWIW** shortcut in the same folder; from then on, start AWIW with that. It holds this PC's folder path, so it is made on your PC and is not among the files here. If you move the folder, delete the shortcut and run `start.cmd` again. The [first-run guide](docs/first-run.en.md) explains each step and what to do if setup stops.
 

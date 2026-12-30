@@ -8,12 +8,17 @@ Windows x64에 AWIW를 설치하고 홈을 처음 여는 과정을 안내해요.
 
 | 가진 것 | 시작하는 방법 |
 | --- | --- |
-| 릴리스의 **Source code (zip)** 이나 Git으로 받은 폴더 | ZIP 전체를 쓰기 가능한 새 폴더에 풀고(또는 clone하고) `start.cmd`를 실행해요. 그러면 폴더에 **AWIW** 바로 가기가 생기고, 다음부터는 그걸로 시작해요. |
-| 따로 준비된 앱 빌드 | 빌드 전체를 풀고 `start.cmd`를 실행해요. 그러면 폴더에 **AWIW** 바로 가기가 생기고, 다음부터는 그걸로 시작해요. |
+| Git | AWIW를 둘 폴더에서 `git clone https://github.com/chkeeho80/AWIW-WEB.git`을 실행하고, 생긴 `AWIW-WEB` 폴더의 `start.cmd`를 실행해요. 항상 최신 코드예요. |
+| 릴리스의 **Source code (zip)** | ZIP 전체를 쓰기 가능한 새 폴더에 풀고 `start.cmd`를 실행해요. 그 버전에서 멈춘 파일이에요. |
+| 따로 준비된 앱 빌드 | 빌드 전체를 풀고 `start.cmd`를 실행해요. |
 
-Node.js, npm, Python, Git을 미리 설치하지 않아도 돼요. 소스 패키지는 Node.js 26 LTS를 내려받아 공식 SHA-256을 확인하고, 앱 전용으로 `runtimes/node`에 둬요. 시스템 PATH는 바꾸지 않아요. 준비된 빌드는 안에 든 Node.js를 써요.
+어느 쪽이든 처음 켜면 폴더에 **AWIW** 바로 가기가 생기고, 다음부터는 그걸로 시작해요.
 
-**Code → Download ZIP**이 아니라 [최신 릴리스](https://github.com/chkeeho80/AWIW-WEB/releases/latest)의 ZIP을 고르세요. Code의 ZIP은 그 순간 브랜치에 있는 내용이에요. 저장소가 비공개인 동안에는 접근 권한이 있는 GitHub 계정으로 로그인한 브라우저에서 내려받아야 해요. 앱 자체에는 GitHub 로그인이 없어요.
+Node.js, npm, Python은 미리 설치하지 않아도 돼요. [Git for Windows](https://git-scm.com/download/win)는 `git clone`으로 받을 때만 필요해요. 소스 설치는 Node.js 26 LTS를 내려받아 공식 SHA-256을 확인하고, 앱 전용으로 `runtimes/node`에 둬요. 시스템 PATH는 바꾸지 않아요. 준비된 빌드는 안에 든 Node.js를 써요.
+
+Git으로 받은 폴더는 AWIW를 끄고 그 안에서 `git pull`을 실행한 뒤 `start.cmd`를 켜면 최신이 돼요. 필요한 부품이 바뀌었으면 켜질 때 다시 맞춰요. ZIP은 [최신 릴리스](https://github.com/chkeeho80/AWIW-WEB/releases/latest)에서 받아요. **Code → Download ZIP**으로 받은 폴더는 `git pull`로 올릴 수 없어요.
+
+저장소가 비공개인 동안에는 접근 권한이 있는 GitHub 계정으로 로그인해야 받을 수 있어요. ZIP은 브라우저에서, `git clone`은 Git이 띄우는 창에서 로그인해요. 앱 자체에는 GitHub 로그인이 없어요.
 
 ## 2. 준비 창
 

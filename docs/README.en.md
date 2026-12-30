@@ -6,7 +6,7 @@ These guides describe the app as it is now. Each model and outside service has i
 
 ## Getting started
 
-1. [First run and recovery](first-run.en.md): install from the release ZIP with `start.cmd` and answer the welcome questions on Home.
+1. [First run and recovery](first-run.en.md): get AWIW with Git or the release ZIP, install with `start.cmd`, and answer the welcome questions on Home.
 2. [Library](assets.en.md): register the folders you already have, or skip and start in Create.
 3. [Support and requirements](current-support.en.md): check models and hardware before downloading large files.
 4. [Data and backups](user-data-backup.en.md): read this before moving or reinstalling the app.

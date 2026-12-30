@@ -90,7 +90,7 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 
 - **Windows x64**, 인터넷, 넉넉한 저장 공간. 내장 ComfyUI만 몇 GB가 필요하고, 모델은 따로 더 필요해요.
 - 그림, 영상, 음악을 무리 없이 만들려면 **NVIDIA 그래픽카드**가 필요해요. AMD와 Intel은 시험하지 않았어요.
-- 미리 설치할 것은 없어요. Node.js, Python, Git 도구는 AWIW가 알아서 준비해요.
+- Node.js, Python, Git 도구는 AWIW가 알아서 준비해요. `git clone`으로 받을 때만 [Git for Windows](https://git-scm.com/download/win)가 PC에 먼저 있어야 해요.
 - 선택: Civitai API 키, AI 도움을 받으려면 Claude, Codex, Gemini, Grok 중 하나의 구독.
 
 쓸 수 있는 모델과 하드웨어 한계는 [지원 범위](docs/current-support.md)에 있어요.
@@ -99,10 +99,31 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 
 ## 설치와 첫 실행
 
-1. [최신 릴리스](https://github.com/chkeeho80/AWIW-WEB/releases/latest)에서 **Source code (zip)** 을 받아요.
-2. ZIP 전체를 새 폴더에 풀고 **`start.cmd`** 를 실행해요.
-3. 작은 창이 필요한 것을 준비해요. 다 되면 **AWIW 열기**를 눌러요.
-4. 홈의 환영 질문에 답해요. 건너뛰어도 돼요.
+### Git으로 받기 (항상 최신)
+
+AWIW를 둘 폴더에서 PowerShell을 열고 실행해요.
+
+```powershell
+git clone https://github.com/chkeeho80/AWIW-WEB.git
+cd AWIW-WEB
+.\start.cmd
+```
+
+나중에 새로 바뀐 것을 받을 때는 AWIW를 끄고 `AWIW-WEB` 폴더에서 실행해요.
+
+```powershell
+git pull
+.\start.cmd
+```
+
+### 릴리스 ZIP으로 받기 (Git이 없어도 돼요)
+
+[최신 릴리스](https://github.com/chkeeho80/AWIW-WEB/releases/latest)에서 **Source code (zip)** 을 받아 전체를 새 폴더에 풀고 **`start.cmd`** 를 실행해요. 릴리스는 그 버전에서 멈춘 파일이라, 그 뒤에 바뀐 것은 들어 있지 않아요.
+
+### 처음 켜면
+
+1. 작은 창이 필요한 것을 준비해요. 다 되면 **AWIW 열기**를 눌러요.
+2. 홈의 환영 질문에 답해요. 건너뛰어도 돼요.
 
 처음 켜면 같은 폴더에 **AWIW** 바로 가기가 생겨요. 다음부터는 그걸로 켜면 돼요. 내 PC의 폴더 주소가 들어가서 PC마다 새로 만들고, 그래서 이 저장소의 파일 목록에는 없어요. 폴더를 옮겼다면 바로 가기를 지우고 `start.cmd`를 다시 실행하세요. 단계별 설명과 설치가 멈췄을 때 할 일은 [첫 실행 안내](docs/first-run.md)에 있어요.
 
