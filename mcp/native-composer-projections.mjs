@@ -13,7 +13,7 @@ const select = (value, strings = [], numbers = [], booleans = []) => Object.from
 ].filter(([, value]) => value !== undefined));
 const choices = (value, input = {}) => (Array.isArray(value) ? value : []).slice(input.choiceOffset || 0, (input.choiceOffset || 0) + (input.choiceLimit || 100)).filter(item => nativeChoice.safeParse(item).success);
 const box = value => select(value, [], ['x', 'y', 'width', 'height']);
-const model = value => select(value, ['id', 'modelId', 'name', 'provider', 'compatibility'], [], ['ready', 'available', 'canAnalyze', 'canRemix', 'experimental']);
+const model = value => select(value, ['id', 'modelId', 'name', 'provider', 'compatibility'], [], ['ready', 'available', 'canAnalyze', 'experimental']);
 const controls = value => ({...select(value, [], ['maskExpansion', 'feather', 'contextPadding']),...(value?.contextPadding===null?{contextPadding:null}:{})});
 export function nativeImageSettings(value) {
   const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeUpscale', 'fromCell']), ...(typeof value?.promptSent === 'string' ? { promptSent: text(value.promptSent, 16000) } : {}) };
@@ -23,7 +23,6 @@ export function nativeImageSettings(value) {
   if (Array.isArray(value?.blend)) result.blend = list(value.blend, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['share']) } : undefined, 3);
   if (value?.upscale) result.upscale = select(value.upscale, ['target'], ['tileSize', 'tileOverlap']);
   if (value?.output) result.output = select(value.output, ['format'], ['quality', 'pngCompression'], ['embedWorkflow']);
-  if(value?.remix)result.remix=Object.fromEntries(['runId','candidateId','analysisId'].filter(key=>id(value.remix[key])).map(key=>[key,value.remix[key]]));
   const truncatedFields = ['prompt', 'negativePrompt'].filter(key => typeof value?.[key] === 'string' && value[key].length > 16000 || value?.truncatedFields?.includes(key));
   if (truncatedFields.length) result.truncatedFields = truncatedFields;
   return result;
@@ -132,8 +131,8 @@ export function nativePlaces(value, input) {
   return Array.isArray(value?.places) ? { places: list(value.places, row => ({ name: text(row?.name, 20), mask: nativeArtifact(row?.mask, input) }), 12) } : nativeEditJob(value, input);
 }
 export function nativeAiStatus(value, input = {}) {
-  return { ...select(value, ['code', 'execution', 'runtimeStatus', 'analysisModelId', 'remixModelId', 'modelId'], [], ['available', 'manualAvailable', 'analysisReady', 'remixReady', 'runtimeBusy']),
-    ...(input.environmentId ? { environmentId: input.environmentId } : {}), model:model(value?.model),vision:select(value?.vision,['modelId'],[],['available']),models: list(value?.models, model),
+  return { ...select(value, ['code', 'execution', 'runtimeStatus', 'analysisModelId', 'modelId'], [], ['available', 'manualAvailable', 'analysisReady', 'runtimeBusy']),
+    ...(input.environmentId ? { environmentId: input.environmentId } : {}), ...(value?.brain ? { brain: select(value.brain, ['kind', 'name']) } : {}), model:model(value?.model),vision:select(value?.vision,['modelId'],[],['available']),models: list(value?.models, model),
     groups: list(value?.groups, row => ({ ...select(row, ['id', 'label']), modelIds: list(row?.models, item => id(item?.id) ? item.id : undefined, 100) }), 8),
     ...(value?.activeRun ? { activeRun: nativeAiRun(value.activeRun) } : {}),
     ...(Array.isArray(value?.runs) ? { runs: list(value.runs, row => select(row, ['id', 'kind', 'status', 'phase', 'sourceId', 'environmentId', 'createdAt', 'updatedAt']), 100) } : {}) };
@@ -143,20 +142,16 @@ export function nativePromptPrepared(value) {
   return { ...select(value, ['preparedId', 'engine', 'operation', 'generationMode', 'method', 'modelId', 'preparedAt'], ['version']), original: prompts(value?.original), prepared: prompts(value?.prepared),
     ...(value?.context ? { context: { ...select(value.context, ['sourceId', 'referenceSourceId']), crop: box(value.context.crop), selectionBounds: box(value.context.selectionBounds), controls: controls(value.context.controls) } } : {}) };
 }
-const categories = ['subject', 'composition', 'background', 'lighting', 'color', 'style', 'mood'];
 export function nativeAiRun(value) {
   value = value?.run || value;
   const result = { ...select(value, ['id', 'kind', 'status', 'phase', 'createdAt', 'updatedAt', 'finishedAt', 'errorCode'], ['repairAttempts', 'completedStages', 'totalStages'], ['cancelRequested']),
-    input: { ...select(value?.input, ['environmentId', 'sourceId', 'modelId', 'analysisId', 'locale', 'language']),
-      ...(Array.isArray(value?.input?.keep) ? { keep: value.input.keep.filter(key => categories.includes(key)) } : {}),
-      ...(Array.isArray(value?.input?.change) ? { change: value.input.change.filter(key => categories.includes(key)) } : {}),
+    input: { ...select(value?.input, ['environmentId', 'sourceId', 'modelId', 'locale', 'language']),
       ...(typeof value?.input?.idea === 'string' ? { idea: text(value.input.idea, 4000) } : {}) },
     source: select(value?.source, ['id', 'sourceId', 'environmentId', 'name', 'sha256'], ['width', 'height']), model: model(value?.model) };
-  if (value?.analysis) result.analysis = { ...(typeof value.analysis.prompt === 'string' ? { prompt: text(value.analysis.prompt, 16000), traits: Object.fromEntries(categories.map(key => [key, text(value.analysis.traits?.[key], 700) || ''])) } : {}),
+  if (value?.analysis) result.analysis = { ...(typeof value.analysis.prompt === 'string' ? { prompt: text(value.analysis.prompt, 16000), ...select(value.analysis, ['subject', 'medium']) } : {}),
     ...(typeof value.analysis.summary === 'string' ? { summary: text(value.analysis.summary, 220), subjects: { ...select(value.analysis.subjects, [], [], ['personVisible', 'poseUsable']), poseEvidence: text(value.analysis.subjects?.poseEvidence, 120) },
       recommendations: list(value.analysis.recommendations, row => ({ ...select(row, ['method']), reason: text(row.reason, 180) }), 3), cautions: list(value.analysis.cautions, row => text(row, 140), 2) } : {}) };
-  if (Array.isArray(value?.candidates)) result.candidates = list(value.candidates, row => ({ ...select(row, ['id', 'title']), summary: text(row.summary, 2000), positivePrompt: text(row.positivePrompt, 16000),
-    keep: list(row.keep, item => text(item, 1000), 7), change: list(row.change, item => text(item, 1000), 7) }), 3);
+  if (Array.isArray(value?.candidates)) result.candidates = list(value.candidates, row => ({ ...select(row, ['id', 'kind', 'title']), positivePrompt: text(row.positivePrompt, 16000), writer: text(row.model?.name) }), 6);
   return result;
 }
 export function nativeVoiceRun(value) {

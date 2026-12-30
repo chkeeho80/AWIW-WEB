@@ -4,12 +4,10 @@ import {keyed} from 'lit/directives/keyed.js';
 import {styleMap} from 'lit/directives/style-map.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {engineDown} from '../../../shared/comfy-engine.js';
-import {composerJobEnvironment} from '../../../shared/composer-job-environments.js';
-import {imageFileTarget,imageOutputFiles} from '../../../shared/image-draft.js';
 import {clothesReplaced,placePhrase,placeSaid,stepName} from '../../../shared/spoken-edit.js';
 import {imageActive,type ImageSession} from '../../data/create-image.ts';
 import {selectedAsset,type ChooseAsset} from '../../data/creation-context.ts';
-import {ENGINE_NAMES,FixTools,fixRequest,trailOf,type Origin,type Source} from '../../data/image-fix.ts';
+import {ENGINE_NAMES,FixTools,fixRequest,pictureOf,trailOf,type Shown,type Source} from '../../data/image-fix.ts';
 import {FixPicture} from './fix-picture.ts';
 import '../../parts/word-menu/word-menu.ts';
 
@@ -28,7 +26,6 @@ const spot=(step:{place:string;words:string})=>step.place||placeSaid(step.words)
 const korean=()=>k(true,false) as boolean;
 /** The part in words: the noun, and the ending the words after it ask for. */
 const named=(place:string,words='')=>{const phrase=placePhrase(place,words,korean()),cut=korean()?/(을|를|에)$/.exec(phrase)?.[0]||'':'';return [cut?phrase.slice(0,-cut.length):phrase,cut]};
-type Shown={key:string;url:string;origin:Origin|null;job:string;source?:Source};
 type Host={session:()=>ImageSession;root:()=>ShadowRoot;save:()=>void;repaint:()=>void;report:(e:unknown)=>void;elsewhere:()=>boolean;usable:()=>boolean;
   again:()=>void;canRepeat:()=>boolean;finish:()=>{label:string;run:()=>Promise<void>}|null;leave:()=>void;hub:(environmentId:string)=>void;chooseAsset?:ChooseAsset;character:()=>object|null};
 
@@ -64,14 +61,7 @@ export class ImageFix{
   /** The sentence starts over. */
   private empty(){this.words=this.place=this.near='';this.painting=false;this.borrowed=undefined;this.peek=null}
 
-  private pictureOf(id:string):Shown|null{
-    const {work,jobs}=this.s;
-    if(!id){const {root}=this.fix;return root?{key:'root',url:root.url,origin:null,job:'',source:root}:null}
-    const job=jobs.find(row=>row.promptId===id),files=imageOutputFiles(job),file=files[id===work.selectedId?work.file:0]||files[0];
-    if(!job||!file)return null;
-    const {environmentId:sourceEnvironmentId,promptId,fileIndex}=imageFileTarget(composerJobEnvironment(work,id),job,file);
-    return {key:promptId+':'+fileIndex,url:file.url,origin:{promptId,fileIndex,...(sourceEnvironmentId===work.environmentId?{}:{sourceEnvironmentId})},job:id};
-  }
+  private pictureOf(id:string){return pictureOf(this.s,id)}
   /** The change under way, with the picture it is made to. */
   get making(){
     const {selected,dispatching}=this.s,{asked}=this;
@@ -96,7 +86,7 @@ export class ImageFix{
     const env=this.s.work.environmentId,key=env+'/'+shown.key;
     let source=this.sources.get(key);
     if(!source){
-      source=shown.source?.environmentId===env?Promise.resolve(shown.source):this.tools.source(shown.origin||{sourceId:shown.source!.id,sourceEnvironmentId:shown.source!.environmentId} as never);
+      source=this.tools.sourceOf(shown);
       source.catch(()=>this.sources.delete(key));this.sources.set(key,source);
     }
     return source;
@@ -199,8 +189,7 @@ export class ImageFix{
     const {s,fix}=this,{work,selected:job}=s,step=job&&fix.steps[job.promptId];
     if(!step||!job||imageActive(job)||job.status==='complete'||s.canceling)return;
     const id=job.promptId,why=job.status==='failed'||job.status==='error'?job.error:'';
-    delete fix.steps[id];fix.tip=fix.steps[step.from]?step.from:'';
-    work.jobIds=work.jobIds.filter(row=>row!==id);s.jobs=s.jobs.filter(row=>row.promptId!==id);
+    s.drop(id);fix.tip=fix.steps[step.from]?step.from:'';
     work.selectedId=step.from;work.file=0;this.words=this.asked?.words??step.words;this.borrowed=this.asked?.borrowed;this.asked=undefined;this.place=['mark','paint'].includes(step.place)&&!this.held?.has(step.place)?'':step.place;
     if(why)s.error=typeof why==='string'?why:k('고치지 못했어요','The change could not be made');
     this.host.save();

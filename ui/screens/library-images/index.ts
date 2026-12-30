@@ -15,7 +15,7 @@ export interface ImageContext extends FolderContext {
   previewUrl:(url:unknown)=>string;
   openImage?:(value:Reference)=>unknown;
   openFix?:(value:Reference)=>unknown;
-  openPromptReference?:(value:Reference)=>unknown;
+  openRemix?:(value:Reference)=>unknown;
   openVideo?:(value:Reference)=>unknown;
   openCreate(): void;
   openReminique(request:{id?:string;signal:AbortSignal}):void;

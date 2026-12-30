@@ -63,7 +63,7 @@ export class ImageStar extends StarHost{
   }
   marks(){
     const root=this.root();
-    return {words:root.querySelector('.prompt')||root.querySelector('.ask'),picture:root.querySelector('.stage :is(.result,.photo-view img,.two,.paper)'),values:root.querySelector('.how .chips')};
+    return {words:root.querySelector('.prompt')||root.querySelector('.ask'),picture:root.querySelector('.stage :is(.result,.two,.paper)'),values:root.querySelector('.how .chips')};
   }
   named(item:Earlier){return this.at.earlier().said(item)}
   short(file:string){return this.at.earlier().said({base:file,loras:[]}).name}

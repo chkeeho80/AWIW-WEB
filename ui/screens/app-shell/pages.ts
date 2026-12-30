@@ -188,7 +188,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     'composer/image': createImage, 'composer/video': createVideo, 'composer/music': createMusic, 'composer/voice': createVoice, 'composer/motion': createMotion,
     'composer/character-studio': createCharacter, 'edit/image': editImage, 'edit/video': editVideo,
     'assets/images': library('assets/images', () => import('../library-images/index.ts'), {
-      openImage: workDoors.openImage, openFix: workDoors.openFix, openVideo: workDoors.openVideo, openPromptReference: toImage('openPhoto'),
+      openImage: workDoors.openImage, openFix: workDoors.openFix, openVideo: workDoors.openVideo, openRemix: toImage('openRemix'),
       openImageSettings: toImage('openSettings') }),
     'assets/models': library('assets/models', () => import('../library-models/index.ts'), { openImage: (id: string) => showMedia(id) }),
     'assets/videos': library('assets/videos', () => import('../library-videos/index.ts'), {

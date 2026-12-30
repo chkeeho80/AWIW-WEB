@@ -6,18 +6,18 @@ import { composerJobEnvironment, rememberComposerJobEnvironment, restoreComposer
 import { imageOutputFiles, chooseImageRecipe, imageModelStatus, restoreImageDraft } from '../../shared/image-draft.js';
 import { composeImagePrompt, itemText, loadMaterialCatalog, restoreImageMaterials, restoreImageMaterialRuns } from '../../shared/image-materials.js';
 import {createLoraSource} from './create-loras.ts';
-import { restoreProof, rememberRemix, restoreImageRemixStage, wholeFrameMask } from '../../shared/image-remix.js';
 import { t } from '../../shared/i18n.js';
 import {reportEngineError} from '../../shared/comfy-engine.js';
 import {readEnvironments} from './comfy-environments.ts';
 import '../../shared/locales/composer-image.js';
 import type {BlendRow} from './model-blend.ts';
 import {restoreFix,type Fix,type Step} from './image-fix.ts';
+import {restoreBranch,type Branch,type Way} from './image-remix.ts';
 import type {UsedSettings} from './image-assistance.ts';
 
 export const imageText = (key:string, values?:Record<string,unknown>) => t('composerImage.'+key, values);
 export type Draft = Omit<ReturnType<typeof restoreImageDraft>,'loras'> & {
-  remix?:Proof;modelPrompt?:{of:string;text:string};replacementPrompt?:string;engine?:string;blend?:BlendRow[];fromCell?:boolean;loras: {name:string;strengthModel:number;strengthClip:number}[]
+  modelPrompt?:{of:string;text:string};replacementPrompt?:string;engine?:string;blend?:BlendRow[];fromCell?:boolean;loras: {name:string;strengthModel:number;strengthClip:number}[]
 };
 type Environment = { id:string; executionBinding?:object; name?:string };
 type ModelField = { selected?:string; choices?:string[]; label?:string; optional?:boolean; type?:string };
@@ -30,16 +30,17 @@ type Recipe = {
 type Catalog = { recipes:Recipe[]; options?:{output?:{maxSubfolderLength?:number;root?:string;browseable?:boolean};loras?:string[]; samplers?:string[]; schedulers?:string[]}; upscale?:{available?:boolean} };
 type Material = {sourceType:string;sourceId:string;name:string;text:string;preview?:string;colors?:string[]};
 export type MaterialChoice = {id:string;name:string;nameKo?:string;group?:string;preview?:string;colors?:string[];text?:string};
-type Proof = {runId:string;candidateId:string};
 type Job = {stage?:{id?:string};createdAt?:string;startedAt?:string;name?:string;graph?:object;prompt?:object;purpose?:string;promptId:string;status:string;settings?:Draft;error?:string;finishedAt?:string;outputsDeleted?:boolean;progress?:{node?:{value?:number;max?:number};status?:string};files?:{index?:number;url:string;filename:string;type:string}[]};
 type Snapshot = {
   workspace?:string; draft:Draft; materials:Material[]; materialRuns:Record<string,{prompt:string;materials:Material[]}>;
   environmentId:string; executionBinding:object|null; random:boolean; preserveModelSelection:boolean;
   upscaleManualTileSize?:number;
-  remix:{appliedProof:Proof|null}; remixStage:ReturnType<typeof restoreImageRemixStage>; loraAdvanced?:boolean;loraAdvancedByName?:Record<string,boolean>; cleanupNewlines?:string;
+  loraAdvanced?:boolean;loraAdvancedByName?:Record<string,boolean>; cleanupNewlines?:string;
   jobIds:string[]; jobEnvironments:Record<string,string>; selectedId:string; file:number; imageUncertain:boolean;
   /** Changes made to pictures by words (image-fix.ts). With `root` and nothing selected, the opened picture is on the stage. */
   fix:Fix;
+  /** Pictures grown from pictures, six at a time (image-remix.ts). `on`: the page shows the picture among them. */
+  branch:Branch;
   /** Two pictures made of the same words and seed to compare: with the draft, and with an earlier picture's settings. */
   twos:string[][];
   editor?:unknown; characterEdit?:unknown; pendingImage?:unknown;
@@ -49,22 +50,19 @@ const path = (id:string) => '/api/comfy/environments/'+encodeURIComponent(id);
 export const imageActive = (job:Job) => ['pending','queued','running','preparing','canceling'].includes(job.status);
 const message = (e:unknown) => e instanceof Error ? e.message : String(e);
 
-function restore(value:Partial<Snapshot>):Snapshot {
+function restore({remixStage,remix:_,...value}:Partial<Snapshot>&{remixStage?:unknown;remix?:unknown}):Snapshot {
   const ids = Array.isArray(value.jobIds) ? [...new Set(value.jobIds.filter(validId))].slice(-256) : [];
   const selectedId = validId(value.selectedId) ? value.selectedId : '';
   if(selectedId && !ids.includes(selectedId)) ids.push(selectedId);
   const fix=restoreFix(value.fix,ids);
-  const proof=value.remix?.appliedProof;
   const environmentId = value.environmentId || '';
   // Preserve the untouched editor, masks and character context of old combined works.
   return {...value, environmentId, executionBinding:value.executionBinding??null,
     draft:restoreImageDraft(value.draft), random:value.random!==false, preserveModelSelection:!!value.preserveModelSelection,
     materials:restoreImageMaterials(value.materials), materialRuns:restoreImageMaterialRuns(value.materialRuns,ids),
-    remix:{appliedProof:restoreProof(proof)},
-    remixStage:restoreImageRemixStage(value.remixStage,ids),
     jobIds:ids, jobEnvironments:restoreComposerJobEnvironments(value.jobEnvironments,ids,environmentId),
     twos:(Array.isArray(value.twos)?value.twos:[]).filter(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(id=>ids.includes(id))).slice(-64),
-    selectedId, fix, file:Math.max(0,Math.trunc(value.file||0)), imageUncertain:value.imageUncertain===true};
+    selectedId, fix, branch:restoreBranch(value.branch,ids,remixStage), file:Math.max(0,Math.trunc(value.file||0)), imageUncertain:value.imageUncertain===true};
 }
 
 export class ImageSession {
@@ -154,18 +152,6 @@ export class ImageSession {
   get loraSource(){
     return createLoraSource(()=>this.work,()=>this.work.environmentId,()=>[this.draft.modelName,...(this.recipe?.components||[]).map(row=>row.name)],this.signal,this.fetcher);
   }
-  async photo(assetId:string,name:string){
-    if(!validId(assetId))throw new Error(imageText('unavailable'));
-    return this.picture('/api/gallery/images/'+encodeURIComponent(assetId)+'/file',name);
-  }
-  async picture(url:string,name:string){
-    const {signal}=this;
-    const reply=await this.fetcher(url,{signal});
-    if(!reply.ok)throw new Error(t('createStage.photoGone'));
-    const blob=await reply.blob();
-    signal.throwIfAborted();
-    return new File([blob],name||'picture.png',{type:blob.type});
-  }
   async refresh(){
     const seq=++this.query, work=this.work;
     const before=JSON.stringify(work.draft);
@@ -216,7 +202,7 @@ export class ImageSession {
       if(!page||!current())return false;
       const {list,deleted}=page;
       // Edits aren't included in the generation list. Reconcile submitted jobs even during list lag.
-      const detailIds=new Set<string>([work.selectedId,...Object.keys(work.fix.steps).filter(id=>!list.has(id)),...work.remixStage.refs.filter((id:string)=>!list.has(id)),
+      const detailIds=new Set<string>([work.selectedId,...Object.keys(work.fix.steps).filter(id=>!list.has(id)),...Object.keys(work.branch.ways).filter(id=>!list.has(id)),
         ...this.jobs.filter(job=>imageActive(job)&&!list.has(job.promptId)).map(job=>job.promptId)]);
       for(const id of detailIds){
         if(!id||!work.jobIds.includes(id)||deleted.has(id))continue;
@@ -259,14 +245,21 @@ export class ImageSession {
     if(this.work!==work||!this.catalog||this.error||this.running||!this.historyReady)return;
     work.imageUncertain=false;this.notify(true);
   }
-  async stop(){
-    const id=this.stoppable?.promptId;
-    if(!id||this.dispatching||this.canceling)return;
+  async stop(ids=this.stoppable?[this.stoppable.promptId]:[]){
+    if(!ids.length||this.dispatching||this.canceling)return;
     this.canceling=true;this.notify(false);
     const {signal}=this;
-    try{await this.request(path(composerJobEnvironment(this.work,id))+'/cancel',{promptId:id});await this.poll()}
+    // The last one first, so that none of them begins while the others are being stopped.
+    try{for(const id of ids.slice().reverse())await this.request(path(composerJobEnvironment(this.work,id))+'/cancel',{promptId:id});await this.poll()}
     finally{if(!signal.aborted){this.canceling=false;this.notify(false)}}
   }
+  /** One that came to nothing leaves the work. */
+  drop(id:string){
+    const {work}=this;
+    delete work.fix.steps[id];delete work.branch.ways[id];
+    work.jobIds=work.jobIds.filter(row=>row!==id);this.jobs=this.jobs.filter(row=>row.promptId!==id);
+  }
+  private show(id:string){this.work.selectedId=id;this.work.file=0}
   private async submit(body:object,settings?:Draft){
     const {work}=this;
     const edit=!settings;
@@ -276,7 +269,6 @@ export class ImageSession {
     if(!validId(id))throw new Error(imageText('networkHelp'));
     work.imageUncertain=false;
     rememberComposerJobEnvironment(work,id);
-    work.selectedId=id;work.file=0;
     work.jobIds=[...new Set([...work.jobIds,id])].slice(-256);
     this.jobs=[{status:'queued',...value.job,promptId:id,settings:value.settings||value.job?.settings||settings,
       ...(edit?{purpose:'edit'}:{})},...this.jobs.filter(j=>j.promptId!==id)];
@@ -289,7 +281,7 @@ export class ImageSession {
     this.dispatching=true;this.error='';this.notify(false);
     try{
       const id=await this.submit(body);
-      work.fix.steps[id]=step;work.fix.tip=id;
+      this.show(id);work.fix.steps[id]=step;work.fix.tip=id;
       this.notify(true);
       return id;
     }catch(e){
@@ -299,6 +291,24 @@ export class ImageSession {
     }finally{
       if(!signal.aborted){this.dispatching=false;this.notify(true);if(this.running)await this.poll()}
     }
+  }
+  /** Pictures grown from one. The picture on the stage stays, and each is remembered as soon as it is accepted. */
+  async grow(rows:{body:object;way:Way}[],wanted:()=>boolean){
+    const {work,signal}=this,made:string[]=[];
+    if(this.submissionBlocked)return made;
+    this.dispatching=true;this.notify(false);
+    try{
+      for(const {body,way} of rows){
+        if(!wanted())break;
+        const id=await this.submit(body);
+        work.branch.ways[id]=way;made.push(id);this.notify(true);
+      }
+    }catch(e){
+      if(!signal.aborted){if(requestRefused(e))work.imageUncertain=false;this.error=work.imageUncertain?imageText('networkHelp'):message(e)}
+    }finally{
+      if(!signal.aborted){this.dispatching=false;this.notify(true);if(made.length)await this.poll()}
+    }
+    return made;
   }
   /** Materials kept by name alone get their words from the catalogue. */
   async wordMaterials(){
@@ -328,50 +338,22 @@ export class ImageSession {
     if(sent&&recipe?.promptFormat!=='json'&&this.recipe?.promptFormat!=='json')next.modelPrompt=sent;
     return next;
   }
-  async generate(validate:()=>boolean,admit?:()=>Promise<boolean>,round?:{
-    parent:string;runId:string;candidates:{id:string;positivePrompt:string;title:string}[];
-    picks:object[];reference?:{engine:string;sourceId:string;width:number;height:number;instructions:string[]};
-  },sameSeed=false,other?:UsedSettings){
+  async generate(validate:()=>boolean,admit?:()=>Promise<boolean>,sameSeed=false,other?:UsedSettings){
     // Only an explicit, ordinary generation can be queued behind an accepted job.
-    const serial=!!(admit||round);
-    if(this.submissionBlocked||(serial&&this.running)||this.loading||(!round?.reference&&!this.ready)||!validate())return;
+    if(this.submissionBlocked||(admit&&this.running)||this.loading||!this.ready||!validate())return;
     const {work,signal}=this;
     const target=work.environmentId,binding=JSON.stringify(work.executionBinding);
     this.dispatching=true;this.notify(false);
     try{
       const ready=await this.refresh();
-      if((!ready&&!round?.reference)||!this.historyReady||this.error||signal.aborted||(serial&&this.running)||!validate())return;
+      if(!ready||!this.historyReady||this.error||signal.aborted||(admit&&this.running)||!validate())return;
       if(target!==work.environmentId||binding!==JSON.stringify(work.executionBinding)){this.error=imageText("invalidStored");return}
-      if(round){
-        const {reference,parent,candidates,runId,picks}=round;
-        const kept=work.remixStage;
-        if(candidates.length!==3 || (parent&&parent!==work.selectedId))return;
-        let from=parent;
-        for(let i=0;i<8&&kept.refs.includes(from)&&kept.parents[from];i++)from=kept.parents[from];
-        const source=this.jobs.find(job=>job.promptId===from&&!job.purpose);
-        const base=restoreImageDraft(source?.settings||work.draft);
-        const maskDataUrl=reference&&wholeFrameMask(reference.width,reference.height);
-        for(const [index,candidate] of candidates.entries()){
-          if(signal.aborted||!validate())break;
-          const settings=structuredClone(base);
-          settings.prompt=candidate.positivePrompt;
-          settings.generation.seed=crypto.getRandomValues(new Uint32Array(1))[0];
-          const id=reference
-            ? await this.submit({sourceId:reference.sourceId,operation:'modify',engine:reference.engine,
-                maskDataUrl,replacementPrompt:reference.instructions[index]})
-            : await this.submit({settings,remix:{runId,candidateId:candidate.id}},settings);
-          rememberRemix(kept,id,parent,reference,picks[index],candidate.title);
-          // Record each accepted job before submitting the next one, even if the round fails halfway.
-          this.notify(true);
-        }
-        return work.selectedId;
-      }
       await this.wordMaterials();
       if(admit && (!await admit()||signal.aborted||!validate()))return;
       const settings=this.settings();
       if(work.random&&!sameSeed)settings.generation.seed=crypto.getRandomValues(new Uint32Array(1))[0];
-      const proof=work.remix.appliedProof;
-      const id=await this.submit({settings,...(proof?{remix:proof}:{})},settings);
+      const id=await this.submit({settings},settings);
+      this.show(id);
       const keep=(made:string)=>{if(work.materials.length)work.materialRuns[made]={prompt:work.draft.prompt,materials:structuredClone(work.materials)}};
       keep(id);
       this.notify(true);
@@ -379,7 +361,7 @@ export class ImageSession {
         const second=this.withSettings(settings,other,this.jobs.find(job=>job.promptId===id)?.settings?.modelPrompt);
         const twin=await this.submit({settings:second},second);
         keep(twin);
-        work.twos=[...work.twos,[id,twin]].slice(-64);work.selectedId=id;
+        work.twos=[...work.twos,[id,twin]].slice(-64);
       }
       return id;
     }catch(e){
@@ -389,7 +371,7 @@ export class ImageSession {
     }finally{
       if(!signal.aborted){
         this.dispatching=false;this.notify(true);
-        if(this.running||round||work.selectedId)await this.poll();
+        if(this.running||work.selectedId)await this.poll();
       }
     }
   }

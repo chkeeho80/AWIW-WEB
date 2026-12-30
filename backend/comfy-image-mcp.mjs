@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { nativeImageSettingsSchema, nativeRemixReferenceSchema, nativeImageCatalogQuerySchema } from './native-composer-contracts.mjs';
+import { nativeImageSettingsSchema, nativeImageCatalogQuerySchema } from './native-composer-contracts.mjs';
 import { nativeImageCatalog, nativeImageSettings } from '../mcp/native-composer-projections.mjs';
 import { characterOutputContextSchema, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { strictlyInsidePath as inside, fileSignature as signature, pathKey as key } from './file-paths.mjs';
@@ -58,7 +58,6 @@ function publicSettings(settings = {}, advanced = false) {
   const keys = advanced ? [...settingsKeys, 'loras', 'includeUpscale', 'upscale', 'blend', 'fromCell'] : settingsKeys;
   return { ...Object.fromEntries(keys.filter(name => settings[name] !== undefined).map(name => [name, structuredClone(settings[name])])),
     ...(settings.modelPrompt ? { promptSent: settings.modelPrompt.text } : {}),
-    ...(advanced && settings.remix ? {remix:Object.fromEntries(['runId','candidateId','analysisId'].filter(key=>typeof settings.remix[key]==='string'&&identity.test(settings.remix[key])).map(key=>[key,settings.remix[key]]))} : {}),
     ...(advanced && settings.output ? { output: Object.fromEntries(['format','quality','pngCompression','embedWorkflow'].filter(key=>settings.output[key]!==undefined).map(key=>[key,settings.output[key]])) } : {}) };
 }
 export function recordedImagePath(root, file) {
@@ -125,15 +124,13 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     return { prepared:true, recipeId:prepared.recipeId || prepared.settings?.recipeId,settings:nativeImageSettings(publicSettings(prepared.settings,true)) };
   }
   async function generate(environmentId, body = {}, advanced = false) {
-    ready(environmentId); fields(body, advanced ? ['requestId', 'settings', 'name', 'remix', 'characterContext'] : ['requestId', 'settings', 'name', 'characterContext']);
+    ready(environmentId); fields(body, advanced ? ['requestId', 'settings', 'name', 'characterContext'] : ['requestId', 'settings', 'name', 'characterContext']);
     const requestId = identifier(body.requestId, uuid, 'lowercase UUID request ID'), settings = settingsFor(body.settings,advanced);
     const name = body.name === undefined ? 'MCP Image' : text(body.name, 1, 160, 'image name').trim();
     if (!name || /[\r\n]/.test(name)) throw fail(400, 'Use a short image name.');
-    let remix;
-    if(advanced && body.remix!==undefined){const result=nativeRemixReferenceSchema.safeParse(body.remix);if(!result.success)throw fail(400,'Choose an exact completed remix candidate.');remix=result.data;}
     let characterContext;
     if (body.characterContext !== undefined) { const parsed = characterOutputContextSchema.safeParse(body.characterContext); if (!parsed.success || parsed.data.purpose !== 'candidate') throw fail(400, 'Use one exact Character candidate output owner.'); characterContext = parsed.data; }
-    const fingerprint = createHash('sha256').update(JSON.stringify({ name, settings, ...(remix?{remix}:{}),...(characterContext?{characterContext}:{}) })).digest('hex'), operationKey = `${environmentId}:${advanced}:${requestId}`;
+    const fingerprint = createHash('sha256').update(JSON.stringify({ name, settings, ...(characterContext?{characterContext}:{}) })).digest('hex'), operationKey = `${environmentId}:${advanced}:${requestId}`;
     const previous = getState().jobs.find(row => row.environmentId === environmentId && row.mcpImageRequest === true && row.requestId === requestId && (row.mcpImageAdvanced === true) === advanced);
     if (previous?.requestFingerprint !== undefined && previous.requestFingerprint !== fingerprint) throw fail(409, 'This image request ID is already bound to different inputs.');
     if (pending.has(operationKey)) return pending.get(operationKey).then(() => view(owned(environmentId, requestId,advanced), true));
@@ -160,7 +157,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
           generation: structuredClone(prepared.settings.generation),
           ...Object.fromEntries(['modelName', 'clipName1', 'clipName2', 'vaeName'].filter(name => prepared.settings[name] !== undefined)
             .map(name => [name, prepared.settings[name]])) };
-        await images.generate(environmentId, { settings: fixedInput, name, ...(remix?{remix}:{}) }, { jobReservation: reservation,
+        await images.generate(environmentId, { settings: fixedInput, name }, { jobReservation: reservation,
           // Persist a conservative dispatch boundary before the native POST.
           // Even a process exit between these operations must never rerun it.
           assertExecutionAdmission: async () => { reservation.mcpImageDispatchPrepared = true; await saveState(); },

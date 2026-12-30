@@ -107,7 +107,7 @@ const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   if (feature === 'canvas' && !who.workId) who = { ...who, workId: canvasScope.getStore()?.workId };
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
-export async function createComfyService({ dataDir, memoryHistory, onVideoRunFinished = () => {}, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, promptAssist = () => null, askAi = null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, promptIdsInUse = ids => recordsNamingPromptIds(dataDir, ids) }) {
+export async function createComfyService({ dataDir, memoryHistory, onVideoRunFinished = () => {}, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, promptAssist = () => null, askAi = null, imageEditGuidance = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, promptIdsInUse = ids => recordsNamingPromptIds(dataDir, ids) }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'video-delivery', 'video-project-media', 'video-storage', 'image-edits',
@@ -826,12 +826,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         return [role, await inspection.filter(environmentId, { purpose: input.purpose, role, names, bundleRoles: ['generation'] })];
       })));
       return filterImageModelInputs(input, allowed);
-    },
-    resolveRemixProvenance: (environmentId, proof, prompt) => {
-      const service = imageRemix();
-      if (typeof service?.resolveProvenance !== 'function') throw fail(409, 'Image remix provenance is unavailable.');
-      return service.resolveProvenance(environmentId, proof, prompt);
-    } });
+    }
+  });
   const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, getEnvironment: env,
     getState: () => state, saveState: save, isClosing: () => stopping || lifecycle.closing,
     validateCharacterContext:(context,request)=>{if(typeof characterOutputContextValidator!=='function')throw fail(503,'Character output ownership is unavailable.');return characterOutputContextValidator(context,request);},

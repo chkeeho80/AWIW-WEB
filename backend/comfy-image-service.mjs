@@ -48,7 +48,7 @@ export function imageOutputLocation(environment, connection) {
 
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
-export function createComfyImageService({ getEnvironment, request, readTogether = request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs, askAi = null }) {
+export function createComfyImageService({ getEnvironment, request, readTogether = request, check, submit, listJobs, getJob, validateExecutionBinding, filterModelInputs, askAi = null }) {
   const catalogReads = new Map(), layOut = createPromptJson({ ask: askAi }), english = createPromptEnglish({ ask: askAi });
   async function inspect(environmentId, read = request) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
@@ -104,19 +104,7 @@ export function createComfyImageService({ getEnvironment, request, readTogether 
     // Always compile against a fresh live catalog; a client cannot submit a stale
     // prepared graph or smuggle a different graph into this recipe operation.
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body?.executionBinding);
-    let remix;
-    if (body.remix !== undefined) {
-      if (!plain(body.remix) || Object.keys(body.remix).some(key => !['runId', 'candidateId'].includes(key))
-        || typeof body.remix.runId !== 'string' || typeof body.remix.candidateId !== 'string') throw fail(400, 'Choose a recorded image remix candidate.');
-      if (typeof resolveRemixProvenance !== 'function') throw fail(409, 'Image remix provenance is unavailable.');
-      remix = await resolveRemixProvenance(environmentId, body.remix, body.settings?.prompt);
-      if (!plain(remix)) throw fail(409, 'The image remix candidate could not be verified.');
-    }
     const prepared = await prepare(environmentId, withComfyExecutionBinding(body, binding), true);
-    if (remix) {
-      prepared.settings.remix = structuredClone(remix);
-      prepared.graph.extra.awiw_composer.settings.remix = structuredClone(remix);
-    }
     const result = await submit(getEnvironment(environmentId), {
       prompt: prepared.prompt, graph: prepared.graph,
       name: body.name || prepared.name || 'Composer Image',

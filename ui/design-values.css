@@ -1224,3 +1224,12 @@ awiw-civitai-remix {
   --remix-foot: linear-gradient(rgb(7 8 10 / 0), rgb(7 8 10 / .9) 62%); --radius-remix-kept: 7px;
   --layer-remix-words: 1;
 }
+
+/* One picture among those that grew from it (ui/screens/create-image/remix.ts): how far each has come into sight, the light of
+   its own colours behind it, and a picture not painted yet. */
+@property --reveal { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+awiw-create-image {
+  --layer-remix-core: 2; --layer-remix-way: 3; --layer-remix-say: 4; --ease-remix: cubic-bezier(.3, .05, .12, 1); --filter-remix-air: blur(110px) saturate(1.15) brightness(.36);
+  --filter-remix-seed: blur(16px) brightness(.5) saturate(.7); --filter-remix-seed-lit: blur(16px) brightness(.78) saturate(.9);
+  --shadow-remix: 0 30px 70px rgb(0 0 0 / .45); --shadow-remix-near: 0 40px 90px rgb(0 0 0 / .6); --shadow-remix-core: 0 40px 120px rgb(0 0 0 / .55); --shadow-remix-name: 0 1px 12px rgb(0 0 0 / .55);
+}

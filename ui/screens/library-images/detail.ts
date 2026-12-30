@@ -179,7 +179,7 @@ export class Detail {
     try{
       switch(action){
         case 'reminique':this.app.openReminique({id,signal:this.life});break;
-        case 'remix':await this.app.openPromptReference?.(payload);break;
+        case 'remix':await this.app.openRemix?.(payload);break;
         case 'say':await this.app.openFix?.(payload);break;
         case 'edit':await this.app.openImage?.(payload);break;
         case 'video':await this.app.openVideo?.(payload);break;

@@ -28,8 +28,7 @@ export const nativeImageSettingsSchema = z.strictObject({
   output:z.strictObject({format:z.enum(['png','jpeg','webp']).optional(),quality:integer.min(1).max(100).optional(),pngCompression:integer.max(9).optional(),embedWorkflow:z.boolean().optional()}).optional(),
 });
 export const nativeImageCatalogQuerySchema=z.strictObject({recipeId:text(100).optional(),choiceField:z.enum(['modelChoices','vaeChoices','modelName','clipName1','clipName2','vaeName','loras']).default('modelChoices'),choiceOffset:z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),choiceLimit:z.coerce.number().int().min(1).max(100).default(30)});
-export const nativeRemixReferenceSchema=z.strictObject({runId:nativeId,candidateId:nativeId});
-export const nativeImageRequestSchema=z.strictObject({requestId:nativeRequestId,settings:nativeImageSettingsSchema,name:nativeName.optional(),remix:nativeRemixReferenceSchema.optional(),characterContext:characterOutputContextSchema.optional()});
+export const nativeImageRequestSchema=z.strictObject({requestId:nativeRequestId,settings:nativeImageSettingsSchema,name:nativeName.optional(),characterContext:characterOutputContextSchema.optional()});
 export const nativeEditSourceSchema=z.union([
   z.strictObject({assetId:nativeId}),
   z.strictObject({sourceId:nativeId,sourceEnvironmentId:nativeId.optional()}),

@@ -3,6 +3,9 @@ import {composerExecutionRequest} from '../../shared/composer-execution-environm
 import {reportEngineError} from '../../shared/comfy-engine.js';
 import {SPOKEN_PLACE_NAMES} from '../../shared/spoken-edit.js';
 import {koEn} from '../../shared/i18n.js';
+import {composerJobEnvironment} from '../../shared/composer-job-environments.js';
+import {imageFileTarget,imageOutputFiles} from '../../shared/image-draft.js';
+import type {ImageSession} from './create-image.ts';
 
 // Changing a picture by saying what should be different: the picture as the server keeps it, the parts found in it, and
 // the request that is sent. Which picture came from which is kept with the work (`Fix`).
@@ -15,7 +18,7 @@ export type Step={from:string;words:string;place:string};
 export type Fix={root?:Root;steps:Record<string,Step>;tip:string;whole?:boolean;writing?:boolean;engine?:string};
 export type Origin={assetId:string}|{promptId:string;fileIndex:number;sourceEnvironmentId?:string}|{imageDataUrl:string;name?:string};
 type Found={places?:Place[];mask?:Mask;promptId?:string;prompt_id?:string;job?:Found;status?:string;outputsFinalized?:boolean;error?:unknown;result?:Source};
-type Capabilities={selection?:{available?:boolean;places?:boolean};editing?:{spokenEngines?:string[];keepRest?:boolean}};
+type Capabilities={selection?:{available?:boolean;places?:boolean};editing?:{spokenEngines?:string[];keepRest?:boolean;referenceEdit?:{available?:boolean};flux3ReferenceEdit?:{available?:boolean}}};
 type Engine={environmentId:string;executionBinding:object|null};
 
 export const ENGINE_NAMES:Record<string,string>={'ideogram-reference-edit':'Ideogram 4.6','reference-edit':'Qwen Image 2.1','flux3-reference-edit':'FLUX.3'};
@@ -42,6 +45,16 @@ export function trailOf(fix:Fix,id:string){
   return latest.includes(id)?latest:trailTo(fix,id);
 }
 
+/** A picture of the work as it can be changed or grown: a finished job's, or '' for the one that was opened. */
+export type Shown={key:string;url:string;name:string;origin:Origin|null;job:string;source?:Root};
+export function pictureOf({work,jobs}:ImageSession,id:string):Shown|null{
+  if(!id){const {root}=work.fix;return root?{key:'root',url:root.url,name:root.name||'',origin:null,job:'',source:root}:null}
+  const job=jobs.find(row=>row.promptId===id),files=imageOutputFiles(job),file=files[id===work.selectedId?work.file:0]||files[0];
+  if(!job||!file)return null;
+  const {environmentId:sourceEnvironmentId,promptId,fileIndex}=imageFileTarget(composerJobEnvironment(work,id),job,file);
+  return {key:promptId+':'+fileIndex,url:file.url,name:file.filename,origin:{promptId,fileIndex,...(sourceEnvironmentId===work.environmentId?{}:{sourceEnvironmentId})},job:id};
+}
+
 const pause=(ms:number,signal:AbortSignal)=>new Promise<void>((done,stop)=>{
   const timer=window.setTimeout(done,ms);signal.addEventListener('abort',()=>{clearTimeout(timer);stop(signal.reason)},{once:true});
 });
@@ -63,6 +76,11 @@ export class FixTools{
     const reply=await this.request('/sources',origin),row=reply.source||reply;
     if(!known(row?.id)||!(row.width>0&&row.height>0))throw new Error(koEn('그림을 열지 못했어요','The picture could not be opened'));
     return {id:row.id,url:row.url,width:row.width,height:row.height,name:row.name,environmentId:this.engine.environmentId};
+  }
+  /** A picture of the work as a source of its ComfyUI. */
+  async sourceOf({source,origin}:Shown):Promise<Source>{
+    if(source?.environmentId===this.engine.environmentId)return source;
+    return this.source(origin||{sourceId:source!.id,sourceEnvironmentId:source!.environmentId} as never);
   }
   private async answer(reply:Found):Promise<Found>{
     const id=reply.promptId||reply.prompt_id||reply.job?.promptId;

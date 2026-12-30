@@ -33,11 +33,8 @@ export const stageStyles=css`
   .wash {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(78px);opacity:.28;pointer-events:none}
   .result-frame {max-width:86%;max-height:calc(100% - 100px)}
   .tiles img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--radius-8)}
-  .photo-view {display:grid;align-items:center;gap:24px;grid-template-columns:1fr 1fr;max-height:88%;max-width:1100px;overflow:auto}
-  .photo-view img {width:100%;max-height:65vh;object-fit:contain}
-  .photo-view input {display:block;margin:8px 0}
-  .photo-view button {padding:8px 12px;margin:3px;border:1px solid var(--create-line);border-radius:var(--radius-12)}
-  .photo-view [aria-pressed=true] {color:var(--color-accent)}
+  main:has(>awiw-comfy-off[data-on])>awiw-image-remix {--foot-up:42px}
+  .dock[data-away] {visibility:hidden}
   .result-actions .remix {color:var(--color-accent)}
   /* Reminique puts its own button in here (src/reminique-picture-evaluation.js). */
   .review {position:absolute;bottom:calc(100% + 8px);white-space:nowrap}
