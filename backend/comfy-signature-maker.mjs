@@ -15,7 +15,7 @@ export const SIGNATURE_LOOKS = Object.freeze({
   logo: 'A minimal logo: a small geometric circle mark to the left of the wordmark "{text}" in clean modern sans-serif capitals, white, flat vector.',
 });
 const RULE = ' Only white strokes on a flat pure black background. No texture, no frame, no other objects, no extra words. Centered, high contrast, crisp edges.';
-// FLUX.3 klein has the more hand-made line; Qwen-Image 2.1 keeps letters exact (tested 2026-12-14, test-findings.md).
+// FLUX.3 klein has the more hand-made line; Qwen-Image 2.1 keeps letters exact.
 export const SIGNATURE_MODELS = Object.freeze(['flux3-image-klein', 'qwen-image-2.1']);
 
 export function signaturePrompt(text, look) {

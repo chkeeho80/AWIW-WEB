@@ -120,7 +120,7 @@ export function picturesMade(db,{from,to,excluded,canvas}) {
 
 // The words of the pictures that were made to be looked at, in pages so that a large library holds nothing up. Folders the app
 // fills by itself (edits, character sheets, what an AI ordered) say nothing of what the person wanted to see.
-const byItself=/(?:^|[\\/])(?:Edits|Image edits|MCP Images|Characters|Director|Canvas|Showcase|ReminiqueTest|mock-test)(?:[\\/]|$)/i;
+const byItself=/(?:^|[\\/])(?:Edits|Image edits|MCP Images|Characters|Director|Canvas|Showcase)(?:[\\/]|$)/i;
 export function* wordsWritten(db,{excluded}) {
   const scope=pairingScope(excluded,{}),page=db.prepare(`SELECT i.rowid AS pos,i.id,i.signature,i.relative_path AS path,i.modified,substr(json_extract(i.metadata,'$.positive'),1,4000) AS words
     FROM images i JOIN sources s ON s.id=i.source_id JOIN gallery_relation_documents d ON d.image_id=i.id WHERE ${scope.sql} AND json_valid(i.metadata) AND i.rowid>? ORDER BY i.rowid LIMIT 400`);

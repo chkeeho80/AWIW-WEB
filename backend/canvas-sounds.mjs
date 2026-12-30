@@ -33,7 +33,7 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
     const change = {};
     // Their own voice: a few seconds of them speaking, from a sound card (an added file or a made line) — kept with the canvases.
-    // From a video card as well: a short video of them saying a line, made by the video model in its own voice (how Leo's voice was
+    // From a video card as well: a short video of them saying a line, made by the video model in its own voice (how a voice is best
     // found — three such videos, one picked by ear); its sound is taken out and kept.
     if (body?.voice !== undefined) { const node = board.nodes.find(row => row.id === body.voice?.nodeId), item = node && (node.kind === 'audio' && node.mode !== 'music' || node.kind === 'video' && node.mode !== 'join') ? canvasMedia(board, node) : null;
       if (!item) throw fail(400, 'Choose a sound or video card that holds the voice.');
