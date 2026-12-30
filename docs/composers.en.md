@@ -89,13 +89,13 @@ Before making, local AI does the hard parts and shows each step: cutting out the
 
 YuE's length is a maximum; ACE-Step's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
 
-With a compatible ACE-Step setup, **Repaint** in the settings makes a section again or extends the ending, and saves the result as a new file without touching the original. Details (Korean): [Music Repaint](music-repaint.md).
+With a compatible ACE-Step setup, **Repaint** in the settings makes a section again or extends the ending, and saves the result as a new file without touching the original. The section to make again is 3 to 90 seconds; set its end past the song to go on from there. To keep the rest exactly as it was, save as FLAC, because MP3 changes the sound a little when it is saved.
 
 ## Voice
 
 **Speak.** Type the line, set who speaks and how on the stage or write the direction yourself, and make up to four voices to choose from. Keep the one you like and it says your next lines. You can also begin from one of the 16 voices on the stage, from a recording or from one of your characters. The speech model is VoxCPM2; models of your own made from it, and LoRAs, appear in the list when they are in `models/tts`. A direction in Korean is put into English by the connected AI before it is sent.
 
-**Transcribe.** Press **Record now** (up to 2 minutes), **Choose a file** (WAV, MP3, FLAC, M4A, OGG) or **From assets**, then take it down with Qwen3-ASR or Whisper large-v3-turbo. Edit the text and save it as a Voice work. Timing covers only the whole recording, not each word; see [Voice transcription timing](voice-transcription-timing.md) (Korean).
+**Transcribe.** Press **Record now** (up to 2 minutes), **Choose a file** (WAV, MP3, FLAC, M4A, OGG) or **From assets**, then take it down with Qwen3-ASR or Whisper large-v3-turbo. Edit the text and save it as a Voice work. Timing covers only the whole recording, not each word.
 
 Voice uses its own Python environment. The first preparation borrows the built-in ComfyUI's Python; ComfyUI does not need to keep running.
 

@@ -50,14 +50,6 @@ Processing queries are read-only and restricted to an owned video under the curr
 
 The job journal retains up to 10,000 operations and 32 MiB, then refuses new changes rather than discarding old request IDs. Each approval-card journal is bounded to 1,000 cards and 16 MiB. Account replacement and disconnect are blocked during active changes. Playlist entry insertion and replies recheck the parent immediately before dispatch, but cannot eliminate remote races where Google provides no atomic parent condition.
 
-## Records and reading results
-
-These detailed references are in Korean.
-
-- [MCP execution history](mcp-execution-history.md): callers, retained outcomes and recovery.
-- [MCP media results](mcp-media-results.md): reading material, showing results and client limits.
-- [Speech transcription timing](voice-transcription-timing.md): what can be observed and the limits of timing.
-
 ## Shared Edit contracts
 
 **Create → Image** creates new images and changes pictures by words; **Edit → Image** touches up existing images; **Edit → Video** finishes existing videos. Separating the screens does not duplicate existing image assets, saved work, presets, or editing ownership. Existing `/api/image-postprocessing/*` and native image-edit MCP routes remain available. Opening an editor does not start generation or rendering.

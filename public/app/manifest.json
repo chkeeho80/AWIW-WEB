@@ -3453,7 +3453,7 @@
     },
     {
       "path": "ui/screens/settings/ai/local-app.ts",
-      "sha256": "a197ecb931f9067d3540d877c9bc6e3d464810b9eb2d51c0112b89585fd57ba5"
+      "sha256": "165c964c675129bce34b174cca64a0f56a31394928182e7c646b05dd233fa69b"
     },
     {
       "path": "ui/screens/settings/ai/openai-guide.ts",

@@ -32,9 +32,8 @@ These guides describe the app as it is now. Each model and outside service has i
 - [App updates](app-updates.en.md): how updates are found and applied, and their limits.
 - [Data and backups](user-data-backup.en.md): what is stored where and how to copy it.
 - [Release notes](releases.en.md): changes by version.
-- [Source and distribution layout](release-packaging.md): rebuilding from source (Korean).
+- [Building from source](building.en.md): for people who change the code or publish it.
 
 ## Reference
 
 - [API reference](api.en.md): YouTube connection, editing contracts and other local routes.
-- Detailed notes in Korean: [MOSS-Image](moss-image.md), [Music Repaint](music-repaint.md), [Voice transcription timing](voice-transcription-timing.md), [MCP execution history](mcp-execution-history.md), [MCP media results](mcp-media-results.md).

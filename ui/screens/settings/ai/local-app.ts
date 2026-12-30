@@ -1,6 +1,6 @@
 // ⑧ An app on this PC (Claude Desktop, Codex, Gemini CLI, another app): four numbered parts — what it may do (look only
 // or all of AWIW; a choice for the text, nothing is saved), the setup AWIW wrote for it (copy), where to put it, start
-// it again and look. The text is the server's own (decision in SCREEN.md); the page only picks which one.
+// it again and look. The text is the server's own; the page only picks which one.
 import { html } from 'lit';
 import { choices } from '../../../parts/choices.ts';
 import { toClipboard } from '../../../parts/clipboard.ts';

@@ -29,10 +29,6 @@ ComfyUI와 노드 업데이트는 따로 **ComfyUI › 실행 환경**과 **커�
 
 파일을 바꾸는 도중 전원이 꺼지면 기록과 백업은 남고, 두 버전이 섞인 채 켜지지 않도록 다음 실행을 막아요. 어느 지점에서든 자동으로 복구된다고 약속하지는 않아요. 자료는 설치 폴더의 `runtimes/app-updates`에 남아요.
 
-## 배포하는 사람을 위해
-
-패키지 버전과 릴리스 태그를 맞춰요. 검토한 제품 변경을 스테이징하고 `node scripts/build-update-source.mjs`를 실행한 뒤, 생성된 `resources/app-update-source-files.json`(소스 파일의 경로·크기·SHA-256)도 스테이징해요. 이 일은 맨 마지막에 해요. 그 뒤에 제품 파일이 하나라도 바뀌면 목록이 틀려져서, 그 릴리스를 설치한 사람이 앱 안에서 업데이트할 수 없어요. `node scripts/build-update-source.mjs --check`로 목록이 맞는지 확인해요. `resources/app-update-contract.json`의 protocol, data epoch, Node 주 버전(Node 26)도 확인해요. 업데이트는 고정한 커밋의 소스 ZIP을 HTTPS로 받고, 별도의 배포자 서명은 없어요. 게시하기 전에 실제 릴리스로 시험해 보세요. 버전별 변경은 [릴리스 노트](releases.md)에 있어요.
-
 ## Node.js만 올리기
 
 Node.js는 AWIW를 움직이는 프로그램이에요. 보안 수정이 나왔을 때 새 AWIW를 기다리지 않도록 **설정 › 버전**의 **Node.js** 줄에서 따로 올릴 수 있어요. `start.cmd`가 준비한 Node.js를 쓰는 설치에서만 돼요.

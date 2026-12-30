@@ -48,7 +48,7 @@ Some files need approval or licence acceptance at their provider; that is up to 
 
 The table shows what is connected, not a quality rating for every model and GPU. Automatic checks, a real run, saving and reusing, and a person accepting the result are separate pieces of evidence.
 
-[MOSS generation and editing](moss-image.md) (Korean) has been run for real. Its own way of editing sometimes changed the face, pose, layout or props along with the requested change.
+Making and editing pictures with MOSS-Image has been run for real. Editing with MOSS has no button on screen; only the tools of a connected AI use it. It draws the whole picture again, and sometimes changed the face, pose, layout or props along with the requested change. The licence of the editing LoRA's weights ([chinoll/Moss-Image-Edit](https://huggingface.co/chinoll/Moss-Image-Edit)) could not be confirmed; check with its publisher before you use it.
 
 ## Model limits, advice and real records
 

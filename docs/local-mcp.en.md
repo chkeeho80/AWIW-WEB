@@ -162,7 +162,7 @@ The AI-use declaration is the `syntheticMedia` input (yes or no; left out means 
 
 ## Records
 
-The top of the **Records** screen shows current work and things that need you (recovery, resumable downloads, unconfirmed results). **What an outside AI did** lists the AI's calls and **Problems** the past failures. The AI can read both (`activity_list`, `activity_get`) and control tasks with `--allow-task-control`. See [MCP execution history](mcp-execution-history.md) and [MCP media results](mcp-media-results.md).
+The top of the **Records** screen shows current work and things that need you (recovery, resumable downloads, unconfirmed results). **What an outside AI did** lists the AI's calls and **Problems** the past failures. The AI can read both (`activity_list`, `activity_get`) and control tasks with `--allow-task-control`. "Completed" there means the AI's call was answered; whether a long job such as a video has finished is shown on that job. If the connection broke before the result was confirmed, check the original job before asking again.
 
 ## Troubleshooting
 

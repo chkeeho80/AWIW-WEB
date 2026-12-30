@@ -32,9 +32,8 @@
 - [앱 업데이트](app-updates.md): 업데이트를 찾고 적용하는 방법과 제한.
 - [데이터와 백업](user-data-backup.md): 무엇이 어디에 저장되는지와 복사하는 방법.
 - [릴리스 노트](releases.md): 버전별 변경 내용.
-- [소스와 배포 구성](release-packaging.md): 소스에서 다시 빌드하기.
+- [소스에서 빌드하기](building.md): 코드를 고쳐 쓰거나 배포하는 사람을 위한 안내.
 
 ## 참고 문서
 
 - [API 참고](api.md): YouTube 연결, 편집 계약과 그 밖의 로컬 경로.
-- 세부 설명: [MOSS-Image](moss-image.md), [Music Repaint](music-repaint.md), [받아쓰기 시간 정보](voice-transcription-timing.md), [MCP 실행 이력](mcp-execution-history.md), [MCP 결과 읽기](mcp-media-results.md).

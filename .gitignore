@@ -109,6 +109,8 @@ AWIW.lnk
 !/docs/assets.en.md
 !/docs/assets.md
 !/docs/brand/easy-flow-selected.png
+!/docs/building.en.md
+!/docs/building.md
 !/docs/civitai.en.md
 !/docs/civitai.md
 !/docs/comfy.en.md
@@ -132,18 +134,15 @@ AWIW.lnk
 !/docs/media/edit.webp
 !/docs/media/home.webp
 !/docs/media/library.webp
-!/docs/mcp-execution-history.md
-!/docs/moss-image.md
-!/docs/music-repaint.md
-!/docs/release-packaging.md
 !/docs/releases.md
 !/docs/releases.en.md
 !/docs/synavique.en.md
 !/docs/synavique.md
 !/docs/user-data-backup.en.md
 !/docs/user-data-backup.md
-!/docs/voice-transcription-timing.md
-!/docs/mcp-media-results.md
 
 # A build tool the launcher uses when it is there; executables are not part of updates.
 resources/rcedit/*.exe
+
+# The working record of each screen stays with the developer.
+/ui/screens/*/SCREEN.md
