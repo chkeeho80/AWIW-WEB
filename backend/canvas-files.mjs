@@ -105,9 +105,9 @@ export function createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpe
   async function filmByHand(board, job, make) {
     const { signal } = job.controller;
     try { return await inFolder(board, async ({ folder: work, ffmpegPath: ffmpeg, put }) => { const write = (item, name) => { signal.throwIfAborted(); return put(item, name); };
-      const { path, size, seconds } = await make({ ffmpegPath: ffmpeg, work, write, signal, fonts: { title: CANVAS_TITLE_FONT, caption: CANVAS_CAPTION_FONT } }), fileId = randomUUID(), bytes = (await stat(path)).size; if (Object.keys(owned(board.id).files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
+      const { path, ...film } = await make({ ffmpegPath: ffmpeg, work, write, signal, fonts: { title: CANVAS_TITLE_FONT, caption: CANVAS_CAPTION_FONT } }), fileId = randomUUID(), bytes = (await stat(path)).size; if (Object.keys(owned(board.id).files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
       await mkdir(join(fileRoot, board.id), { recursive: true }); await rename(path, join(fileRoot, board.id, fileId + '.mp4'));
-      await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((board.nodes.find(node => node.id === job.nodeId)?.title || 'Joined video') + '.mp4', 200), bytes, size }; }); return { fileId, size, seconds }; }); }
+      await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((board.nodes.find(node => node.id === job.nodeId)?.title || 'Joined video') + '.mp4', 200), bytes, size: film.size }; }); return { fileId, ...film }; }); }
     catch (error) { throw error?.name === 'AbortError' ? stopped() : error; }
   }
   // A file of the canvas that nothing names goes, from the canvas and from the disk.

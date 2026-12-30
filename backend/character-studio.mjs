@@ -72,12 +72,12 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   let current = { revision: 0, state: { items: [], openIds: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve(), fromFile = false;
   try {
     const info = await lstat(path);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(503, 'The stored character collection needs recovery; it was not replaced.', 'CHARACTER_STORAGE_INVALID');
+    if (!info.isFile() || info.isSymbolicLink() || info.size > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection needs recovery; it was not replaced.');
     const saved = JSON.parse(await readFile(path, 'utf8'));
     if (!plain(saved) || saved.schemaVersion !== 1 || Object.keys(saved).some(key => !['schemaVersion', 'revision', 'state'].includes(key))) throw Error('Unsupported character storage version.');
     current = { revision: revision(saved.revision), state: normalize(saved.state) }; fromFile = true;
   } catch (error) {
-    if (error.code !== 'ENOENT') storageError = fail(503, 'The stored character collection could not be read. Preserve it before recovery.', 'CHARACTER_STORAGE_INVALID');
+    if (error.code !== 'ENOENT') storageError = fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection could not be read. Preserve it before recovery.');
   }
   // Characters live in works.sqlite3 with the other saved works (2026-12-16): brought in once from the old file, read back
   // and compared, the old file then set aside as character-studio.json.moved-<time>. A caller that hands its own store
@@ -95,7 +95,7 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
       if (fromFile) await replaceAtomicFile(path, path + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-'));
     } catch (error) {
       // Without the old file the database is the only copy: keep it and refuse every read and write rather than start empty.
-      if (!fromFile) { console.error('AWIW characters could not be read from works.sqlite3:', error.message); storageError = fail(503, 'The saved characters could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing characters.', 'CHARACTER_STORAGE_INVALID'); }
+      if (!fromFile) { console.error('AWIW characters could not be read from works.sqlite3:', error.message); storageError = fail(503, 'CHARACTER_STORAGE_INVALID', 'The saved characters could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing characters.'); }
       else { console.error('AWIW characters stay in character-studio.json:', error.message); try { works.forget('character'); } catch {} }
       works.close(); works = null;
     }
@@ -215,8 +215,14 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   }
   // Words the person adds to a reference view's prompt for every character (kept apart from the characters themselves).
   const defaultsPath = join(dataDir, 'character-reference-defaults.json');
-  async function referenceDefaults() { try { return normalizeCharacterReferenceDefaults(JSON.parse(await readFile(defaultsPath, 'utf8'))); } catch { return {}; } }
-  async function saveReferenceDefaults(body) { const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await replaceAtomicFile(defaultsPath + '.tmp', defaultsPath); return value; }
+  // (A file that holds no words is set aside under another name before anything is written over it, and the next reader is told.)
+  let defaultsAside = '';
+  async function referenceDefaults() {
+    let text; try { text = await readFile(defaultsPath, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return {}; throw fail(503, 'CHARACTER_DEFAULTS_UNREADABLE', 'The words added for every character could not be read. They were left as they are; try again.'); }
+    try { const value = JSON.parse(text); if (!plain(value)) throw new Error('No words in it.'); return normalizeCharacterReferenceDefaults(value); }
+    catch { const name = `character-reference-defaults.unreadable-${Date.now()}.json`; await replaceAtomicFile(defaultsPath, join(dataDir, name)); console.error('AWIW: the words added for every character could not be read; their file was kept as', name); defaultsAside = name; return {}; }
+  }
+  async function saveReferenceDefaults(body) { if (!plain(body?.defaults ?? body)) throw fail(400, 'CHARACTER_INVALID', 'Give the words by reference view.'); await referenceDefaults(); const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await replaceAtomicFile(defaultsPath + '.tmp', defaultsPath); return value; }
   async function reminiqueWorks(collect) {
     open(); await mutations;
     const items = current.state.items;
@@ -234,7 +240,7 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
     },
     async handle({ method, path: route, body = {}, signal } = {}) {
       if (route === wishRoute && method === 'POST') return { data: await wish(body?.text, { signal }) };
-      if (route === defaultsRoute && method === 'GET') return { data: { defaults: await referenceDefaults() } };
+      if (route === defaultsRoute && method === 'GET') { const defaults = await referenceDefaults(), setAside = defaultsAside; defaultsAside = ''; return { data: { defaults, ...(setAside ? { setAside } : {}) } }; }
       if (route === defaultsRoute && method === 'PUT') return { data: { defaults: await saveReferenceDefaults(body) } };
       if (![collectionPath, collectionPath + '/import', collectionPath + '/lifecycle'].includes(route)) return null;
       if (route === collectionPath && ['GET', 'HEAD'].includes(method)) return { data: await get() };

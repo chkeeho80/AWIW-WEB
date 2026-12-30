@@ -11,11 +11,11 @@ import {Scene,smooth,type Sign} from './first-run-scene.ts';
 import type {Vector} from './first-run-space.ts';
 import {welcomeStyle} from './first-run-style.ts';
 import {tr} from './first-run-text.ts';
-import {Words} from './first-run-words.ts';
+import {Words,type Said} from './first-run-words.ts';
 import {askKey,meetHelper,prepareEngine} from './prepare.ts';
 import type {HomeSky} from './sky-screen.ts';
 
-type Named=Sign&{name:string;about:string};
+type Named=Sign&{name:Said;about:Said};
 /** What every step of the welcome works with. */
 export type Welcome={words:Words;scene:Scene;data:WelcomeData;background:Background;context:HomeContext;
   /** Which AIs are signed in here. Asking them takes a few seconds, so it starts with the welcome. */
@@ -25,7 +25,7 @@ export type Welcome={words:Words;scene:Scene;data:WelcomeData;background:Backgro
   /** Takes the words under the places away; their lights stay. */
   unname():void;
   /** Lets the name of an AI come out at a place of the galaxy. */
-  name(at:Vector,name:string,about:string):void};
+  name(at:Vector,name:Said,about:Said):void};
 /** Tells the scene which element the words of a place are. */
 const here=(sign:Sign)=>ref(element=>{sign.element=element as HTMLElement|undefined});
 const STEPS:[Step,(welcome:Welcome)=>Promise<void>][]=[['assets',bringAssets],['engine',prepareEngine],['civitai',askKey],['ai',meetHelper]];
@@ -90,7 +90,7 @@ export class FirstRun extends LitElement {
       if(this.steps.signal.aborted)return;
       scene.clear();
       await words.move().catch(()=>{});
-      const again=await words.ask(tr('error'),(error as Error).message,[['retry',tr('retry')],['skip',tr('skip')]]).catch(()=>null);
+      const again=await words.ask(()=>tr('error'),()=>(error as Error).message,[['retry',()=>tr('retry')],['skip',()=>tr('skip')]]).catch(()=>null);
       if(again==='retry')return this.run();
       if(again)await this.skip();
     }
@@ -126,7 +126,7 @@ export class FirstRun extends LitElement {
       @click=${()=>{place.on=!place.on;this.words.changed();}}><span><b>${many}</b><em>${about}</em><small>${where}</small></span></button>`;
   }
   private name(named:Named){
-    return html`<div class="sign name ${named.leaving?'gone':''}" ${here(named)}><span><b>${named.name}</b><em>${named.about}</em></span></div>`;
+    return html`<div class="sign name ${named.leaving?'gone':''}" ${here(named)}><span><b>${named.name()}</b><em>${named.about()}</em></span></div>`;
   }
   private get other(){return getLocale()==='ko'?'en':'ko'}
   protected override render(){

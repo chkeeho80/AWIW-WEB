@@ -120,6 +120,10 @@ export function usesMainSession(execution, kind = 'chat') {
 export async function createSynaviqueStore({ directory, memoryHistory, appRoot = process.cwd() }) {
   await mkdir(directory, { recursive: true });
   const db = new DatabaseSync(resolve(directory, 'synavique.sqlite'));
+  try { return openStore(db, { memoryHistory, appRoot }); }
+  catch (error) { db.close(); throw error; }
+}
+function openStore(db, { memoryHistory, appRoot }) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;

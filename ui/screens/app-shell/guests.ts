@@ -29,7 +29,7 @@ export type Guests = {
   /** Reminique › Memory map. */
   space(): Promise<OldPage>;
   /** Reminique opens a recommended pair in Create › Image through this. */
-  onRecommendedPair(open: (value: unknown) => Promise<unknown>): void;
+  onRecommendedPair(open: (value: { signal?: AbortSignal }) => Promise<unknown>): void;
   /** The light that floats over every page. */
   companion(): void;
 };

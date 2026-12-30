@@ -119,7 +119,7 @@ export function catalogue(media:Media,fetcher?:Fetcher,films=false){
   }
   async function rail(signal:AbortSignal,unnamed:string):Promise<Rail>{
     const [sources,facets,people,counts,made]=await Promise.all([
-      optional<{items:Source[]}>('/api/gallery/sources',signal),
+      optional<{items:Source[]}>('/api/gallery/sources?mediaType='+media,signal),
       optional<{families:Family[];audioKinds?:Rail['sounds']}>('/api/gallery/facets?mediaType='+media,signal),
       media==='image'?optional<{state:{items:Person[]}}>('/api/character-studio/collection',signal):null,
       optional<Page>('/api/gallery/images?mediaType='+media+'&limit=1&offset=0&characterScope=all',signal),

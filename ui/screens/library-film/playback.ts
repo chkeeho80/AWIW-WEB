@@ -58,7 +58,7 @@ export function playback(host:HTMLElement,root:HTMLElement,from:Locate,signal:Ab
     const {parts}=s;
     render(parts.map(({item,seconds},index)=>{
       const pic=from(item).thumb;
-      return html`<button type="button" class="lc-seg" data-lc-seg=${index} style="--w:${Math.max(seconds,2)}">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:nothing}<b>${cutLabel(item.title)}</b><em>${Math.round(seconds)}${tr('sec')}</em></button>`;
+      return html`<button type="button" class="lc-seg" data-lc-seg=${index} style="--w:${Math.max(seconds,2)}">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:nothing}<b>${cutLabel(item.title)}</b><em>${Math.max(1,Math.round(seconds))}${tr('sec')}</em></button>`;
     }),$('track'));
     $('line').hidden=$('cut').hidden=!parts.length;
     if(!work){$('tag').textContent=error||tr('loading');return;}
@@ -91,7 +91,7 @@ export function playback(host:HTMLElement,root:HTMLElement,from:Locate,signal:Ab
 
   // The cut that is playing: its number and name, its place on the line, and what it was made from, wired into the film.
   function tick(index:number, force=false) { const part = s.parts[index]; if (!part || (index === s.part && !force)) return; s.part = index; const title = part.item.title;
-    $('cutNum').textContent = cutLabel(title) || String(index + 1); $('cutName').textContent = cutName(title) || tr('unnamed'); $('cutOf').textContent = tr('cutOf', { at: index + 1, n: s.parts.length, s: Math.round(part.seconds) });
+    $('cutNum').textContent = cutLabel(title) || String(index + 1); $('cutName').textContent = cutName(title) || tr('unnamed'); $('cutOf').textContent = tr('cutOf', { at: index + 1, n: s.parts.length, s: Math.max(1, Math.round(part.seconds)) });
     const cut = $('cut'); cut.classList.remove('is-tick'); void cut.offsetWidth; cut.classList.add('is-tick');
     for (const seg of $('track').children) { const n = Number(seg.getAttribute('data-lc-seg')); seg.classList.toggle('is-now', n === index); seg.classList.toggle('is-past', n < index); }
     render(html`<div class="lc-made-head">${tr('madeFrom')}</div>${part.made.length?part.made.map((made,n)=>{

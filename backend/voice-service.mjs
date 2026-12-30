@@ -14,6 +14,7 @@ import { VOICE_ALIGNER_MODEL } from './voice-model-catalog.mjs';
 import { withStartupState } from './saved-work-startup.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 import { fail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { caseKey as fold } from './file-paths.mjs';
 
 const prerequisiteCode = 'voice-comfy-python-required';
@@ -284,15 +285,17 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       }
       run.status = 'complete'; run.phase = 'complete'; run.progress = 1; delete run.message;
     } catch (error) {
-      run.status = controller.signal.aborted ? 'cancelled' : 'failed'; run.phase = run.status; run.error = controller.signal.aborted ? '' : String(error.message || 'Voice generation failed.').slice(0, 4000);
+      run.status = controller.signal.aborted ? 'cancelled' : 'failed'; run.phase = run.status; run.error = controller.signal.aborted ? '' : (troubleText(error) || 'Voice generation failed.').slice(0, 4000);
     } finally {
-      controllers.delete(run.id); run.updatedAt = stamp(); run.finishedAt = stamp(); await persist(); observe(run);
+      controllers.delete(run.id); run.updatedAt = stamp(); run.finishedAt = stamp();
+      // What could not be written now is written with the next change, or when the app closes; the lines waiting still get their turn.
+      await persist().catch(error => console.error('Voice work could not be saved:', error.message)); observe(run);
       if (heard.has(run.sourceId)) await forgetSource(run.sourceId).catch(() => {});
     }
   }
   function drain() {
     if (draining || closed) return;
-    draining = Promise.resolve().then(async () => { let run; while (!closed && (run = state.runs.find(item => item.status === 'queued'))) await execute(run); }).catch(error => { /* Persistence failure stops the queue until the next action. */ console.error('Voice queue stopped:', error.message); }).finally(() => { draining = null; });
+    draining = Promise.resolve().then(async () => { let run; while (!closed && (run = state.runs.find(item => item.status === 'queued'))) await execute(run); }).catch(error => { console.error('Voice queue stopped:', error.message); }).finally(() => { draining = null; });
   }
   async function submit(body, admission = {}) {
     // Only trusted service callers may reserve an immutable run ID. HTTP
@@ -504,7 +507,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       } catch (error) {
         setupState.status = setupController.signal.aborted ? 'cancelled' : 'failed'; setupState.phase = setupState.status;
         const prerequisite=!setupController.signal.aborted&&publicSetupPrerequisite(error);
-        setupState.error=setupController.signal.aborted?'':prerequisite?.message||String(error.message||'Voice runtime setup failed.').slice(0,4000);
+        setupState.error=setupController.signal.aborted?'':prerequisite?.message||(troubleText(error)||'Voice runtime setup failed.').slice(0,4000);
         if(prerequisite)Object.assign(setupState,{errorCode:prerequisite.code,errorAction:prerequisite.action,runtimePrerequisite:prerequisite.prerequisite});
       }
       finally { setupState.updatedAt = stamp(); setupState.finishedAt = stamp(); observe(setupState); setupTask = null; setupController = null; }

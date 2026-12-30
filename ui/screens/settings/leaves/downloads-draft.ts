@@ -69,6 +69,13 @@ export function withFolder(draft: DownloadDraft, key: string, value: string): Do
   }
   return { ...draft, routing };
 }
+/** The settings as they are stored now with what the person changed (from `saved` to `draft`) laid over them. */
+export function layOver(saved: DownloadDraft, draft: DownloadDraft, now: DownloadDraft): DownloadDraft {
+  let next = now;
+  for (const key of draftChanges(saved, draft).names) next = key === 'notice' ? { ...next, notice: draft.notice }
+    : key in draft.transfer ? { ...next, transfer: { ...next.transfer, [key]: draft.transfer[key as keyof DownloadTransfer] } } : withFolder(next, key, folderRow(draft, key).value);
+  return next;
+}
 /** How many folders the person set: one kind with its families, the Model Hub parts, or (no group) every kind and family. */
 export function customFolders(draft: DownloadDraft, group?: string) {
   const set = (rules: Record<string, string> = {}, keep: (key: string) => boolean) => Object.entries(rules).filter(([key, path]) => path.trim() && keep(key)).length;

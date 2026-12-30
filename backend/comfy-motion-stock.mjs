@@ -92,13 +92,17 @@ export async function createMotionStock({ directory, fetch: fetchImpl = globalTh
     if (!response.ok) throw fail(502, `The site answered ${response.status}.`);
     return response.json();
   }
-  async function bytes(url, limit) {
+  async function bytes(url, limit, kind) {
+    const large = () => fail(413, kind === 'image' ? 'This picture is too large to bring in.' : 'This video is too large to bring in.');
     const response = await fetchImpl(url, { headers: { 'User-Agent': AGENT }, redirect: 'follow', signal: AbortSignal.timeout(120000) });
     if (!response.ok) throw fail(502, `The site answered ${response.status}.`);
-    const declared = Number(response.headers.get('content-length') || 0); if (declared > limit) throw fail(413, 'This video is too large to bring in.');
+    // A page of words (a notice, a sign-in) in place of the file is never kept as the file. A site may leave the type out, or say only "a file".
+    const type = response.headers.get('content-type') || '';
+    if (type && !type.startsWith(kind + '/') && !/^(?:application|binary)\/octet-stream/i.test(type)) throw fail(502, kind === 'image' ? 'The site sent something other than a picture.' : 'The site sent something other than a video.');
+    const declared = Number(response.headers.get('content-length') || 0); if (declared > limit) throw large();
     const reader = response.body.getReader(), chunks = []; let total = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > limit) { reader.cancel().catch(() => {}); throw fail(413, 'This video is too large to bring in.'); } chunks.push(value); }
-    return { buffer: Buffer.concat(chunks), type: response.headers.get('content-type') || '' };
+    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > limit) { reader.cancel().catch(() => {}); throw large(); } chunks.push(value); }
+    return { buffer: Buffer.concat(chunks) };
   }
   const remember = (key, value) => { cache.set(key, { at: now(), value }); if (cache.size > 2000) cache.delete(cache.keys().next().value); return value; };
   const recall = key => { const row = cache.get(key); if (!row) return null; if (now() - row.at > DAY) { cache.delete(key); return null; } return row.value; };
@@ -142,12 +146,12 @@ export async function createMotionStock({ directory, fetch: fetchImpl = globalTh
   async function thumb(id, itemId) {
     return { path: await kept(`${safe(id)}-${safe(itemId)}.jpg`, async () => {
       const found = item(id, itemId); if (!found.thumb) throw fail(404, 'This result has no picture.');
-      const value = await bytes(found.thumb, 2 * 1024 * 1024); if (!/^image\//.test(value.type)) throw fail(502, 'The site sent something other than a picture.'); return value;
+      return bytes(found.thumb, 2 * 1024 * 1024, 'image');
     }), mime: 'image/jpeg' };
   }
   async function preview(id, itemId) {
     return { path: await kept(`${safe(id)}-${safe(itemId)}.mp4`, async () => {
-      const file = previewFile(item(id, itemId)); if (!file) throw fail(404, 'This result has no preview.'); return bytes(file.url, 20 * 1024 * 1024);
+      const file = previewFile(item(id, itemId)); if (!file) throw fail(404, 'This result has no preview.'); return bytes(file.url, 20 * 1024 * 1024, 'video');
     }), mime: 'video/mp4' };
   }
   // Old pictures and previews go when the app starts.
@@ -155,7 +159,7 @@ export async function createMotionStock({ directory, fetch: fetchImpl = globalTh
   // One video, on a person's choice: the size that is good to follow, with where it came from.
   async function download(id, itemId) {
     const row = site(id), found = item(id, itemId), file = followFile(found); if (!file) throw fail(404, 'This result has no video file.');
-    const { buffer } = await bytes(file.url, MAX_VIDEO_BYTES);
+    const { buffer } = await bytes(file.url, MAX_VIDEO_BYTES, 'video');
     if (id === 'coverr' && keyOf(id)) get(`https://api.coverr.co/videos/${encodeURIComponent(found.id)}/stats/downloads`, { 'x-api-key': keyOf(id) }).catch(() => {});
     return { buffer, name: `${row.label} ${found.id}.mp4`,
       source: { site: id, id: found.id, author: found.author, page: found.page, license: row.license, title: found.title, importedAt: new Date(now()).toISOString() } };

@@ -38,7 +38,8 @@ export class CardStar extends StarHost {
   get #edits() { return kindOf(this.#card) === 'image' && fromPictures(this.#at.desk().board!, this.#card); }
   work() { return { kind: 'canvas', id: this.canvas() }; }
   canvas() { return this.#at.desk().board!.id; }
-  words() { return this.#card.settings?.prompt || ''; }
+  // (Asked again once a pause in the writing is over, and the card may be shut by then: it has no words.)
+  words() { return this.#at.card()?.settings?.prompt || ''; }
   values() {
     const card = this.#card, own = card.settings || {}, { name, choice } = modelIn(this.#at.desk(), card), image = kindOf(card) === 'image', edits = this.#edits;
     const steps = edits ? own.editSteps ?? editorOf(own)?.steps : image ? own.generation?.steps ?? choice?.steps : own.steps, cfg = image && !edits ? own.generation?.cfg ?? choice?.cfg : undefined;

@@ -37,6 +37,7 @@ export class RemotePage extends Leaf {
   service: RemoteService = 'claude';
   #draft: RemoteDraft | null = null;
   #busy = '';
+  #state = '';
   #feedback: { text: string; bad?: boolean } | null = null;
   #watching: (() => void) | null = null;
   #close: (() => void) | null = null;
@@ -46,6 +47,8 @@ export class RemotePage extends Leaf {
     this.#close = watchRemoteClosely();
     this.#watching = remoteConnection.subscribe(({ data }) => {
       if (data && !this.#draft) this.#draft = remoteDraftOf(data);
+      // "Connecting" is over once the connection stands or has failed: the status line says which.
+      if (data && data.runtime.state !== this.#state) { this.#state = data.runtime.state; if (!this.#busy && !this.#feedback?.bad) this.#feedback = null; }
       this.requestUpdate();
     });
   }
@@ -194,7 +197,7 @@ export class RemotePage extends Leaf {
               : client.installing ? tra('rtInstalling') : tra('rtSize', { size: Math.round((client.downloadBytes ?? 0) / 1048576) })}</span>
             ${view.install.shown ? html`<button type="button" class="act" data-action="install" ?disabled=${view.install.disabled} @click=${() => this.#install()}>${tra('installRuntime')}</button>` : ''}</div>
           ${client.installing ? html`<awiw-progress heading=${tra('rtInstalling')} value=${Math.round(percent)} max="100" bar-label=${tra('rtInstalling')}></awiw-progress>` : ''}`
-        : html`${tailscale?.lastError ? html`<p class="warn">${tailscale.lastError}</p>` : ''}
+        : html`${tailscale?.lastError ? html`<p class="warn">${tailscale.lastError.message}</p>` : ''}
           ${tailscale?.setupUrl ? html`<small class="note" data-tailscale-allow-help>${tra('tsAllowHelp', { service: service.name })}</small>` : ''}`}`)}
       ${toggle('remember', tra('rememberApproval'), tra('rememberApprovalBrief'), draft.rememberApproval, locked || !fixed, on => this.#edit({ rememberApproval: on }))}
       ${toggle('auto-start', tra('remoteAutoStart'), tra('remoteAutoStartBrief'), draft.autoStart, locked || !fixed || !draft.rememberApproval, on => this.#edit({ autoStart: on }))}
@@ -212,7 +215,7 @@ export class RemotePage extends Leaf {
         // when the server last looked at the connection (the snapshot's runtime.checkedAt, as on the old page)
         { label: tra('lastChecked'), value: runtime.checkedAt && Number.isFinite(Date.parse(runtime.checkedAt)) ? when(runtime.checkedAt) : tra('notChecked') },
       ], tra('unknown'), 'large')}
-        ${runtime.lastError ? html`<p class="warn" role="alert">${runtime.lastError}</p>` : ''}`)}
+        ${runtime.lastError ? html`<p class="warn" role="alert">${runtime.lastError.message}</p>` : ''}`)}
       ${view.forget.shown ? row(tra('savedAccess'), html`<p class="big">${data.oauth.storage?.saved ? tra('savedAccessSay') : tra('savedNo')}</p>
         <button type="button" class="act danger" data-action="forget" ?disabled=${view.forget.disabled || runtime.state !== 'stopped'}
           @click=${() => void this.#forget()}>${tra('forget')}</button>

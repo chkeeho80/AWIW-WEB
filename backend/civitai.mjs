@@ -6,7 +6,8 @@ import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, networkFailure } from './civitai-client.mjs';
 import { resolveCivitaiHash } from './civitai-hash-resolution.mjs';
-import { writeAll, fileIdentity, recoverDownloadStage, syncDirectory } from './civitai-download.mjs';
+import { writeAll, fileIdentity, recoverDownloadStage, discardEarlierStages, syncDirectory } from './civitai-download.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { assertDownloadRoom, continuedReader, selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
 import { publishDownload } from './download-publication.mjs';
 import { openCivitaiDownload } from './civitai-download-response.mjs';
@@ -296,7 +297,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     videoPrefetch?.wake({changed:false,busy:true});
     const promise=Promise.resolve().then(async()=>{
       try{job.status='running';saveJob(job);controller.signal.throwIfAborted();await run(job,controller.signal);job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'complete';}
-      catch(error){job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'failed';if(job.committed)job.warning=error.message;else job.error=error.message;}
+      catch(error){job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'failed';if(job.committed)job.warning=troubleText(error);else job.error=troubleText(error);}
       finally{job.updatedAt=now();try{saveJob(job);}finally{running.delete(id);sourceSync?.wake();}}
     });
     // Persistence may fail even in the finalizer. Observe the rejection while
@@ -600,7 +601,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   }
   async function cacheMedia(id,{signal}={}){
     signal?.throwIfAborted();await checkCache();const row=db.prepare('SELECT * FROM media WHERE id=?').get(id);if(!row)throw fail(404,'The preview is not registered.');if(!settings().mediaEnabled)throw fail(403,'Online previews are disabled.');
-    if(row.path){try{return await cachedMime(id,row);}catch(error){if(error.code!=='ENOENT')throw error;}}
+    if(row.path){try{return await cachedMime(id,row);}catch(error){if(error.code!=='ENOENT'&&error.statusCode!==502)throw error;}}
     const request=mediaRequests.get(id);if(request)request.network=true;
     let result;try{result=await fetchPreview(row.url,row.expected_type,{signal});}catch(error){if(signal?.aborted||!row.fallback_url||row.expected_type!=='image'||error.statusCode!==502)throw error;result=await fetchPreview(row.fallback_url,'image',{signal});}
     const {bytes,mime}=result,temporary=path.join(cacheDir,id+'.'+randomUUID()+'.tmp');
@@ -732,13 +733,13 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         if(!currentSource||pathKey(currentSource.path)!==pathKey(source.path))throw fail(409,'The destination folder changed during the download.');
         downloadSignal.throwIfAborted();job.stage='publishing';job.verifiedDigest=file.hashes.SHA256;saveJob(job);
         await publishDownload(temporary,target,{identity:verifiedStat,rootIdentity:job.staging.rootIdentity,signal:downloadSignal,assertDirectory:()=>assertDownloadDirectory(snapshot)});job.committed=true;job.result={path:target,versionId,fileId,sha256:file.hashes.SHA256,sourceId};saveJob(job);
-        await syncDirectory(root);await recoverDownloadStage(job);job.stage='indexing';saveJob(job);
+        await syncDirectory(root);await recoverDownloadStage(job);await discardEarlierStages(db.prepare('SELECT data FROM jobs WHERE id<>?').all(job.id).map(row=>parse(row.data)),target,saveJob);job.stage='indexing';saveJob(job);
         try{
           const published=await fs.lstat(target,{bigint:true});
           if(!published.isFile()||published.isSymbolicLink()||['dev','ino','size','mtimeNs'].some(key=>published[key]!==verifiedStat[key]))throw fail(409,'The published model changed after download verification.');
           await library.scanSource(sourceId,{paths:[target]});
           await linkDownloadedModel({sourceId,target,published,version,file,snapshot,signal});
-        }catch(error){job.warning=[job.warning,'The model was downloaded and verified, but its library information needs another scan or Civitai sync: '+error.message].filter(Boolean).join('\n');}
+        }catch(error){job.warning=[job.warning,'The model was downloaded and verified, but its library information needs another scan or Civitai sync: '+troubleText(error)].filter(Boolean).join('\n');}
         job.stage='complete';
       }finally{
         clearTimeout(idleTimer);downloadSignal.removeEventListener('abort',abortReader);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=await recoverDownloadStage(job);job.resumeAvailable=!!recovery.retained;if(!recovery.retained)job.staging=null;downloadTargets.delete(targetKey);

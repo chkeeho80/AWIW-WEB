@@ -293,6 +293,9 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     }
     modelExperience.resultReviews.wake();
   }
+  // Counts only what the person takes back (an exclusion, recording off or on),
+  // not saved work: an observation still belongs to the time the user spoke.
+  let consentVersion=0;
   function acknowledgeGap({started,missing}){
     const current=status();
     if(!current.recording||current.started!==started||!recovery.acknowledge(missing))
@@ -302,6 +305,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
+    consentVersion++;
     workVersion++;
     modelExperience.discardControls();
     signals.reset();
@@ -316,6 +320,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
+    consentVersion++;
     workVersion++;
     modelExperience.discardControls();
     signals.reset();
@@ -495,7 +500,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   }
   return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
     forecastAsset:resultAsset,forecastMedia:workMedia,onForecastCommit(fn){forecastCommit=fn;},
-    allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
+    allowSituationAssets,consentVersion:()=>consentVersion,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,
     allowChoiceReview:allowPictureSuggestion,modelExperience,
     close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); recovery.close(); db?.close(); } };

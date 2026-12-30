@@ -58,9 +58,10 @@ export function alignRecordedLyricsToWords(lyricsText, words, duration) {
   for (const word of words) {
     if (!word || typeof word !== 'object' || Array.isArray(word) || typeof word.text !== 'string' || word.text.length > 2000 || /[\x00-\x1f]/.test(word.text)
       || typeof word.start !== 'number' || !Number.isFinite(word.start) || typeof word.end !== 'number' || !Number.isFinite(word.end)
-      || word.start < 0 || word.end < word.start || word.end > duration + .001) throw fail(422, 'The aligner returned invalid word timestamps. Existing lyric timing was preserved.');
-    const start = round(word.start), end = round(word.end), chars = normalized(word.text);
-    if (end > round(duration) || !chars.length || chars.some((char, at) => char !== characters[cursor + at]) || prior && start < prior.start) throw fail(422, 'Aligned words must cover the original lyrics exactly once in their original order. Existing timing was preserved.');
+      || word.start < 0 || word.end < word.start || word.end > duration + .2) throw fail(422, 'The aligner returned invalid word timestamps. Existing lyric timing was preserved.');
+    // The aligner answers in steps of 0.08 s: a word sung to the very end may end just after the recording does.
+    const last = round(duration), start = Math.min(round(word.start), last), end = Math.min(round(word.end), last), chars = normalized(word.text);
+    if (!chars.length || chars.some((char, at) => char !== characters[cursor + at]) || prior && start < prior.start) throw fail(422, 'Aligned words must cover the original lyrics exactly once in their original order. Existing timing was preserved.');
     for (let at = 0; at < chars.length; at++) {
       const span = spans[lineAt[cursor + at]];
       if (span.start === null) span.start = start;
@@ -138,7 +139,7 @@ export function createSongLyrics({ resolveAudioFile, aligner } = {}) {
     return { ...aligned, quality: lyricAlignmentQuality(result.quality, aligned.quality), duration: round(duration), modelId,
       language: language || lyricLanguage(text), timingBasis: 'forced-alignment', alignmentVersion: LYRIC_ALIGNMENT_VERSION };
   }
-  return { get ready() { return configured(); }, models, align };
+  return { models, align };
 }
 
 export function lyricLanguage(text = '') {

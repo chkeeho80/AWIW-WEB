@@ -120,6 +120,7 @@ export class CivitaiCurate extends LitElement {
     contentRatings.refresh();
     this.ownerDocument.addEventListener('keydown', this.keydown, { signal });
     this.ownerDocument.addEventListener('keyup', this.keyup, { signal });
+    globalThis.addEventListener('beforeunload', this.unload, { signal });
     // The app's windows outside this screen (creator feed, ratings): the room's light rests and the keys wait while one is open.
     globalThis.addEventListener('awiw-civitai-window', () => this.requestUpdate(), { signal });
     // The words at the left edge stand where the shell puts a page's left edge beside the floating menu: 84 px from the
@@ -149,6 +150,8 @@ export class CivitaiCurate extends LitElement {
     if (!handled && !this.opened && data.configured) void feeds.open();
     this.opened = true;
   }
+  /** Conditions that are not saved are lost when the page closes: the browser asks first. */
+  private unload = (event: BeforeUnloadEvent) => { if (feeds.dirty) { event.preventDefault(); event.returnValue = ''; } };
   private feedsRead(items: CurateFeed[] | undefined, error: { message: string } | null) {
     this.libraryError = error && !items ? error : null;
     if (!items) return;
@@ -335,12 +338,13 @@ export class CivitaiCurate extends LitElement {
       <p class="cg-note"><span class="cg-summary" title=${summary}>${summary}</span>${pendingChanges(feeds.applied, rules) ? html`<span class="cg-pending">${tr('notApplied')}</span>` : nothing}</p>`;
   }
   private head(street: boolean) {
-    const result = feeds.result, key = () => this.context.navigate('settings', 'civitai');
+    const result = feeds.result, unread = feedList.get().data?.unread, key = () => this.context.navigate('settings', 'civitai');
     return html`<header class="cg-head"><small>${street ? tr('curate') : tr('lookingAt')}</small>${street ? html`<h1 class="cg-title">${tr('places')}</h1>`
       : html`<h1 class="cg-title"><button type="button" title=${tr('otherPlaces')} @click=${() => this.setLevel('street')}>${this.placeTitle()}</button></h1>`}<p class="cg-sub">${street ? tr('placesSub') : this.placeSub()}</p>
       ${street ? nothing : html`<div class="cg-status">${this.status()}</div>`}
       ${feeds.error && !street ? html`<p class="cg-warn" role="alert">${feeds.error} ${this.tool(tr('retry'), () => this.act('load'))}${feeds.errorAuth ? this.tool(tr('keySettings'), key) : nothing}</p>` : nothing}
       ${this.libraryError ? html`<p class="cg-warn" role="alert">${tr('libraryFailed')} ${this.libraryError.message} ${this.tool(tr('retryLibrary'), () => feedList.refresh())}</p>` : nothing}
+      ${street && unread ? html`<p class="cg-warn" role="status">${tr('feedsUnread', unread)}</p>` : nothing}
       ${street && this.collectionsError ? html`<p class="cg-warn" role="alert">${this.collectionsError.message} ${this.tool(tr('retry'), () => collectionList.refresh())}${this.collectionsError.auth ? this.tool(tr('keySettingsShort'), key) : nothing}</p>` : nothing}
       ${street && this.orderError ? html`<p class="cg-warn" role="alert">${this.orderError}</p>` : nothing}
       ${!street && result?.stale ? html`<p class="cg-warn">${tr('staleResult')} ${result.error || ''}${needsKey(result) ? this.tool(tr('keySettings'), key) : nothing}</p>` : nothing}

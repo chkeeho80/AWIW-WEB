@@ -109,11 +109,12 @@ export function validateExecutionAdapter(adapterId, adapter) {
 
 export function executionOperationsConflict(candidate, current) {
   if (!candidate.resourceKeys.some(key => current.resourceKeys.includes(key))) return false;
-  if (current.phase === 'reconciliation-required' || current.status === 'unknown') return true;
   // Native Comfy owns its queue. Admission receipts must not replace that queue
-  // with an accidental one-request-at-a-time scheduler.
+  // with an accidental one-request-at-a-time scheduler. That holds for work left
+  // from before a restart too, as long as it belongs to this same installation.
   if (candidate.kind === 'generation' && current.kind === 'generation'
     && candidate.adapterId === 'comfy' && current.adapterId === 'comfy'
-    && candidate.environmentId === current.environmentId) return false;
+    && candidate.environmentId === current.environmentId
+    && (!current.binding || current.binding.identity === candidate.identity)) return false;
   return true;
 }

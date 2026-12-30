@@ -31,11 +31,11 @@ export class CanvasTopBar extends DeskPart {
   #tools() {
     const { desk } = this, { board, boards } = desk, tool = (label: string, does: () => void) => html`<button type="button" class="t" @click=${does}>${label}</button>`;
     if (!board) return '';
-    return html`${boards.canUndo ? tool(tr('undo'), () => desk.undo()) : ''}${desk.astray ? tool(tr('fit'), () => desk.fit()) : ''}`;
+    return html`${board.trashed ? tool(tr('trashRestore'), () => desk.go(boards.bringBack(board.trashed!))) : ''}${boards.canUndo ? tool(tr('undo'), () => desk.undo()) : ''}${desk.astray ? tool(tr('fit'), () => desk.fit()) : ''}`;
   }
   render() {
-    const { desk } = this, { board, boards } = desk, state = board?.state, cards = board?.nodes.length || 0, limit = board?.limits?.cards || 0, bad = boards.saveError || boards.error;
-    const status = boards.saveError ? tr('notSaved', { reason: boards.saveError }) : boards.error || (boards.loading ? tr('loading') : state?.active ? tr(state.queued?.length ? 'statusWaiting' : 'statusMaking', { waiting: state.queued?.length }) : '');
+    const { desk } = this, { board, boards } = desk, state = board?.state, cards = board?.nodes.length || 0, limit = board?.limits?.cards || 0, bad = boards.saveError || boards.error || board?.trashed;
+    const status = boards.saveError ? tr('notSaved', { reason: boards.saveError }) : boards.error || (board?.trashed ? tr('boardTrashed') : boards.loading ? tr('loading') : state?.active ? tr(state.queued?.length ? 'statusWaiting' : 'statusMaking', { waiting: state.queued?.length }) : '');
     return html`<button type="button" class="name" ?disabled=${!board} @pointerenter=${() => { void desk.seeBoards().catch(() => {}); }} @click=${() => desk.go(desk.openBoards())}><i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span class="cut">${board?.name || tr('canvas')}</span>${status ? '' : html`<em>${tr('boardsSee')}</em>`}</button>
       <span class="state ${bad ? 'bad' : ''}" role="status">${status && !bad && state?.active ? html`<button type="button" class="state" @click=${() => { const { nodeId } = state.active!; desk.pick([nodeId]); desk.surface.reveal([nodeId]); }}>${status}</button>` : status}</span>
       ${limit && cards >= limit * .7 ? html`<span class="state ${cards >= limit * .9 ? 'bad' : ''}" title=${tr('meterTitle', { limit: limit.toLocaleString() })}>${tr('meter', { cards: cards.toLocaleString(), limit: limit.toLocaleString() })}</span>` : ''}<span class="grow"></span>${this.#tools()}`;

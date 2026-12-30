@@ -28,13 +28,17 @@ export class AppSearch extends LitElement {
     super.connectedCallback();
     document.addEventListener('keydown', this.shortcut);
     window.addEventListener('awiw:languagechange', this.again);
+    window.addEventListener('popstate', this.away);
   }
   disconnectedCallback() {
     super.disconnectedCallback(); this.stop();
     document.removeEventListener('keydown', this.shortcut);
     window.removeEventListener('awiw:languagechange', this.again);
+    window.removeEventListener('popstate', this.away);
   }
   private again = () => this.requestUpdate();
+  /** Back and Forward change the page under it: it does not stay over another one. */
+  private away = () => this.dialog.close();
   private shortcut = (event: KeyboardEvent) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); void this.show(); }
   };

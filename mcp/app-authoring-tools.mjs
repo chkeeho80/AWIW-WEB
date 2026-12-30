@@ -103,7 +103,7 @@ export function createAppAuthoringTools(http) {
         snapshot.materials.themeIdea = '';
       }
       item.updatedAt = time; item.savedAt = time; item.saveKind = 'manual';
-      options.signal?.throwIfAborted(); const saved = await http.request({ method: 'PATCH', path: '/api/composer/works/music/mcp/work', body: { revision: current.revision, workId: input.workId, patches: createAuthoringStatePatches(before, item) } }, options);
+      options.signal?.throwIfAborted(); const saved = await http.request({ method: 'PUT', path: '/api/composer/works/music/mcp/work', body: { revision: current.revision, workId: input.workId, patches: createAuthoringStatePatches(before, item) } }, options);
       return { revision: saved.revision, workId: input.workId, committed: true, changedWriting: { lyrics: candidate.lyrics, styleChanged: !snapshot.styleLocked && fingerprint(candidate.style) !== current.styleDigest }, nativeSettingsPreserved: true, browserTabsControlled: false };
     }, false, false, 'music');
   return tools;

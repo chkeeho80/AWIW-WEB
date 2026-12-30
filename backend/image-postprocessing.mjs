@@ -26,7 +26,8 @@ const require = createRequire(import.meta.url);
 
 export function decodePostprocessingImage(value, maxBytes = POSTPROCESS_MAX_BYTES) {
   const match = typeof value === 'string' && value.match(/^data:image\/(png|jpeg|webp|avif);base64,([A-Za-z0-9+/]+={0,2})$/);
-  if (!match || match[2].length > Math.ceil(maxBytes / 3) * 4) throw fail(413, `Use a still image smaller than ${Math.floor(maxBytes / 1024 / 1024)} MiB.`);
+  if (!match) throw fail(415, 'Use a PNG, JPEG, WebP or AVIF picture.');
+  if (match[2].length > Math.ceil(maxBytes / 3) * 4) throw fail(413, `Use a still image smaller than ${Math.floor(maxBytes / 1024 / 1024)} MiB.`);
   const buffer = Buffer.from(match[2], 'base64');
   if (buffer.length > maxBytes) throw fail(413, `Use a still image smaller than ${Math.floor(maxBytes / 1024 / 1024)} MiB.`);
   if (!buffer.length || buffer.toString('base64') !== match[2]) throw fail(400, 'The image encoding is invalid.');
@@ -166,7 +167,7 @@ export async function createImagePostprocessingService({ directory, sharedDirect
   }
   const runLut = async (buffer, directory) => { assertOpen(); return (await runMedia(ffmpegPath, ['-v', 'error', '-nostdin', '-threads', '1', '-filter_threads', '1', '-protocol_whitelist', 'file,pipe', '-f', 'image2pipe', '-c:v', 'png', '-i', 'pipe:0', '-vf', 'format=rgb24,lut3d=file=look.cube:interp=tetrahedral', '-frames:v', '1', '-an', '-threads', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'],
     { stops, input: buffer, cwd: directory, limit: POSTPROCESS_MAX_BYTES, said: 2048, timeoutMs: processTimeoutMs, spawnProcess, faults: {
-      stopped: [503, 'Image editing stopped.'], missing: [503, 'FFmpeg is unavailable. Restore the installed application dependencies.'], slow: [408, 'LUT processing exceeded its time limit. The original is unchanged.'], large: [413, 'The LUT image exceeds 64 MiB.'], failed: [422, 'The LUT could not be applied.', 800] } })).output; };
+      stopped: [503, 'Image editing stopped.'], missing: [503, 'FFmpeg is unavailable. Restore the installed application dependencies.'], slow: [408, 'LUT processing exceeded its time limit. The original is unchanged.'], large: [413, 'The LUT image exceeds 64 MiB.'], failed: [422, 'The LUT could not be applied.'] } })).output; };
   async function cleanupScratch(scratch) {
     // The only recursive removal target is a newly created single child of
     // this anchored service folder; never remove a path supplied by requests.
@@ -225,8 +226,8 @@ export async function createImagePostprocessingService({ directory, sharedDirect
     const stem = cleanName(body.name || source.name).replace(/\.[^.]*$/, '').replace(/[<>:"/\\|?*]/g, '-').slice(0, 100) || 'Image';
     const filename = join(target.path, stem + `-${provenance.enlarge?.target || 'edited'}-` + id + (format === 'jpeg' ? '.jpg' : '.' + format));
     await target.check(); await fs.writeFile(filename, buffer, { flag: 'wx' }); await target.check();
-    const indexed = await indexImageAsset?.(filename, { outputRoot: target.path, postprocessing: provenance });
-    if (!indexed?.assetId) throw fail(503, 'The edited image was saved, but could not be added to Assets.');
+    const { path: _file, ...indexed } = await indexImageAsset?.(filename, { outputRoot: target.path, postprocessing: provenance }) || {};
+    if (!indexed.assetId) throw fail(503, 'The edited image was saved, but could not be added to Assets.');
     db.prepare('INSERT INTO results VALUES(?,?)').run(indexed.assetId, JSON.stringify(provenance));
     return { ...indexed, url: `/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`, width: rendered.width, height: rendered.height, postprocessing: provenance, source: sourceDto(source) };
   }

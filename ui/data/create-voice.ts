@@ -68,6 +68,8 @@ export class VoiceSession {
   loading=false;uploading=false;settingUp=false;submitting=false;saving=false;cancelling=false;importing=false;
   jobs:VoiceRun[]=[];
   error='';historyError='';storageError=false;
+  /** The words shown because the app did not answer; they go with its next answer. */
+  private silent='';
   constructor(ctx:VoiceContext,value:unknown,paint:()=>void,save:(edit?:boolean)=>void){
     this.ctx=ctx;this.work=voiceWork(value) as VoiceWork;
     this.paint=()=>{if(!this.signal.aborted)paint()};
@@ -137,7 +139,7 @@ export class VoiceSession {
     if(this.loading)return tr('refreshing');
     return voiceInputIssue(this.work,this.model);
   }
-  fail=(e:unknown)=>{if(!this.signal.aborted&&(e as Error)?.name!=='AbortError'){this.error=message(e);this.paint()}};
+  fail=(e:unknown)=>{if(!this.signal.aborted&&(e as Error)?.name!=='AbortError'){this.error=message(e);if((e as {code?:string}).code==='APP_SILENT')this.silent=this.error;this.paint()}};
   request=(url:string,body?:object,method?:string)=>appRequest(url,{method,body,fetcher:this.ctx.fetcher,signal:this.signal,
     isCurrent:()=>!this.signal.aborted,fallback:tr('error'),extra:reply=>{
       const detail=reply?.error;
@@ -363,7 +365,7 @@ export class VoiceSession {
         if(row?.id===id)this.accept(row);
       }
       this.jobs.sort((a,b)=>w.jobIds.indexOf(a.id)-w.jobIds.indexOf(b.id));
-      this.historyError='';
+      this.historyError='';if(this.silent&&this.error===this.silent)this.error='';this.silent='';
       if(before!==w.selectedJobId||ids.length!==w.jobIds.length||transcript!==w.transcript)this.save();
     }catch(e){this.historyError=message(e)}
     finally{this.polling=false;this.paint()}

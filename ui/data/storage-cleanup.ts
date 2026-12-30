@@ -9,11 +9,10 @@ export const storageCleanup = createLive<Reading<StorageCleanup>>({
 });
 
 /** What a step answers: its result when it finished within 1.5 s, otherwise only that it runs (the state is read again either way). */
-type StepResult = { running?: string; moved?: number; movedBytes?: number; restored?: number; deleted?: number; deletedBytes?: number };
+export type StepResult = { running?: string; moved?: number; movedBytes?: number; restored?: number; failedCount?: number; deleted?: number; deletedBytes?: number };
 async function step(path: string, body: object): Promise<StepResult> {
-  const reply: StepResult = await appRequest(`/api/storage-cleanup/${path}`, { body });
-  storageCleanup.nudge();
-  return reply;
+  try { return await appRequest(`/api/storage-cleanup/${path}`, { body }); }
+  finally { storageCleanup.nudge(); }
 }
 export const findOwnerless = () => step('find', {});
 /** The server looks again and moves only what is still ownerless into the cleanup trash (kept 30 days). */

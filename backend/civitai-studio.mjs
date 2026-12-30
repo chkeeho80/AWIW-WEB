@@ -76,7 +76,7 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
    addDraftImages:operation(input=>library.addImages(draft(input),input),{lock:true}),
    setArticleCover:operation(input=>library.setArticleCover(draft(input),input),{lock:true}),
    addDraftAttachment:operation(input=>library.addAttachment(draft(input),input),{lock:true}),
-   duplicateDraft:operation(input=>library.duplicate(draft(input),{readAttachment:media.readAttachment,revision:input.revision}),{lock:true}),
+   duplicateDraft:operation(input=>library.duplicate(draft(input),{readAttachment:media.readAttachment,revision:input.revision,evenIfThere:input.evenIfThere}),{lock:true}),
    exportDraft: operation(input => library.exportDraft(draft(input), input),{referenceWrite:false}),
    importDraft: operation(input => library.importDraft(input), { validate: input => {
     if (input.portable !== true) return;
@@ -86,6 +86,8 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
    reviewDraft:operation((input,options)=>submission.review(draft(input),{...options,summary:input.view==='summary',revision:input.revision}),{lock:true,cancellable:true}),
    submitDraft:operation((input,options)=>submission.submit(draft(input),input,{...options,lifecycleSignal:lifecycle.signal}),{lock:true,cancellable:true,replay:input=>input.view==='summary'?submission.replay(draft(input),input):null}),
    recoverDraft:operation((input,options)=>submission.recover(draft(input),input,options),{lock:true,cancellable:true}),
+   // Only the screen asks this, after the person looked: no AI tool leads here.
+   notThereDraft:operation(input=>submission.notThere(draft(input)),{lock:true}),
    openAttachment:operation((input,options)=>media.openAttachment(library.asset(input.assetId),options),{file:true,cancellable:true,referenceWrite:false}),
    removeAttachment:operation(input=>library.removeAttachment(library.asset(input.assetId),input),{lock:true}),
    listCategories:operation(()=>({items:json(db.prepare("SELECT value FROM settings WHERE key='categories'").get()?.value,[])}),{referenceWrite:false}),

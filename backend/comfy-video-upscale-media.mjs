@@ -4,6 +4,7 @@ import { mediaToolPath as tool } from './media-tools.mjs';
 import { runMedia } from './media-run.mjs';
 import { VIDEO_UPSCALE_LIMITS, videoUpscaleStreams, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
 import { fileSignatureMs as stamp } from './file-paths.mjs';
 
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
@@ -25,7 +26,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
   // seconds: the length of video an FFmpeg run writes; its time limit grows with it and a stall stops it (ffmpeg-watch.mjs).
   const execute = async (binary, args, signal, limit = 2 * 1024 * 1024, seconds = 0) => (await runMedia(binary, args, { signal, limit, timeoutMs: processTimeoutMs, stallMs: stallTimeoutMs, seconds, spawnProcess, faults: {
     stopped: canceled, missing: [503, 'FFmpeg or FFprobe is unavailable.'], slow: [408, 'Video upscale media processing exceeded its time limit.'],
-    still: [408, 'Video processing stopped making progress for two minutes, so it was stopped.'], large: [413, 'Video metadata exceeded its limit.'], failed: [422, 'Video upscale media could not be processed.', 1200] } })).output;
+    still: [408, 'Video processing stopped making progress for two minutes, so it was stopped.'], large: [413, 'Video metadata exceeded its limit.'], failed: [422, 'Video upscale media could not be processed.'] } })).output;
   async function file(filename, signal, maxBytes = 32 * 1024 ** 3, assertCurrent) {
     check(signal);
     if (typeof filename !== 'string' || !path.isAbsolute(filename)) throw fail(409, 'The upscale video is not available as a local file.');
@@ -142,11 +143,11 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         requireShape(await inspect(output, own), { width: targetWidth, height: targetHeight, fps, frames }, 'The copied upscale clip');
         await onProgress({ stage: 'upscaling', clipIndex: index, index: 0, frames, completedFrames: frames, frameCount: frames });
         await original.assertCurrent(); check(own); await guard();
-        if (normalized !== original.path) await fs.unlink(normalized);
+        if (normalized !== original.path) await clearAway(normalized);
         completed = true; return { path: output, width: targetWidth, height: targetHeight, frames, duration, fps,
           workingBytes, processing: videoUpscaleProcessing(settings.engine), pixelGeometry: 'square-rgb-frames' };
       } finally {
-        if (made && !completed) { await guard(); await fs.rm(folder, { recursive: true, force: true }); }
+        if (made && !completed) { await guard(); await clearAway(folder); }
       }
     })();
     return work;
@@ -181,7 +182,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         await fs.copyFile(processed.path, upscaled, constants.COPYFILE_EXCL);
         await processed.assertCurrent();
       } finally { await result?.dispose?.(); }
-      await fs.unlink(segment);
+      await clearAway(segment);
       pieces.push({ path: upscaled, ...part });
     }
     // Join: each new window fades in over the frames it shares with the timeline so far.
@@ -196,7 +197,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     await onProgress({ stage: 'joining', clipIndex: index, frames, frameCount: frames, completedFrames: frames });
     await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputs, '-filter_complex', chain.join(';'), '-map', `[${label}]`, '-frames:v', String(frames), '-an',
       '-c:v', 'libx264', '-preset', 'medium', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-threads', '2', '-n', output], own, undefined, frames / fps);
-    for (const piece of pieces) await fs.unlink(piece.path).catch(() => {});
+    for (const piece of pieces) await clearAway(piece.path);
   }
   async function processClip(value = {}) {
     check(value.signal);

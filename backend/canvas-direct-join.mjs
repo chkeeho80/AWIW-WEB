@@ -36,5 +36,5 @@ export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal })
   const look = captions.length && settings.captionLook && settings.captionLook !== 'plain' ? settings.captionLook : '';
   const over = (captions.length && !look || plan.title) && await layOver({ ffmpegPath, work, input: 'joined.mp4', output: 'laid.mp4', font: fonts.title, captionFont: fonts.caption, signal, width, height, fps: 24, seconds, title: plan.title, captions: look ? [] : captions, captionAt: settings.captions });
   const film = over ? join(work, 'laid.mp4') : output, written = look && await burnCaptions({ ffmpegPath, work, input: film, output: join(work, 'written.mp4'), captions, look, at: settings.captions, width, height, seconds, signal });
-  return { path: written ? join(work, 'written.mp4') : film, size: [width, height], seconds };
+  return { path: written ? join(work, 'written.mp4') : film, size: [width, height], seconds, cuts: clock.map(cut => ({ from: cut.from, seconds: cut.seconds })) };
 }

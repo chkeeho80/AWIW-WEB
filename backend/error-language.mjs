@@ -29,7 +29,7 @@ export async function localizedState(data, locale) {
     if (Array.isArray(value)) { let next = null; value.forEach((item, index) => { const other = said(item, depth + 1); if (other !== item) (next ??= [...value])[index] = other; }); return next || value; }
     let next = null;
     for (const [key, item] of Object.entries(value)) {
-      const other = ['error', 'trouble', 'watchError'].includes(key) && typeof item === 'string' ? inKorean(item, known)
+      const other = ['error', 'trouble', 'watchError', 'withAppError'].includes(key) && typeof item === 'string' ? inKorean(item, known)
         // These may also hold a person's own words: only a sentence the table has word for word is one of ours.
         : ['note', 'reason', 'message', 'warning'].includes(key) && typeof item === 'string' ? known.messages.get(item) || item
         : key === 'warnings' && Array.isArray(item) ? item.map(line => typeof line === 'string' ? inKorean(line, known) : said(line, depth + 1))
@@ -44,6 +44,15 @@ export async function localizedState(data, locale) {
 /** @param {string} message @param {'en'|'ko'} locale */
 export async function localizedErrorMessage(message, locale) {
   return locale !== 'ko' || typeof message !== 'string' || !message ? message : inKorean(message, await load());
+}
+/** The sentence of a refusal when it is one of the app's own: known to the table word for word, or with nothing but numbers
+ * filled in. A text of a provider, a path or a name never is, so only this may leave for a connected AI or a record.
+ * @param {unknown} message @returns {Promise<string | undefined>} */
+export async function ownSentence(message) {
+  if (typeof message !== 'string' || !message || message.length > 600) return undefined;
+  const known = await load();
+  return known.messages.has(message) || known.patterns.some(({ match }) => { const found = match.exec(message); return found && found.slice(1).every(part => /^[\d.,]+$/.test(part)); })
+    ? message : undefined;
 }
 function inKorean(message, known) {
   const file = fileTrouble({ message }); if (file) return known.messages.get(file.message);

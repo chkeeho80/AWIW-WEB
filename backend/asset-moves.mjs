@@ -32,12 +32,6 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
     if(moved.length)try{await onFilesMoved(moved);}catch(error){op.followError=String(error?.message||error).slice(0,500);}}
   const load=id=>{const row=db.prepare('SELECT payload FROM moves WHERE id=?').get(id);if(!row)throw fail(404,'Move review not found.');return JSON.parse(row.payload);};
   const receipt=(kind,id)=>{try{return kind==='model'?library.getFileActionReceipt(id)?.model:gallery.getMoveReceipt(id);}catch{return null;}};
-  for(const row of db.prepare('SELECT payload FROM moves').all()){
-    const op=JSON.parse(row.payload);if(op.status!=='applying')continue;
-    for(const [index,item] of op.items.entries()){const saved=receipt(item.kind,op.id+':'+index);if(saved){item.asset={kind:item.kind,...saved};item.status='completed';}else if(item.status!=='completed'){item.status='interrupted';item.error='The move was interrupted. Inspect the original and destination paths before retrying.';}}
-    op.status=op.items.every(i=>i.status==='completed')?'completed':'partial';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');
-    await follow(op);save(op);
-  }
   function source(kind,id){const s=provider(kind).listSources().find(s=>s.id===id);if(!s)throw fail(404,'The destination folder is no longer registered.');return s;}
   async function destinations({kind,sourceId,relativePath='',folder}={}){
     if(!['model','image'].includes(kind))throw fail(400,'Choose Models or Gallery.');const sources=provider(kind).listSources().map(({id,name,path})=>({id,name,path}));
@@ -77,8 +71,8 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
     await validateAnchors(op);await validateFile(file);await vacant(file.to);
     try{await io.link(file.from,file.to);file.transfer='link';file.createdIdentity=identity(await inspectOperationPath(file.to));save(op);}
     catch(error){if(!['EXDEV','ENOTSUP','EOPNOTSUPP','EPERM'].includes(error.code))throw error;
-      const input=await fs.open(file.from,constants.O_RDONLY|(constants.O_NOFOLLOW||0));let output;
-      try{const before=await input.stat({bigint:true});if(signature(before)!==file.signature)throw fail(409,'The source changed before copying.');output=await fs.open(file.to,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW||0),0o600);file.transfer='copy';file.createdIdentity=identity(await output.stat({bigint:true}));file.phase='copying';save(op);
+      const input=await fs.open(file.from,constants.O_RDONLY|(constants.O_NOFOLLOW||0));let output;file.transfer='copy';save(op);
+      try{const before=await input.stat({bigint:true});if(signature(before)!==file.signature)throw fail(409,'The source changed before copying.');output=await fs.open(file.to,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW||0),0o600);file.createdIdentity=identity(await output.stat({bigint:true}));file.phase='copying';save(op);
         const hash=createHash('sha256'),buffer=Buffer.allocUnsafe(1024*1024);let total=0;while(true){const {bytesRead}=await input.read(buffer,0,buffer.length,null);if(!bytesRead)break;hash.update(buffer.subarray(0,bytesRead));let offset=0;while(offset<bytesRead){const {bytesWritten}=await output.write(buffer,offset,bytesRead-offset,null);if(!bytesWritten)throw fail(500,'The destination stopped accepting data.');offset+=bytesWritten;}total+=bytesRead;}
         await output.sync();if(total!==Number(before.size)||signature(await input.stat({bigint:true}))!==file.signature)throw fail(409,'The source changed during copying.');file.digest=hash.digest('hex');await fs.utimes(file.to,Number(before.atimeNs)/1e9,Number(before.mtimeNs)/1e9);
       }finally{await input.close();await output?.close();}
@@ -93,18 +87,20 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
     if(item.kind==='model'){const model=await service.commitFileAction({operationId,action:'move',modelId:item.assetId,previousPath:item.snapshot.path,path:target,sourceId,signature:signature(info)});return{kind:'model',...model};}
     return service.commitMove({id:item.assetId,operationId,previousPath:item.snapshot.path,path:target,sourceId,signature:signature(info)});
   }
-  async function rollback(item,op,index){
+  // Closed between making the destination and writing down which file it is: a link to the original, or a copy still empty, is ours.
+  const ours=(file,original,destination)=>file.createdIdentity?identity(destination)===file.createdIdentity:!!original&&(identity(destination)===identity(original)||file.transfer==='copy'&&destination.size===0n);
+  async function rollback(item,op,index,{record=true}={}){
     const errors=[];for(const file of [...item.files].reverse()){try{
       await validateAnchors(op);let original=await exists(file.from),destination=await exists(file.to);
       if(!destination){if(!original)throw fail(409,'Both copies are missing.');continue;}
-      if(!file.createdIdentity||identity(destination)!==file.createdIdentity)throw fail(409,'Destination ownership is uncertain; it was preserved.');
+      if(!ours(file,original,destination))throw fail(409,'Destination ownership is uncertain; it was preserved.');
       if(!original){if(await sampleOperationFile(file.to)!==file.fingerprint||file.digest&&await digestOperationFile(file.to)!==file.digest)throw fail(409,'The destination changed; it was preserved.');
         try{await io.link(file.to,file.from);}catch(e){if(!['EXDEV','ENOTSUP','EOPNOTSUPP','EPERM'].includes(e.code))throw e;await fs.copyFile(file.to,file.from,constants.COPYFILE_EXCL);if(await digestOperationFile(file.from)!==await digestOperationFile(file.to))throw fail(409,'Restoring the original copy could not be verified.');}
         original=await inspectOperationPath(file.from);
       }else if(facts(original)!==file.facts||await sampleOperationFile(file.from)!==file.fingerprint)throw fail(409,'The original changed; both copies were preserved.');
-      const final=await inspectOperationPath(file.to);if(identity(final)!==file.createdIdentity)throw fail(409,'The destination was replaced; it was preserved.');await io.unlink(file.to);file.phase='rolled_back';save(op);
+      const final=await inspectOperationPath(file.to);if(identity(final)!==identity(destination))throw fail(409,'The destination was replaced; it was preserved.');await io.unlink(file.to);file.phase='rolled_back';save(op);
     }catch(e){errors.push(path.basename(file.from)+': '+troubleText(e));}}
-    if(!errors.length){try{await commit(item,op,index,item.files[0].from,op.id+':rollback:'+index);}catch(e){errors.push('Files restored but the index could not be refreshed: '+e.message);}}
+    if(!errors.length&&record){try{await commit(item,op,index,item.files[0].from,op.id+':rollback:'+index);}catch(e){errors.push('Files restored but the index could not be refreshed: '+e.message);}}
     return errors;
   }
   async function perform(op){
@@ -124,6 +120,28 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
       }
       op.status=op.items.every(i=>i.status==='completed')?'completed':op.items.some(i=>i.status==='completed'||i.status==='partial')?'partial':'failed';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');await follow(op);save(op);return result(op);
     }finally{release();}
+  }
+  // AWIW was closed during a move. Where the originals were already being removed every copy had been checked, so the move is
+  // finished; otherwise the files go back. Runs before a folder is read, so the record still points at the first place.
+  async function recover(item,op,index){
+    let release=null;try{release=await lease([item],op.destination);}catch{/* A record that cannot be held now is found again when its folder is read. */}
+    try{
+      await validateAnchors(op);const places=[];for(const file of item.files)places.push({file,original:await exists(file.from),destination:await exists(file.to)});
+      if(release&&places.some(p=>!p.original)&&places.every(p=>p.destination))try{
+        for(const {file,destination} of places)if(identity(destination)!==file.createdIdentity||await sampleOperationFile(file.to)!==file.fingerprint)throw fail(409,'The destination changed; it was preserved.');
+        for(const {file,original} of places)if(original){if(signature(await inspectOperationPath(file.from))!==file.preparedSource)throw fail(409,'The original changed; both copies were preserved.');await io.unlink(file.from);}
+        item.asset=await commit(item,op,index,item.files[0].to);item.status='completed';return;
+      }catch{/* It cannot be finished: the files go back. */}
+      const errors=await rollback(item,op,index,{record:!!release});if(errors.length)throw fail(409,errors.join(' '));
+      item.status='failed';item.error='AWIW was closed during this move. The file is back in its first folder.';
+    }catch(error){item.status='interrupted';item.error='AWIW was closed during this move and it could not be put right yet. It is tried again at the next start. '+troubleText(error);}
+    finally{release?.();}
+  }
+  for(const row of db.prepare('SELECT payload FROM moves').all()){
+    const op=JSON.parse(row.payload);if(!['applying','interrupted'].includes(op.status))continue;
+    for(const [index,item] of op.items.entries()){if(['completed','failed'].includes(item.status))continue;const saved=receipt(item.kind,op.id+':'+index);if(saved){item.asset={kind:item.kind,...saved};item.status='completed';}else await recover(item,op,index);}
+    const some=status=>op.items.some(i=>i.status===status);op.status=some('interrupted')?'interrupted':!some('failed')?'completed':some('completed')?'partial':'failed';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');
+    await follow(op);save(op);
   }
   async function apply(body){
     if(closed)throw fail(503,'The server is stopping.');if(!text(body?.reviewId)||typeof body.nonce!=='string'||!/^[a-f0-9]{64}$/.test(body.nonce))throw fail(400,'A valid move confirmation is required.');const op=load(body.reviewId);

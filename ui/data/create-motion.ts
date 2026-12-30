@@ -43,7 +43,7 @@ export class MotionSession{
     this.ctx=ctx;
     const alive=()=>!this.signal.aborted;
     this.update=()=>alive()?update():undefined;
-    const api=(url:string,options:{method?:string;body?:object}={})=>appRequest(url,{...options,signal:this.signal,fetcher:ctx.fetcher});
+    const api=(url:string,{signal,...options}:{method?:string;body?:object;signal?:AbortSignal}={})=>appRequest(url,{...options,signal:signal?AbortSignal.any([signal,this.signal]):this.signal,fetcher:ctx.fetcher});
     const p=this.project=createMotionProject({api,environments:()=>readEnvironments(this.signal),alive,paint:this.update,edited:this.changed,pollMs:ctx.pollMs,
       title:()=>{const title=this.works.current()?.title;return isDefaultWorkTitle(title)?tr('untitled'):title},navigate:ctx.navigate,toast:ctx.toast});
     this.state=p.state as unknown as State;

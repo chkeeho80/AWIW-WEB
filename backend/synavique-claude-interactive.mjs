@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, sanitizeCommandText } from './synavique-activity.mjs';
-import { SYNAVIQUE_APP_SERVER } from './synavique-app-permissions.mjs';
+import { SYNAVIQUE_APP_SERVER, synaviqueAppCallLines } from './synavique-app-permissions.mjs';
 import { caseKey } from './file-paths.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -74,9 +74,11 @@ export function isClaudeEditRequestWithinScope(request, roots, cwd) {
 function displayRequest(request) {
   const name = sanitizeActivityText(request.tool_name, 160);
   const input = object(request.input) ? request.input : {};
-  const details = [name, request.description, request.decision_reason];
+  const entry = `mcp__${SYNAVIQUE_APP_SERVER}__`, ours = request.tool_name.startsWith(entry) && synaviqueAppCallLines(request.tool_name.slice(entry.length), input);
+  // The raw name of a connected tool is the title already.
+  const details = [name.startsWith('mcp__') ? '' : name, request.description, request.decision_reason, ...(ours || [])];
   if (typeof input.command === 'string') details.push(sanitizeCommandText(input.command, 800));
-  for (const key of ['repository_full_name', 'owner', 'repo', 'repository', 'branch', 'branch_name', 'base_ref', 'path', 'file_path', 'url']) {
+  if (!ours) for (const key of ['repository_full_name', 'owner', 'repo', 'repository', 'branch', 'branch_name', 'base_ref', 'path', 'file_path', 'url']) {
     if (typeof input[key] === 'string') details.push(key + ': ' + sanitizeActivityText(input[key], 280));
   }
   if (typeof request.blocked_path === 'string') details.push('path: ' + request.blocked_path);

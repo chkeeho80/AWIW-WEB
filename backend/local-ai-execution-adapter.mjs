@@ -6,6 +6,8 @@ export function createLocalAiExecutionAdapter({runtime}){
     listEnvironments:()=>runtime.execution.environments(),
     listOperations:environment=>runtime.execution.operations(environment),
     readOperation:receipt=>runtime.execution.readOperation(receipt),
+    // An engine is started only after its admission has an owner: without one nothing was started.
+    reconcileOperation:()=>({exists:false,confirmed:true}),
     beforeResourceAdmission:candidate=>runtime.execution.beforeResourceAdmission(candidate),
     // No PID adoption or arbitrary cancellation endpoint is exposed. Existing
     // request cancellation remains in the runtime that owns its request.

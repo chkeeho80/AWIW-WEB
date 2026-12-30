@@ -199,7 +199,7 @@ export async function executeUpdate(transaction, options = {}) {
 }
 
 // The saved copies hold every database and can take gigabytes. Records and logs of the operation stay.
-async function removeCopies(operationDir) {
+export async function removeCopies(operationDir) {
   for (const name of ['backup', 'stage', 'failed-node_modules', 'source.zip', 'probe-data']) {
     try { await rm(join(operationDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
     catch { /* A file still in use is removed after the next update. */ }
@@ -290,6 +290,7 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
     try {
       const previous = await launch({ ...transaction, version: transaction.oldVersion });
       await previous.commit(); restored = await previous.restored(); previous.detach();
+      await removeCopies(operationDir);
     } catch { /* The files are back in place. Completing the record lets the application be opened by hand. */ }
     result = { ...result, phase: 'complete', restored, completedAt: new Date().toISOString(), failureCode: /^update_[a-z_]+$/.test(error.code || '') ? error.code : 'update_apply_failed' };
     await persist(); return result;
@@ -353,12 +354,14 @@ export async function recoverUpdate(transaction, { run } = {}) {
   if (journal && journal.operationId !== operationId) throw fail('update_transaction_invalid', 'The update transaction was invalid.');
   const accepted = journal?.stage === 'commit-sent';
   if (journal && !accepted) await putBack(transaction, { sourceTouched: true, depsSaved: await exists(join(operationDir, 'backup', 'node_modules')), metadataRecords: journal.metadataRecords }, { run, keepOdd: true });
+  // Nothing was replaced: a full disk needs the space of the copies to write the result.
   else if (!journal) await removeCopies(operationDir);
   const result = { operationId, version: transaction.version, phase: 'complete', completedAt: new Date().toISOString(), ...(accepted ? { status: 'succeeded' }
     : { status: 'rolled-back', failureCode: 'update_interrupted', error: { code: 'update_interrupted', message: 'The update was interrupted midway, so the previous version was put back. You can update again.' } }) };
   await json(join(operationDir, 'result.json'), result);
   await json(join(projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId, status: result.status, phase: result.phase });
   await rm(join(operationDir, 'runner.lock'), { force: true });
+  await removeCopies(operationDir);
   return result;
 }
 

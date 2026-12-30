@@ -36,6 +36,7 @@ export function studioSubmissionStatus(value, input) {
     busy: boolean(source.busy), submissionId: source.submissionId == null ? null : pattern(source.submissionId, uuid),
     submissionStartedAt: source.submissionStartedAt == null ? null : timestamp(source.submissionStartedAt),
     remote: remote(source.remote), hasError: boolean(source.hasError),
+    ...(typeof source.reason === 'string' && source.reason.length <= 600 ? { reason: source.reason } : {}),
     progress: { imagesRequired, imagesUploaded, imagesMetadataComplete: integer(progress.imagesMetadataComplete, imagesUploaded),
       attachmentsRequired, attachmentsUploaded: integer(progress.attachmentsUploaded, attachmentsRequired) },
     nextAction: choice(source.nextAction, ['review', 'wait', 'recover_identity', 'review_and_resume', 'complete', 'inspect_in_studio']) };

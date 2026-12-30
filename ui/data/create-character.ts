@@ -38,7 +38,7 @@ type State=Omit<Project['cs'],'collection'|'catalog'|'editCatalog'|'environments
 };
 type Voice=ReturnType<typeof createCharacterAuditions>;
 type Trial={id:string;status:string;line?:string;error?:string;cancelRequested?:boolean;
-  candidates:{status:string;note?:string;error?:string;label?:string}[]};
+  candidates:{status:string;note?:string;error?:string;label?:string;how?:string;voice?:string}[]};
 
 export class CharacterSession{
   readonly p:Project;
@@ -127,7 +127,7 @@ export class CharacterSession{
     await p.sync.initialize();
     if(this.signal.aborted||epoch!==cs.presentationEpoch)return;
     cs.sharedReady=true;
-    if(entry&&!p.showCharacter(entry))this.error=p.ex('targetChanged');
+    if(entry&&!p.showCharacter(entry))this.error=p.ex('characterGone');
     if(!entry&&restore&&p.current())p.showCharacter(p.current().id);
     if(cs.home||!p.current()){p.addDraft({entry:true});return}
     await p.refresh();
@@ -205,7 +205,7 @@ export class CharacterSession{
   async trashRevision(id:string){
     clearTimeout(this.cs.saveTimer??undefined);await this.p.sync.flush();
     const latest=await this.p.sync.loadLatest({apply:true});
-    if(!this.trash.some(d=>d.id===id))throw Error(this.p.ex('targetChanged'));
+    if(!this.trash.some(d=>d.id===id))throw Error(this.p.ex('characterGone'));
     return latest.revision;
   }
   trashIsCurrent(id:string,revision:number){return !this.signal.aborted&&this.p.sync.getStatus().revision===revision&&this.trash.some(d=>d.id===id)}

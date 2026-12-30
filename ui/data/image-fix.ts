@@ -1,6 +1,6 @@
 import {appRequest} from '../../shared/app-request.js';
 import {composerExecutionRequest} from '../../shared/composer-execution-environment.js';
-import {reportEngineError} from '../../shared/comfy-engine.js';
+import {reportEngine,reportEngineError} from '../../shared/comfy-engine.js';
 import {SPOKEN_PLACE_NAMES} from '../../shared/spoken-edit.js';
 import {koEn} from '../../shared/i18n.js';
 import {composerJobEnvironment} from '../../shared/composer-job-environments.js';
@@ -15,10 +15,11 @@ export type Source={id:string;url:string;width:number;height:number;name?:string
 type Root=Source&{assetId?:string};
 /** `from` is the job the change was made to, '' for the picture that was opened. */
 export type Step={from:string;words:string;place:string};
-export type Fix={root?:Root;steps:Record<string,Step>;tip:string;whole?:boolean;writing?:boolean;engine?:string};
+/** `said`: a change that was being sent; it is written again when the screen was left before the answer came. */
+export type Fix={said?:Step;root?:Root;steps:Record<string,Step>;tip:string;whole?:boolean;writing?:boolean;engine?:string};
 export type Origin={assetId:string}|{promptId:string;fileIndex:number;sourceEnvironmentId?:string}|{imageDataUrl:string;name?:string};
 type Found={places?:Place[];mask?:Mask;promptId?:string;prompt_id?:string;job?:Found;status?:string;outputsFinalized?:boolean;error?:unknown;result?:Source};
-type Capabilities={selection?:{available?:boolean;places?:boolean};editing?:{spokenEngines?:string[];keepRest?:boolean;referenceEdit?:{available?:boolean};flux3ReferenceEdit?:{available?:boolean}}};
+type Capabilities={environment?:{engineState?:string};selection?:{available?:boolean;places?:boolean};editing?:{spokenEngines?:string[];keepRest?:boolean;referenceEdit?:{available?:boolean};flux3ReferenceEdit?:{available?:boolean}}};
 type Engine={environmentId:string;executionBinding:object|null};
 
 export const ENGINE_NAMES:Record<string,string>={'ideogram-reference-edit':'Ideogram 4.6','reference-edit':'Qwen Image 2.1','flux3-reference-edit':'FLUX.3'};
@@ -27,10 +28,12 @@ const known=(id:unknown):id is string=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,2
 /** @param jobs the ids the work holds; a step of another work is dropped. */
 export function restoreFix(value:unknown,jobs:string[]):Fix{
   const saved=(value&&typeof value==='object'?value:{}) as Partial<Fix>,steps:Fix['steps']={};
-  for(const [id,step] of Object.entries(saved.steps||{}))if(jobs.includes(id)&&typeof step?.words==='string'&&(step.from===''||jobs.includes(step.from)))
-    steps[id]={from:step.from,words:step.words.slice(0,8000),place:[...SPOKEN_PLACE_NAMES,'mark','paint'].includes(step.place)?step.place:''};
+  const read=(step?:Step)=>typeof step?.words==='string'&&(step.from===''||jobs.includes(step.from))?
+    {from:step.from,words:step.words.slice(0,8000),place:[...SPOKEN_PLACE_NAMES,'mark','paint'].includes(step.place)?step.place:''}:null;
+  for(const [id,step] of Object.entries(saved.steps||{})){const kept=jobs.includes(id)&&read(step);if(kept)steps[id]=kept}
+  const said=read(saved.said);
   const root=saved.root,held=root&&known(root.id)&&known(root.environmentId)&&typeof root.url==='string'&&root.url.startsWith('/api/comfy/')&&root.width>0&&root.height>0;
-  return {steps,tip:typeof saved.tip==='string'&&saved.tip in steps?saved.tip:'',...(held?{root}:{}),...(saved.whole===true?{whole:true}:{}),...(saved.writing===true?{writing:true}:{}),
+  return {...(said?{said}:{}),steps,tip:typeof saved.tip==='string'&&saved.tip in steps?saved.tip:'',...(held?{root}:{}),...(saved.whole===true?{whole:true}:{}),...(saved.writing===true?{writing:true}:{}),
     ...(typeof saved.engine==='string'&&saved.engine in ENGINE_NAMES?{engine:saved.engine}:{})};
 }
 /** The pictures on the way to one, the first of them included: '' is the opened picture. */
@@ -70,7 +73,11 @@ export class FixTools{
   }
   /** What this ComfyUI can do; null while it is off. */
   async catalog():Promise<Capabilities|null>{
-    try{return await this.request('/catalog')}catch(e){if(reportEngineError(this.engine.environmentId,e))return null;throw e}
+    try{
+      const can=await this.request('/catalog'),state=can.environment?.engineState;
+      if(!state||state==='ready')return can;
+      reportEngine(this.engine.environmentId,state);return null;
+    }catch(e){if(reportEngineError(this.engine.environmentId,e))return null;throw e}
   }
   async source(origin:Origin):Promise<Source>{
     const reply=await this.request('/sources',origin),row=reply.source||reply;

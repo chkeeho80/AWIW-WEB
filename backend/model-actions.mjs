@@ -5,6 +5,7 @@ import { openAppDatabase } from './app-database.mjs';
 import { MODEL_EXTENSIONS } from './metadata.mjs';
 import { containsPath as inside, fileSignature as signature, fileIdentity as identity, fileContentSignature as contentFacts } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { isObject as object } from './plain-values.mjs';
 
 const unverifiedRecovery = message => Object.assign(fail(409,message),{modelFileUnverified:true});
@@ -202,7 +203,7 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
         else await recoveryOriginal(file);
         destination=await checkedPath(file.to);if(identity(destination)!==file.createdIdentity)throw fail(409,'Destination ownership changed during rollback.');
         await io.unlink(file.to);file.phase='rolled_back';
-      } catch(error) { problems.push(`${path.basename(file.from)}: ${error.message}`); }
+      } catch(error) { console.error('A moved model file could not be put back:',error);problems.push(path.basename(file.from)); }
     }
     if(!problems.length) {
       try {
@@ -210,7 +211,7 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
         if(model&&sources().some(s=>inside(s.path,model.from))) {const stat=await checkedPath(model.from);await library.commitFileAction({operationId:op.id+':rollback',action:'restore',modelId:op.modelId,previousPath:op.indexPreviousPath,path:model.from,sourceId:op.originSourceId,signature:signature(stat)});}
         if(op.restorationOf){const original=load(op.restorationOf);for(const file of original.files){const stat=await statOrNull(file.to);if(stat)file.finalSignature=signature(stat);}save(original);}
       }
-      catch(error) { problems.push('Files restored; index refresh failed: '+error.message); }
+      catch(error) { console.error('The files of a stopped move are back, but not their record in the library:',error);problems.push('the record in the library'); }
     }
     return problems;
   }
@@ -247,8 +248,8 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
       if(began) {
         const receipt=library.getFileActionReceipt?.(op.id);
         if(receipt?.committed){op.status='committed';op.error='';save(op);return {operation:exposed(op)};}
-        const problems=await rollback(op);op.status=problems.length?'recovery_required':'rolled_back';op.error=[error.message,...problems].join(' ');if(problems.length)library.invalidateFileActionModel?.(op.modelId,op.error);save(op);
-      } else {op.status='stale';op.error=error.message;save(op);}
+        const problems=await rollback(op);op.status=problems.length?'recovery_required':'rolled_back';op.error=troubleText(error)+(problems.length?` Not put back: ${problems.join(', ')}.`:'');if(problems.length)library.invalidateFileActionModel?.(op.modelId,op.error);save(op);
+      } else {op.status='stale';op.error=troubleText(error);save(op);}
       throw fail(error.statusCode||409,op.error||error.message);
     } finally {release();}
   }
@@ -308,13 +309,13 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
     } catch(error) {
       if(closed||watchers.get(id)!==entry)return;
       entry.pending=true;entry.fullScan ||= fullScan;for(const filename of paths)entry.paths.add(filename);
-      entry.error=error.message;entry.status=error.statusCode===409?'waiting':'error';publishWatch(id,entry);
+      entry.error=troubleText(error);entry.status=error.statusCode===409?'waiting':'error';publishWatch(id,entry);
       if(error.statusCode===404){stopWatch(id);return;}scheduleWatch(id,entry,error.statusCode===409?1000:30000);
     }
   }
   function watchFailed(id,entry,error) {
     if(closed||watchers.get(id)!==entry)return;
-    entry.handle?.close();entry.handle=null;entry.status='error';entry.error=error.message;publishWatch(id,entry);
+    entry.handle?.close();entry.handle=null;entry.status='error';entry.error=troubleText(error);publishWatch(id,entry);
     clearTimeout(entry.reconnectTimer);entry.reconnectTimer=setTimeout(()=>void background(attachWatch(id,entry,true)),30000);entry.reconnectTimer.unref?.();
   }
   async function attachWatch(id,entry,reconcile) {

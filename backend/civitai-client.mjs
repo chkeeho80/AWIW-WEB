@@ -28,6 +28,8 @@ export function networkFailure(error){
   for(const group of groups){const code=group.codes.find(code=>codes.has(code));if(code)return Object.assign(fail(503,group.message(code)),{networkCode:code});}
   return Object.assign(fail(503,'Civitai could not be reached. Check the connection and retry.'),{networkCode:'NETWORK_ERROR'});
 }
+// These come before a connection stands: Civitai cannot have received the request.
+const NEVER_SENT=new Set(['EACCES','EPERM','ENOTFOUND','EAI_AGAIN','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT']);
 export const plainText = (value, max=100000) => String(value??'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'').replace(/<\/(?:p|div|li|h[1-6])>/gi,'\n').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').slice(0,max).trim();
 const lengths={SHA256:64,BLAKE3:64,AutoV1:8,AutoV2:10,AutoV3:12,CRC32:8};
 export function hashIdentity(algorithm,digest) {
@@ -173,10 +175,10 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
   }
   async function request(path,{signal,method='GET',body,limit=8*1024*1024,expectedCredentialHash,timeoutMs=25000}={}) {
     const token=await tokenProvider();
-    if(expectedCredentialHash!==undefined&&(!/^[a-f0-9]{64}$/.test(expectedCredentialHash)||createHash('sha256').update(token||'').digest('hex')!==expectedCredentialHash))throw fail(409,'The Civitai credential changed. Review the current account before continuing.');
+    if(expectedCredentialHash!==undefined&&(!/^[a-f0-9]{64}$/.test(expectedCredentialHash)||createHash('sha256').update(token||'').digest('hex')!==expectedCredentialHash))throw Object.assign(fail(409,'The Civitai credential changed. Review the current account before continuing.'),{neverSent:true});
     const wait=Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=120000?timeoutMs:25000,requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(wait)]):AbortSignal.timeout(wait);
     let response;
-    try{response=await fetchImpl(baseUrl+path,{method,headers:{Accept:'application/json','User-Agent':'AWIW-WEB/0.3',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:requestSignal});}catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
+    try{response=await fetchImpl(baseUrl+path,{method,headers:{Accept:'application/json','User-Agent':'AWIW-WEB/0.3',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:requestSignal});}catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');const failure=networkFailure(error);throw Object.assign(failure,{neverSent:NEVER_SENT.has(failure.networkCode)});}
     if(!response.ok){const retry=response.headers.get('retry-after'),retryAfterMs=retry?(Number.isFinite(Number(retry))?Math.max(0,Number(retry)*1000):Math.max(0,Date.parse(retry)-Date.now())):0;await discardResponse(response);throw Object.assign(fail([401,403,404,429,503,504].includes(response.status)?response.status:502,response.status===404?'No public Civitai result was found.':response.status===429?'Civitai is rate limiting requests. Retry later.':response.status===401||response.status===403?'Civitai refused this request. Check the API key and resource access.':'Civitai returned an error ('+response.status+').'),{retryAfterMs:Number.isFinite(retryAfterMs)?Math.min(retryAfterMs,24*60*60*1000):0});}
     const data=await responseBytes(response,limit,signal,requestSignal);try{return JSON.parse(data.toString('utf8'));}catch{throw fail(502,'Civitai returned an invalid JSON response.');}
   }

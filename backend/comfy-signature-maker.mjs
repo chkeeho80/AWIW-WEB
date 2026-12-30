@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
+import { contactLost, readFinished, waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
 
 
@@ -43,12 +43,12 @@ export function createComfySignatureMaker({ getEnvironment, request, submit, ref
     try {
       const submitted = await submit(item, { name: 'Signature draft', workflow: graph }); promptId = submitted.prompt_id || submitted.promptId;
       if (typeof promptId !== 'string' || !promptId) throw fail(502, 'ComfyUI did not confirm the signature drawing. Check its queue before trying again.');
-      const record = await waitForComfyPrompt({ request, item, promptId, signal, intervalMs: 700, timeoutMs, cancel,
+      const record = await waitForComfyPrompt({ request, item, promptId, signal, intervalMs: 700, timeoutMs, cancel, readErrorsMs: 60000, lostContact: contactLost,
         timedOut: () => fail(504, 'The signature drawing is still in the ComfyUI queue.'), sleep: (ms, s) => wait(ms, undefined, s ? { signal: s } : undefined) });
       if (comfyHistoryError(record) !== null) throw fail(422, 'ComfyUI could not draw the signature. ' + (comfyHistoryError(record) || 'Check the ComfyUI output log.').slice(0, 500));
       const file = Object.values(record.outputs || {}).flatMap(output => output.images || [])[0];
       if (!file || typeof file.filename !== 'string' || /[\\/\x00-\x1f]/.test(file.filename) || file.type !== 'temp' || String(file.subfolder || '').split(/[\\/]/).some(part => part === '..')) throw fail(502, 'ComfyUI did not return the signature drawing.');
-      const output = await request(item, 'view?' + new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: 'temp' }), { binary: true, maxBytes: 32 * 1024 * 1024, signal });
+      const output = await readFinished(() => request(item, 'view?' + new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: 'temp' }), { binary: true, maxBytes: 32 * 1024 * 1024, signal }), { signal });
       return { buffer: output.buffer, recipeId, seed, promptId };
     } finally { if (promptId) await refreshHistory?.(item, promptId).catch(() => {}); }
   }
@@ -61,6 +61,7 @@ export function createComfySignatureMaker({ getEnvironment, request, submit, ref
     const job = line.then(async () => {
       const results = [];
       for (const recipeId of models) for (let index = 0; index < count; index++) {
+        signal?.throwIfAborted();
         const seed = Math.floor(Math.random() * 2 ** 31);
         results.push(await drawOne(environmentId, { prompt, recipeId, seed, signal }));
       }

@@ -11,7 +11,7 @@ export type Choice = { action: string; labelKo?: string; labelEn?: string; revis
 type Fact = { labelKo?: string; labelEn?: string; value: unknown };
 export type Detail = Entry & {
   controls: Choice[];
-  detail: { facts?: Fact[]; message?: string; messageKo?: string; messageEn?: string; errors?: (string | { message?: string })[] };
+  detail: { facts?: Fact[]; message?: string; messageKo?: string; messageEn?: string; errors?: (string | { message?: string; target?: string })[] };
 };
 export type Film = { id: string; name: string; updatedAt: string; film?: { fileId: string } };
 export type Page = { items: Entry[]; total: number; nextCursor: string | null };

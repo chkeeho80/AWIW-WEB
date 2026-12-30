@@ -311,7 +311,7 @@ class CreateImage extends LitElement {
   }
   async openRecommendedPair(value:Recommendation){
     const {signal,work}=this.s;
-    const current=()=>!value?.signal?.aborted && !signal.aborted && this.usable() && work===this.s.work &&
+    const current=()=>!signal.aborted && this.usable() && work===this.s.work &&
       (value.promptAtClick===undefined||value.promptAtClick===work.draft.prompt);
     // The automatic one-image admission lives with its owner and its in-memory consent.
     if(!current()||!value?.settings?.modelName||!value.settings.loras?.length||!value.environment?.environmentId)return false;
@@ -323,7 +323,7 @@ class CreateImage extends LitElement {
     const opened=await this.session.createWork({snapshot,title:value.title||tr('title')});
     if(!opened||!grant)return opened;
     const active=this.session.getActiveId(),s=this.s,owner=s.work;
-    const match=()=>!!active && active!==previous && this.mounted && !document.hidden && !value.signal?.aborted &&
+    const match=()=>!!active && active!==previous && this.mounted && !document.hidden &&
       this.session.getActiveId()===active && !s.signal.aborted && grant.current() && s.work===owner &&
       !owner.selectedId && !owner.jobIds.length && !owner.materials.length && owner.random &&
       owner.environmentId===snapshot.environmentId && JSON.stringify(owner.executionBinding)===JSON.stringify(snapshot.executionBinding) &&

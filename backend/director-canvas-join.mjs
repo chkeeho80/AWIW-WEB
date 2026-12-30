@@ -8,14 +8,14 @@ import { runMedia } from './media-run.mjs';
 
 const NO_FFMPEG = [503, 'FFmpeg is unavailable for video and sound.'];
 /** Runs FFmpeg for what it writes to its files. `failed`: what to say when it could not. */
-export const runFfmpeg = (ffmpegPath, args, { signal, cwd, failed = 'The video or sound could not be prepared.' } = {}) => runMedia(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', ...args], { signal, cwd, faults: { missing: NO_FFMPEG, failed: [422, failed, 600] } });
+export const runFfmpeg = (ffmpegPath, args, { signal, cwd, failed = 'The video or sound could not be prepared.' } = {}) => runMedia(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', ...args], { signal, cwd, faults: { missing: NO_FFMPEG, failed: [422, failed] } });
 /** What FFmpeg says about a file, all of its last part; '' when it cannot be read. */
 const heardOf = (ffmpegPath, args, signal) => runMedia(ffmpegPath, ['-hide_banner', '-nostdin', ...args, '-f', 'null', '-'], { signal, said: 65536 }).then(({ text }) => text, () => '');
 /** Raw bytes of a file as FFmpeg writes them; none when it cannot be read. */
 const bytesOf = (ffmpegPath, args, signal) => runMedia(ffmpegPath, ['-hide_banner', '-nostdin', '-v', 'error', ...args, '-'], { signal }).then(({ output }) => output, () => Buffer.alloc(0));
 /** The sound of a file as numbers from -1 to 1, one channel, `rate` of them a second. */
 export async function soundSamples(ffmpegPath, path, rate, { signal, seconds } = {}) {
-  const { output } = await runMedia(ffmpegPath, ['-hide_banner', '-nostdin', '-v', 'error', ...(seconds ? ['-t', String(seconds)] : []), '-i', path, '-vn', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'], { signal, limit: 512 * 1024 ** 2, faults: { missing: NO_FFMPEG, failed: [422, 'The sound could not be read.', 300] } });
+  const { output } = await runMedia(ffmpegPath, ['-hide_banner', '-nostdin', '-v', 'error', ...(seconds ? ['-t', String(seconds)] : []), '-i', path, '-vn', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'], { signal, limit: 512 * 1024 ** 2, faults: { missing: NO_FFMPEG, failed: [422, 'The sound could not be read.'] } });
   return new Float32Array(output.buffer.slice(output.byteOffset, output.byteOffset + Math.floor(output.length / 4) * 4));
 }
 

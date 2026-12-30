@@ -1,7 +1,6 @@
 import {createServer} from 'node:http';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
-import {sanitizeActivityText} from './synavique-activity.mjs';
-import {synaviqueAppApprovedTools} from './synavique-app-permissions.mjs';
+import {synaviqueAppApprovedTools,synaviqueAppCallLines} from './synavique-app-permissions.mjs';
 import { listenLocal } from './local-port.mjs';
 
 /** Mandatory per-call boundary, independent of remembered native CLI grants. */
@@ -21,7 +20,7 @@ export async function createSynaviqueAcpApproval({profile,settings,onInteraction
       const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if(!profile.toolNames.includes(data.name)||!data.arguments||typeof data.arguments!=='object'||Array.isArray(data.arguments)||signal?.aborted)throw new Error('Invalid request');
       const decision=approved.has(data.name)?{decision:'allow'}:await onInteraction({kind:'permission',toolName:data.name,title:'AWIW · '+data.name,
-        detail:sanitizeActivityText(JSON.stringify(data.arguments),2000)},{signal:controller.signal});
+        detail:synaviqueAppCallLines(data.name,data.arguments).join('\n')},{signal:controller.signal});
       response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
       response.end(JSON.stringify({allowed:decision?.decision==='allow'&&!signal?.aborted&&!controller.signal.aborted}));
     }catch{if(!response.destroyed){response.writeHead(403);response.end();}}

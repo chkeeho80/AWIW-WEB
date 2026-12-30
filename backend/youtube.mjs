@@ -137,7 +137,7 @@ const cookie = (value, seconds) => `${COOKIE}=${value}; Path=${YOUTUBE_CALLBACK_
 const noStore = {'Cache-Control':'no-store','Pragma':'no-cache','Referrer-Policy':'no-referrer'};
 
 export async function createYouTubeService({ dataDir, env = process.env, fetchImpl = fetch, now = Date.now,
-  platform = process.platform, protect, unprotect, oauthTtlMs = 600000, requestTimeoutMs = 15000, resolveVideoAsset } = {}) {
+  platform = process.platform, protect, unprotect, oauthTtlMs = 600000, requestTimeoutMs = 15000, resolveVideoAsset, onHistorySetAside } = {}) {
   if (!dataDir || typeof fetchImpl !== 'function' || typeof now !== 'function' || !Number.isFinite(oauthTtlMs) || oauthTtlMs < 1000 || oauthTtlMs > 600000
     || !Number.isFinite(requestTimeoutMs) || requestTimeoutMs < 1 || requestTimeoutMs > 60000) throw new TypeError('Use supported YouTube service options.');
   const storage = await createYouTubeCredentials({directory:join(dataDir,'youtube'),platform,...(protect?{protect}:{}),...(unprotect?{unprotect}:{})});
@@ -483,7 +483,7 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
   const facade={authenticatedRequest,getOwnedChannels,getOwnedVideo,getOwnedVideoProcessing,captureAuthorization,assertAuthorization,authorizationBinding,requireScopes,admitMutation,releaseMutationAdmission,error:fail,responseError:apiError,
     scopes:{read:YOUTUBE_SCOPE,analytics:YOUTUBE_ANALYTICS_SCOPE,upload:YOUTUBE_UPLOAD_SCOPE,manage:YOUTUBE_MANAGE_SCOPE},safeError};
   videoProcessing=createYouTubeVideoProcessing({youtube:facade,now});
-  management=await createYouTubeChannelManagement({youtube:facade,dataDir,resolveVideoAsset,now,platform,protect,unprotect});
+  management=await createYouTubeChannelManagement({youtube:facade,dataDir,resolveVideoAsset,now,platform,protect,unprotect,onHistorySetAside});
   return {handle,status,...facade,prepareMutation:management.prepareMutation,executeMutation:management.executeMutation,readUploadCardJob:management.readUploadCardJob,readActionCardJob:management.readActionCardJob,activeJobs:management.activeJobs,
     async close() { if (closed) return; closed = true; epoch++; pendingStates.clear(); tokens = null; imported = null; for (const controller of requests) controller.abort(); await videoProcessing.close(); await management.close(); await tail; await storage.close(); }};
 }

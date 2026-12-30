@@ -59,6 +59,17 @@ export const jobOver = job => JOB_OVER.includes(job?.status);
 // What shows an AWIW job record is moving: its state, its place in the engine queue, and the engine's own progress
 // (nodes done, the step of the running node; a voice run's phase and fraction). For waitForJob's progress option.
 export const jobMoved = job => [job?.status, job?.queuePosition, job?.phase, job?.message, job?.progress];
+// A finished result is read again for a while when only the contact was lost: what it took to make is not thrown away for one
+// lost answer. ComfyUI saying no (a file that is gone) ends it at once.
+export const contactLost = error => error?.statusCode === 502 && !(error.upstreamStatus < 500);
+export async function readFinished(read, { signal, forMs = 20000, sleep = (ms, signal) => pause(ms, undefined, signal ? { signal } : undefined) } = {}) {
+  const until = Date.now() + forMs;
+  for (;;) {
+    try { return await read(); }
+    catch (error) { if (signal?.aborted || !contactLost(error) || Date.now() >= until) throw error; }
+    await sleep(1000, signal);
+  }
+}
 // A voice run moves while it waits in the voice queue too: the queue runs one at a time and every run in it has its own time
 // limit (voice-runtime.mjs), so waiting there always ends; only a run that has started and then stands still is stopped.
 export const voiceRunMoved = (job, now = Date.now) => job?.status === 'queued' ? ['queued', now()] : jobMoved(job);
@@ -83,3 +94,6 @@ export function waitForComfyPrompt({ request, item, promptId, signal, cancel, lo
     done: comfyHistoryDone, cancel: cancel && (() => cancel(item, promptId)),
   });
 }
+
+/** For a request from a screen: nothing is handed to the engine once nobody waits for the answer any more. */
+export const whileAwaited = signal => ({ assertExecutionAdmission: async () => signal?.throwIfAborted() });

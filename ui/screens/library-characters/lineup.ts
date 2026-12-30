@@ -1,6 +1,6 @@
 import {LitElement,html,nothing,noChange} from 'lit';
 import {enKo as L} from '../../../shared/i18n.js';
-import {word,VIEWS,cutout,deletePerson,renamePerson,people,voiceUrl,type Person} from '../../data/library-characters.ts';
+import {word,VIEWS,cutout,deletePerson,renamePerson,people,revisionOf,voiceUrl,type Person} from '../../data/library-characters.ts';
 import {base} from '../../parts/base.ts';
 import {askCharacterDelete} from '../../parts/character-delete/window.ts';
 import {closeBeside} from '../../parts/press-beside.ts';
@@ -189,15 +189,15 @@ export class CharacterLibrary extends LitElement{
     }catch{if(!this.signal.aborted&&this.person===p)this.context.toast(L('The name could not be changed.','이름을 바꾸지 못했습니다.'),{kind:'error'});}
   }
   private async change(action:'restore'|'trash'|'purge',p:Person){
-    const {id,revision}=p;
+    const {id}=p,present=()=>revisionOf(id,this.trash,this.signal);
     try{
       if(action==='purge'){
         if(!this.trash||!p.canDelete)return;
-        const answer=await askCharacterDelete({deletion:deletePerson,id,name:p.name,revision:()=>revision,withFiles:true,signal:this.signal,
-          current:()=>!this.signal.aborted&&this.trash&&this.person?.id===id&&this.person.revision===revision});
+        const answer=await askCharacterDelete({deletion:deletePerson,id,name:p.name,revision:present,withFiles:true,signal:this.signal,
+          current:()=>!this.signal.aborted&&this.trash&&this.person?.id===id});
         if(answer==='cancel')return;
       }else{
-        await this.context.lifecycle({revision,id,action});
+        await this.context.lifecycle({revision:await present(),id,action});
         this.context.toast(action==='trash'?L('Moved to the trash.','휴지통으로 옮겼습니다.'):L('Brought back.','되살렸습니다.'));
       }
     }catch(e){this.error(e);}

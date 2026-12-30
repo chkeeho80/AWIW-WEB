@@ -9,6 +9,7 @@ import { saveProfile, visitDomain } from '../../../data/civitai-settings.ts';
 import { isAbort } from '../../../data/live.ts';
 import { base } from '../../../parts/base.ts';
 import { controls } from '../../../parts/controls.ts';
+import { openRatings } from '../../../parts/civitai/ratings.ts';
 import '../../../parts/dialog/dialog.ts';
 import { tr } from '../text.ts';
 import { cover, keepCover } from '../covers.ts';
@@ -23,9 +24,9 @@ const PAUSE = 450;
 
 export class StudioFinder extends LitElement {
   static properties = { open: { type: Boolean }, source: { state: true }, query: { state: true }, items: { state: true }, next: { state: true }, busy: { state: true },
-    error: { state: true }, username: { state: true }, naming: { state: true }, sets: { state: true }, set: { state: true }, starring: { state: true } };
+    error: { state: true }, ratingsFirst: { state: true }, username: { state: true }, naming: { state: true }, sets: { state: true }, set: { state: true }, starring: { state: true } };
   declare open: boolean; declare source: Source; declare query: string; declare items: ModelVersion[]; declare next: string | null; declare busy: boolean;
-  declare error: string; declare username: string; declare naming: boolean; declare starring: number;
+  declare error: string; /** Which content ratings may be shown was never chosen. */ declare ratingsFirst: boolean; declare username: string; declare naming: boolean; declare starring: number;
   /** The pictures a pressed version goes into: groups to choose from, and the one chosen. */
   declare sets: { name: string; ids: string[] }[]; declare set: number;
   host!: FinderHost;
@@ -80,7 +81,7 @@ export class StudioFinder extends LitElement {
     @media (max-width: 1100px) { .results { grid-template-columns: 1fr; } }
   `];
 
-  private forget() { this.epoch++; clearTimeout(this.timer); this.request?.abort(); this.request = null; Object.assign(this, { query: '', items: [], next: null, busy: false, error: '', naming: false, starring: 0 }); }
+  private forget() { this.epoch++; clearTimeout(this.timer); this.request?.abort(); this.request = null; Object.assign(this, { query: '', items: [], next: null, busy: false, error: '', ratingsFirst: false, naming: false, starring: 0 }); }
   /** Opens for these pictures; what is new on Civitai (or the place last looked in) shows at once. */
   start(sets: { name: string; ids: string[] }[]) {
     this.forget(); this.sets = sets; this.set = 0; this.open = true;
@@ -95,7 +96,7 @@ export class StudioFinder extends LitElement {
   private async search(query: string, more = false) {
     const token = ++this.epoch;
     clearTimeout(this.timer); this.request?.abort(); this.request = new AbortController();
-    this.query = query; this.busy = true; this.error = '';
+    this.query = query; this.busy = true; this.error = ''; this.ratingsFirst = false;
     if (!more) { this.items = []; this.next = null; }
     try {
       const page = await findModels({ source: this.source, q: query.trim(), ...(more && this.next ? { cursor: this.next } : {}) }, this.request.signal);
@@ -103,7 +104,7 @@ export class StudioFinder extends LitElement {
       this.username = String(page.username || '');
       this.items = [...new Map([...(more ? this.items : []), ...page.items || []].map(item => [item.id, item])).values()];
       this.next = page.nextCursor || null;
-    } catch (error) { if (token === this.epoch && !isAbort(error)) this.error = (error as Error).message; } finally { if (token === this.epoch) this.busy = false; }
+    } catch (error) { if (token === this.epoch && !isAbort(error)) { this.error = (error as Error).message; this.ratingsFirst = (error as { statusCode?: number }).statusCode === 428; } } finally { if (token === this.epoch) this.busy = false; }
   }
   /** The search follows the writing after a short pause; Enter looks at once. */
   private write(event: Event) {
@@ -160,7 +161,7 @@ export class StudioFinder extends LitElement {
       <nav aria-label=${tr('whereToLook')}>${SOURCES.map(([source, label]) => html`<button type="button" aria-pressed=${String(this.source === source)} @click=${() => this.place(source)}>${tr(label)}</button>`)}</nav>
       ${inside.length ? html`<div class="in"><span>${tr('inside')}</span>${inside.map(({ row, n }) => html`<button type="button" aria-label="${tr('takeOff')} ${modelName(row)}" @click=${() => { this.host.takeOut(Number(row.versionId), images.map(image => image.galleryId)); this.requestUpdate(); }}>${cover(row)}${modelName(row)}${images.length > 1 ? html`<small>${tr('inSome', { n })}</small>` : nothing} ×</button>`)}</div>` : nothing}
       <div class="results" aria-busy=${String(this.busy)}>
-        ${this.error ? html`<p class="bad" role="alert">${this.error}</p>` : nothing}
+        ${this.error ? html`<p class="bad" role="alert">${this.error}</p>${this.ratingsFirst ? html`<button type="button" class="more" @click=${() => openRatings()}>${tr('chooseRatings')}</button>` : nothing}` : nothing}
         ${number ? html`<div class="number"><div><b>${tr('versionNumbered', { n: number })}</b><span>${tr('byNumberNote')}</span></div><button type="button" class="pill" aria-pressed=${String(this.has(number))} @click=${() => this.press({ id: number, name: '' }, false)}>${tr(this.has(number) ? 'takeOff' : 'putIn')}</button></div>` : nothing}
         ${nameless ? html`<form class="name" @submit=${this.keepName}><p>${tr('nameNote')}</p><input name="username" autocomplete="off" maxlength="100" .value=${this.username} aria-label=${tr('yourUserName')} placeholder=${tr('yourUserName')}><button class="pill">${tr('keepName')}</button></form>`
           : html`${this.busy || groups.size ? html`<p class="say ${this.busy ? 'is-busy' : ''}" role="status">${say}${this.source === 'mine' && !this.busy ? html`<button type="button" @click=${() => { this.naming = true; }}>${tr('otherName')}</button>` : nothing}</p>` : nothing}

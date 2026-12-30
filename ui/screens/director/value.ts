@@ -36,11 +36,13 @@ export class CardValue extends LitElement {
     .menu button:hover, .menu [aria-selected=true] { background: var(--canvas-hover); }
   `];
   constructor() { super(); this.held = null; this.addEventListener('keydown', event => { if (this.open && event.key === 'Escape') event.stopPropagation(); }); }
+  /** The value as a number; what is empty or no number stands at the lowest. */
+  get #now() { const value = Number(this.value ?? ''); return String(this.value ?? '').trim() && Number.isFinite(value) ? value : this.range!.min; }
   #give(value: string | number) { this.held = null; if (String(value) !== String(this.value)) emit(this, 'value', value); }
   #fit(value: number) { const { min, max, by } = this.range!, places = String(by).split('.')[1]?.length || 0; return Number(Math.min(max, Math.max(min, min + Math.round((value - min) / by) * by)).toFixed(places)); }
   #down = (event: PointerEvent) => {
     if (event.button || !this.range) return;
-    const button = event.currentTarget as HTMLElement, { min, max, by } = this.range, from = Number(this.value) || min, x = event.clientX, step = Math.max(3, 340 / ((max - min) / by)) * readUiScale(window);
+    const button = event.currentTarget as HTMLElement, { min, max, by } = this.range, from = this.#now, x = event.clientX, step = Math.max(3, 340 / ((max - min) / by)) * readUiScale(window);
     let moved = false;
     button.setPointerCapture(event.pointerId);
     const move = (next: PointerEvent) => { moved ||= Math.abs(next.clientX - x) > 3; if (moved) this.held = this.#fit(from + Math.round((next.clientX - x) / step) * by); };
@@ -51,7 +53,7 @@ export class CardValue extends LitElement {
   #typed = (event: Event) => { if (!this.typing) return; this.typing = false; const text = (event.target as HTMLInputElement).value, value = Number(text); if (text.trim() && Number.isFinite(value)) this.#give(this.#fit(value)); };
   #keys = (event: KeyboardEvent) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
-    if (this.range && by) { event.preventDefault(); this.#give(this.#fit((Number(this.value) || this.range.min) + by * this.range.by)); }
+    if (this.range && by) { event.preventDefault(); this.#give(this.#fit(this.#now + by * this.range.by)); }
     else if (this.range && event.key === 'Enter') { event.preventDefault(); this.#type(); }
   };
   #typeKeys = (event: KeyboardEvent) => { event.stopPropagation(); if (event.key === 'Escape') { this.typing = false; } else if (event.key === 'Enter') (event.target as HTMLElement).blur(); };
@@ -59,7 +61,7 @@ export class CardValue extends LitElement {
   render() {
     const said = this.held !== null ? String(this.held) : this.shown || String(this.value ?? '');
     if (this.typing) return html`<small>${this.label}</small><input inputmode="decimal" aria-label=${this.label} .value=${String(this.value ?? '')} @blur=${this.#typed} @keydown=${this.#typeKeys}>`;
-    if (this.range) return html`<button type="button" class="number" role="slider" aria-label=${this.label} aria-valuemin=${this.range.min} aria-valuemax=${this.range.max} aria-valuenow=${Number(this.value) || this.range.min} aria-valuetext=${said} title=${say('dragHint')} @pointerdown=${this.#down} @keydown=${this.#keys}><small>${this.label}</small><b>${said}</b></button>`;
+    if (this.range) return html`<button type="button" class="number" role="slider" aria-label=${this.label} aria-valuemin=${this.range.min} aria-valuemax=${this.range.max} aria-valuenow=${this.#now} aria-valuetext=${said} title=${say('dragHint')} @pointerdown=${this.#down} @keydown=${this.#keys}><small>${this.label}</small><b>${said}</b></button>`;
     return html`<button type="button" popovertarget="menu" aria-haspopup="listbox" aria-expanded=${Boolean(this.open)} title=${say('pickHint')}><small>${this.label}</small><b>${said}</b></button>
       <div id="menu" class="menu" popover @toggle=${(event: ToggleEvent) => { this.open = event.newState === 'open'; }}><div role="listbox" aria-label=${this.label}>${this.choices!.map(row => html`<button type="button" role="option" aria-selected=${row.value === String(this.value)} @click=${this.#pick(row.value)}>${row.label}</button>`)}</div></div>`;
   }

@@ -54,33 +54,40 @@ export function createUpdatesProvider({ fetchImpl, signal }) {
     assertUpdatesActive(signal); return value;
   }
   async function feed(id) {
-    const staged = stageUpdateMedia(), normalize = raw => normalizeUpdate(raw, id, { mediaUrl: staged.register });
+    const staged = stageUpdateMedia(); let skipped = 0;
+    // One post in a form the app does not know is left out and counted; it does not hide the others. None readable is a failure.
+    const readable = (rows, options) => {
+      const items = []; let trouble;
+      for (const raw of rows) try { items.push(normalizeUpdate(raw, id, { mediaUrl: staged.register, ...options })); } catch (error) { trouble = error; skipped++; }
+      if (trouble && !items.length) throw trouble;
+      return items;
+    };
     if (id === 'articles') {
       const pages = await Promise.all(UPDATE_ARTICLE_AUTHORS.map(async expectedAuthor => {
         const page = await request('/api/v1/articles?' + new URLSearchParams({ limit: '30', username: expectedAuthor, sort: 'Newest' }));
         if (!Array.isArray(page?.items) || page.items.length > 30) throw updateProviderError('invalid articles page.');
-        return page.items.map(raw => normalizeUpdate(raw, id, { mediaUrl: staged.register, expectedAuthor }));
+        return readable(page.items, { expectedAuthor });
       }));
       const items = pages.flat();
       if (new Set(items.map(item => item.id)).size !== items.length) throw updateProviderError('duplicate article identities.');
       // Each account contributes its newest page. Provider cursors are not
       // interchangeable, and the bounded archive does not auto-page articles.
-      return { items, media: [...staged.media.values()], nextCursor: null };
+      return { items, skipped, media: [...staged.media.values()], nextCursor: null };
     }
     const items = []; let cursor = 0, nextCursor = null;
     for (let count = 0; count < 4; count++) {
       const input = { json: { limit: 30, sortDir: 'desc', ...(cursor ? { cursor } : {}) } };
       const raw = await request('/api/trpc/changelog.getInfinite?input=' + encodeURIComponent(JSON.stringify(input)), true), page = raw?.result?.data?.json;
       if (!Array.isArray(page?.items) || page.items.length > 150) throw updateProviderError('invalid changelog page.');
-      const next = page.items.map(normalize), stickies = next.filter(item => item.sticky).length;
-      if (stickies > 120 || cursor && stickies || next.length - stickies > 30) throw updateProviderError('invalid changelog page size.');
+      const next = readable(page.items), stickies = page.items.filter(item => item?.sticky === true).length, plain = page.items.length - stickies;
+      if (stickies > 120 || cursor && stickies || plain > 30) throw updateProviderError('invalid changelog page size.');
       if (new Set([...items, ...next].map(item => item.id)).size !== items.length + next.length) throw updateProviderError('duplicate changelog identities.');
       items.push(...next); nextCursor = page.nextCursor ?? null;
       if (nextCursor === null) break;
-      if (!Number.isInteger(nextCursor) || nextCursor !== cursor + next.length - stickies || nextCursor <= cursor || nextCursor > 1_000_000) throw updateProviderError('invalid changelog cursor.');
+      if (!Number.isInteger(nextCursor) || nextCursor !== cursor + plain || nextCursor <= cursor || nextCursor > 1_000_000) throw updateProviderError('invalid changelog cursor.');
       cursor = nextCursor;
     }
-    return { items: items.slice(0, 120), media: [...staged.media.values()], nextCursor };
+    return { items: items.slice(0, 120), skipped, media: [...staged.media.values()], nextCursor };
   }
   async function article(id, source) {
     const staged = stageUpdateMedia(), raw = await request('/api/v1/articles/' + id);

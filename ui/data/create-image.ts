@@ -275,17 +275,18 @@ export class ImageSession {
     return id;
   }
   /** Changes the picture on the stage as said. The change is remembered before its picture is there. */
-  async change(body:object,step:Step){
+  async change(body:object,step:Step,words:string){
     if(this.submissionBlocked||this.loading)return;
     const {work,signal}=this;
-    this.dispatching=true;this.error='';this.notify(false);
+    this.dispatching=true;this.error='';work.fix.said={...step,words};this.notify(false);
     try{
       const id=await this.submit(body);
-      this.show(id);work.fix.steps[id]=step;work.fix.tip=id;
+      delete work.fix.said;this.show(id);work.fix.steps[id]=step;work.fix.tip=id;
       this.notify(true);
       return id;
     }catch(e){
       if(signal.aborted)return;
+      delete work.fix.said;
       if(requestRefused(e))work.imageUncertain=false;
       this.error=work.imageUncertain?imageText('networkHelp'):message(e);
     }finally{

@@ -178,6 +178,12 @@ export async function validateComfyLaunchOptions(env, value = {}) {
 async function portOpen({ host, port }) {
   return new Promise(done => { const socket = createConnection({ host, port }); let settled = false; const finish = value => { if (settled) return; settled = true; socket.destroy(); done(value); }; socket.setTimeout(500); socket.once('connect', () => finish(true)); socket.once('error', () => finish(false)); socket.once('timeout', () => finish(false)); });
 }
+/** Nobody answers at this address: whatever engine was there has ended. No answer in time says nothing. */
+export async function nothingListens(address) {
+  const url = new URL(address), port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  return new Promise(done => { const socket = createConnection({ host: url.hostname.replace(/^\[|\]$/g, ''), port }); const finish = value => { socket.destroy(); done(value); };
+    socket.setTimeout(3000); socket.once('connect', () => finish(false)); socket.once('timeout', () => finish(false)); socket.once('error', error => finish(error.code === 'ECONNREFUSED')); });
+}
 export async function terminate(child) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') await exec('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => child.kill());
@@ -224,7 +230,8 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
       return (stateStoreFs?.rename || rename)(...args);
     } },
   });
-  const leftBehind = runs.filter(run => liveStates.has(run.state) && Array.isArray(run.command)).map(run => [...run.command]);
+  const leftBehind = runs.filter(run => liveStates.has(run.state) && Array.isArray(run.command)).map(run => ({ command: [...run.command], environmentId: run.environmentId }));
+  const leftWorking = new Set();
   for (const run of runs) if (liveStates.has(run.state)) { run.state = 'interrupted'; run.finishedAt = new Date().toISOString(); run.error = 'AWIW stopped before this session ended. Saved output is still available.'; delete run.pid; }
   // Snapshot each checkpoint after prior writes settle. Preset candidates only
   // enter live state after commit, so another environment cannot persist a
@@ -285,6 +292,8 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
     return { ...config, extraModelPathsConfigs: [...new Set([...(config.extraModelPathsConfigs || []), ...imported])] };
   }
   const preset = (id, presetId) => allPresets(id).find(item => item.id === presetId);
+  /** Why the ComfyUI that starts with AWIW did not, until it is started. */
+  const withAppErrors = new Map();
   const latest = id => runs.findLast(item => item.environmentId === id);
   const publicRun = run => run ? copy(run) : null;
   const logFile = run => join(dir, 'runtime-logs', run.id + '.log');
@@ -318,7 +327,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
   function summarySnapshot(id, { runId, detail, history = true } = {}) {
     const viewed = selectedRun(id, runId), active = processes.get(id), run = active?.run || latest(id);
     const runtime = comfyRuntimeSummary(run, Boolean(active));
-    return { runtime, hasError: runtime.hasError, ...(detail === 'run' ? { detail: comfyRunDetail(run, viewed ? logFile(viewed) : '') } : {}), ...(history ? {
+    return { runtime, hasError: runtime.hasError, ...(detail === 'run' ? { detail: { ...comfyRunDetail(run, viewed ? logFile(viewed) : ''), ...(withAppErrors.has(id) ? { withAppError: withAppErrors.get(id) } : {}) } } : {}), ...(history ? {
       history: runs.filter(item => item.environmentId === id).slice(-50).reverse()
         .map(item => comfyRuntimeSummary(item, active?.run.id === item.id)),
     } : {}) };
@@ -356,7 +365,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
     const plan = await validateComfyLaunchOptions(env, withOwnedOutput(env, includeImportedModelPaths(body.config || selected?.config || defaultComfyLaunchOptions(), selected)));
     if (await portOpen(plan)) throw fail(409, 'The configured port is already in use. AWIW will not stop or take over that process.');
     const run = { id: randomUUID(), environmentId: env.id, name: env.name, state: 'starting', presetId: selected?.id || '', presetName: selected?.name || '', config: plan.config, command: plan.command, startedAt: new Date().toISOString(), readyAt: '', finishedAt: '', exitCode: null, error: '', logSequence: 0 };
-    runs.push(run); const runtime = { run, child: null, logWrites: Promise.resolve(), probeBusy: false, finished: false }; runtime.done = new Promise(done => { runtime.resolveDone = done; }); processes.set(env.id, runtime);
+    withAppErrors.delete(env.id); runs.push(run); const runtime = { run, child: null, logWrites: Promise.resolve(), probeBusy: false, finished: false }; runtime.done = new Promise(done => { runtime.resolveDone = done; }); processes.set(env.id, runtime);
     try {
       await append(run, 'system', '$ ' + quote(plan.command)); await persist();
       // Windows redirected Python streams otherwise inherit the system code page,
@@ -590,10 +599,10 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
   }
   // A ComfyUI that AWIW itself started and could not stop before it closed is stopped now, so it can be started and stopped from
   // AWIW again. One that is still working through its queue is left alone.
-  for (const command of leftBehind) {
+  for (const { command, environmentId } of leftBehind) {
     const at = command.indexOf('--port'), listen = command.indexOf('--listen'), target = { host: String(listen > 0 ? command[listen + 1] : '127.0.0.1'), port: Number(at > 0 ? command[at + 1] : 0) };
     if (!target.port || !(await portOpen(target))) continue;
-    if (await comfyQueueBusy(target)) { log(null, 'comfy-runtime-leftover-busy', `A ComfyUI left running by an earlier AWIW session is still working (port ${target.port}); it was left as it is.`); continue; }
+    if (await comfyQueueBusy(target)) { leftWorking.add(environmentId); log(null, 'comfy-runtime-leftover-busy', `A ComfyUI left running by an earlier AWIW session is still working (port ${target.port}); it was left as it is.`); continue; }
     const ids = await terminateComfyByCommand(command);
     if (ids.length) log(null, 'comfy-runtime-leftover-stopped', `A ComfyUI left running by an earlier AWIW session was stopped (port ${target.port}; ${ids.join(', ')}).`);
   }
@@ -605,9 +614,9 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
     for (const id of new Set([...startsUnlessOff(), ...Object.keys(environments)])) { const prefs = settings(id);
       if (!(prefs.startWithApp ?? startsUnlessOff().includes(id)) || processes.has(id) || locks.has(id) || closed) continue;
       try { const env = await getEnv(id); if (!env) continue; await operations.startRuntime({ environmentId: id, presetId: prefs.selectedPresetId || prefs.defaultPresetId || 'default' }); started.push(id); log(id, 'comfy-runtime-start-with-app', `ComfyUI started with AWIW: ${env.name || id}`); }
-      catch (error) { log(id, 'comfy-runtime-start-with-app-error', `ComfyUI did not start with AWIW (${id}): ${error?.message || error}`); } }
+      catch (error) { withAppErrors.set(id, error?.message || String(error)); log(id, 'comfy-runtime-start-with-app-error', `ComfyUI did not start with AWIW (${id}): ${error?.message || error}`); } }
     return started; }
-  return { activityRuns:()=>runs.map(publicRun), handle, operations, startWithApp, isActive: id => processes.has(id) || locks.has(id),
+  return { activityRuns:()=>runs.map(publicRun), handle, operations, startWithApp, relocate: async (id, moved) => { if (environments[id]) await persist({ environmentId: id, preferences: moved(environments[id]) }); }, leftWorking: id => leftWorking.has(id), isActive: id => processes.has(id) || locks.has(id),
     // True when any launch preset of this ComfyUI saves results somewhere other than its default folder.
     hasCustomOutputDirectory: id => { const own = ownedOutputDirectory(getEnv(id)); return !own || allPresets(id).some(item => resolve(item.config.outputDirectory).toLowerCase() !== resolve(own).toLowerCase()); },
     modelHubConfig(id) {

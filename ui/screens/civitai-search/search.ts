@@ -403,7 +403,7 @@ export class CivitaiSearch extends LitElement {
       <div class="sv-wall"><div class="sv-inner">${this.wallView()}</div></div>
       <button type="button" class="sv-veil" tabindex="-1" aria-label=${tr('close')} @click=${() => this.closeModel()}></button>
       <form class="sv-head" autocomplete="off" @submit=${this.submit}><small class="sv-eyebrow">${tr('eyebrow')}</small>
-        <input class="sv-q" aria-label=${tr('search')} placeholder=${tr('placeholder')} .value=${memory.q} spellcheck="false" autocomplete="off" @input=${this.typed}>
+        <input class="sv-q" aria-label=${tr('search')} placeholder=${tr('placeholder')} .value=${memory.q} spellcheck="false" autocomplete="off" @input=${this.typed}><button type="submit" hidden></button>
         <div class="sv-words"><span class="sv-group" role="group" aria-label=${tr('types')}>${TYPES.map(([value, label]) => this.word(label.startsWith('type-') ? tr(label) : label, memory.type === value, () => this.pickWord('type', value)))}</span>
           <span class="sv-group sv-more"><span class="sv-base"><input class="sv-field" .value=${memory.baseModel} placeholder=${tr('anyBase')} aria-label=${tr('baseModel')} aria-haspopup="listbox"
               @focus=${() => { if (!this.baseOpen) { this.baseOpen = true; this.requestUpdate(); } }} @blur=${() => this.baseBlur()} @input=${(event: Event) => this.field('baseModel', event)} @change=${(event: Event) => this.field('baseModel', event)}>

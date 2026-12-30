@@ -66,6 +66,9 @@ export const previewOf = (draft: Draft): DraftPreview => ({
 /** Civitai has this picture's file already (the server's record of the upload). */
 export const hasGone = (image: DraftImage) => !!(image.upload as { digest?: string } | null)?.digest;
 
+/** Civitai has this post, or may have it: a copy of it that is sent stands there twice. (One that arrived whole is copied on purpose.) */
+export const mayBeThere = (draft: Draft) => standing(draft) === 'unsure' || standing(draft) === 'stopped' && !!remoteId(draft);
+
 /** The drafts of one kind whose title holds the words (case ignored); those written here first, then those Civitai has. */
 export function shownDrafts(rows: DraftRow[], kind: DraftKind, query: string) {
   const words = query.trim().toLocaleLowerCase(), found = rows.filter(row => row.kind === kind && (!words || untitled(row.title).toLocaleLowerCase().includes(words)));

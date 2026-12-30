@@ -131,11 +131,16 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
 
   async function detail(id,{remote=false,_attempt=0}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
-    let r=row(id),metadata=decodeGalleryMetadata(r.metadata);if(!Array.isArray(metadata?.references)||!Array.isArray(metadata?.parameters))metadata=null;
+    let r=row(id),damaged=false,metadata=decodeGalleryMetadata(r.metadata);if(!Array.isArray(metadata?.references)||!Array.isArray(metadata?.parameters))metadata=null;
     if(remote){const checked=await openFile(r);await checked.handle.close();if(r.metadata_signature!==r.signature)metadata=null;}
     const requiredRevision=galleryMetadataRevision(r.format),legacyExif=requiredRevision>GALLERY_METADATA_REVISION&&r.metadata_revision<requiredRevision;
-    if(r.availability==='missing')metadata||={status:'not_read',source:'',metadataFormat:'unknown',positive:'',negative:'',parameters:[],references:[],workflow:null,promptGraph:null,keys:[],raw:{},width:r.width,height:r.height};
-    else if(!metadata||legacyExif&&r.metadata_signature===r.signature&&r.source_status==='ready'){metadata=await readMetadata(r);r=row(id);}else if(r.metadata_signature!==r.signature||r.metadata_revision!==requiredRevision){enqueuePreparation(r);schedulePreparation();}
+    const unread=()=>({status:'not_read',source:'',metadataFormat:'unknown',positive:'',negative:'',parameters:[],references:[],workflow:null,promptGraph:null,keys:[],raw:{},width:r.width,height:r.height});
+    if(r.availability==='missing')metadata||=unread();
+    else if(!metadata||legacyExif&&r.metadata_signature===r.signature&&r.source_status==='ready'){
+      // A video or sound cut short still has its record: the library shows what it knows and says the file is damaged.
+      try{metadata=await readMetadata(r);}catch(error){if(error.reasonCode!=='video-decode-failed')throw error;damaged=true;metadata=unread();}
+      r=row(id);
+    }else if(r.metadata_signature!==r.signature||r.metadata_revision!==requiredRevision){enqueuePreparation(r);schedulePreparation();}
     // Correct legacy presentation/role labels from already-cached evidence.
     // This never reopens an original or requires a full library metadata scan.
     metadata=normalizeCachedGeneration(metadata,{filename:r.file});
@@ -158,7 +163,7 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
     const civitaiStatus=relations.some(relation=>relation.error)?'error':known.length?(known.length===relations.length?'identified':'partial'):remote?'unresolved':previous.civitaiStatus||'not-checked';
     const summary={metadataSource:metadata.source,metadataStatus:metadata.status,...workflowPresence(metadata),width:metadata.width,height:metadata.height,baseModel:primary?.remote.baseModel||'',modelName:primary?.remote.name||'',referenceCount:metadata.references.length,civitaiStatus,checkedAt:remote?now():previous.checkedAt||primary?.remote.checkedAt||null,...(metadata.video?{video:metadata.video,duration:metadata.video.duration}:{}),...(metadata.audio?{audio:metadata.audio,duration:metadata.audio.duration}:{})};
     const summaryText=JSON.stringify(summary);
-    if(current.summary!==summaryText)db.prepare('UPDATE images SET summary=? WHERE id=? AND metadata_signature=? AND metadata_revision=?').run(summaryText,id,r.metadata_signature,r.metadata_revision);
+    if(!damaged&&current.summary!==summaryText)db.prepare('UPDATE images SET summary=? WHERE id=? AND metadata_signature=? AND metadata_revision=?').run(summaryText,id,r.metadata_signature,r.metadata_revision);
     // Keep annotation edits and newly resolved metadata immediately searchable.
     // An unchanged cached detail must not rewrite its index or aggregate the
     // entire library's preparation counts just because it was opened.
@@ -201,7 +206,7 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
       const filename=path.join(r.source_path,r.relative_path),info=await fs.lstat(filename,{bigint:true}).catch(()=>null);
       if(info?.isFile()&&!info.isSymbolicLink()&&signature(info)===imageRecord.signature&&key(await fs.realpath(filename).catch(()=>''))===key(filename))postprocessing=json(imageRecord.provenance,null);
     }
-    return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,...(blend?{blend}:{}),generationReferences,modelLinksRevision,annotation,relations,...(musicVideo?{musicVideo}:{}),...(directorFilm?{directorFilm}:{}),...(videoGeneration?{videoGeneration}:{}),...(voiceVideo?{voiceVideo,audioTrack:voiceVideo.audioTrack}:{}),...(musicGeneration?{musicGeneration}:{}),...(radioGeneration?{radioGeneration}:{}),...(voiceGeneration?{voiceGeneration}:{}),...(postprocessing?{postprocessing}:{}),collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
+    return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,...(damaged?{damaged}:{}),...(blend?{blend}:{}),generationReferences,modelLinksRevision,annotation,relations,...(musicVideo?{musicVideo}:{}),...(directorFilm?{directorFilm}:{}),...(videoGeneration?{videoGeneration}:{}),...(voiceVideo?{voiceVideo,audioTrack:voiceVideo.audioTrack}:{}),...(musicGeneration?{musicGeneration}:{}),...(radioGeneration?{radioGeneration}:{}),...(voiceGeneration?{voiceGeneration}:{}),...(postprocessing?{postprocessing}:{}),collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
   }
   return{get reminiquePicture(){return reminiquePicture;},get detail(){return detail;},get relatedImages(){return relatedImages;},get fallbackRelations(){return fallbackRelations;}};
 }

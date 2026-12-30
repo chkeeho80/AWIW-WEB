@@ -79,7 +79,7 @@ export async function createUpdatesMedia({ db, mediaDir, fetchImpl, signal }) {
         if (!row.mime) db.prepare('UPDATE media SET mime=? WHERE id=?').run(cached.mime, id);
         return cached;
       } catch (error) { await cached.handle.close(); throw error; }
-    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    } catch (error) { if (error.code !== 'ENOENT' && error.statusCode !== 502) throw error; } // Gone or damaged: fetched again.
     if (!tasks.has(id)) {
       const task = Promise.resolve().then(() => download(id, row)).finally(() => tasks.delete(id));
       tasks.set(id, task); void task.catch(() => {});

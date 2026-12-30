@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, open, realpath, stat, readdir, unlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, open, realpath, stat, readdir, rm, unlink } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { managedComfyOutputDirectory, managedComfyPaths } from './comfy-managed-paths.mjs';
 import { containsPath } from './file-paths.mjs';
@@ -32,7 +32,7 @@ import { JOB_GONE, JOB_OVER } from './job-wait.mjs';
 import { createComfyObservationWindow } from './comfy-observation-window.mjs';
 import { createComfyPreviewStore, BASE_PREVIEW_MAX_BYTES, validComfyPreviewImage } from './comfy-preview.mjs';
 import { createComfyManagement } from './comfy-management.mjs';
-import { createComfyRuntime } from './comfy-runtime.mjs';
+import { createComfyRuntime, nothingListens } from './comfy-runtime.mjs';
 import { createComfyNodeBoard } from './comfy-node-board.mjs';
 import { createComfyNodeCare } from './comfy-node-care.mjs';
 import { createComfyCoreCare, createComfyCoreHttpHandler } from './comfy-core-care.mjs';
@@ -212,10 +212,12 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const stoppedWith = (environmentId, why) => { const at = new Date().toISOString(), hit = state.jobs.filter(job => job.environmentId === environmentId && ['queued', 'running'].includes(job.status));
     for (const job of hit) { Object.assign(job, { status: 'interrupted', observedAt: at, error: why }); delete job.activityUnverified; } return hit; };
   const builtIn = item => Boolean(item?.setup?.managed && item.setup.origin === 'awiw');
-  // (What was being handed to it when AWIW went off is over too: it would be waited for without end.)
-  for (const job of interruptedSubmissions) if (builtIn(state.environments.find(item => item.id === job.environmentId))) job.status = 'queued';
-  const stoppedAtStart = state.environments.filter(builtIn).flatMap(item => stoppedWith(item.id, 'ComfyUI stopped before this finished (it is started and stopped with AWIW).'));
-  if (stoppedAtStart.length) await save();
+  // Is anything still running that this ComfyUI was given? It is asked; when nobody is there any more, that work is over.
+  async function settle(item, { ended = false } = {}) {
+    if (!ended && runtime.isActive(item.id) || !await nothingListens(item.url)) return executionManager?.reconcile(undefined, { environment: { adapterId: 'comfy', environmentId: item.id } });
+    if (stoppedWith(item.id, 'ComfyUI stopped before this finished.').length) await save();
+    await executionManager?.engineStopped({ adapterId: 'comfy', environmentId: item.id });
+  }
   const live = new Map(), executionStates = new Map(), pendingSubmissions = new Map();
   previews = createComfyPreviewStore({ getJob: (environmentId, promptId) => state.jobs.find(job => job.environmentId === environmentId && job.promptId === promptId) });
   const pendingChecks = new Set(), latestChecks = new Map();
@@ -325,6 +327,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       // rejected it before queue admission; never resubmit an uncertain job.
       const nativeRejected = isComfyPromptRejection(error);
       if(!dispatched || nativeRejected)await lease.release({status:'failed',...(nativeRejected?{source:'native-validation-rejected'}:{})});
+      else await lease.lose();
       throw error;
     }
   }
@@ -772,17 +775,22 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || Boolean(nodeCare?.busy(id) && !nodeCare.launching(id)) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
   const managementBusy = (id, includeNvidia = true) => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id, includeNvidia) || sharedMutationBusy(id);
   const runtimeActivity = event => { onActivity(event); const run = event?.kind === 'comfy-runtime' ? event.data : null;
-    if (run?.finishedAt && ['failed', 'stopped'].includes(run.state)) { try { executionManager?.forgetObserved?.({ adapterId: 'comfy', environmentId: run.environmentId }); } catch {} }
-    if (run?.finishedAt && ['failed', 'stopped'].includes(run.state) && builtIn(state.environments.find(item => item.id === run.environmentId)) && stoppedWith(run.environmentId, 'ComfyUI stopped before this finished.').length) void save().catch(() => {}); };
+    const item = run?.finishedAt && ['failed', 'stopped'].includes(run.state) && state.environments.find(item => item.id === run.environmentId);
+    if (item) void settle(item, { ended: true }).catch(error => log(item.id, 'error', `Work of the ComfyUI that stopped could not be settled: ${error.message}`)); };
   runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity, startsUnlessOff: () => state.environments.filter(builtIn).map(item => item.id),
     isClosing: () => stopping || lifecycle.closing,
     // Says which action holds the environment, so a refused start names it (a start stayed refused after a crash with no clue why).
     isEnvironmentBusy: id => catalog?.environmentBusy(id) ? 'model catalog' : maintenanceBusy(id, !nvidiaRuntimeActions.has(id)) ? 'maintenance'
       : sharedMutationBusy(id) ? 'environment change' : terminal?.isBusy(id) ? 'console' : '' }));
+  // What the built-in ComfyUI was given before this start, unless an earlier one is still working through its queue. (What was
+  // being handed to it when AWIW went off is over too: it would be waited for without end.)
+  const endedWithAwiw = state.environments.filter(item => builtIn(item) && !runtime.leftWorking?.(item.id));
+  for (const job of interruptedSubmissions) if (endedWithAwiw.some(item => item.id === job.environmentId)) job.status = 'queued';
+  if (endedWithAwiw.flatMap(item => stoppedWith(item.id, 'ComfyUI stopped before this finished (it is started and stopped with AWIW).')).length) await save();
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
   const nodeBoard = createComfyNodeBoard({ dir, management: management.operations, runtime, request, getWorkflows: () => state.workflows, getJobs: () => state.jobs, getChanges: management.changes,
     ownUpdate: item => nodePackService.offered(item) });
-  nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log,
+  nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log, isLooking: management.hasActiveAction,
     ownPack: { offered: item => nodePackService.offered(item), bring: item => nodePackService.bring(item) } });
   const coreCare = createComfyCoreCare({ care: nodeCare, management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime });
   const coreHandle = createComfyCoreHttpHandler({ getEnvironment: env, core: coreCare, care: nodeCare });
@@ -1109,6 +1117,10 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       componentRoots: typeof library?.listComponentRoots === 'function' ? await library.listComponentRoots() : [],
     }),
       registerLocal: body => environments.registerLocal(body, {setup:body.setup}),
+    relocateEnvironment: async (id, moved) => {
+      await stateCommit.commitEnvironments(state.environments.map(item => item.id === id ? moved(item) : item));
+      await runtime.relocate(id, moved);
+    },
     prepareAccelerators: async id => {
       const busy = Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || terminal?.isBusy(id)
         || nodePackBusy(id) || management.hasActiveAction(id) || externalEnvironmentBusy(id)
@@ -1277,7 +1289,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     const projectSource = /^\/api\/comfy\/environments\/([^/]+)\/video\/project-(?:audio-)?sources\//.exec(path);
     if (projectSource) env(decodeVideoEnvironment(projectSource[1]));
     const projectMediaResult = await videoProjectMedia.handle({ method, path, query, body }); if (projectMediaResult) return projectMediaResult;
-    const editResult = await imageEditService.handle({ method, path, body }); if (editResult) return editResult;
+    const editResult = await imageEditService.handle({ method, path, body, signal }); if (editResult) return editResult;
     const recentJobRoute=method==='GET'&&(query instanceof URLSearchParams?query.get('view'):query?.view)==='recent'?/^\/api\/comfy\/environments\/([^/]+)\/(image|music)\/jobs\/([^/]+)$/.exec(path):null;
     if(recentJobRoute){
       const environmentId=decodeURIComponent(recentJobRoute[1]),kind=recentJobRoute[2],promptId=decodeURIComponent(recentJobRoute[3]);env(environmentId);
@@ -1286,7 +1298,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return {data:snapshot};
     }
     const imageMcpResult = await imageMcp.handle({ method, path, query, body }); if (imageMcpResult) return imageMcpResult;
-    const imageResult = await imageService.handle({ method, path, query, body }); if (imageResult) return imageResult;
+    const imageResult = await imageService.handle({ method, path, query, body, signal }); if (imageResult) return imageResult;
     const musicAssetResult = await musicJobAssets.handle({ method, path, body }); if (musicAssetResult) return musicAssetResult;
     const musicResult = await musicService.handle({ method, path, query, body }); if (musicResult) return musicResult;
     const videoPromptResult = await videoPromptService.handle({ method, path, body }); if (videoPromptResult) return videoPromptResult;
@@ -1311,12 +1323,15 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     if (observing || stopping) return;
     const pending = state.jobs.filter(job => ['queued', 'running'].includes(job.status)
       || trackedJob(job) && !job.outputsFinalized && ['complete', 'failed', 'canceled'].includes(job.status));
-    const ids = [...new Set(pending.map(job => job.environmentId))].slice(0, 4);
+    const unconfirmed = executionManager?.unconfirmedEnvironments('comfy') || [];
+    const ids = [...new Set([...pending.map(job => job.environmentId), ...unconfirmed])].slice(0, 4);
     if (!ids.length) return;
     observing = true;
     try {
       observation = Promise.allSettled(ids.map(async id => {
-        const item = env(id); await history(item);
+        const item = env(id), answered = await history(item).then(() => true, () => false);
+        if (!answered || unconfirmed.includes(id)) await settle(item);
+        if (!answered) return;
         const remaining = pending.filter(job => job.environmentId === id && trackedJob(job)
           && (['queued', 'running'].includes(job.status) || !job.outputsFinalized));
         await refreshComposerJobs(item, observationWindow.select(id, remaining));
@@ -1327,7 +1342,9 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   observer.unref?.();
   const imageCutout=createComfyImageCutout({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history});
   const signatureMaker=createComfySignatureMaker({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,prepare:(id,body)=>imageService.prepare(id,body)});
-  const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
+  const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,
+    // The working files of an export in AWIW's own ComfyUI go once they are read (the finished picture is saved apart).
+    discardOutput:async(item,folder)=>{const root=builtIn(item)&&runtime?.hasCustomOutputDirectory?.(item.id)===false&&managedComfyOutputDirectory(item,{appRoot});if(root)await rm(join(root,folder),{recursive:true,force:true});},isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     /** Asked once by the launcher, after what ran before a restart was brought back. */
     startWithApp: async () => stopping || lifecycle.closing ? [] : await runtime.startWithApp?.() ?? [],
@@ -1343,6 +1360,9 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         if(!builtIn(item)||runtime?.hasCustomOutputDirectory?.(item.id)!==false)continue;const root=managedComfyOutputDirectory(item,{appRoot});if(!root)continue;
         for(const file of job.files||[]){const at=outputPlace(root,file),to=at&&wanted.get(at.toLowerCase());if(to){moveOutput(root,file,to);count++;}}}
       if(count)await save();return count;},
+    // Where a ComfyUI saves: the built-in one's own folder, otherwise what the running one says.
+    outputFolderOf:async id=>{const item=env(id);if(builtIn(item)&&runtime?.hasCustomOutputDirectory?.(id)===false)return managedComfyOutputDirectory(item,{appRoot});
+      const {root,browseable}=imageOutputLocation(item,await check(item));return browseable&&root||null;},
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
       return promptIds.map(id=>found.get(id)||null);},
@@ -1350,8 +1370,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     finishedOutputs:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&(job.status==='complete'||COME_TO_NOTHING.has(job.status)))found.set(job.promptId,{failed:job.status!=='complete',finishedAt:job.finishedAt,files:(job.files||[]).filter(file=>file?.type==='output'&&typeof file.filename==='string')});
       return promptIds.map(id=>found.get(id)||null);},
-    attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
-      for (const job of stoppedAtStart) if (job.promptId) void manager.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:'interrupted'}).catch(()=>{}); },
+    attachExecutionManager: async (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
+      for (const item of endedWithAwiw) await manager.engineStopped({adapterId:'comfy',environmentId:item.id},{anyInstallation:true}); },
     validateExecutionBinding,
     prepareDefault: () => managedSetup.prepareDefault(),
     managedSetupStatus: () => managedSetup.preparationStatus?.() || null,

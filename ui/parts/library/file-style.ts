@@ -3,7 +3,7 @@ import {fieldStyle} from './modal.ts';
 
 export const fileStyle=css`
   .file-action {
-    margin:auto; font-size:var(--font-size-14); line-height:1.5; max-height:calc(var(--awiw-viewport-height) - 32px); max-width:none; overflow:auto;
+    margin:auto; pointer-events:auto; font-size:var(--font-size-14); line-height:1.5; max-height:calc(var(--awiw-viewport-height) - 32px); max-width:none; overflow:auto;
     border:none; border-radius:var(--radius-24); color:var(--color-table-ink);
     background:var(--color-file-dialog); backdrop-filter:blur(30px) saturate(1.3); box-shadow:var(--shadow-file-dialog);
   }

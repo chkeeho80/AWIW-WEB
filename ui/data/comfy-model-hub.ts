@@ -19,7 +19,7 @@ export const hubFailureOf = (error: unknown): HubFailure => {
 };
 export type HubValue = { data: ModelHubReply | null; error: HubFailure | null };
 
-/** Read on first watch; "refresh", a checked folder and a finished job nudge it. */
+/** Read on first watch; "refresh", a checked folder and a finished job nudge it. Refused before it was ever read, it asks again by itself. */
 export const modelHubOf = keyed(environmentId => createLive<HubValue>({
   initial: { data: null, error: null },
   async read(current, signal) {
@@ -31,7 +31,7 @@ export const modelHubOf = keyed(environmentId => createLive<HubValue>({
       return { ...current, error: hubFailureOf(error) };
     }
   },
-  delay: () => null,
+  delay: ({ data, error }) => error && !data ? 5000 : null,
 }));
 
 export const modelHubJobs = createLive<Reading<ModelHubJobs>>({

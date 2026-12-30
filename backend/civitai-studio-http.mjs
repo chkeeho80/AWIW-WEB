@@ -16,14 +16,14 @@ export function createStudioHttpHandler(operations){
    if(get)return call('listDrafts',{});
    if(method==='POST')return call('createDraft',body,201);
   }
-  const draft=path.match(/^\/api\/civitai\/studio\/drafts\/([^/]+)(?:\/(images|cover|attachments|review|submit|duplicate|recover|export))?$/);
+  const draft=path.match(/^\/api\/civitai\/studio\/drafts\/([^/]+)(?:\/(images|cover|attachments|review|submit|duplicate|recover|not-there|export))?$/);
   if(draft){
    const input={...body,draftId:draft[1]},action=draft[2];
    if(get&&!action)return call('getDraft',input);
    if(get&&action==='export')return call('exportDraft',input);
    if(method==='POST'&&!action)return call('saveDraft',input);
    if(method==='DELETE'&&!action)return call('removeDraft',input);
-   const actions={images:'addDraftImages',cover:'setArticleCover',attachments:'addDraftAttachment',review:'reviewDraft',submit:'submitDraft',duplicate:'duplicateDraft',recover:'recoverDraft'};
+   const actions={images:'addDraftImages',cover:'setArticleCover',attachments:'addDraftAttachment',review:'reviewDraft',submit:'submitDraft',duplicate:'duplicateDraft',recover:'recoverDraft','not-there':'notThereDraft'};
    if(method==='POST'&&actions[action])return call(actions[action],input,['attachments','duplicate'].includes(action)?201:200);
   }
   const asset=path.match(/^\/api\/civitai\/studio\/assets\/([^/]+)$/);

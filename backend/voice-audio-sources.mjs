@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { AUDIO_MIME } from './media-types.mjs';
 import { fail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
 import { fileSignatureMs as signature } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { isObject as plain } from './plain-values.mjs';
@@ -97,8 +98,8 @@ export async function createVoiceAudioSources({ directory, maxBytes = VOICE_AUDI
         await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 });
         await check(); await replaceAtomicFile(temporary, json); committed = true; records.set(id, record); return dto(record);
       } finally {
-        await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
-        if (!committed && written) await fs.unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        await clearAway(temporary);
+        if (!committed && written) await clearAway(file);
       }
     });
   }

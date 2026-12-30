@@ -40,7 +40,7 @@ function detail(s: Session, row: Entry) {
   if (!item) return reading();
   const d=item.detail;
   const message=(ko()?d.messageKo:d.messageEn)||d.message;
-  const errors=(d.errors||[]).map(e=>typeof e==='string'?e:e?.message).filter(Boolean);
+  const errors=(d.errors||[]).map(e=>typeof e==='string'?e:e?.target&&e.message?e.target+' · '+e.message:e?.message).filter(Boolean);
   return html`${values(item)}
     ${message?html`<p class="msg">${message}</p>`:nothing}
     ${errors.map(error=>html`<p class="msg is-bad">${error}</p>`)}

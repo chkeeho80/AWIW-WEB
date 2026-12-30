@@ -72,7 +72,9 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
       let sung = null, apart = ''; const listen = !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = filePath(owned(id), fileId); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
       let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
-      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, voice: sung, listen: listen && Boolean(sung), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
+      // (Six in a bar is counted by some songs in two and by others in six: it is left as heard.)
+      const made = chosenTake(board, nodeId)?.settings || node.settings || {}, beatsPerBar = ['2', '3'].includes(String(made.timesignature)) ? Number(made.timesignature) : undefined;
+      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, bpm: made.bpm, beatsPerBar, voice: sung, listen: listen && Boolean(sung), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
       if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });

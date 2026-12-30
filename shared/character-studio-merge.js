@@ -1,10 +1,11 @@
+import { enKo } from './i18n.js';
 import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged } from './character-studio-state.js';
 
 const clone=value=>value===undefined?undefined:structuredClone(value);
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const canonical=value=>Array.isArray(value)?value.map(canonical):plain(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 export const sameCharacterState=(left,right)=>JSON.stringify(canonical(left))===JSON.stringify(canonical(right));
-const conflict=path=>Object.assign(new Error('Characters changed in the same field in another window. Your local draft was preserved.'),{code:'CHARACTER_CONFLICT',status:409,path});
+const conflict=path=>Object.assign(new Error(enKo('Characters changed in the same field in another window. Your local draft was preserved.','다른 창에서 같은 칸을 바꿨어요. 여기서 쓴 것은 그대로 두었어요.')),{code:'CHARACTER_CONFLICT',status:409,path});
 const metadata=new Set(['updatedAt','saveKind','savedAt']);
 const content=row=>Object.fromEntries(Object.entries(row||{}).filter(([key])=>!metadata.has(key)));
 const lifecycleVersion=row=>row?.lifecycleVersion||0;

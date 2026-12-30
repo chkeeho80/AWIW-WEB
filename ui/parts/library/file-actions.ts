@@ -29,6 +29,7 @@ type Session={
   leaving?:boolean;busy:boolean;error:string;records:boolean;sure:boolean;review?:Review;result?:Outcome;mode?:Action;
 };
 
+const told=(outcome:Outcome)=>!!(outcome.items||outcome.results)?.some(item=>item.error);
 export class FileActions {
   private state?:Session;
   private timer=0;
@@ -102,7 +103,7 @@ export class FileActions {
         this.close();return;
       }
       s.result=outcome;
-      if(s.move)s.error=outcome.error||L('일부 파일을 이동하지 못했습니다.','Some files could not be moved.');
+      if(s.move)s.error=!told(outcome)&&outcome.error||L('일부 파일을 이동하지 못했습니다.','Some files could not be moved.');
     }).then(()=>{
       if(mode==='move'&&this.state===current)this.cancel.value?.focus();
     });
@@ -174,7 +175,8 @@ export class FileActions {
 
   view(){
     const s=this.state;if(!s)return nothing;
-    const r=s.result,n=s.items.length;
+    // What went wrong with one file stands at that file in the list; the line above is for what concerns them all.
+    const r=s.result,n=s.items.length,said=s.error||(r&&!told(r)?r.error:'');
     const title=s.move?r?L('이동 결과','Move results'):s.review?L('이 파일들을 이동할까요?','Move these files?'):L('폴더로 이동','Move to folder'):
       r?L('일부 파일을 지우지 못했어요','Some files were not deleted'):n===1?L(`‘${s.items[0].name||s.items[0].file}’ 지울까요?`,`Delete ‘${s.items[0].name}’?`):L(n+'개를 지울까요?','Delete '+n+' files?');
     return html`<dialog class="file-action" aria-label=${title} ?data-move=${s.move} ?data-leaving=${s.leaving} ?data-neutral-focus=${s.move} ${ref(show)}
@@ -182,8 +184,8 @@ export class FileActions {
       <header><div>${s.move?nothing:html`<span>${L('삭제','Delete')}</span>`}<h2>${title}</h2></div>
         ${s.move?html`<button ${ref(this.cancel)} ?disabled=${s.busy} @click=${this.close}>${L('취소','Cancel')}</button>`:nothing}
       </header>
-      ${s.move||s.error||r?.error?html`<div class="file-notice">${s.move?html`<div class="file-count">${n} ${L('개 파일 선택됨','selected files')}</div>`:nothing}
-        ${s.error||r?.error?html`<p role="alert">${s.error||r?.error}</p>`:nothing}
+      ${s.move||said?html`<div class="file-notice">${s.move?html`<div class="file-count">${n} ${L('개 파일 선택됨','selected files')}</div>`:nothing}
+        ${said?html`<p role="alert">${said}</p>`:nothing}
       </div>`:nothing}
       ${r?this.results(s,r):s.move?this.moving(s):this.removing(s)}
     </dialog>`;

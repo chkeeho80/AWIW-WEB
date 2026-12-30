@@ -5,13 +5,15 @@ import { fail } from './app-error.mjs';
 import { fileSignatureMs as stamp } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { clearAway } from './clear-away.mjs';
+import { troubleText } from './file-trouble.mjs';
 
 const FORMATS = mimeTypesFor(['webm', 'avi', 'webp']);
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\x00-\x1f/\\]/.test(value);
 const keyFor = (environmentId, promptId) => createHash('sha256').update(JSON.stringify([environmentId, promptId])).digest('hex');
 const MAX_BYTES = 8 * 1024 ** 3;
 const MAX_RECORD_BYTES = 64 * 1024;
-const message = error => String(error?.message || 'The selected video format could not be saved.').slice(0, 2000);
+const message = error => (troubleText(error) || 'The selected video format could not be saved.').slice(0, 2000);
 function safeFile(filename) {
   if (typeof filename !== 'string' || filename.length < 1 || filename.length > 240 || filename !== path.basename(filename)
     || /[<>:"/\\|?*\x00-\x1f]/.test(filename) || /[. ]$/.test(filename)) throw fail(400, 'The recorded output filename is not safe for local delivery.');
@@ -38,7 +40,7 @@ export async function createComfyVideoDelivery({ directory, media, getJob, getOu
   async function save(record) {
     await guard(); const key = keyFor(record.environmentId, record.promptId), destination = path.join(root, `${key}.json`), temporary = path.join(root, `${key}.${randomUUID()}.tmp`);
     try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await guard(); await replaceAtomicFile(temporary, destination); }
-    finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+    finally { await clearAway(temporary); }
   }
   for (const filename of await fs.readdir(root)) {
     if (!/^[a-f0-9]{64}\.json$/.test(filename)) continue;
@@ -117,7 +119,7 @@ export async function createComfyVideoDelivery({ directory, media, getJob, getOu
       throw fail(409, 'Too many files share the same output name. The selected format remains available in AWIW.');
     } finally {
       await output?.close(); await source.handle.close();
-      if (madeTemporary) { await dest.guardPath(); await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+      if (madeTemporary) { await dest.guardPath(); await clearAway(temporary); }
     }
   }
   function deliveryView(job, record) {

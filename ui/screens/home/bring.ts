@@ -5,6 +5,7 @@ import type {Welcome} from './first-run.ts';
 import {smooth,steady,type Find,type Scene} from './first-run-scene.ts';
 import {LIGHTS,type Vector} from './first-run-space.ts';
 import {count,tr} from './first-run-text.ts';
+import type {Said} from './first-run-words.ts';
 
 type Amounts={models:number;loras:number;images:number};
 /** A cluster and the folders it stands for: one, or all that found no room of their own. */
@@ -49,17 +50,18 @@ export async function bringAssets(welcome:Welcome){
   const {words,data,scene}=welcome;
   scene.begin();scene.fly({sky:.95},6000,smooth);
   await scene.wait(900);
-  let how=await words.ask(tr('bringQ'),tr('bringSub'),[['scan',tr('scan')],['pick',tr('pick')],['none',tr('none')]]),found:FoundFolder[]=[];
+  let how=await words.ask(()=>tr('bringQ'),()=>tr('bringSub'),[['scan',()=>tr('scan')],['pick',()=>tr('pick')],['none',()=>tr('none')]]),found:FoundFolder[]=[];
   while(how!=='none'){
-    if(how==='scan')found=await look(welcome,tr('scanning'),tr('scanningSub'),data.usualPlaces());
+    if(how==='scan')found=await look(welcome,()=>tr('scanning'),()=>tr('scanningSub'),data.usualPlaces());
     else{
       const path=await welcome.context.chooseFolder({signal:words.signal});
-      if(path)found=await look(welcome,tr('inspecting'),path,data.inspectFolder(path).then(item=>[item]));
+      if(path)found=await look(welcome,()=>tr('inspecting'),()=>path,data.inspectFolder(path).then(item=>[item]));
       else how='cancelled';
     }
     if(found.length)break;
     await words.move();
-    how=await words.ask(tr(how==='cancelled'?'cancelled':'foundNone'),tr('foundNoneSub'),[['pick',tr('pick')],['none',tr('noneGo')]]);
+    const why=how==='cancelled'?'cancelled':'foundNone';
+    how=await words.ask(()=>tr(why),()=>tr('foundNoneSub'),[['pick',()=>tr('pick')],['none',()=>tr('noneGo')]]);
   }
   if(!found.length)return words.move();
   const chosen=await keep(welcome,found);
@@ -68,7 +70,7 @@ export async function bringAssets(welcome:Welcome){
   await words.move();
 }
 /** The app looks; what it finds comes out of the dark, one place after the other. */
-async function look({words,scene,place}:Welcome,title:string,sub:string,search:Promise<FoundFolder[]>):Promise<FoundFolder[]>{
+async function look({words,scene,place}:Welcome,title:Said,sub:Said,search:Promise<FoundFolder[]>):Promise<FoundFolder[]>{
   search.catch(()=>{});
   await words.move();
   words.title(title);words.say(sub);
@@ -85,25 +87,26 @@ async function look({words,scene,place}:Welcome,title:string,sub:string,search:P
 /** The found places; the person puts out what should not come in, all of them too. */
 async function keep(welcome:Welcome,found:FoundFolder[]):Promise<Place[]>{
   const {words,data,context,scene,place}=welcome,places=()=>scene.finds as Place[];
-  let note='';
+  let note:Said|null=null;
   const heading=()=>found.length>1?tr('foundN',{n:found.length}):tr('found1');
   words.show(()=>html`<h1>${heading()}</h1>`);
-  words.say((places().reduce((files,{count})=>files+count,0)<=LIGHTS?tr('oneLight')+' ':'')+tr('pickSub'));
+  const few=places().reduce((files,{count})=>files+count,0)<=LIGHTS;
+  words.say(()=>(few?tr('oneLight')+' ':'')+tr('pickSub'));
   const go=()=>{
     const on=places().filter(({on})=>on).flatMap(({folders})=>folders).length;
     return !on?tr('bringNone'):on===found.length?tr('bringGo'):tr('bringN',{n:on});
   };
-  const form=words.form<string>((done,checking)=>html`<p class="note" role="status">${note}</p><div ?inert=${checking}>${words.buttons([['go',go],['more',tr('pickMore')]],done)}</div>`,'.acts button');
+  const form=words.form<string>((done,checking)=>html`<p class="note" role="status">${note?.()}</p><div ?inert=${checking}>${words.buttons([['go',go],['more',()=>tr('pickMore')]],done)}</div>`,'.acts button');
   for(;;){
     if(await form.next()==='go')break;
     const path=await context.chooseFolder({signal:words.signal});
     if(!path)continue;
-    note=tr('inspecting');words.changed();
+    note=()=>tr('inspecting');words.changed();
     try{
       const item=await data.inspectFolder(path);
-      note=useful(item)&&all(amounts(item))?'':tr(useful(item)?'registered':'emptyFolder');
+      note=useful(item)&&all(amounts(item))?null:()=>tr(useful(item)?'registered':'emptyFolder');
       if(!note){found=[...found,item];place(layOut(scene,found,places()));}
-    }catch(error){words.signal.throwIfAborted();note=tr('error')+': '+(error as Error).message;}
+    }catch(error){words.signal.throwIfAborted();note=()=>tr('error')+': '+(error as Error).message;}
   }
   return places().filter(({on})=>on);
 }
@@ -117,11 +120,12 @@ async function bringIn({words,scene,data,background,unname}:Welcome,places:Place
   unname();
   await words.move();
   words.show(()=>html`<h1 aria-label=${count(total)}>${count(Math.round(total*share))}</h1>`);
-  words.say(listed(expected));
+  words.say(()=>listed(expected));
   scene.fly({pour:1},7600,steady);scene.fly({pitch:.62,distance:33,yaw:.35},7600);scene.fly({galaxy:1,sky:.62},5200,smooth);
   for(const from=scene.time;share<1;await scene.frame()){share=motionReduced()?1:smooth(Math.min(1,(scene.time-from)/6.6));words.changed();}
   await registered;
   const engine=background.engine??=await words.quiet(data.engine());
-  words.say([background.bringing()?tr('keepGoing'):tr('allIn'),engine?.status==='complete'?tr('engineToo'):''].filter(Boolean).join(' '));
+  const going=background.bringing()?'keepGoing':'allIn';
+  words.say(()=>[tr(going),engine?.status==='complete'?tr('engineToo'):''].filter(Boolean).join(' '));
   await scene.wait(2600);
 }

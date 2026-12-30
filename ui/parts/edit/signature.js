@@ -2,10 +2,11 @@ import {css,html,nothing} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import '../../../shared/locales/image-signature.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
+import '../question/question.ts';
 import {textSignatureShape,signatureCentre,signatureDefaults,signatureBounds,signatureBrightness,signatureTone,ANCHORS,SNAP_PX,LOOKS,MODELS,FONTS,LIGHTS,DARKS} from '../../../shared/signature-shape.js';
 
 const label=key=>t('imageSignature.'+key);
-function panel({state,items,update,add,logo,batch,remove,maker,paint,draw,colour}){
+function panel({state,items,update,add,logo,batch,remove,maker,paint,draw,colour,trouble,dismiss}){
   const file=(key,title)=>html`<div class="line">
     <button type="button" @click=${()=>logo(key,false)}>${title}</button>
     <button type="button" @click=${()=>logo(key,true)}>${tr('자산','Assets')}</button>
@@ -38,11 +39,16 @@ function panel({state,items,update,add,logo,batch,remove,maker,paint,draw,colour
   const kept=html`<div class="line">${items.map(row=>html`<button class="thumb" aria-pressed=${s.id===row.id} @click=${()=>set({id:row.id})}><img src=${row.url} alt="">${row.name}</button>`)}</div>`;
   const colours=selected?.kind==='shape'?['light','dark'].map((tone,i)=>html`<label>${label(tone)}
     <input type="color" .value=${selected[tone]||(i?DARKS:LIGHTS)[0]} @change=${e=>colour(selected,tone,e.target.value)}></label>`):nothing;
-  const drop=()=>html`<button @click=${()=>remove(selected.id)}>${tr('서명 삭제','Delete signature')}</button>`;
+  const drop=()=>html`<button @click=${e=>remove(selected.id,e.target.closest('.panel').querySelector('awiw-question'))}>${tr('서명 삭제','Delete signature')}</button>`;
   // Its place, size and look are set on the picture or video itself and in the row; this window keeps, makes and (pictures) stamps.
-  return html`<h3>${label('mine')}</h3>${items.length?kept:html`<p>${label('empty')}</p>`}
+  // The window lies over the screen: what it asks, what it is doing and what went wrong stand in it.
+  const said=maker.drawing?html`<div class="line" role="status">${tr('시안을 그리고 있어요','Drawing the drafts')}
+      <button type="button" @click=${()=>maker.drawing.abort()}>${tr('멈추기','Stop')}</button></div>`:
+    trouble?html`<div class="line" role="alert" data-error>${trouble}<button type="button" aria-label=${tr('닫기','Close')} @click=${dismiss}>×</button></div>`:nothing;
+  return html`<fieldset ?disabled=${!!maker.drawing}><h3>${label('mine')}</h3>${items.length?kept:html`<p>${label('empty')}</p>`}
     ${selected?html`<div class="line">${colours}${drop()}${batch?html`<button @click=${batch}>${tr('여러 그림에 찍기','Stamp several pictures')}</button>`:nothing}</div>`:nothing}
-    <h3>${label('make').replace(/^\+ /,'')}</h3>${creation}`;
+    <awiw-question></awiw-question></fieldset>${said}
+    <fieldset ?disabled=${!!maker.drawing}><h3>${label('make').replace(/^\+ /,'')}</h3>${creation}</fieldset>`;
 }
 /** `shown` turns the brightness of the stored picture into the one it is shown and saved with. */
 export function signatureFrame(s,items,surface,probe,rect=signatureBounds(surface),shown=lum=>lum){
@@ -91,6 +97,9 @@ export function signatureLayer(frame,move){
     <button data-turn aria-label=${label('angle')}>↻</button></div>`;
 }
 export const signatureStyles=css`
+.panel fieldset {display:contents}
+.panel fieldset~fieldset h3 {margin-top:26px}
+.panel [data-error] {color:var(--create-warning)}
 .panel .write {display:block;width:100%;height:84px;padding:0 16px;border:none;outline:none;border-radius:var(--radius-12);background:color-mix(in srgb,var(--create-paper) 6%,transparent);text-align:center;font-size:var(--font-size-36);color:var(--create-paper)}
 .panel .write:focus-visible {background:color-mix(in srgb,var(--create-paper) 10%,transparent)}
 .panel .write::placeholder {line-height:2.6;font-size:var(--font-size-create-body);color:var(--color-ink-muted)}
@@ -104,7 +113,7 @@ export const signatureStyles=css`
 
 export function signaturePanel(v,api,state,update,environment,batch){
   const w=v.w, maker=v.maker;
-  return panel({state,items:w.stamps,update,maker,batch,paint:()=>v.requestUpdate(),
+  return panel({state,items:w.stamps,update,maker,batch,paint:()=>v.requestUpdate(),trouble:w.error,dismiss:()=>{w.error='';v.requestUpdate()},
     logo:(key,asset)=>asset?v.pick(key):v.file(key),
     add:data=>w.run(async()=>{
       const item=await api.signature('',data);await w.signatures();
@@ -113,17 +122,21 @@ export function signaturePanel(v,api,state,update,environment,batch){
     draw:settings=>w.run(async()=>{
       const environmentId=await environment();
       if(!environmentId)throw Error(tr('실행 환경을 선택해 주세요.','Choose an environment.'));
-      maker.drafts=(await api.signature('/drafts',{environmentId,...settings})).items||[];v.requestUpdate();
+      const drawing=maker.drawing=new AbortController();v.requestUpdate();
+      try{maker.drafts=(await api.signature('/drafts',{environmentId,...settings},undefined,drawing.signal)).items||[]}
+      finally{maker.drawing=null;v.requestUpdate()}
     }),
     colour:(item,tone,value)=>w.run(async()=>{
       await api.signature('/'+encodeURIComponent(item.id),{light:item.light,dark:item.dark,[tone]:value},'PUT');
       await w.signatures();
     }),
-    remove:id=>w.run(async()=>{
-      if(!await v.ask(tr('서명을 삭제할까요?','Delete signature?'),tr('삭제','Delete'),true))return;
-      await api.signature('/'+encodeURIComponent(id),undefined,'DELETE');
-      if(v.maker===maker)update(null);
-      await w.signatures();
-    })
+    remove:async(id,question)=>{
+      Object.assign(question,{text:tr('서명을 삭제할까요?','Delete signature?'),yesLabel:tr('삭제','Delete'),noLabel:tr('취소','Cancel'),danger:true});
+      if(await question.ask('no'))await w.run(async()=>{
+        await api.signature('/'+encodeURIComponent(id),undefined,'DELETE');
+        if(v.maker===maker)update(null);
+        await w.signatures();
+      });
+    }
   });
 }

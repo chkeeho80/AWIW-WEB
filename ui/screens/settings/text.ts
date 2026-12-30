@@ -20,7 +20,7 @@ registerMessages('settings', {
     statusUnread: 'could not read',
     unknown: 'unknown',
 
-    homeRunning: 'AWIW {version} is running on this PC at {host}.', homeFolder: 'What you make and your settings are kept in {folder}',
+    homeRunning: 'AWIW {version} is running on this PC at {host}.', homeSilent: 'AWIW {version} was running on this PC at {host}. It is not answering now.', homeFolder: 'What you make and your settings are kept in {folder}',
     localServer: 'Local server', refresh: 'Refresh', restart: 'Restart', stop: 'Stop', refreshFull: 'Refresh status', restartFull: 'Restart server', stopFull: 'Stop server',
     'server-loading': 'Checking server…', 'server-submitting': 'Sending request…', 'server-restarting': 'Restarting…', 'server-stopping': 'Stopping…',
     'server-stopped': 'Stopped', 'server-offline': 'Server unavailable', 'server-restart-timeout': 'Completion not confirmed', 'server-stop-timeout': 'Completion not confirmed',
@@ -66,6 +66,8 @@ registerMessages('settings', {
     emptyBatchQuestion: 'Delete this batch of the cleanup trash for good ({count} · {bytes})? It cannot be put back.',
     emptyAllQuestion: 'Delete everything in the cleanup trash for good ({count} · {bytes})? It cannot be put back.',
     deleteForGood: 'Delete for good', keep: 'Keep',
+    leftOver: '{count} could not be moved and stayed where they are.', unreadBatch: 'A batch that cannot be read · {size}',
+    emptyUnreadQuestion: 'Delete this batch that cannot be read for good ({bytes})? What is in it is not known, and it cannot be put back.',
     moved: 'Moved {count} copies ({size}).', restored: 'Put back {count} copies.', deleted: 'Deleted {size} for good.',
 
     'channel-stable': 'stable', 'channel-preview': 'preview', channelNote: 'Update channel follows the installed version.',
@@ -147,7 +149,7 @@ registerMessages('settings', {
     statusUnread: '읽지 못함',
     unknown: '확인 불가',
 
-    homeRunning: 'AWIW {version} 이 이 PC의 {host} 에서 켜져 있습니다.', homeFolder: '만든 것과 설정은 {folder} 에 모입니다.',
+    homeRunning: 'AWIW {version} 이 이 PC의 {host} 에서 켜져 있습니다.', homeSilent: 'AWIW {version} 이 이 PC의 {host} 에서 켜져 있었습니다. 지금은 대답이 없습니다.', homeFolder: '만든 것과 설정은 {folder} 에 모입니다.',
     localServer: '로컬 서버', refresh: '새로고침', restart: '재시작', stop: '중지', refreshFull: '상태 새로고침', restartFull: '서버 재시작', stopFull: '서버 중지',
     'server-loading': '서버 확인 중…', 'server-submitting': '요청 전송 중…', 'server-restarting': '재시작 중…', 'server-stopping': '중지 중…',
     'server-stopped': '중지됨', 'server-offline': '서버에 연결할 수 없음', 'server-restart-timeout': '완료 확인 필요', 'server-stop-timeout': '완료 확인 필요',
@@ -193,6 +195,8 @@ registerMessages('settings', {
     emptyBatchQuestion: '정리 휴지통의 이 묶음({count}개 · {bytes})을 완전히 지울까요? 되돌릴 수 없습니다.',
     emptyAllQuestion: '정리 휴지통을 모두({count}개 · {bytes}) 완전히 지울까요? 되돌릴 수 없습니다.',
     deleteForGood: '완전히 지우기', keep: '그대로 두기',
+    leftOver: '{count}개는 옮기지 못해 그대로 남았습니다.', unreadBatch: '읽을 수 없는 묶음 · {size}',
+    emptyUnreadQuestion: '읽을 수 없는 이 묶음({bytes})을 완전히 지울까요? 무엇이 들었는지 알 수 없고, 되돌릴 수 없습니다.',
     moved: '사본 {count}개({size})를 옮겼습니다.', restored: '사본 {count}개를 되돌렸습니다.', deleted: '{size}를 완전히 지웠습니다.',
 
     'channel-stable': '안정', 'channel-preview': '프리뷰', channelNote: '업데이트 채널은 설치된 버전을 따릅니다.',

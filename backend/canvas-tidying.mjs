@@ -7,7 +7,7 @@ import { canvasMedia, ID, words } from './canvas-layout.mjs';
 import { sketchOf } from './canvas-sketch.mjs';
 import { isObject as plain } from './plain-values.mjs';
 
-export function createCanvasTidying({ boards, owned, update, locked, woken, busy, boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused, dropOwn, recycleFile }) {
+export function createCanvasTidying({ boards, unread, persist, owned, update, locked, woken, busy, boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused, dropOwn, recycleFile }) {
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   const remove = id => locked(id, async () => { const board = owned(id); if (busy(id)) throw fail(409, 'This canvas is still making something. Stop it first.');
     await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id);
@@ -17,18 +17,20 @@ export function createCanvasTidying({ boards, owned, update, locked, woken, busy
   // (what was uploaded to it and the videos it joined); what it made stays with the engine's output and in Assets.
   const TRASHED = /^([A-Za-z0-9_-]+)-(\d{10,})\.json$/;
   const trashFile = key => { const name = String(key || '') + '.json', match = TRASHED.exec(name); if (!match || !ID.test(match[1])) throw fail(404, 'This is not in the trash.'); return { name, id: match[1], at: Number(match[2]) }; };
-  const inTrash = async file => { try { return JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); } };
+  const inTrash = async file => { try { return JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch (error) { throw error.code === 'ENOENT' ? fail(404, 'This is not in the trash.') : fail(422, 'This canvas could not be read.'); } };
   /** Those in the trash, the newest first; `drawn`: with how each looks from far away. */
   async function trashed(drawn = false) { let names = []; try { names = await readdir(trashRoot); } catch { return []; } const items = [];
     for (const name of names) { const match = TRASHED.exec(name); if (!match || !ID.test(match[1])) continue;
       try { const board = JSON.parse(await readFile(join(trashRoot, name), 'utf8')); if (!plain(board) || board.id !== match[1]) continue;
         items.push({ key: name.slice(0, -5), id: board.id, name: words(board.name, 120), removedAt: new Date(Number(match[2])).toISOString(), cards: Array.isArray(board.nodes) ? board.nodes.length : 0, files: plain(board.files) ? Object.keys(board.files).length : 0, ...(drawn ? { sketch: sketchOf(board) } : {}) }); } catch {} }
     return items.sort((one, two) => two.removedAt.localeCompare(one.removedAt)); }
-  /** One in the trash by its own id, only to be looked at. */
-  async function inBin(id) { const name = ID.test(id || '') && (await readdir(trashRoot).catch(() => [])).findLast(file => TRASHED.exec(file)?.[1] === id); return name ? inTrash({ name }) : null; }
-  async function restore(key) { const file = trashFile(key); if (boards.has(file.id)) throw fail(409, 'A canvas with the same identity is in the list already.');
+  /** One in the trash by its own id: how it is, and the key it lies there under. */
+  async function binned(id) { const name = ID.test(id || '') && (await readdir(trashRoot).catch(() => [])).findLast(file => TRASHED.exec(file)?.[1] === id); return name ? { key: name.slice(0, -5), board: await inTrash({ name }) } : null; }
+  /** Changed where it lies, for a window that still has it open. */
+  function changeBinned(key, change) { const file = trashFile(key); return locked(file.id, async () => { const next = await inTrash(file); await change(woken(next)); next.revision += 1; next.updatedAt = new Date().toISOString(); await persist(next, join(trashRoot, file.name)); return next; }); }
+  const restore = key => locked(trashFile(key).id, async () => { const file = trashFile(key); if (boards.has(file.id) || unread.has(file.id + '.json')) throw fail(409, 'A canvas with the same identity is in the list already.');
     const board = await inTrash(file); if (!plain(board) || board.id !== file.id) throw fail(422, 'This canvas could not be read.');
-    await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, woken(board)); return { restored: board.id, name: board.name }; }
+    await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, woken(board)); return { restored: board.id, name: board.name }; });
   // Deleting a canvas for good takes everything that canvas made: the pictures, videos and sounds of its cards (earlier takes
   // and passed-over takes too) go to the Recycle Bin, and its own folder (the videos it joined, its copies of what was uploaded
   // to it) is removed. Left alone: what was listed in Assets from it, what a character uses (a place, a voice sample), what any
@@ -41,7 +43,7 @@ export function createCanvasTidying({ boards, owned, update, locked, woken, busy
       for (const row of [...other.nodes.map(node => other.results?.[node.id]), ...rows(other)]) if (row?.promptId) standing.add(row.promptId); }
     return { held, standing }; }
   async function purge(key, confirm) { const file = trashFile(key); const board = await inTrash(file);
-    const twin = boards.has(file.id) || (await trashed()).some(row => row.id === file.id && row.key !== key), { held, standing } = heldBy([...boards.values()]); for (const assetId of Object.values(plain(board.kept) ? board.kept : {})) held.add(assetId);
+    const twin = boards.has(file.id) || unread.has(file.id + '.json') || (await trashed()).some(row => row.id === file.id && row.key !== key), { held, standing } = heldBy([...boards.values()]); for (const assetId of Object.values(plain(board.kept) ? board.kept : {})) held.add(assetId);
     // (A canvas that is also in the list, or in the trash a second time, keeps what it made: only this copy of it goes.)
     const prompts = twin || !plain(board) ? [] : [...new Set([...madeRows(board).map(result => result?.promptId), ...(Array.isArray(board.made) ? board.made : [])])].filter(promptId => typeof promptId === 'string' && promptId && !standing.has(promptId));
     const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
@@ -85,5 +87,5 @@ export function createCanvasTidying({ boards, owned, update, locked, woken, busy
     await update(id, next => { dropTakes(next, row => cleared.has(row.promptId)); if (next.made) next.made = next.made.filter(promptId => !cleared.has(promptId)); if (next.madeAssets) next.madeAssets = next.madeAssets.filter(assetId => !gone.has(assetId)); });
     const dropped = await dropOwn(id, recycleFile);
     forgetAssets?.(); return { found, cleared: { files: gone.size, own: dropped } }; }
-  return { remove, trashed, inBin, restore, purge, clear };
+  return { remove, trashed, binned, changeBinned, restore, purge, clear };
 }

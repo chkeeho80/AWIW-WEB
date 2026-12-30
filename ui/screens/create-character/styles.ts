@@ -87,8 +87,8 @@ export const styles=css`
   .voice nav {display:flex;flex-wrap:wrap;gap:4px 18px;font-size:var(--font-size-14);color:var(--create-muted)}
   .voice nav button {height:28px}
   .voice nav button:hover:enabled {color:var(--create-paper)}
-  .take {display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:center;width:100%;min-height:52px;text-align:left;color:var(--create-muted);font-size:var(--font-size-14)}
-  .take b {font-weight:300;font-size:var(--font-size-22);color:var(--character-warm)}
+  .take {display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;width:100%;min-height:52px;text-align:left;color:var(--create-muted);font-size:var(--font-size-14)}
+  .take b {grid-column:1/-1;font-weight:300;font-size:var(--font-size-14);color:var(--character-warm)}
   .take[aria-pressed=true] {color:var(--create-paper)}
   .take:disabled {opacity:.35}
   @keyframes pulse {to {transform:scaleY(.22)}}

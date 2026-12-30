@@ -65,9 +65,38 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     if(!output)throw failure(400,'Choose an AWIW managed environment.');
     await fs.mkdir(output,{recursive:true});
     if(key(await fs.realpath(output))!==key(output)||(await fs.lstat(output)).isSymbolicLink())throw failure(403,'The AWIW output folder was redirected.');
-    const existing=listSources().find(s=>key(s.path)===key(output));
+    // (A folder the person added above it holds these pictures already.)
+    const existing=listSources().find(s=>inside(s.path,output));
     if(existing)return existing;
-    return registerSource(output,{managedOutput:true});
+    const within=listSources().filter(s=>inside(output,s.path)).map(s=>s.id);
+    return within.length?widenToOutput(output,within):registerSource(output,{managedOutput:true});
+  }
+  // Folders inside the output folder (an edit saved before the built-in ComfyUI was there) become the output folder itself.
+  // The pictures keep their records, so favorites, tags and collections stay.
+  async function widenToOutput(output,ids){
+    if(ids.some(id=>removingSources.has(id)||deletionSources.has(id)))throw failure(409,'This Gallery folder has an active file operation.');
+    const [id]=ids;
+    for(const old of ids){removingSources.add(old);stopWatch(old);}
+    try{
+      for(const old of ids){const scan=scans.get(old);if(scan){scan.cancel=true;await scan.promise;}}
+      await live.preparing;if(live.closed)throw failure(503,'Gallery is closed.');
+      const info=await fs.lstat(output,{bigint:true}),place=db.prepare('UPDATE images SET source_id=?,relative_path=?,relative_key=?,folder=? WHERE id=?');
+      db.exec('BEGIN IMMEDIATE');try{
+        // The longest path first: a new path never meets one that still waits for its own.
+        for(const old of ids){const root=source(old).path;for(const r of db.prepare('SELECT id,relative_path FROM images WHERE source_id=? ORDER BY length(relative_key) DESC').all(old)){
+          const relative=path.relative(output,path.join(root,r.relative_path)),folder=path.dirname(relative);place.run(id,relative,relativeKeyOf(relative),folder==='.'?'':folder,r.id);
+        }}
+        for(const old of ids.slice(1)){db.prepare('UPDATE preparation SET source_id=? WHERE source_id=?').run(id,old);db.prepare('DELETE FROM sources WHERE id=?').run(old);}
+        db.prepare("UPDATE sources SET path=?,path_key=?,name=?,identity=?,status='idle',error='',scan=NULL,progress=NULL,watch_enabled=1,watch_error='' WHERE id=?").run(output,key(output),path.basename(output),identity(info),id);
+        db.exec('COMMIT');
+      }catch(error){db.exec('ROLLBACK');throw error;}
+      queries.invalidateFolders();
+    }finally{for(const old of ids)removingSources.delete(old);}
+    await startWatch(id,{reconcile:false});await scanSource(id);return listSources().find(s=>s.id===id);
+  }
+  // The folder a saved result is listed under when none holds it yet: the whole output folder for anything inside it.
+  async function sourceForSaved(output,options){
+    return inside(managedComfyPaths(appRoot).outputDirectory,output)?addManagedOutputSource():registerSource(output,options);
   }
   async function indexImageAsset(filename,{outputRoot,expectedSignature,previewPath='',postprocessing}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
@@ -87,7 +116,7 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     const provenance=postprocessing===undefined?null:JSON.stringify(postprocessing);
     if(provenance&&Buffer.byteLength(provenance)>1024*1024)throw failure(413,'The image postprocessing record is too large.');
     let registered=listSources().find(s=>inside(s.path,full));
-    if(!registered){const managed=managedComfyPaths(appRoot).outputDirectory;registered=await registerSource(output,{scan:false,watch:false,managedOutput:key(output)===key(managed)});}
+    if(!registered)registered=await sourceForSaved(output,{scan:false,watch:false});
     const s=source(registered.id);
     if(held(s.id,full))throw failure(409,'This image folder has an active file operation.');
     if(scans.has(s.id))await scans.get(s.id).promise;
@@ -121,11 +150,8 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     if(generationText&&generationText.length>256*1024)throw failure(413,'The video generation record is too large.');
     let registered=listSources().find(s=>inside(s.path,full));
     if(!registered){
-      const managed=managedComfyPaths(appRoot).outputDirectory;
-      if(generation){
-        const output=typeof outputRoot==='string'&&path.isAbsolute(outputRoot)&&inside(outputRoot,full)?outputRoot:path.dirname(full);
-        registered=await registerSource(output,{scan:false,watch:false,managedOutput:key(output)===key(managed)});
-      }else registered=inside(managed,full)?await addManagedOutputSource():await addSource(path.dirname(full),{scan:false});
+      const output=generation&&typeof outputRoot==='string'&&path.isAbsolute(outputRoot)&&inside(outputRoot,full)?outputRoot:path.dirname(full);
+      registered=await sourceForSaved(output,{scan:false,watch:!generation});
     }
     const s=source(registered.id);if(held(s.id,full))throw failure(409,'This film folder has an active file operation.');
     if(scans.has(s.id))await scans.get(s.id).promise;

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { AUDIO_MIME } from './media-types.mjs';
 import { fail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
 
 const require = createRequire(import.meta.url), execute = promisify(execFile);
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
@@ -167,7 +168,7 @@ export async function createComfyMusicSources({ directory, resolveAsset, inspect
     try {
       await beforeMutation?.(); await fs.copyFile(file, temporary, constants.COPYFILE_EXCL); await parent.check(); await destination.check();
       await beforeMutation?.(); await fs.link(temporary, target).catch(error => { if (error.code !== 'EEXIST') throw error; }); await verify();
-    } finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+    } finally { await clearAway(temporary); }
     await registered(assetId, row.revision); await cached(row);
     return { ...dto(row), file: name };
   }
@@ -176,7 +177,6 @@ export async function createComfyMusicSources({ directory, resolveAsset, inspect
     readiness: (environment, connection) => run(async () => { if (typeof resolveAsset !== 'function') return { ready: false, reason: 'Registered Music source access is unavailable.' }; try { await storage.check(); await comfyInput(environment, connection); return { ready: true }; } catch (error) { return { ready: false, reason: error.statusCode ? error.message : 'The registered local Music input folder is unavailable.' }; } }),
     source: (environmentId, body) => run(() => put(environmentId, body)),
     get: (environmentId, sourceId) => run(async () => { const row = find(environmentId, sourceId); await cached(row); return dto(row); }),
-    inspect: (environmentId, assetId, expectedRevision) => run(async () => dto(await current(environmentId, assetId, expectedRevision))),
     stage: (...args) => run(() => stage(...args)),
     open: (environmentId, sourceId) => run(async () => { const row = find(environmentId, sourceId), filename = await cached(row); const handle = await fs.open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); try { if (signature(await handle.stat()) !== row.signature) throw fail(409, 'The cached Music source changed.'); return { handle, mime: row.mimeType, cacheKey: row.revision }; } catch (error) { await handle.close(); throw error; } }),
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => undefined); return closing; },

@@ -69,6 +69,8 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
   }
   const providers = new Map(Object.entries(adapters).map(([id, adapter]) => [id, validateExecutionAdapter(id, adapter)]));
   const observed = new Map(), canceling = new Set();
+  // Admissions whose request is still under way in this process: only that request says how they end.
+  const underWay = new Set();
   let tail = Promise.resolve(), closing = false;
   const stamp = () => new Date(now()).toISOString();
   const store = createAtomicStateStore({ path: file, initialState: state, ...(stateStoreFs ? { fs: stateStoreFs } : {}) });
@@ -90,13 +92,14 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
     tail = call.catch(() => {});
     return call;
   }
+  function unconfirm(operation, reason) {
+    if (operation.phase !== 'reconciliation-required') operation.unconfirmedAt = stamp();
+    operation.phase = 'reconciliation-required'; operation.reason = reason;
+  }
   // Never adopt or kill a PID after restart. A native owner must first confirm
   // liveness or completion; an unconfirmed submission keeps its reservation.
   await mutate(next => {
-    for (const operation of next.operations.filter(active)) {
-      operation.phase = 'reconciliation-required';
-      operation.reason = 'AWIW restarted before the execution owner was confirmed.';
-    }
+    for (const operation of next.operations.filter(active)) unconfirm(operation, 'AWIW restarted before the execution owner was confirmed.');
   });
 
   function registerAdapter(adapterId, adapter) {
@@ -169,9 +172,8 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
       }
       for (const operation of next.operations.filter(active)) {
         const environment = next.environments.find(row => row.id === operation.registryId);
-        if (!environment || environment.availability !== 'registered' || environment.identity !== operation.binding.identity) {
-          operation.phase = 'reconciliation-required'; operation.reason = 'The bound environment must be reconciled before its resources can be reused.';
-        }
+        if (!environment || environment.availability !== 'registered' || environment.identity !== operation.binding.identity)
+          unconfirm(operation, 'The bound environment must be reconciled before its resources can be reused.');
       }
     });
     return { items: copy(state.environments), default: selection() };
@@ -301,6 +303,7 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
         ...(request.parentOperationId ? { parentOperationId: request.parentOperationId } : {}) };
       next.operations.push(operation); return operation.id;
     });
+    underWay.add(id);
     return lease(id);
   }
   // An operation such as migration needs two installations at once. Reserve
@@ -358,14 +361,24 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
       if (item.owner && !same(item.owner, owner)) throw fail(409, 'execution_owner_mismatch', 'An execution owner cannot be replaced.');
       const environment = next.environments.find(row => row.id === item.registryId);
       item.owner = owner; item.attachedAt ??= stamp();
-      if (environment?.availability === 'registered' && environment.identity === item.binding.identity) { item.phase = 'attached'; delete item.reason; }
-      else { item.phase = 'reconciliation-required'; item.reason = 'The confirmed owner belongs to an installation that must be reconnected.'; }
+      if (environment?.availability === 'registered' && environment.identity === item.binding.identity) confirm(item);
+      else unconfirm(item, 'The confirmed owner belongs to an installation that must be reconnected.');
     });
+    underWay.delete(id);
     await reconcile(id); return copy(operation(id));
   }
+  function confirm(item) { item.phase = 'attached'; delete item.reason; delete item.unconfirmedAt; }
   function finish(item, outcome) {
     item.phase = 'released'; item.finishedAt = stamp(); item.outcome = outcome;
-    delete item.reason;
+    delete item.reason; delete item.unconfirmedAt;
+  }
+  // The answer to a request that was sent never came: whether it runs is for its engine to say (see reconcile).
+  async function lose(id) {
+    await mutate(next => {
+      const item = next.operations.find(row => row.id === operation(id).id);
+      if (active(item)) unconfirm(item, 'The engine did not answer whether this work was accepted.');
+    }, { duringClose: true });
+    underWay.delete(id);
   }
   async function release(id, outcome = { status: 'complete' }) {
     const value = executionJson(outcome);
@@ -374,25 +387,47 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
       const item = next.operations.find(row => row.id === operation(id).id);
       if (active(item)) finish(item, value);
     }, { duringClose: true });
+    underWay.delete(id);
     return copy(operation(id));
   }
-  async function reconcile(id) {
+  // Asks the owner of each unfinished admission whether it still runs. The owners are asked side by side and outside the
+  // state writer, so one engine that does not answer holds up neither the others nor a new admission.
+  // (ownWork: only what AWIW itself did, such as an import; it knows at once, no engine is asked.)
+  async function reconcile(id, { ownWork = false, environment: input } = {}) {
     await refresh();
-    await mutate(async next => {
-      for (const item of next.operations.filter(row => active(row) && (!id || row.id === id))) {
-        const environment = next.environments.find(row => row.id === item.registryId), adapter = providers.get(item.adapterId);
-        if (!environment || environment.availability !== 'registered' || environment.identity !== item.binding.identity) continue;
-        try {
-          const result = item.owner && adapter?.readOperation ? await adapter.readOperation(copy(item))
-            : adapter?.reconcileOperation ? await adapter.reconcileOperation(copy(item)) : null;
-          if (!result) continue;
-          if (EXECUTION_TERMINAL_STATUSES.has(result.status)) finish(item, { status: result.status, source: 'owner' });
-          else if (result.exists === false && result.confirmed === true) finish(item, { status: 'interrupted', source: 'owner', reason: 'The owner confirmed this admission has no live execution.' });
-          else if (item.owner && EXECUTION_ACTIVE_STATUSES.has(result.status)) { item.phase = 'attached'; delete item.reason; }
-        } catch { /* Unreachable owners retain their resource reservation. */ }
-      }
-    });
+    const registryId = input && reference(input);
+    const wanted = row => (!id || row.id === id) && (!ownWork || row.kind !== 'generation') && (!registryId || row.registryId === registryId);
+    const belongs = (item, current) => { const environment = current.environments.find(row => row.id === item.registryId);
+      return environment?.availability === 'registered' && environment.identity === item.binding.identity; };
+    await Promise.all(state.operations.filter(row => active(row) && wanted(row) && !underWay.has(row.id) && belongs(row, state)).map(async asked => {
+      const adapter = providers.get(asked.adapterId);
+      let result;
+      try {
+        result = asked.owner && adapter?.readOperation ? await adapter.readOperation(copy(asked))
+          : adapter?.reconcileOperation ? await adapter.reconcileOperation(copy(asked)) : null;
+      } catch { return; /* Unreachable owners retain their resource reservation. */ }
+      if (!result) return;
+      await mutate(next => {
+        const item = next.operations.find(row => row.id === asked.id);
+        if (!item || !active(item) || !same(item.owner, asked.owner) || !belongs(item, next)) return;
+        if (EXECUTION_TERMINAL_STATUSES.has(result.status)) finish(item, { status: result.status, source: 'owner' });
+        else if (result.exists === false && result.confirmed === true) finish(item, { status: 'interrupted', source: 'owner', reason: 'The owner confirmed this admission has no live execution.' });
+        else if (item.owner && EXECUTION_ACTIVE_STATUSES.has(result.status)) confirm(item);
+      });
+    }));
     return copy(state.operations.filter(row => !id || row.id === id));
+  }
+  // The engine of this environment is known to have stopped: nothing it was given runs any more. Its built-in engine stops
+  // with AWIW, so what is left from an earlier start is over whatever its installation looks like now (anyInstallation).
+  async function engineStopped(input, { anyInstallation = false } = {}) {
+    const key = reference(input);
+    observed.delete(key);
+    await mutate(next => {
+      const environment = next.environments.find(row => row.id === key);
+      for (const item of next.operations) if (active(item) && item.registryId === key && item.kind === 'generation' && !underWay.has(item.id)
+        && (anyInstallation || environment?.identity === item.binding.identity))
+        finish(item, { status: 'interrupted', source: 'owner', reason: 'The engine stopped.' });
+    });
   }
   async function cancel(id) {
     await refresh();
@@ -416,7 +451,7 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
   }
   function lease(id) {
     return Object.freeze({ id, binding: copy(operation(id).binding), environment: copy(state.environments.find(row => row.id === operation(id).registryId)),
-      attachOwner: owner => attachOwner(id, owner), release: outcome => release(id, outcome), cancel: () => cancel(id) });
+      attachOwner: owner => attachOwner(id, owner), release: outcome => release(id, outcome), lose: () => lose(id), cancel: () => cancel(id) });
   }
   async function observeOwner({ adapterId, environmentId, owner, status }) {
     const normalized = normalizeExecutionOwner(owner), key = executionEnvironmentKey(adapterId, environmentId);
@@ -433,13 +468,14 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
   }
   const manager = { refresh, list: refresh, selection, selectDefault, bindNewWork, assertBinding, capabilities,
     bindingForEnvironment: input => copy(bindingOf(findEnvironment(input))),
-    acquire, acquireMany, busy, attachOwner, release, reconcile, cancel, observeOwner, listOperations, registerAdapter,
+    acquire, acquireMany, busy, attachOwner, release, reconcile, engineStopped, cancel, observeOwner, listOperations, registerAdapter,
     // Looks again at what runs in this environment (and those sharing its resources), so a busy check after it is current.
     observeNow: async input => { const key = reference(input), environment = state.environments.find(row => row.id === key && row.availability === 'registered');
       if (!environment) return false; await Promise.all(state.environments.filter(row => row.availability === 'registered'
         && row.resourceKeys.some(item => environment.resourceKeys.includes(item))).map(observe)); return true; },
-    // What was seen running in an environment whose engine has stopped is no longer running.
-    forgetObserved: input => observed.delete(reference(input)),
+    // The environments with work whose engine has not yet said whether it still runs.
+    unconfirmedEnvironments: adapterId => [...new Set(state.operations.filter(item => item.adapterId === adapterId && item.kind === 'generation'
+      && item.phase === 'reconciliation-required' && !underWay.has(item.id)).map(item => item.environmentId))],
     getOperation: id => copy(operation(id)),
     activityJobs: () => state.operations.filter(active).map(item => ({ id: item.id, kind: 'execution-admission',
       status: item.phase === 'reconciliation-required' ? 'interrupted' : 'running', environmentId: item.environmentId,

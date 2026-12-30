@@ -16,13 +16,16 @@ import { getLocale } from '../../../../shared/i18n.js';
 import { Leaf, row } from '../rows.ts';
 import { say, tr } from '../text.ts';
 import type { Phrase } from '../../../text/phrase.ts';
-import { HUB_KIND, customFolders, draftChanges, draftOf, folderRow, placesOf, withFolder, type DownloadDraft } from './downloads-draft.ts';
+import { HUB_KIND, customFolders, draftChanges, draftOf, folderRow, layOver, placesOf, withFolder, type DownloadDraft } from './downloads-draft.ts';
 
 const FAMILIES = FAMILY_ORDER as unknown as Readonly<Record<string, readonly string[]>>;
 const DESCRIPTIONS = FAMILY_DESCRIPTIONS as unknown as Readonly<Record<string, string>>;
 const ENGINES = ['auto', 'builtin', 'aria2'] as const;
 type Preview = { source: 'civitai' | 'hub'; group: string; family: string; role: string };
 const words = (value: string | Phrase) => typeof value === 'string' ? value : say(value);
+
+/** What is stored and what the person made of it. Kept here, so that leaving the page does not lose what is not saved yet. */
+const held: { saved: DownloadDraft | null; draft: DownloadDraft | null } = { saved: null, draft: null };
 
 export class DownloadsPage extends Leaf {
   static styles = [...Leaf.styles, css`
@@ -69,8 +72,6 @@ export class DownloadsPage extends Leaf {
     .save-row.idle { visibility: hidden; }
     .save-row [role=status] { font-size: var(--font-size-credit-note); color: var(--color-ink); }
   `];
-  #saved: DownloadDraft | null = null;
-  #draft: DownloadDraft | null = null;
   #busy = false;
   #error = '';
   #open = new Set<string>();
@@ -88,17 +89,17 @@ export class DownloadsPage extends Leaf {
       this.requestUpdate();
     }, () => {});
     this.#watching = downloadSettings.subscribe(({ data }) => {
-      // a new reading replaces the draft only while nothing is changed (another window may have saved)
-      if (data && (!this.#draft || !this.#changes()?.count)) { this.#saved = draftOf(data); this.#draft = structuredClone(this.#saved); }
+      // another window may have saved: only what was changed here is laid over a new reading
+      if (data) { const now = draftOf(data); held.draft = held.saved && held.draft ? layOver(held.saved, held.draft, now) : now; held.saved = now; }
       this.requestUpdate();
     });
     downloadSettings.nudge();
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#watching?.(); this.#reading.abort(); }
 
-  #changes() { return this.#saved && this.#draft ? draftChanges(this.#saved, this.#draft) : null; }
-  #edit(draft: DownloadDraft) { this.#draft = draft; this.#error = ''; this.requestUpdate(); }
-  #transfer(change: Partial<DownloadTransfer>) { this.#edit({ ...this.#draft!, transfer: { ...this.#draft!.transfer, ...change } }); }
+  #changes() { return held.saved && held.draft ? draftChanges(held.saved, held.draft) : null; }
+  #edit(draft: DownloadDraft) { held.draft = draft; this.#error = ''; this.requestUpdate(); }
+  #transfer(change: Partial<DownloadTransfer>) { this.#edit({ ...held.draft!, transfer: { ...held.draft!.transfer, ...change } }); }
   #toggle(id: string, event: Event) {
     const open = (event.target as HTMLDetailsElement).open;
     if (open) this.#open.add(id); else this.#open.delete(id);
@@ -106,19 +107,23 @@ export class DownloadsPage extends Leaf {
   }
 
   async #save() {
-    const changes = this.#changes();
+    let changes = this.#changes();
     if (!changes?.count || this.#busy) return;
     if (changes.error) { this.#error = say(changes.error); this.context.toast(this.#error, { kind: 'error' }); this.requestUpdate(); return; }
     this.#busy = true; this.#error = ''; this.requestUpdate();
     try {
-      const saved = await saveDownloads(changes.body);
-      this.#saved = draftOf({ ...downloadSettings.get().data!, ...saved }); this.#draft = structuredClone(this.#saved);
+      // whole sections are sent, so they are made from what is stored at this moment
+      const { error } = await downloadSettings.fresh();
+      if (error) throw error;
+      changes = this.#changes()!;
+      const saved = changes.count ? await saveDownloads(changes.body) : {};
+      held.saved = draftOf({ ...downloadSettings.get().data!, ...saved }); held.draft = held.saved;
       this.context.toast(tr('dlSaved'), { kind: 'success' });
     } catch (error) {
       if (!isAbort(error) && this.isConnected) {
         this.#error = failureOf(error).message; this.context.toast(this.#error, { kind: 'error' });
         // saved in part: the data module reads again; the page takes the stored settings as the new start
-        if ((error as { committed?: boolean }).committed) { this.#saved = null; this.#draft = null; }
+        if ((error as { committed?: boolean }).committed) { held.saved = null; held.draft = null; }
       }
     }
     this.#busy = false; this.requestUpdate();
@@ -126,14 +131,14 @@ export class DownloadsPage extends Leaf {
 
   /** A folder line: on the page the field with its words; in the folds the name, and the folder it goes to until pointed at. */
   #folder(key: string, label: string, places: ReturnType<typeof placesOf>, disabled: boolean, base = false) {
-    const { value, set } = folderRow(this.#draft!, key), inherited = places.inherited(key), destination = words(places.destination(key));
+    const { value, set } = folderRow(held.draft!, key), inherited = places.inherited(key), destination = words(places.destination(key));
     const placeholder = key.startsWith('hub:') ? destination : inherited || (base ? words(places.hint) : tr('dlInherit'));
     return html`<div class="path ${set ? 'custom' : 'inherited'} ${base ? 'base' : ''}" data-path=${key}>
       ${base ? '' : html`<span class="name">${label}</span>`}
       <div class="main">
         <awiw-folder-field box .value=${value} .start=${places.effective('default')} placeholder=${placeholder} pick-title=${tr('dlChooseFolder')} browse-label=${tr('dlChoose')} clear-label=${tr('dlClear')}
           title=${tr('dlChooseFor', { name: label })} ?disabled=${disabled} .choose=${this.context.chooseFolder} .shortcuts=${this.#shortcuts}
-          @awiw-input=${(event: CustomEvent<{ value: string }>) => this.#edit(withFolder(this.#draft!, key, event.detail.value))}></awiw-folder-field>
+          @awiw-input=${(event: CustomEvent<{ value: string }>) => this.#edit(withFolder(held.draft!, key, event.detail.value))}></awiw-folder-field>
         <p class="where"><span class="inheritance">${set ? tr('dlCustom') : key.startsWith('hub:') ? tr('dlComfyDefault') : tr('dlInherited')}</span> · <span data-effective=${key}>${destination}</span></p>
       </div></div>`;
   }
@@ -183,7 +188,7 @@ export class DownloadsPage extends Leaf {
   }
 
   render() {
-    const reading = downloadSettings.get(), data = reading.data, draft = this.#draft, ready = Boolean(data && draft && this.#saved);
+    const reading = downloadSettings.get(), data = reading.data, draft = held.draft, ready = Boolean(data && draft && held.saved);
     const disabled = this.#busy || !ready, changes = this.#changes();
     const places = ready ? placesOf(data!, draft!) : null;
     const transfer = draft?.transfer;
@@ -226,7 +231,7 @@ export class DownloadsPage extends Leaf {
       <footer class="save-row ${unsaved || !data ? '' : 'idle'}"><span role="status" data-status>${unsaved}</span><div class="line">
         ${!data && reading.error ? html`<button type="button" class="act" data-action="reload" @click=${() => downloadSettings.nudge()}>${tr('retry')}</button>` : ''}
         <button type="button" class="act" data-action="revert" ?disabled=${disabled || !changes?.count}
-          @click=${() => { this.#draft = structuredClone(this.#saved); this.#error = ''; this.requestUpdate(); }}>${tr('dlPutBack')}</button>
+          @click=${() => { held.draft = held.saved; this.#error = ''; this.requestUpdate(); }}>${tr('dlPutBack')}</button>
         <button type="button" class="act main" data-action="save" ?disabled=${disabled || !changes?.count} @click=${() => void this.#save()}>${this.#busy ? tr('dlSaving') : tr('save')}</button>
       </div></footer>
     </div>`;

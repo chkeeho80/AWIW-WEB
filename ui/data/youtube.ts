@@ -1,6 +1,7 @@
 // YouTube: the Google connection (live — the settings list shows it) and "My channel": reads page by page, writes that go
 // through review and the owner's approval (MCP operations), and upload jobs followed until they finish.
 import { appRequest } from '../../shared/app-request.js';
+import { askedHere } from './ai-requests.ts';
 import { createLive, keyed, readFrom, unread, type Reading } from './live.ts';
 import type { YoutubeFeature, YoutubeStatus } from './settings-types.ts';
 
@@ -37,7 +38,8 @@ export type YoutubeJob = { id: string; status: string; errorCode?: string; resul
 /** Asks for a write (an MCP tool and its input) under an operation id the screen made, so a lost reply can still be
  *  checked by that id; the receipt then waits for approval. */
 export async function requestYoutubeWrite(operationId: string, toolName: string, input: object) {
-  await appRequest('/api/mcp/operations/request', { body: { operationId, toolName, input } });
+  askedHere(operationId);
+  await appRequest('/api/mcp/operations/request', { body: { operationId, toolName, input, connectionLabel: 'AWIW' } });
 }
 const operationPath = (id: string) => `/api/mcp/operations/${encodeURIComponent(id)}`;
 const settled = (status = '') => ['complete', 'completed', 'succeeded', 'failed', 'uncertain', 'denied', 'expired', 'canceled', 'cancelled'].includes(status);

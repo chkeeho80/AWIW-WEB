@@ -27,7 +27,7 @@ export function canvasPromptIds(board) {
 export const canvasOwnedIds = board => [...new Set(Array.isArray(board?.madeAssets) ? board.madeAssets : [])].filter(id => typeof id === 'string' && ASSET.test(id));
 export const canvasKeptIds = board => [...new Set(Object.values(board?.kept || {}))].filter(id => typeof id === 'string' && ASSET.test(id));
 
-export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, assetsAtFiles, signaturesOf, now = Date.now }) {
+export function createCanvasAssets({ directory, outputDirectory, outputFolderOf = async () => null, outputFilesOf, assetsAtFiles, signaturesOf, now = Date.now }) {
   const boardRoot = join(directory, 'boards'), trashRoot = join(directory, 'trash'), bookPath = join(directory, 'made-files.json'), held = new Map();
   let book = null, saving = Promise.resolve(), memo = null;
   // Where the output files of a job are is written down once known: the app forgets old jobs, the canvas must not.
@@ -35,13 +35,29 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
   const saveBook = () => { const text = JSON.stringify(book); saving = saving.then(async () => { const temp = bookPath + '.' + process.pid + '.tmp'; await writeFile(temp, text); await replaceAtomicFile(temp, bookPath); }).catch(() => {}); return saving; };
   const safe = file => { const name = String(file.subfolder || '').replaceAll('\\', '/').split('/').filter(Boolean).concat(file.filename).join('/'), full = resolve(outputDirectory, name), inside = relative(outputDirectory, full);
     return inside && !inside.startsWith('..') && !isAbsolute(inside) ? name : null; };
-  // Files the library moved inside the output folder: the book follows them, so the canvas still owns what it made.
+  // Each ComfyUI saves into a folder of its own; the names in the book stand under the folder of the one that made them. Only a
+  // running ComfyUI says where that is, so the answer is kept in the book. (Looked for in the built-in one's folder alone, what
+  // a person's own ComfyUI made was never found in the library.)
+  const asked = new Map();
+  function askFolder(environmentId) {
+    const before = asked.get(environmentId); if (before && now() - before.at < 20000) return before.answer;
+    const row = { at: now() }; asked.set(environmentId, row);
+    return row.answer = Promise.resolve().then(() => outputFolderOf(environmentId)).catch(() => null).then(async folder => {
+      if (folder) row.at = Infinity; // asked once in a run; one that was not running is asked again
+      const book = await openBook(); if (!folder || folder === (book.folders?.[environmentId] || outputDirectory)) return;
+      book.folders = { ...book.folders, [environmentId]: folder }; memo = null; await saveBook(); });
+  }
+  async function folderFor(environmentId, wait = true) {
+    const book = await openBook(), answer = askFolder(environmentId); if (wait && !book.folders?.[environmentId]) await answer;
+    return book.folders?.[environmentId] || outputDirectory;
+  }
+  // Files the library moved inside an output folder: the book follows them, so the canvas still owns what it made.
   async function relocate(moves) {
-    const book = await openBook(), wanted = new Map();
-    for (const move of moves) { const from = relative(outputDirectory, resolve(move.from)), to = relative(outputDirectory, resolve(move.to));
-      if ([from, to].some(name => !name || name.startsWith('..') || isAbsolute(name))) continue; wanted.set(from.replaceAll('\\', '/').toLowerCase(), to.replaceAll('\\', '/')); }
+    const book = await openBook(), wanted = new Map(moves.map(move => [resolve(move.from).toLowerCase(), resolve(move.to)]));
     let count = 0;
-    for (const files of Object.values(book)) if (Array.isArray(files)) for (const row of files) { const to = Array.isArray(row) && typeof row[1] === 'string' ? wanted.get(row[1].toLowerCase()) : undefined; if (to) { row[1] = to; count++; } }
+    for (const [key, files] of Object.entries(book)) if (Array.isArray(files)) { const root = book.folders?.[key.slice(0, key.lastIndexOf('/'))] || outputDirectory;
+      for (const row of files) { const to = Array.isArray(row) && typeof row[1] === 'string' ? wanted.get(resolve(root, row[1]).toLowerCase()) : undefined, name = to && relative(root, to);
+        if (name && !name.startsWith('..') && !isAbsolute(name)) { row[1] = name.replaceAll('\\', '/'); count++; } } }
     if (count) { memo = null; await saveBook(); }
     return count;
   }
@@ -76,8 +92,8 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     if (memo && memo.stamp === stamp && now() - memo.at < 20000) return memo.rows;
     const made = [], kept = [], owned = [];
     for (const board of list) { const files = await filesOf(board.environmentId, board.prompts);
-      const standing = new Set(board.standing || []);
-      files.forEach((rows, at) => { for (const [, name] of rows) made.push({ workId: board.id, path: resolve(outputDirectory, name), role: standing.has(board.prompts[at]) ? CANVAS_MADE : CANVAS_EARLIER }); });
+      const standing = new Set(board.standing || []), root = await folderFor(board.environmentId, false);
+      files.forEach((rows, at) => { for (const [, name] of rows) made.push({ workId: board.id, path: resolve(root, name), role: standing.has(board.prompts[at]) ? CANVAS_MADE : CANVAS_EARLIER }); });
       for (const assetId of board.kept) kept.push({ workId: board.id, assetId });
       for (const assetId of board.owned || []) owned.push({ workId: board.id, assetId }); }
     const found = made.length ? await assetsAtFiles(made.map(row => row.path)) : [], rows = [];
@@ -93,7 +109,7 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     if (!PROMPT.test(promptId || '') || !Number.isInteger(index)) return null;
     // (An older card may point at the preview written beside the one saved output; that output is the item.)
     const [files] = await filesOf(environmentId, [promptId]), file = files.find(row => row[0] === index) || (files.length === 1 ? files[0] : null); if (!file) return null;
-    const [asset] = await assetsAtFiles([resolve(outputDirectory, file[1])]); return asset || null;
+    const [asset] = await assetsAtFiles([resolve(await folderFor(environmentId), file[1])]); return asset || null;
   }
   // The library items of many made things at once (job and output index each), in their order; null where the library has
   // none. (The library's canvas page asked for each of a canvas's results one by one: 84 lookups in a row took two seconds.)
@@ -101,12 +117,12 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     const wanted = (Array.isArray(rows) ? rows : []).map(row => PROMPT.test(row?.promptId || '') && Number.isInteger(row.index) ? row : null), ids = [...new Set(wanted.filter(Boolean).map(row => row.promptId))];
     const lists = ids.length ? await filesOf(environmentId, ids) : [], byId = new Map(ids.map((id, at) => [id, lists[at] || []]));
     const picks = wanted.map(row => { if (!row) return null; const files = byId.get(row.promptId); return files.find(file => file[0] === row.index) || (files.length === 1 ? files[0] : null); });
-    const paths = picks.filter(Boolean).map(file => resolve(outputDirectory, file[1])), found = paths.length ? await assetsAtFiles(paths) : []; let at = 0;
+    const root = await folderFor(environmentId), paths = picks.filter(Boolean).map(file => resolve(root, file[1])), found = paths.length ? await assetsAtFiles(paths) : []; let at = 0;
     return picks.map(file => file ? found[at++] || null : null);
   }
   // The library items of everything these jobs put out, job by job.
   async function assetsOf(environmentId, promptIds) {
-    const ids = promptIds.filter(id => PROMPT.test(id || '')), lists = await filesOf(environmentId, ids), paths = lists.flatMap(rows => rows.map(row => resolve(outputDirectory, row[1])));
+    const ids = promptIds.filter(id => PROMPT.test(id || '')), lists = await filesOf(environmentId, ids), root = await folderFor(environmentId), paths = lists.flatMap(rows => rows.map(row => resolve(root, row[1])));
     const found = paths.length ? await assetsAtFiles(paths) : []; let at = 0; const byId = new Map(ids.map((id, index) => [id, lists[index].map(() => found[at++]).filter(Boolean)]));
     return promptIds.map(id => byId.get(id) || []);
   }
@@ -129,8 +145,8 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
   // exact output index even when a job produced just one file.
   async function recordedAssets(environmentId, ids) {
     const valid = ids.filter(id => PROMPT.test(id || ''));
-    const outputs = await filesOf(environmentId, valid, false);
-    const paths = outputs.flatMap(files => files.map(([,name]) => resolve(outputDirectory, name)));
+    const outputs = await filesOf(environmentId, valid, false), root = await folderFor(environmentId, false);
+    const paths = outputs.flatMap(files => files.map(([,name]) => resolve(root, name)));
     const found = paths.length ? await assetsAtFiles(paths) : [];
     let at = 0;
     const items = new Map(valid.map((id,i) => [id, outputs[i].flatMap(([index]) => {

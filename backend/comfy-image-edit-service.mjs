@@ -17,6 +17,9 @@ import { verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { GENERATION_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { boundedWebpPreview } from './bounded-image-preview.mjs';
+import { troubleText } from './file-trouble.mjs';
+import { readFinished, whileAwaited } from './job-wait.mjs';
+import { uploadEditInput } from './comfy-edit-input.mjs';
 
 const offlineReason = 'ComfyUI is not running or cannot be reached. Open Launcher and start the selected environment.';
 
@@ -107,17 +110,8 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
   }
   async function upload(environment, buffer, binding) {
     if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > EDIT_MAX_BYTES) throw fail(413, 'The editing image is too large to upload.');
-    // Named by its bytes: ComfyUI keeps one file when the same picture is sent again.
-    const name = `awiw-edit-${createHash('sha256').update(buffer).digest('hex')}.png`, subfolder = 'awiw_edits';
-    const formData = new FormData();
-    formData.set('image', new Blob([buffer], { type: 'image/png' }), name);
-    formData.set('type', 'input'); formData.set('subfolder', subfolder); formData.set('overwrite', 'false');
     await captureComfyExecutionBinding(validateExecutionBinding, environment.id, binding);
-    const result = await request(environment, 'upload/image', { method: 'POST', formData });
-    // A proxy or extension must not turn a safe opaque upload into an arbitrary
-    // LoadImage path; the acknowledged input must be exactly the uploaded file.
-    if (result?.name !== name || result?.subfolder !== subfolder || result?.type !== 'input') throw fail(502, 'ComfyUI did not confirm the uploaded editing image.');
-    return `${subfolder}/${name}`;
+    return uploadEditInput(request, environment, buffer);
   }
   function requireCapability(inspected, kind) {
     if (!inspected.capabilities[kind]?.available) throw fail(409, inspected.capabilities[kind]?.reason || 'This image-editing operation is unavailable.');
@@ -175,7 +169,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
   async function enlarged(environmentId, promptId) {
     const job = await getJob(environmentId, promptId), index = (job.files || []).findIndex(file => /\.png$/i.test(file.filename || ''));
     if (index < 0) throw fail(502, 'The engine did not finish the larger picture.');
-    return (await readJobFile(environmentId, promptId, index)).buffer;
+    return (await readFinished(() => readJobFile(environmentId, promptId, index), { forMs: 60000 })).buffer;
   }
   function rememberSettings(prepared, extra) {
     Object.assign(prepared.settings, extra);
@@ -432,7 +426,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
   }
   async function readFoundPlaces(environmentId, job) {
     const original = assets.get(environmentId, job.edit.sourceId, 'source'), pictures = [];
-    for (let index = 0; index < PLACE_WORDS.length; index++) pictures.push((await readJobFile(environmentId, job.promptId, index)).buffer);
+    for (let index = 0; index < PLACE_WORDS.length; index++) pictures.push((await readFinished(() => readJobFile(environmentId, job.promptId, index))).buffer);
     for (const { name, png } of await readPlaces(pictures, original)) await assets.mask(environmentId, original.id, png, { artifactKey: placeKey(original.id, name) });
     searched.add(original.id);
     return { places: knownPlaces(environmentId, original.id) };
@@ -447,7 +441,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
     const resultDto = asset => { const dto = assets.dto(environmentId, asset); return { [kind]: { ...dto, ...download, ...(kind === 'result' && ownedDownload ? { downloadUrl: dto.url } : {}) } }; };
     const existing = assets.artifact(environmentId, key);
     if (existing) return resultDto(existing);
-    const image = await readJobFile(environmentId, job.promptId, index);
+    const image = await readFinished(() => readJobFile(environmentId, job.promptId, index));
     if (kind === 'mask') return { mask: await assets.mask(environmentId, job.edit.sourceId, image.buffer, { artifactKey: key }) };
     if (kind === 'guide') return { guide: await assets.guide(environmentId, job.edit.sourceId, image.buffer, { ...job.edit.structureGuide,
       extractor: job.edit.extractor || 'native-canny', extractorModel: job.edit.extractorModel, extractorVae: job.edit.extractorVae, artifactKey: key }) };
@@ -469,7 +463,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
       operation.then(() => materializing.delete(key), () => materializing.delete(key));
     }
     try { return { ...value, ...await materializing.get(key) }; }
-    catch (error) { return { ...value, status: 'failed', error: error.message }; }
+    catch (error) { return { ...value, status: 'failed', error: troubleText(error) }; }
   }
   // A small look at a finished edit before (or without) saving it: the materialized result the editor shows,
   // with its kept alpha and untouched outside area, as a bounded WebP.
@@ -495,7 +489,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
     const image = await readJobFile(environmentId, promptId, outputs[0].index);
     return { supported: true, file: { ...outputs[0].file }, buffer: image.buffer, location: { root: location.root, browseable: true }, width: size.width, height: size.height };
   }
-  async function handle({ method, path, body = {} }) {
+  async function handle({ method, path, body = {}, signal }) {
     const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/edit\/(catalog|resources|sources|transfer|masks|guides|segment|places|guide|region-preview|generate|jobs)(?:\/([^/]+))?(?:\/(file|preview))?$/);
     if (!route) return null;
     const [, environmentId, action, id, file] = route;
@@ -511,7 +505,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
       if (method === 'POST' && action === 'guide' && !id) { const data = await guide(environmentId, body); return { status: data.guide ? 201 : 202, data }; }
       if (method === 'POST' && action === 'region-preview' && !id) return { data: await regionPreview(environmentId, body) };
       if (method === 'POST' && action === 'places' && !id) { const data = await places(environmentId, body); return { status: data.places ? 200 : 202, data }; }
-      if (method === 'POST' && ['segment', 'generate'].includes(action) && !id) return { status: 202, data: await (action === 'segment' ? segment : generate)(environmentId, body) };
+      if (method === 'POST' && ['segment', 'generate'].includes(action) && !id) return { status: 202, data: await (action === 'segment' ? segment : generate)(environmentId, body, whileAwaited(signal)) };
       if (method === 'GET' && action === 'jobs' && id && !file) return { data: await job(environmentId, decodeURIComponent(id)) };
       if (method === 'GET' && action === 'jobs' && id && file === 'preview') return { data: await preview(environmentId, decodeURIComponent(id)) };
       if (cachedRead) return { file: await assets.open(environmentId, id, action === 'masks' ? 'mask' : action === 'guides' ? 'guide' : 'source') };

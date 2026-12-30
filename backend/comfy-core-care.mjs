@@ -37,6 +37,8 @@ export function createComfyCoreCare({ care, management, board, runtime, stopRead
       const changes = { kind }, halted = () => { if (state.canceled) throw Object.assign(fail(409, 'Canceled.'), { canceled: true }); };
       const before = new Set(brokenOf(await board.read(env).catch(() => ({ packs: [] }))).map(pack => pack.key));
       const run = board.lastRun(env.id), wasOn = runtime.activity(env.id).owned;
+      // Without an earlier start nobody knows which packs came up before the change.
+      state.compared = Boolean(run);
       try {
         try {
           for (; runtime.activity(env.id).owned; await wait(2000)) {
@@ -86,7 +88,7 @@ export function createComfyCoreCare({ care, management, board, runtime, stopRead
     if (!env.root) return { installed: null, latest: null, available: false, url: null, unread: '', previous: null, past: [], typicalSeconds: null, copies: [], packs: [], care: null };
     let unread = '';
     const [release, history, { backups }, names] = await Promise.all([
-      management.getRelease(env.id, { fresh }).catch(async error => { unread = error.message; return { installed: null, latest: null, available: false, url: null }; }),
+      management.getRelease(env.id, { fresh }).catch(async error => { unread = error.message; return { installed: error.installed ?? null, latest: null, available: false, url: null }; }),
       management.getCoreHistory(env.id), management.getRecoveryBackups(env.id).catch(() => ({ backups: [] })),
       readdir(join(env.root, 'custom_nodes'), { withFileTypes: true }).catch(() => [])]);
     const { previous } = history, starts = runtime.activityRuns().filter(run => run.environmentId === env.id && run.readyAt).slice(-5).map(run => Date.parse(run.readyAt) - Date.parse(run.startedAt));

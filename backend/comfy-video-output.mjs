@@ -1,7 +1,9 @@
-import { mkdir, lstat, realpath, open, unlink } from 'node:fs/promises';
+import { mkdir, lstat, realpath, open } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
+import { troubleText } from './file-trouble.mjs';
 
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
@@ -35,13 +37,12 @@ export async function preflightVideoOutput({ prefix, location, beforeMutation })
     probe = join(folder, `.awiw-video-write-${randomUUID()}.tmp`);
     const handle = await open(probe, 'wx');
     try { await handle.writeFile('AWIW video save check'); } finally { await handle.close(); }
-    await unlink(probe); probe = null;
     return { checked: true, prefix, folder };
   } catch (error) {
     if (error === guardError) throw error;
-    throw fail(409, `The video cannot be saved in this folder. Generation has not started. ${error.message}`);
+    throw fail(409, `The video cannot be saved in this folder. Generation has not started. ${troubleText(error)}`);
   } finally {
     // Only remove this operation's exclusive probe, never user output files.
-    if (probe) await unlink(probe).catch(() => {});
+    if (probe) await clearAway(probe);
   }
 }

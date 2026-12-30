@@ -39,6 +39,9 @@ export class HomePage extends Leaf {
     this.#stop.abort();
   }
 
+  /** The line of the list this page belongs to is read again too: it stands on another reading. */
+  #silent() { this.#phase = 'offline'; appUpdates.nudge(); }
+
   async #refresh() {
     this.#phase = 'loading'; this.#message = null; this.requestUpdate();
     try {
@@ -48,7 +51,8 @@ export class HomePage extends Leaf {
     } catch (error) {
       if (isAbort(error) && this.#stop.signal.aborted) return;
       const failure = failureOf(error);
-      this.#phase = failure.status ? 'error' : 'offline'; this.#message = { text: failure.message, tone: 'warn' };
+      if (failure.status) this.#phase = 'error'; else this.#silent();
+      this.#message = { text: failure.message, tone: 'warn' };
     }
     this.requestUpdate();
   }
@@ -80,9 +84,9 @@ export class HomePage extends Leaf {
       if (failure.status === 409) {
         this.#message = { text: failure.code && CONFLICTS.includes(failure.code) ? tr(failure.code) : failure.message, tone: 'warn' };
         try { this.#runtime = await readAppRuntime(this.#stop.signal); this.#phase = 'running'; }
-        catch (readError) { if (this.#stop.signal.aborted) return; this.#phase = failureOf(readError).status ? 'error' : 'offline'; }
+        catch (readError) { if (this.#stop.signal.aborted) return; if (failureOf(readError).status) this.#phase = 'error'; else this.#silent(); }
       } else {
-        this.#phase = failure.status ? 'error' : 'offline';
+        if (failure.status) this.#phase = 'error'; else this.#silent();
         this.#message = { text: failure.status ? failure.message : tr('requestLost'), tone: 'warn' };
       }
     }
@@ -96,7 +100,7 @@ export class HomePage extends Leaf {
     const owned = view.question?.ownedComfy ?? [];
     const taskName = (task: AppRuntime['activeTasks'][number]) => (getLocale() === 'ko' ? task.titleKo || task.titleEn : task.titleEn || task.titleKo) || task.name || task.label || task.type || tr('activeTask');
     return html`<div class="page">
-      <p class="say">${rich('homeRunning', { version: view.version ?? pending(updates), host: view.host })}<br>
+      <p class="say">${rich(view.sentence, { version: view.version ?? pending(updates), host: view.host })}<br>
         ${rich('homeFolder', { folder: view.dataFolder ?? pending(downloadSettings.get()) })}</p>
       ${row(tr('localServer'), html`
         <div role="status" aria-busy=${String(view.server.busy)}>${view.server.state.key === 'server-running' ? '' : html`<span class="state ${view.server.tone === 'bad' ? 'bad' : ''}">${say(view.server.state)}</span>`}</div>

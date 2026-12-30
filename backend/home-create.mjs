@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
@@ -37,28 +38,34 @@ const KIND_RULES = {
 const LIMIT = 200;
 
 export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
-  const file = resolve(dataDir, 'home', 'creations.json');
-  let creations = null, current = null, writing = Promise.resolve();
+  const file = resolve(dataDir, 'home', 'creations.json'), makingFile = resolve(dataDir, 'home', 'making.json');
+  let creations = null, loading = null, current = null, writing = Promise.resolve();
 
   async function load() {
-    if (creations) return creations;
-    try { const value = JSON.parse(await readFile(file, 'utf8')); creations = Array.isArray(value.items) ? value.items : []; }
-    catch (error) { if (error.code !== 'ENOENT') throw error; creations = []; }
+    if (!creations) await (loading ??= readList().finally(() => { loading = null; }));
     return creations;
   }
-  function save() {
-    writing = writing.then(async () => {
-      await mkdir(dirname(file), { recursive: true });
-      const temp = file + '.tmp';
-      await writeFile(temp, JSON.stringify({ version: 1, items: creations }, null, 1));
-      await replaceAtomicFile(temp, file);
-    });
-    return writing;
+  async function readList() {
+    let text;
+    try { text = await readFile(file, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; creations = []; return; }
+    let items;
+    try { ({ items } = JSON.parse(text)); } catch { /* Damaged: put aside below. */ }
+    // A list that cannot be read is kept under another name, and a new one begins.
+    if (!Array.isArray(items)) await rename(file, `${file}.damaged-${Date.now()}`);
+    creations = Array.isArray(items) ? items.filter(item => typeof item?.assetId === 'string') : [];
   }
+  // One write at a time; one that was refused does not hold up the next.
+  function inTurn(work) { return writing = writing.catch(() => {}).then(work); }
+  async function write(path, value) {
+    await mkdir(dirname(path), { recursive: true });
+    const temp = path + '.tmp';
+    await writeFile(temp, JSON.stringify(value, null, 1));
+    await replaceAtomicFile(temp, path);
+  }
+  const save = () => inTurn(() => write(file, { version: 1, items: creations }));
   async function remember(entry) {
     await load();
-    if (creations.some(item => item.assetId === entry.assetId)) return;
-    creations.unshift(entry);
+    if (!creations.some(item => item.assetId === entry.assetId)) creations.unshift(entry);
     creations.length = Math.min(creations.length, LIMIT);
     await save();
   }
@@ -80,18 +87,32 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       current.status = view.status;
       current.error = view.error;
       current.result = made || null;
+      if (!made) forget();
     }
     if (made) {
       view.result = made;
       if (inner.review) view.review = inner.review;
       if (!current.remembered) {
-        current.remembered = true;
-        await remember({ assetId: made.assetId, kind: current.kind, idea: current.idea, model: current.model, createdAt: now().toISOString(),
-          ...(made.lyrics ? { lyrics: made.lyrics } : {}) });
+        const mine = current;
+        mine.remembered = true;
+        // (A refused write is tried again at the next look; what was made is shown all the same.)
+        await remember({ assetId: made.assetId, kind: mine.kind, idea: mine.idea, model: mine.model, createdAt: now().toISOString(),
+          ...(made.lyrics ? { lyrics: made.lyrics } : {}) }).then(() => { if (mine === current) forget(); }, () => { mine.remembered = false; });
       }
     }
     return view;
   }
+
+  // A picture goes on being made when the app is started again; what Home asked for is kept beside it until it is done.
+  const forget = () => { void inTurn(() => rm(makingFile, { force: true })).catch(() => {}); };
+  // (Reading it is what records it, also when nobody is watching Home; the picture or media service does the waiting on the engine itself.)
+  function follow(mine) {
+    void waitForJob({ read: job, intervalMs: 1500, sleep: ms => sleep(ms), done: view => current !== mine || !view || !ACTIVE.includes(view.status) }).catch(() => {});
+  }
+  try {
+    const kept = JSON.parse(readFileSync(makingFile, 'utf8'));
+    if (kept.kind === 'image' && kept.innerId && picture.job()?.id === kept.innerId) { current = kept; follow(current); } else forget();
+  } catch { /* Nothing was being made. */ }
 
   async function suggest({ idea, kind = 'auto', language = 'ko', writerChoice, suggestPair } = {}) {
     if (kind !== 'auto' && !HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
@@ -211,13 +232,11 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     current = { id: started.id, innerId: started.id, kind, idea: text, model: started.model || model, prompt: started.prompt, shape: started.shape,
       ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '' }),
       startedAt: started.startedAt, status: started.status };
-    // Remember the result even when nobody is watching Home when it lands.
     if (kind==='video') current.generateAudio=started.generateAudio;
     if (kind==='music') current.bpm=started.bpm;
     if (kind==='voice') current.instruction=started.instruction;
-    const mine = current;
-    // (Reading it is what records it; the picture or media service does the waiting on the engine itself.)
-    void waitForJob({ read: job, intervalMs: 1500, sleep: ms => sleep(ms), done: view => current !== mine || !view || !ACTIVE.includes(view.status) }).catch(() => {});
+    if (kind==='image') { const mine={...current}; await inTurn(() => write(makingFile,mine)).catch(() => {}); }
+    follow(current);
     return job();
   }
   async function stop() {

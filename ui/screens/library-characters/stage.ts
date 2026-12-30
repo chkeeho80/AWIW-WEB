@@ -1,5 +1,6 @@
 import {html,render} from 'lit';
 import {cutout,walkUrl,type Person} from '../../data/library-characters.ts';
+import {original} from '../../data/library-media.ts';
 import {facts,say} from './actions.ts';
 type Bounds={aspect:number;cx:number;wide:number;top:number;bottom:number;cut:boolean;ghost?:boolean};
 type Figure={p:Person;i:number;el:HTMLElement;body:HTMLImageElement;refl:HTMLImageElement;walk:HTMLVideoElement;tag:HTMLElement;box:Bounds;role:string;over:boolean;set:boolean;canWalk?:boolean;fresh?:boolean;pending?:string};
@@ -21,18 +22,21 @@ export function figures(signal:AbortSignal){
         if (x1 < x0) { x0 = 0; x1 = w - 1; y0 = 0; y1 = h - 1; }
         resolve({ aspect: img.naturalWidth / img.naturalHeight, cx: (x0 + x1 + 1) / 2 / w, wide: (x1 + 1 - x0) / w, top: y0 / h, bottom: (y1 + 1) / h, cut: (y1 + 1) / h > .985 });
       };
-      img.onerror = () => resolve(null); img.src = url;
+      img.onerror = () => { boxes.delete(url); resolve(null); }; img.src = url; // (Not remembered: it is asked for again the next time.)
     });
     boxes.set(url, promise); return promise;
   }
   async function setRole(fig:Figure, role:string) {
     fig.pending=role;const id=fig.p.roles[role]; if (!id) { fig.el.classList.add('is-ghost'); return false; }
-    const url = cutout(id), box = await boxOf(url); if (!box || signal.aborted || fig.pending!==role || !fig.el.isConnected) return false;
+    // Without its cut-out the picture stands there whole, with soft edges.
+    let url = cutout(id), box = await boxOf(url); const whole = !box; if (whole) box = await boxOf(url = original(id));
+    if (signal.aborted || fig.pending!==role || !fig.el.isConnected) return false;
+    if (!box) { if (!fig.role) fig.el.classList.add('is-ghost'); return false; }
     fig.role = role; fig.box = box; fig.el.classList.remove('is-ghost'); fig.body.src = url; fig.refl.src = url;
     for (const img of [fig.body, fig.refl]) { img.style.height = BASE + 'px'; img.style.width = BASE * box.aspect + 'px'; img.style.left = -box.cx * BASE * box.aspect + 'px'; img.style.top = -box.bottom * BASE + 'px'; }
     fig.refl.style.transformOrigin = '50% ' + box.bottom * 100 + '%'; fig.refl.style.display = box.cut ? 'none' : '';
-    const veil = box.cut ? 'linear-gradient(180deg,var(--color-search-video) 62%,transparent 97%),linear-gradient(90deg,transparent 1%,var(--color-search-video) 20%,var(--color-search-video) 80%,transparent 99%)' : '';
-    fig.body.style.webkitMaskImage = fig.body.style.maskImage = veil; fig.body.style.webkitMaskComposite = veil ? 'source-in' : ''; fig.body.style.maskComposite = veil ? 'intersect' : '';
+    const veil = whole ? 'radial-gradient(closest-side,var(--color-search-video) 62%,transparent)' : box.cut ? 'linear-gradient(180deg,var(--color-search-video) 62%,transparent 97%),linear-gradient(90deg,transparent 1%,var(--color-search-video) 20%,var(--color-search-video) 80%,transparent 99%)' : '';
+    fig.body.style.webkitMaskImage = fig.body.style.maskImage = veil; fig.body.style.webkitMaskComposite = veil && !whole ? 'source-in' : ''; fig.body.style.maskComposite = veil && !whole ? 'intersect' : '';
     fig.canWalk=false;placeWalk(fig); return true;
   }
 

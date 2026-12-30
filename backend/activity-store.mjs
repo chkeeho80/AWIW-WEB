@@ -32,18 +32,19 @@ export async function createActivityStore({ dataDir, clock = () => Date.now(), r
   const ownerStartedAt=initialStartedAt||new Date(clock()).toISOString(),lifecycleFollowup=taskLifecycleFollowupSql(ownerStartedAt);
   if(!readOnly)await mkdir(dataDir, { recursive: true });
   const filename=join(dataDir, 'activity.sqlite3'),db = new DatabaseSync(filename,{readOnly});
-  if(!readOnly)db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+  if(!readOnly)try{db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY, domain TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, finished_at TEXT, dismissed_at TEXT, search TEXT NOT NULL, summary TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS activity_timeline ON activity(created_at DESC,id DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_status ON activity(domain,status,created_at DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_action ON activity(domain,action,created_at DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS activity_working ON activity(status) WHERE status IN ('queued','running');
     CREATE INDEX IF NOT EXISTS activity_canonical_timeline ON activity(created_at DESC,id DESC) WHERE json_type(summary,'$.canonicalActivityId') IS NULL;
     CREATE INDEX IF NOT EXISTS activity_canonical_domain ON activity(domain,status,created_at DESC,id DESC) WHERE json_type(summary,'$.canonicalActivityId') IS NULL;
     -- Owner observations also read running/restart scans and dismissed history;
     -- the narrower warning index cannot serve those exact-source lookups.
     CREATE INDEX IF NOT EXISTS activity_source_owner ON activity(json_extract(detail,'$.sourceId'),json_extract(detail,'$.sourceKind'),created_at DESC,id);
     CREATE INDEX IF NOT EXISTS activity_scan_attention ON activity(json_extract(detail,'$.sourceKind'),json_extract(detail,'$.sourceId'),created_at DESC) WHERE domain='assets' AND action='scan' AND status IN ('failed','partial','interrupted') AND dismissed_at IS NULL;
-    CREATE TABLE IF NOT EXISTS activity_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS activity_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);}catch(error){db.close();throw error;}
   let closed = false, transactionDepth = 0; const fingerprints=new Map();
   const reader=readOnly?null:createCatalogReadWorker({kind:'activity',filename,ownerStartedAt});
   const listAsync=(query={},options={})=>reader?reader.read({query:query instanceof URLSearchParams?Object.fromEntries(query):query,now:clock()},options):Promise.resolve(list(query));
@@ -243,7 +244,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now(), r
       if(q.status==='recent')listPart('status','finished_at>=?',[recent]);
     }
     if(q.q){const search=String(q.q).slice(0,500).toLocaleLowerCase().replace(/[\\%_]/g,'\\$&');listPart('search',"search LIKE ? ESCAPE '\\'",['%'+search+'%']);}
-    for(const [keys,op,end]of [[['from','since'],'>=',false],[['to','until'],'<=',true]]){const raw=keys.map(k=>q[k]).find(Boolean);if(raw){const val=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+(end?'T23:59:59.999Z':'T00:00:00.000Z'):raw;if(!Number.isFinite(Date.parse(val)))throw fail(400,'Enter a valid activity date.');listPart('date','created_at'+op+'?',[new Date(val).toISOString()]);}}
+    for(const [keys,op,end]of [[['from','since'],'>=',false],[['to','until'],'<=',true]]){const raw=keys.map(k=>q[k]).find(Boolean);if(raw){const val=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+(end?'T23:59:59.999':'T00:00:00.000'):raw;if(!Number.isFinite(Date.parse(val)))throw fail(400,'Enter a valid activity date.');listPart('date','created_at'+op+'?',[new Date(val).toISOString()]);}}
     const base=where.length?' WHERE '+where.join(' AND '):'';
     const total=db.prepare('SELECT COUNT(*) AS n FROM activity'+base).get(...params).n;
     if(q.before){let cursor;try{cursor=JSON.parse(Buffer.from(q.before,'base64url').toString());}catch{}if(!Array.isArray(cursor)||cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||typeof cursor[1]!=='string')throw fail(400,'Invalid activity cursor.');where.push('(created_at<? OR (created_at=? AND id<?))');params.push(cursor[0],cursor[0],cursor[1]);}

@@ -11,7 +11,8 @@ export function createRemixRecords({ dir, readPicture, isHere = () => true }) {
   const placeOf = (id, ...file) => path.join(dir, id, ...file);
   let records = [];
   try {
-    records = readdirSync(dir).filter(id => NAMED.test(id)).flatMap(id => { try { return [JSON.parse(readFileSync(placeOf(id, 'remix.json'), 'utf8'))]; } catch { return []; } });
+    records = readdirSync(dir).filter(id => NAMED.test(id)).flatMap(id => { try { return [JSON.parse(readFileSync(placeOf(id, 'remix.json'), 'utf8'))]; } catch { return []; } })
+      .filter(record => typeof record?.madeAt === 'string');
   } catch { /* Nothing was remixed yet. */ }
   const inOrder = () => records.sort((a, b) => b.madeAt.localeCompare(a.madeAt));
   inOrder();

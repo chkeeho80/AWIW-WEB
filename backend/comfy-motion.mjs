@@ -14,6 +14,7 @@ import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { COME_TO_NOTHING } from './work-faces.mjs';
 import { expectedSeconds } from '../shared/motion-time.js';
 
@@ -254,7 +255,7 @@ export function motionWorkflow({ video, image, models, width, height, pieces, fr
 
 // --- media helpers ------------------------------------------------------------------------------------------------
 const execute = async (binary, args, { input } = {}) => (await runMedia(binary, args, { input, said: 400, timeoutMs: 10 * 60000, faults: {
-  slow: [504, 'Preparing the video took too long.'], large: [413, 'The prepared media was too large.'], failed: [422, 'The video could not be prepared.', 400] } })).output;
+  slow: [504, 'Preparing the video took too long.'], large: [413, 'The prepared media was too large.'], failed: [422, 'The video could not be prepared.'] } })).output;
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
 export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {
@@ -266,7 +267,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) throw new Error('Not a list.'); }
     catch (error) { jobs = []; if (error.code !== 'ENOENT') { console.error('The list of motions could not be read and was set aside:', error.message); await fs.rename(jobsFile, `${jobsFile}.unread-${Date.now()}`).catch(() => {}); } }
     // A job the app was making when it closed did not finish, and what it was working on is of no more use.
-    for (const entry of await fs.readdir(work, { withFileTypes: true })) if (entry.isDirectory() && /^(?:motion_|look-)[0-9a-f-]{36}$/.test(entry.name)) await fs.rm(path.join(work, entry.name), { recursive: true, force: true }).catch(() => {});
+    for (const entry of await fs.readdir(work, { withFileTypes: true }).catch(error => { console.error('Unfinished motion files could not be looked through:', error.message); return []; })) if (entry.isDirectory() && /^(?:motion_|look-)[0-9a-f-]{36}$/.test(entry.name)) await fs.rm(path.join(work, entry.name), { recursive: true, force: true }).catch(() => {});
     for (const job of jobs) if (['queued', 'running'].includes(job.status)) Object.assign(job, { status: 'failed', error: 'The app closed while this was being made.' });
   })();
   const save = () => (saving = saving.then(async () => { await fs.writeFile(jobsFile + '.tmp', JSON.stringify(jobs, null, 1)); await fs.rename(jobsFile + '.tmp', jobsFile); }).catch(error => console.error('The list of motions could not be saved:', error.message)));
@@ -554,7 +555,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     (async () => {
       job.status = 'running'; job.startedAt = now().toISOString(); save();
       try { await make(job, controller.signal); job.status = 'done'; }
-      catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
+      catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = troubleText(error); for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
       finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
         await fs.rm(path.join(work, job.id), { recursive: true, force: true }).catch(() => {});
         const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`, ...Array.from({ length: 4 }, (_, index) => `awiw_motion_ref_${tag}_p${index}.mp4`)]).catch(() => {}); }
@@ -709,8 +710,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const stop = async (environmentId, id) => { await ready; const job = find(environmentId, id); running.get(job.id)?.abort(); return view(job); };
   const file = async (environmentId, id) => { await ready; const job = find(environmentId, id); if (!job.result) throw fail(404, 'This video is not ready.'); return fs.readFile(path.join(work, `${job.id}.result.mp4`)); };
   // Motion models stay loaded between takes; the shared memory owner lets them go once nothing has used ComfyUI for a while.
-  return { busy: environmentId => jobs.some(row => running.has(row.id) && (!environmentId || row.environmentId === environmentId)), catalog, start, get, stop, file, handle,
-    resultAssets: ids => { const wanted = new Set(ids); return Object.fromEntries(jobs.flatMap(job => wanted.has(job.id) && job.result?.assetId ? [[job.id, job.result.assetId]] : wanted.has(job.id) && COME_TO_NOTHING.has(job.status) ? [[job.id, null]] : [])); }, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
+  return { catalog, start, get, stop, file, handle,
+    resultAssets: ids => { const wanted = new Set(ids); return Object.fromEntries(jobs.flatMap(job => wanted.has(job.id) && job.result?.assetId ? [[job.id, job.result.assetId]] : wanted.has(job.id) && COME_TO_NOTHING.has(job.status) ? [[job.id, null]] : [])); },
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
     async close() { for (const controller of running.values()) controller.abort(); await saving; } };
 }

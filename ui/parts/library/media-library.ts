@@ -1,7 +1,7 @@
 import {LitElement,html,nothing} from 'lit';
 import {koEn as L} from '../../../shared/i18n.js';
 import {getTrack,tracks,watchTracks,type Track,type TrackInfo,type Medium} from '../../data/library-tracks.ts';
-import {batch,collections,changePicture,type Collection} from '../../data/library-media.ts';
+import {batch,collections,changePicture,listNow,type Collection} from '../../data/library-media.ts';
 import {FileActions} from './file-actions.ts';
 import {Folders,type FolderContext} from './folders.ts';
 import {Filters} from './filters.ts';
@@ -144,20 +144,28 @@ export abstract class MediaLibrary extends LitElement{
     const body=new FormData(form);
     const tags=[...new Set(String(body.get('tags')||'').split(/[,\n]/).map(x=>x.trim()).filter(Boolean))];
     if(tags.length>50||tags.some(x=>[...x].length>80))return this.fail(new Error(L('태그는 50개까지, 하나에 80자까지예요','Up to 50 tags of 80 characters each')));
-    const notes=String(body.get('notes')||'');
+    const notes=String(body.get('notes')||''),before=d.annotation?.tags||[];
+    const newTags=tags.join('\n')!==before.join('\n'),newNotes=notes!==(d.annotation?.notes||'');
+    if(!newTags&&!newNotes){done();this.requestUpdate();return;}
     this.noteBusy=true;this.requestUpdate();
     try{
-      const saved=await changePicture(d.id,'annotation',{tags,notes});
+      const saved=await changePicture(d.id,'annotation',{...(newTags?{tags:await listNow(d.id,'tags',before,tags)}:{}),...(newNotes?{notes}:{})});
       d.annotation={...d.annotation,...(saved.annotation||{tags,notes})};done();
       this.context.toast?.(L('저장했어요','Saved'),{kind:'success'});
     }catch(err){this.fail(err);}
     finally{this.noteBusy=false;this.requestUpdate();}
   }
 
+  /** Words being written are kept when their window closes, as on Images; only Cancel and Esc drop them. */
+  protected keepNotes(d?:TrackInfo){
+    const form=d&&this.renderRoot.querySelector<HTMLFormElement>('[data-lr-note-form],[data-ld-note]');
+    if(form)void this.saveNotes(d,form,()=>{});
+  }
+
   protected async toggleCollection(d:TrackInfo,id:string){
-    const ids=new Set(d.collections?.map(c=>typeof c==='string'?c:c.id));
-    if(ids.has(id))ids.delete(id);else ids.add(id);
-    await changePicture(d.id,'collections',{ids:[...ids]});d.collections=[...ids];
+    const before=(d.collections||[]).map(c=>typeof c==='string'?c:c.id);
+    const ids=await listNow(d.id,'collections',before,before.includes(id)?before.filter(c=>c!==id):[...before,id]);
+    await changePicture(d.id,'collections',{ids});d.collections=ids;
   }
   protected fileAction(action:string,list:Track[]){
     if(action==='record'){

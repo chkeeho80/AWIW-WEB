@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { launchPresetDetail, launchPresetRevision, launchPresetWarnings } from './comfy-launcher-preset-projections.mjs';
 import { launchPresetModes } from '../shared/comfy-launch-choices.js';
 import { fail } from './app-error.mjs';
@@ -105,9 +106,13 @@ export function createComfyLauncherPresetActions({ preferences, presets, inspect
       valid: true, warnings: [...plan.warnings], warningsTruncated: false };
   });
   const saveLaunchPreset = locked(async (environment, body) => {
+    request('save', body);
+    const made = body.mode === 'create' && presets(environment.id).find(item => item.id === body.requestId);
+    // The same request once more (its answer was lost): the preset it made is the answer.
+    if (made && made.name === body.name.trim() && Object.entries(body.settings).every(([key, value]) => isDeepStrictEqual(made.config[key], value)))
+      return currentDetail(environment, made.id, body.fullConfiguration === true);
     const current = state(environment, body, 'save');
-    if (body.mode === 'create' && presets(environment.id).some(item => item.id === body.requestId))
-      throw fail(409, 'This Launcher request ID already belongs to a saved preset. Read that preset before repeating.');
+    if (made) throw fail(409, 'This Launcher request ID already belongs to a saved preset. Read that preset before repeating.');
     await updatePreset(environment, { action: 'save', ...(body.mode === 'update' ? { id: body.presetId } : {}),
       name: body.name.trim(), config: { ...current.preset.config, ...body.settings } },
     { createId: body.mode === 'create' ? body.requestId : undefined, bounded: true, guard: current.guard });

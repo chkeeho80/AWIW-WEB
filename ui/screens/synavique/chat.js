@@ -10,6 +10,7 @@ import {renderSynaviqueMarkdown} from './markdown.js';
 import {creativeReceipt} from './reference.js';
 import {handoffReceipt} from './work.js';
 import {day} from './providers.js';
+import {failureWords,optionWords} from './failures.js';
 
 export const short=(value,n)=>{const text=String(value||'').trim().replace(/\s+/g,' ');return text.length>n?text.slice(0,n)+'…':text};
 const button=(act,text,action,cls='syt-word',id=nothing)=>html`<button type="button" class=${cls} data-act=${act} data-id=${id} @click=${action}>${text}</button>`;
@@ -52,22 +53,16 @@ function ask(s,item){
     ${question?item.questions.map(q=>html`<div class="prompt-question" role="group" aria-label=${q.question||q.header}>
       <span>${q.question||q.header}</span>
       <span class="syt-opts">${(q.options||[]).map(o=>html`<button type="button" data-act="option" data-q=${q.id} title=${o.description||''}
-        aria-pressed=${values.get(q.id)===o.label} @click=${()=>{set(q.id,o.label);s.update()}}>${o.label}</button>`)}</span>
+        aria-pressed=${values.get(q.id)===o.label} @click=${()=>{set(q.id,o.label);s.update()}}>${optionWords(o.label)}</button>`)}</span>
       ${q.allowFreeText===false?nothing:html`<input data-q=${q.id} autocomplete="off" aria-label=${q.question||q.header} maxlength="4000"
         .value=${values.get(q.id)||''} placeholder=${tr('Type an answer','답을 적어 주세요')} @input=${e=>set(q.id,e.target.value)}>`}</div>`):
-      item.detail&&!/^mcp__/.test(item.detail)?html`<p>${short(item.detail,300)}</p>`:nothing}
+      item.detail?item.detail.split('\n').map(line=>html`<p>${short(line,300)}</p>`):nothing}
     <span class="syt-ask-acts">${question?button('answer',tr('Send answer','답 보내기'),()=>s.respond(item,'answer'),'syt-go'):
       button('allow',tr('Allow once','이번만 허용'),()=>s.respond(item,'allow'),'syt-go')}
       ${button('deny',question?tr('Skip','건너뛰기'):tr('Refuse','거절'),()=>s.respond(item,'deny'))}
       ${question?nothing:button('rules',tr('Change how it asks','묻는 방식 바꾸기'),()=>s.panel('links',true))}</span></div>`;
 }
 
-function reason({provider,execution}){
-  const {code,message}=execution?.failure||{},ai=name(provider);
-  return code==='RATE_LIMITED'?tr(ai+' reached its usage limit.',ai+' 사용 한도가 찼어요.'):
-    code==='AUTH_REQUIRED'?tr(ai+' is signed out.',ai+' 로그인이 풀렸어요.'):
-    code==='TIMEOUT'?tr(ai+' stopped answering.',ai+(provider==='grok'?'이':'가')+' 답이 없어 멈췄어요.'):message||tr('The answer failed.','답변에 실패했어요.');
-}
 function message(s,m,previous,position){
   const origin=s.anchor===m.id?' syt-origin':'';
   if(m.role==='system')return html`<p class="syt-note${origin}" data-id=${m.id}>${short(m.content,200)}</p>`;
@@ -75,12 +70,14 @@ function message(s,m,previous,position){
     const url=attachmentMediaURL(a.previewUrl);
     return html`<span class="syt-att">${url&&a.kind!=='text'?html`<img src=${url} alt="">`:nothing}${short(a.name,24)}</span>`;
   })}</div>`:nothing}</div>`;
-  const status=m.status==='error'?html`<p class="syt-bad">${reason(m)}</p>`:
+  // An answer that failed before a word came keeps the failure's text as its content: it is said once, by the line below.
+  const content=m.status==='error'&&m.content===m.execution?.failure?.message?'':m.content;
+  const status=m.status==='error'?html`<p class="syt-bad">${failureWords(m)}</p>`:
     m.status==='cancelled'?html`<p class="syt-note">${tr('Stopped.','멈췄어요.')}</p>`:nothing;
   if(!m.content&&position===undefined&&status===nothing&&m.status!=='streaming')return nothing;
   return html`<div data-id=${m.id} class="syt-say syt-them${origin}${s.current?.messageId===m.id&&(s.selected||s.results.length>1)?' syt-lit':''}${m.status==='streaming'?' syt-streaming':''}">
     ${previous?.provider===m.provider?nothing:html`<small>${name(m.provider)}</small>`}
-    <div class="syt-md">${guard([m.content,getLocale()],()=>unsafeHTML(renderSynaviqueMarkdown(m.content||'',{
+    <div class="syt-md">${guard([content,getLocale()],()=>unsafeHTML(renderSynaviqueMarkdown(content||'',{
       copyLabel:tr('Copy code','코드 복사'),codeLabel:tr('Code','코드'),tableLabel:tr('Table','표'),imageLabel:tr('Image','이미지')} ).html))}</div>${status}
     ${unsafeHTML(handoffReceipt(m.execution?.context,escapeHtml))}${unsafeHTML(creativeReceipt(m.execution?.context,escapeHtml))}
     ${position!==undefined&&s.results.length>1?button('goto',tr('See result '+(position+1),(position+1)+'번째 결과 보기'),()=>s.goto(m.id),'syt-ref'):nothing}

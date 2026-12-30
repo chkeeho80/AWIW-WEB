@@ -1,6 +1,6 @@
 import {html} from 'lit';
 import {koEn as L,getLocale} from '../../../shared/i18n.js';
-import {countText as number} from '../../parts/library/title.ts';
+import {countText as number,damagedText} from '../../parts/library/title.ts';
 import {kindName,clock,EYE,type Bar} from './sound.ts';
 import type {Collection} from '../../data/library-media.ts';
 
@@ -16,7 +16,7 @@ export function audioDetail(s:Bar,collections:Collection[],moreEdit:boolean,more
       </header>
       <div class="ld-more-cols">
       <section class="ld-more-words">
-      <h4>${s.kind === 'music' ? L('가사', 'Lyrics') : L('말', 'Words')}</h4>${words ? html`<p class="ld-said">${(words)}</p>` : html`<p class="ld-none">${d ? (s.kind === 'music' ? L('가사가 남아 있지 않아요', 'No lyrics were kept') : L('글이 남아 있지 않아요', 'No text was kept')) : L('읽는 중…', 'Reading…')}</p>`}${s.timing?.status === 'too-long' ? html`<p class="ld-none">${L(`가사 시간 맞추기는 ${s.timing.limit}초까지의 노래만 돼요. 이 노래는 ${Math.round(s.timing.duration||0)}초예요.`, `Lyric timing works for songs up to ${s.timing.limit} seconds; this one is ${Math.round(s.timing.duration||0)} seconds.`)}</p>` : ''}</section>
+      <h4>${s.kind === 'music' ? L('가사', 'Lyrics') : L('말', 'Words')}</h4>${words ? html`<p class="ld-said">${(words)}</p>` : html`<p class="ld-none">${d?.damaged ? damagedText() : d ? (s.kind === 'music' ? L('가사가 남아 있지 않아요', 'No lyrics were kept') : L('글이 남아 있지 않아요', 'No text was kept')) : L('읽는 중…', 'Reading…')}</p>`}${s.timing?.status === 'too-long' ? html`<p class="ld-none">${L(`가사 시간 맞추기는 ${s.timing.limit}초까지의 노래만 돼요. 이 노래는 ${Math.round(s.timing.duration||0)}초예요.`, `Lyric timing works for songs up to ${s.timing.limit} seconds; this one is ${Math.round(s.timing.duration||0)} seconds.`)}</p>` : ''}</section>
       <section>
       <h4>${L('만든 정보', 'How it was made')}</h4>${style ? html`<p class="ld-style">${(style)}</p>` : ''}<dl>${fact(L('종류', 'Kind'), kindName(s.kind))}${fact(L('모델', 'Model'), s.v.audioCreation?.model || set.modelId || set.model)}${fact(L('길이', 'Length'), clock(s.duration))}${fact(L('언어', 'Language'), set.language)}${fact('Seed', set.seed)}${fact(L('날짜', 'Date'), new Date(v.modified || 0).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en'))}</dl>
         <h4 class="is-next">${L('파일', 'File')}</h4>

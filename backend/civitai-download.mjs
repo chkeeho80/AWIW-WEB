@@ -42,6 +42,14 @@ export async function recoverDownloadStage(job, { discard = false } = {}) {
   } catch { return { recovered: false, cleaned: false }; }
 }
 
+// The file came in whole: what earlier, given-up downloads to the same place had kept to go on from is of no use any more.
+export async function discardEarlierStages(jobs, target, save) {
+  for (const job of jobs) {
+    if (job.staging?.sourceKey?.split('\0')[0] !== target) continue;
+    await recoverDownloadStage(job, { discard: true }); job.staging = null; job.resumeAvailable = false; save(job);
+  }
+}
+
 export async function syncDirectory(root) {
   let handle;
   try { handle = await fs.open(root, 'r'); await handle.sync(); }

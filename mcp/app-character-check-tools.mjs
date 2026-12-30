@@ -5,7 +5,7 @@ import { createHttpTool, readonlyHints } from './tool-support.mjs';
 // Face scores compare saved pictures with the character's chosen face on this PC (no picture leaves it); the back
 // view check asks the signed-in Synavique AI, as the screen's automatic reference picking does.
 const base = '/api/character-studio', enc = encodeURIComponent;
-const characterId = z.uuid(), assetId = z.string().regex(/^image_[a-f0-9-]{36}$/), hex = z.string().regex(/^[a-f0-9]{64}$/);
+const characterId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/), assetId = z.string().regex(/^image_[a-f0-9-]{36}$/), hex = z.string().regex(/^[a-f0-9]{64}$/);
 const ids = max => z.array(assetId).min(1).max(max);
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const effect = (action, summary, confirmation = 'none') => ({ domain: 'character', action, confirmation, summary });
@@ -30,7 +30,7 @@ export function createAppCharacterCheckTools(http) {
       { characterId, revision: z.number().int().min(0), deleteGeneratedFiles: z.boolean() },
       input => ({ method: 'POST', path: `${base}/characters/${enc(input.characterId)}/permanent-delete/review`, body: { revision: input.revision, deleteGeneratedFiles: input.deleteGeneratedFiles } }), { ...write, idempotentHint: false }, effect('delete-review', 'Review deleting a character for good.')),
     tool('deletion_kept', 'Read what a character deletion kept', 'After a character was deleted for good: the pictures its deletion kept that are still in the library, each with the reason (for example used-by-another-saved-work) and the saved works or characters that use it now, with the address that opens them. A deleted character with kept pictures stays in the trash until they go; delete them with asset_delete_review and asset_delete_apply if the person wants them gone too.',
-      { characterId: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/) }, input => ({ method: 'GET', path: `${base}/characters/${enc(input.characterId)}/permanent-delete/kept` }), readonlyHints, effect('deletion-kept', 'Read what a character deletion kept.')),
+      { characterId }, input => ({ method: 'GET', path: `${base}/characters/${enc(input.characterId)}/permanent-delete/kept` }), readonlyHints, effect('deletion-kept', 'Read what a character deletion kept.')),
     tool('delete_confirm', 'Delete a character for good', 'Delete one character permanently with the reviewId, nonce and planDigest of its review (and the listed generated files when the review included them). This cannot be undone; the person approves it in the app.',
       { characterId, reviewId: z.uuid(), nonce: hex, planDigest: hex },
       input => ({ method: 'POST', path: `${base}/characters/${enc(input.characterId)}/permanent-delete/confirm`, body: { reviewId: input.reviewId, nonce: input.nonce, planDigest: input.planDigest } }),

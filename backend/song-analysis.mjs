@@ -27,11 +27,11 @@ function onsetEnvelopes(samples, sampleRate, hop) {
   return { full: detrend(full), low: detrend(low), energy };
 }
 
-function tempoLag(envelope, frameRate, { minBpm = 70, maxBpm = 180, bpmHint } = {}) {
+function tempoLag(envelope, frameRate, { minBpm = 70, maxBpm = 180 } = {}) {
   const minLag = Math.floor(60 * frameRate / maxBpm), maxLag = Math.ceil(60 * frameRate / minBpm), scores = [];
   for (let lag = minLag; lag <= maxLag; lag++) {
     let sum = 0; for (let index = lag; index < envelope.length; index++) sum += envelope[index] * envelope[index - lag];
-    const bpm = 60 * frameRate / lag, center = bpmHint || 115, prior = Math.exp(-0.5 * (Math.log2(bpm / center) / (bpmHint ? 0.08 : 0.9)) ** 2);
+    const bpm = 60 * frameRate / lag, prior = Math.exp(-0.5 * (Math.log2(bpm / 115) / 0.9) ** 2);
     scores.push({ lag, score: sum / (envelope.length - lag) * prior });
   }
   let best = 0; for (let index = 1; index < scores.length; index++) if (scores[index].score > scores[best].score) best = index;
@@ -44,7 +44,9 @@ export function analyzeSong(samples, sampleRate, { bpmHint, beatsPerBar = 4, dur
   const down = downsample(samples, sampleRate, 11025), hop = 128, frameRate = down.sampleRate / hop;
   const { full, low, energy } = onsetEnvelopes(down.samples, down.sampleRate, hop), envelope = full.map((value, index) => value + 1.5 * low[index]);
   const hint = Number.isFinite(bpmHint) && bpmHint >= 40 && bpmHint <= 240 ? bpmHint : undefined;
-  const period = tempoLag(envelope, frameRate, { bpmHint: hint }), length = duration ?? samples.length / sampleRate;
+  // The tempo a song was asked for only settles what cannot be heard: whether the beat counted is twice or half as fast.
+  const heard = tempoLag(envelope, frameRate, hint && { minBpm: Math.min(70, hint * 0.9), maxBpm: Math.max(180, hint * 1.1) }), apart = hint ? Math.log2(60 * frameRate / heard / hint) : 0;
+  const period = Math.abs(apart - Math.round(apart)) < 0.1 ? heard * 2 ** Math.round(apart) : heard, length = duration ?? samples.length / sampleRate;
   // Phase: the offset whose comb of beats collects the most onset energy.
   let bestOffset = 0, bestScore = -1;
   for (let offset = 0; offset < period; offset += 0.25) {

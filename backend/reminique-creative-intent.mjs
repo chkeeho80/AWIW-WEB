@@ -5,6 +5,8 @@ export const hintInstruction = '\nIn optional intentHints, list up to 8 short ex
 
 const quoted=/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'(?:[^']|(?<=\w)'(?=\w))*'(?!\w)|「[^」]*」|『[^』]*』/g;
 const separator=/[,，、;；!?。！？\n]+|\.(?!\d)/g;
+// 을/를 marks an object only when it agrees with the syllable before it: the last syllable of 마을 or 노을 is part of the noun.
+const marks=(last,particle)=>!/[가-힣]/.test(last) || particle===((last.charCodeAt(0)-0xac00)%28===0?'를':'을');
 const prefix=/^(?:(?:please\s+)?(?:make|create|generate|draw|show|give me|read|say)(?:\s+me)?\s+)?(?:(?:a|an|the|of|and|to|영상으로|사진으로|그림으로|이?라고|을|를)\s+)?(?:sound effect of\s+)?/i;
 const command=/(?:만들어|그려|담아|해|읽어|말해|표현해)\s*(?:줘요?|주세요|줄래요?)$/;
 const time=/(?:이른|늦은|깊은|한창인)?\s*(?:해\s*질\s*녘|동틀\s*녘|한밤중|새벽|아침|한낮|정오|오후|저녁|밤|황혼|일몰|일출)(?:\s*\d+시)?(?=\s|에|의|$)|\b(?:(?:at|in the)\s+)?(?:(?:early|late|deep)\s+(?:at\s+)?)?(?:dawn|morning|noon|afternoon|sunset|dusk|evening|midnight|night)\b/gi;
@@ -52,10 +54,7 @@ export function readCreativeIntent(idea,kind,hints) {
   function phrase(left,right){
     const part=text.slice(left,right), raw=part.trim(), skip=raw.match(prefix)[0].length;
     const body=raw.slice(skip).replace(command,'').trimEnd();
-    // Strip the object particle only when it agrees with the preceding
-    // syllable. The last syllable of e.g. 마을 or 노을 is part of the noun.
-    const value=body.replace(/이?라고$/,'').replace(/([가-힣])([을를])$/,(all,last,particle)=>
-      (last.charCodeAt(0)-0xac00)%28===0 ? (particle==='를'?last:all) : (particle==='을'?last:all)).trimEnd();
+    const value=body.replace(/이?라고$/,'').replace(/([가-힣])([을를])$/,(all,last,particle)=>marks(last,particle)?last:all).trimEnd();
     if(!value || /^(?:이?라고|(?:영상|동영상|사진|그림|이미지)(?:으로|로)?|video|image|photo|a|an|the|of|and|to|으로|로|에|에서|의|을|를)$/i.test(value))return;
     const start=left+part.indexOf(raw)+skip,end=start+value.length;
     // Korean locative particles delimit noun phrases even with an unfamiliar
@@ -89,7 +88,7 @@ export function readCreativeIntent(idea,kind,hints) {
     if(value.endsWith('의') && end<text.length && /\s/.test(text[end]))
       return add(style.test(value)?'style':'place',start,end-1);
     const actor=/^(.+)[을를]\s+(\S.*(?:는|던)\s+.+)$/.exec(value);
-    if(actor){
+    if(actor && marks(actor[1].at(-1),value[actor[1].length])){
       add(/(?:옆|위|아래|사이|곁|앞|뒤)$/.test(actor[1])?'place':'object',start,start+actor[1].length);
       return add('subject',end-actor[2].length,end);
     }

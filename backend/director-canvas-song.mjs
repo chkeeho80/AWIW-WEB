@@ -154,14 +154,14 @@ async function unwrittenLines({ ffmpegPath, voice, folder, lines, seconds, hear,
       if (text && /[\p{L}]/u.test(text)) found.push({ from: round(at), to: round(Math.min(seconds, end)), text: text.slice(0, 200), heard: true }); } }
   return found;
 }
-export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, hearAll, voice = null, listen = false, signal }) {
+export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, hearAll, voice = null, listen = false, bpm, beatsPerBar, signal }) {
   const { seconds } = await probeClip(ffmpegPath, input, { signal }); if (!(seconds > 0)) throw fail(422, 'This sound could not be read as a song.');
   const song = { seconds: round(seconds) };
   try {
     const samples = await soundSamples(ffmpegPath, input, 11025, { signal });
     // The shape of the song for drawing it on its timeline: about forty loudness values a second.
     song.wave = songWaveform(samples, Math.max(240, Math.min(6000, Math.round(seconds * 40))));
-    const beat = analyzeSong(samples, 11025, { duration: seconds });
+    const beat = analyzeSong(samples, 11025, { duration: seconds, bpmHint: bpm, beatsPerBar });
     if (Number.isFinite(beat.bpm) && beat.downbeats.length) { song.bpm = Math.round(beat.bpm); song.bars = beat.downbeats.map(round).filter(time => time >= 0 && time <= seconds).slice(0, 600);
       song.energy = beat.sections.map(part => ({ from: round(part.start), to: round(part.end), level: part.kind })).slice(0, 60); } }
   catch (error) { if (signal?.aborted) throw error; }

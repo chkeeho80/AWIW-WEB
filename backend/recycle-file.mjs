@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
+import {fileTrouble} from './file-trouble.mjs';
 
 const READY='AWIW_RECYCLE_READY',DONE='AWIW_RECYCLED',FAILED='AWIW_RECYCLE_FAILED ';
 // Starting the helper takes about half a second, so one helper takes the files of a batch in turn and goes when none
@@ -32,7 +33,11 @@ async function recycleNext(file,validate){
     if(!own.ready&&await own.next()!==READY)throw new Error('Windows could not recycle the file. Its metadata record was kept.');
     own.ready=true;await validate();own.ready=false;own.send(file);
     const answer=await own.next();
-    if(answer.startsWith(FAILED))throw new Error(answer.slice(FAILED.length).trim()||'Windows could not recycle the file. Its metadata record was kept.');
+    if(answer.startsWith(FAILED)){
+      const said=answer.slice(FAILED.length).trim(),known=fileTrouble({message:said})?.message;
+      if(!known&&said.startsWith('HRESULT'))console.error('Recycle Bin: '+said);
+      throw new Error(known||(said.startsWith('HRESULT')?'':said)||'Windows could not recycle the file. Its metadata record was kept.');
+    }
     if(answer!==DONE)throw new Error('Windows could not recycle the file. Its metadata record was kept.');
   };
   try{await Promise.race([run(),late]);}finally{clearTimeout(timer);own.rest();}

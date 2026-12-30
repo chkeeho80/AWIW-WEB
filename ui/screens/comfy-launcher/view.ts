@@ -3,7 +3,7 @@
 import type { EngineState, EnvironmentRow, LaunchConfig, MigrationResult, MigrationReview, PastRun } from '../../data/comfy-types.ts';
 import type { LaunchOptionsValue } from '../../data/comfy-launch-options.ts';
 import { logFileUrl, type RuntimeValue } from '../../data/comfy-runtime.ts';
-import { copyText, filtering, levelCount, lineMatches, logLines, type LogFilter } from '../../parts/log-view/lines.ts';
+import { copyText, filtering, levelCount, lineMatches, logLines, type LogFilter, type LogLine } from '../../parts/log-view/lines.ts';
 import type { LogGroup, LogState } from '../../parts/log-view/log-view.ts';
 import type { Phrase } from '../../text/phrase.ts';
 import { CHOICE_FIELDS, changedFields, choicesOf, managedSage, modelFolders, selectedPreset, unsaved, type ChoiceField } from './draft.ts';
@@ -128,6 +128,17 @@ function versions(environment: EnvironmentRow, pid: number | null | undefined) {
   return { python: (info.python_version || '').split(/\s+/)[0], torch: info.pytorch_version || '', pid: pid ?? null, port };
 }
 
+/** The line speaks of a node pack: by itself, or as the end of a traceback that went through one. */
+function aboutPack(lines: readonly LogLine[], line: LogLine) {
+  if (/custom.nodes?|IMPORT FAILED/i.test(line.text)) return true;
+  if (!/No module named/i.test(line.text)) return false;
+  for (let at = lines.indexOf(line) - 1; at >= 0; at--) {
+    if (/custom.nodes?/i.test(lines[at].text)) return true;
+    if (/Traceback \(most recent/.test(lines[at].text)) return false;
+  }
+  return false;
+}
+
 /** The start-up output of the run on show, in stretches, filtered as the person asked. */
 function logView(power: Power, input: LauncherInput): LogState {
   const { runtime, log } = input, viewing = runtime.viewRunId, runId = runtime.logs.runId;
@@ -143,7 +154,7 @@ function logView(power: Power, input: LauncherInput): LogState {
       kind: stretch.kind, title: stretchTitle(stretch), offset: stretch.offset, count: stretch.lines.length,
       state: starting && last ? 'live' : power === 'failed' && !viewing && last ? 'bad' : '',
       open: asText, hidden: asText ? from : 0,
-      lines: visible.slice(from).map(line => ({ line, nodeLink: (line.level === 'warning' || line.level === 'error') && /custom.nodes?|IMPORT FAILED|No module named/i.test(line.text) })),
+      lines: visible.slice(from).map(line => ({ line, nodeLink: (line.level === 'warning' || line.level === 'error') && aboutPack(stretch.lines, line) })),
       pinned: asText ? [] : visible.filter(line => line.level === 'warning' || line.level === 'error').slice(-PINNED).map(line => line.key),
     };
   }).filter(group => group.count && (!finding || group.lines.length));
@@ -210,6 +221,7 @@ export function launcherView(input: LauncherInput) {
     ...(power === 'elsewhere' || power === 'startingElsewhere' ? [{ tone: 'info' as const, phrase: { key: 'elsewhereHelp' } }] : []),
     ...(run.state === 'starting-slow' ? [{ tone: 'info' as const, phrase: { key: 'slowHelp' } }] : []),
     ...(runtime.detail?.error ? [{ tone: 'error' as const, phrase: { key: 'runError', values: { message: runtime.detail.error } } }] : []),
+    ...(runtime.detail?.withAppError && (power === 'off' || power === 'interrupted') ? [{ tone: 'error' as const, phrase: { key: 'withAppError', values: { message: runtime.detail.withAppError } } }] : []),
     ...(runtime.detail?.logError ? [{ tone: 'error' as const, phrase: { key: 'logError', values: { message: runtime.detail.logError } } }] : []),
     ...(runtime.error ? [{ tone: 'error' as const, phrase: { key: 'readError', values: { message: runtime.error.message } } }] : []),
     ...(optionsValue.error ? [{ tone: 'error' as const, phrase: { key: 'readError', values: { message: optionsValue.error.message } } }] : []),
@@ -268,7 +280,7 @@ type EnvironmentInput = {
   migration: MigrationMemory;
 };
 
-type ResultRow = { error?: string; setupNeeded?: string };
+type ResultRow = { name?: string; error?: string; setupNeeded?: string };
 type Skipped = { path?: string; reason?: string };
 
 function migrationView(input: EnvironmentInput) {
@@ -292,7 +304,7 @@ function migrationView(input: EnvironmentInput) {
         ...(paths?.status === 'complete' ? [{ key: paths.restartRequired ? 'importRestartNeeded' : 'importModelsConnected' }] : []),
         ...(paths?.error ? [{ text: paths.error }] : []),
         ...((paths?.skipped ?? []) as Skipped[]).map(row => ({ text: `${row.path ?? ''}: ${row.reason ?? ''}` })),
-        ...(result.items as ResultRow[]).filter(row => row.error || row.setupNeeded).map(row => ({ text: (row.error || row.setupNeeded)! })),
+        ...(result.items as ResultRow[]).filter(row => row.error || row.setupNeeded).map(row => ({ text: `${row.name ? `${row.name}: ` : ''}${row.error || row.setupNeeded}` })),
       ] as Label[],
     } : null,
   };

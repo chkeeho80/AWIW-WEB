@@ -156,16 +156,19 @@ export async function createMcpOperationReceiptStore({ directory, now = Date.now
       sequence = entry.seq; chain = checksum; ledgerBytes += Buffer.byteLength(line + '\n');
       records.set(entry.record.id, entry.record); anchors.set(sequence, { chain, bytes: ledgerBytes });
     }
-    if (torn) throw new Error('Incomplete operation ledger append.');
     let headBytes;
     try {
       headBytes = await files.readFile(headFile);
       const head = JSON.parse(headBytes.toString('utf8')), anchored = anchors.get(head.sequence);
       if (head.version !== 2 || !anchored || head.chain !== anchored.chain || head.bytes !== anchored.bytes) throw new Error('Operation ledger is shorter than its durable head.');
+      if (torn && head.sequence !== sequence) throw new Error('Incomplete operation ledger append.');
     } catch (error) {
       await quarantine(headFile, headBytes);
       throw error;
     }
+    // The app was cut off while adding a line. Its operation never started (that needs the line and the head), so with
+    // every complete line and the head in agreement the unfinished rest is only taken off.
+    if (torn) await files.truncate(ledgerFile, ledgerBytes);
   }
   async function initialize() {
     try { await files.mkdir(directory, { recursive: true }); await files.mkdir(archiveDirectory, { recursive: true }); }
@@ -222,7 +225,22 @@ export async function createMcpOperationReceiptStore({ directory, now = Date.now
     } catch { await degrade('receipt-initialization-failed'); }
   }
   await initialize();
-  return { records, status, assertWritable, commit,
+  // The person's way out of a broken store: what can be read again is read again, otherwise every record file is set aside
+  // under one dated folder (nothing is deleted) and an empty ledger is started. The marker goes last: cut off half way, the
+  // store still asks for recovery and the rest can be set aside by the next press.
+  async function startAgain() {
+    const load = async () => { records.clear(); quarantineFiles.length = 0; state = 'ready'; reason = undefined; await initialize(); };
+    await writes; await load();
+    if (state === 'ready') return;
+    const aside = join(directory, 'set-aside', new Date(now()).toISOString().replace(/[:.]/g, '-'));
+    try {
+      await files.mkdir(aside, { recursive: true });
+      for (const file of [ledgerFile, headFile, legacyFile, recoveryFile]) await files.rename(file, join(aside, basename(file)))
+        .catch(error => { if (error.code !== 'ENOENT') throw error; });
+    } catch { throw appFail(503, 'The old AI records could not be set aside. Close programs that may be using them, then try again.'); }
+    await load(); assertWritable();
+  }
+  return { records, status, assertWritable, commit, startAgain,
     async result(record) {
       if (!record.resultRef) return record.result;
       const key = `${record.id}-${record.resultRef.digest}`, cached = cache.get(key);

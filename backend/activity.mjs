@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { activityId, activityText as text, createActivityStore } from './activity-store.mjs';
 import { comfyOperationDetail } from './activity-comfy-detail.mjs';
 import { createActivityOperations } from './activity-operations.mjs';
 import { createActivityHttpHandler } from './activity-http.mjs';
 import { mcpAuditActivity } from './mcp-audit.mjs';
+import { openHistory } from './app-database.mjs';
 
 const ACTIVE = new Set(['queued','running','paused']);
 const attention = new Set(['failed','partial','interrupted']);
@@ -27,9 +29,13 @@ const executionProgress = job => {
 const bilingual = (field, en, ko) => ({ [field]:text(en,4000), [field+'En']:text(en,4000), [field+'Ko']:text(ko,4000) });
 const comfyFact = (labelEn,labelKo,en,ko=en) => ({labelEn,labelKo,...bilingual('value',en,ko)});
 export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs=1500}={}) {
-  const store=await createActivityStore({dataDir,clock});
+  let damaged=null;
+  const store=await openHistory(join(dataDir,'activity.sqlite3'),async()=>{
+    const store=await createActivityStore({dataDir,clock});
+    try { store.interruptActive(); } catch (error) { await store.close(); throw error; }
+    return store;
+  },aside=>{damaged=aside;});
   const stamp=()=>new Date(clock()).toISOString();
-  try { store.interruptActive(); } catch (error) { store.close(); throw error; }
   let providers={},timer=null,closed=false,closing=null,taskController=null,aiHandover=()=>null;
   const boundary=createActivityOperations({store,getTaskController:()=>taskController,refreshActiveWork:observe});
   const handle=createActivityHttpHandler({operations:boundary.operations,aiHandover:()=>aiHandover()});
@@ -108,6 +114,11 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       item=mcpAuditActivity(j,id=>store.has(id)?store.read(id):null);
     } else if(event.kind==='change'){
       item={...j,id:activityId('change:'+randomUUID()),status:'complete',createdAt:stamp(),updatedAt:stamp()};
+    } else if(event.kind==='history-set-aside'){
+      const names={'activity.sqlite3':['Records','기록'],'synavique.sqlite':['Synavique talks','시나비크 이야기'],'music-ai.sqlite3':['Music writing requests','음악 글쓰기 요청'],'video-ideas.sqlite3':['Video concept requests','영상 구상 요청'],'image-remix.sqlite3':['Picture variation requests','그림 변주 요청'],'prompt-ai.sqlite3':['Prompt requests','프롬프트 요청'],'jobs.json':['YouTube changes','유튜브에서 바꾼 기록']};
+      const [nameEn,nameKo]=names[j.file]||[j.file,j.file];
+      item={id:activityId('history-set-aside:'+j.aside),domain:j.file==='activity.sqlite3'?'assets':'prompts',action:'history-set-aside',titleEn:nameEn+' could not be read, a new history was started',titleKo:nameKo+' 파일이 깨져서 새로 시작했어요',target:'',status:'failed',createdAt:stamp(),updatedAt:stamp(),finishedAt:stamp(),
+        detail:{facts:[fact('Kept as','보관한 이름',j.aside)],errors:[],messageEn:'This history could not be read any more, so AWIW started a new one. The old file was not deleted; it is in the same folder under the name above.',messageKo:'이 기록을 더 읽을 수 없어서 새로 시작했어요. 옛 파일은 지우지 않았고, 같은 폴더에 위의 이름으로 있어요.'}};
     } else if(event.kind==='source'){
       const kind=event.sourceKind||j.sourceKind,key='source:'+kind+':'+j.id,previous=store.getState(key);
       const removed=event.action==='removed';if(!removed)store.setState(key,{id:j.id,name:j.name,path:j.path});
@@ -132,7 +143,7 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     } else if(event.kind==='asset-deletion'||event.kind==='asset-move'){
       if(j.status==='review')return;
       const model=j.kind==='model',moving=event.kind==='asset-move',members=j.items||[],completed=members.filter(i=>i.status==='completed').length,removed=members.filter(i=>i.asset?.recordRemoved).length;
-      item={id:activityId(event.kind+':'+j.id),domain:'assets',action:moving?(model?'move':'gallery-move'):(model?'model-delete':'gallery-delete'),titleEn:moving?(model?'Model files moved':'Gallery files moved'):(model?'Model deletion':'Gallery file deletion'),titleKo:moving?(model?'모델 파일 이동':'갤러리 파일 이동'):(model?'모델 삭제':'갤러리 파일 삭제'),target:j.name||j.files?.[0]?.path,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,route:route('assets',model?'models':'gallery'),progress:members.length>1?progress(completed,members.length,'files'):null,detail:{facts:[fact('Selected assets','선택한 자산',members.length||1),...(moving?[fact('Destination','이동할 폴더',j.destination?.path)]:[comfyFact('Deletion method','삭제 방식',j.mode==='recycle'?'Recycle Bin':'Permanent deletion',j.mode==='recycle'?'휴지통':'영구 삭제'),...(members.length>1?[fact('Metadata records deleted','삭제된 메타데이터 기록',removed)]:[comfyFact('Metadata records','메타데이터 기록',j.asset?.recordRemoved?'Deleted':'Retained',j.asset?.recordRemoved?'삭제됨':'보존됨')])]),...(j.files||[]).slice(0,30).flatMap(f=>moving?[fact('From','이전 위치',f.from),fact('To','변경 위치',f.to)]:[fact('File','파일',f.path)])],errors:errors(j.error),operationId:j.id}};
+      item={id:activityId(event.kind+':'+j.id),domain:'assets',action:moving?(model?'move':'gallery-move'):(model?'model-delete':'gallery-delete'),titleEn:moving?(model?'Model files moved':'Gallery files moved'):(model?'Model deletion':'Gallery file deletion'),titleKo:moving?(model?'모델 파일 이동':'갤러리 파일 이동'):(model?'모델 삭제':'갤러리 파일 삭제'),target:j.name||j.files?.[0]?.path,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,route:route('assets',model?'models':'gallery'),progress:members.length>1?progress(completed,members.length,'files'):null,detail:{facts:[fact('Selected assets','선택한 자산',members.length||1),...(moving?[fact('Destination','이동할 폴더',j.destination?.path)]:[comfyFact('Deletion method','삭제 방식',j.mode==='recycle'?'Recycle Bin':'Permanent deletion',j.mode==='recycle'?'휴지통':'영구 삭제'),...(members.length>1?[fact('Metadata records deleted','삭제된 메타데이터 기록',removed)]:[comfyFact('Metadata records','메타데이터 기록',j.asset?.recordRemoved?'Deleted':'Retained',j.asset?.recordRemoved?'삭제됨':'보존됨')])]),...(j.files||[]).slice(0,30).flatMap(f=>moving?[fact('From','이전 위치',f.from),fact('To','변경 위치',f.to)]:[fact('File','파일',f.path)])],errors:members.some(i=>i.error)?members.filter(i=>i.error).slice(0,30).map(i=>({...errors(i.error)[0],target:i.name})):errors(j.error),operationId:j.id}};
     } else if(event.kind==='model-operation'){
       if(j.status==='review')return;
       const names={rename:['Model renamed','모델 이름 변경'],move:['Model moved','모델 이동'],quarantine:['Model moved to recovery','모델 복구함 이동'],restore:['Model restored','모델 복구']};
@@ -220,6 +231,7 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     }
   }
   function capture(event){if(closed)return;try{return store.transaction(()=>captureUnsafe(event));}catch(error){console.error('Activity recording failed:',text(error.message,1000));}}
+  if(damaged)capture({kind:'history-set-aside',data:damaged});
   function seedSources(sources){if(closed)return;store.transaction(()=>{for(const source of sources)store.setState('source:'+source.sourceKind+':'+source.id,{id:source.id,name:source.name,path:source.path});});}
   function invalidateSource(id,kind){
     for(const record of store.sourceRecords(id,kind))store.record({...record,controls:[],status:ACTIVE.has(record.status)?'interrupted':record.status,updatedAt:stamp(),detail:{...record.detail,message:'This folder is no longer registered.'}});

@@ -361,24 +361,30 @@ export class ComfyNodes extends LitElement {
     return html`<p class="${line.tone} ${note ? 'note' : ''}">${say(line.key, line.values)} ${act ? press(say(act.key), () => this.saying(act.does, act.arg), { lead: act.lead, off: this.held && act.does !== 'launcher' }) : nothing}</p>`;
   }
   /** The line above: how all of them are and what the wall can be narrowed to, or what is going on instead. */
-  private bar(data: NodeBoard, rows: Row[]) {
+  private bar(data: NodeBoard, rows: Row[], zero: boolean) {
     const korean = getLocale() === 'ko', { feature, held } = this, query = this.query.trim(), group = this.twin === null ? undefined : data.overlaps[this.twin], back = press(say('goBack'), () => { this.plain(); this.removedOpen = false; });
     const large = (text: string, tone: string, ...acts: unknown[]) => html`<div><h1 class=${tone}>${text}</h1>${acts}</div>`;
     if (this.hunting) { const { head, note } = huntWords(data, this.care!, { feature, korean }); return html`${large(say(head.key, head.values), head.tone, this.care!.stopping ? nothing : press(say('huntStop'), () => this.saying('stop')))}${this.line(note, true)}`; }
     if (group) return large(say(group.nodes.length === 2 ? 'twinBoth' : 'twinAll', { words: twinWords(group.words, korean), count: group.nodes.length }), '', data.overlaps.length > 1 ? press(say('twinNext'), () => { this.twin = (this.twin! + 1) % data.overlaps.length; }) : nothing, back);
     if (this.removedOpen) return large(say('removedTitle'), '', back);
     const { state, notes, finds } = overall(data, this.care, { now: Date.now(), core: this.coreMoving, korean });
-    if (query) {
+    if (!query && this.dropped) return this.lacking(data, notes);
+    if (!query && data.state === 'none') return large(say('noFolder'), '');
+    let above, below, after;
+    if (zero) above = html`<h1>${say('zero')}<br><span>${say('zeroHelp')}</span></h1>`;
+    else if (query) {
       const { found } = this, others = rows.filter(row => row.found).length, mine = rows.filter(row => row.pack).length;
-      return html`<div>${this.field()}${rows[0]?.place ? nothing : html`<p role="status">${mine ? say('have', { count: mine }) + ' ' : ''}${!found ? '' : found.state === 'searching' ? say('searching') : found.state === 'failed' ? say('searchFailed', { why: found.why }) : others ? say('others', { count: others }) : mine ? '' : say('othersNone')}</p>`}
-        <p>${say('elsewhere')} ${press(say('folder'), () => void this.chooseFolder())}</p></div>${notes.filter(line => /^care/.test(line.key)).map(line => this.line(line, true))}`;
-    }
-    if (this.dropped) return this.lacking(data, notes);
-    if (data.state === 'none') return large(say('noFolder'), '');
-    return html`<div>${this.field()}${state.map(line => this.line(line))}
+      below = html`${rows[0]?.place ? nothing : html`<p role="status">${mine ? say('have', { count: mine }) + ' ' : ''}${!found ? '' : found.state === 'searching' ? say('searching') : found.state === 'failed' ? say('searchFailed', { why: found.why }) : others ? say('others', { count: others }) : mine ? '' : say('othersNone')}</p>`}
+        <p>${say('elsewhere')} ${press(say('folder'), () => void this.chooseFolder())}</p>`;
+      after = notes.filter(line => /^care/.test(line.key)).map(line => this.line(line, true));
+    } else {
+      below = html`${state.map(line => this.line(line))}
       ${finds.map(({ only, count }) => html`<button type="button" class="bare find ${this.only === only ? 'on' : ''}" aria-pressed=${String(this.only === only)} @click=${() => { const on = this.only !== only; this.plain(); if (only === 'twin') this.twin = 0; else if (on) this.only = only; }}>${say(`only.${only}`)}<b>${count}</b></button>`)}
-      ${this.only === 'new' || this.only === 'idle' ? html`<button type="button" class="bare go" ?disabled=${held} @click=${() => this.saying(this.only === 'new' ? 'updateAll' : 'idleOff')}>${say(this.only === 'idle' ? 'idleOff' : rows.length > 1 ? 'updateAll' : 'do.update')}</button>` : nothing}</div>
-      ${this.only === 'idle' ? html`<p class="note">${say('idleHelp')}</p>` : nothing}${notes.map(line => this.line(line, true))}`;
+      ${this.only === 'new' || this.only === 'idle' ? html`<button type="button" class="bare go" ?disabled=${held} @click=${() => this.saying(this.only === 'new' ? 'updateAll' : 'idleOff')}>${say(this.only === 'idle' ? 'idleOff' : rows.length > 1 ? 'updateAll' : 'do.update')}</button>` : nothing}`;
+      after = html`${this.only === 'idle' ? html`<p class="note">${say('idleHelp')}</p>` : nothing}${notes.map(line => this.line(line, true))}`;
+    }
+    // One field for all three: drawn anew at the first letter, it would lose what is being typed.
+    return html`${above}<div>${this.field(zero)}${below}</div>${after}`;
   }
   /** What a dropped workflow lacks, and how to get all of it. */
   private lacking(data: NodeBoard, notes: Line[]) {
@@ -453,7 +459,7 @@ export class ComfyNodes extends LitElement {
       <header><awiw-comfy-env-picker .items=${environments} .current=${this.context.environment()} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker>${press(say('workspace') + ' ↗', () => this.context.navigate('comfy', 'workspace'))}</header>${inside}</div>`;
     if (!data) return stage(html`<div class="none">${this.board.error ? html`<h1 class="bad">${this.board.error.message}</h1>${press(say('retry'), () => nodeBoardOf(this.where).nudge(), { lead: true })}` : html`<p class="wait" role="status">${say('reading')}</p>`}</div>`);
     const rows = this.rows(data), zero = !data.packs.length && data.state !== 'none' && !this.query && !this.dropped && !this.removedOpen && !this.running && !this.sending && !this.coreMoving && !this.care?.finishedAt;
-    return stage(html`${zero ? html`<div class="none"><h1>${say('zero')}<br><span>${say('zeroHelp')}</span></h1>${this.field(true)}</div>` : html`<div class="bar" aria-live="polite">${this.bar(data, rows)}</div>`}
+    return stage(html`<div class=${zero ? 'none' : 'bar'} aria-live="polite">${this.bar(data, rows, zero)}</div>
       ${zero ? nothing : this.wall(data, rows)}<div class="gone" aria-hidden="true"></div><div class="probe" aria-hidden="true"></div>
       <footer>${data.packs.length ? html`<span>${this.checking ? say('checking') : data.checkedAt ? say('checked', { ago: this.ago(data.checkedAt) }) : ''} ${this.checking ? nothing : press(say('check'), () => void this.check(), { off: this.held })}</span>` : nothing}
         ${data.removed.length ? press(say('removed', { count: data.removed.length }), () => { const open = !this.removedOpen; this.plain(); this.removedOpen = open; }) : nothing}

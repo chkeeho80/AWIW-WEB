@@ -21,8 +21,9 @@ export async function drawPicture({ comfyRequest, environmentId, requestId, sett
 }
 
 // A picture that has just been drawn is still being put away for a moment: until then ComfyUI's answer is "wait" (409).
-async function whenPutAway(ask, sleep) {
+async function whenPutAway(ask, sleep, signal, stopped) {
   for (let attempt = 0; ; attempt++) {
+    if (signal?.aborted) throw stopped();
     try { return await ask(); } catch (error) { if (error.statusCode !== 409 || attempt > 20) throw error; await sleep(800); }
   }
 }
@@ -34,7 +35,7 @@ export async function viewPicture({ comfyRequest, environmentId, requestId, inde
 }
 
 /** Keeps a drawn picture as an asset. */
-export async function savePicture({ comfyRequest, environmentId, requestId, index, sleep = pause }) {
-  const { asset } = await whenPutAway(() => comfyRequest('POST', `${placeOf(environmentId)}/mcp-image/save`, { requestId, fileIndex: index }), sleep);
+export async function savePicture({ comfyRequest, environmentId, requestId, index, signal, stopped, sleep = pause }) {
+  const { asset } = await whenPutAway(() => comfyRequest('POST', `${placeOf(environmentId)}/mcp-image/save`, { requestId, fileIndex: index }), sleep, signal, stopped);
   return { assetId: asset?.assetId || null, assetUrl: asset?.url || null };
 }

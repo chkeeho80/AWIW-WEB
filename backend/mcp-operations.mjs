@@ -20,7 +20,8 @@ const verifiedReviews = new WeakMap();
 export const getMcpOperationReview = value => isMcpOperationExecution(value) ? structuredClone(verifiedReviews.get(value)) : undefined;
 const privateFields = /(?:key|token|secret|password|credential|authorization|dataUrl|base64)/i;
 function visible(value, key = '', depth = 0) {
-  if (privateFields.test(key)) return '[private value supplied]';
+  // "hasToken: false" is no secret: a yes, a no or nothing only says whether there is one.
+  if (privateFields.test(key) && value != null && typeof value !== 'boolean') return '[private value supplied]';
   if (depth > 64) throw fail(413, 'The operation is too deeply nested to review.');
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return value.map(item => visible(item, '', depth + 1));
@@ -48,13 +49,16 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       Object.assign(record, metadata); delete record.result;
     } catch (error) { onChange(); throw error; }
   }
-  for (const record of records.values()) {
-    if (!['pending', 'running'].includes(record.status)) continue;
-    record.status = record.status === 'pending' ? 'expired' : 'uncertain';
-    record.updatedAt = new Date(now()).toISOString();
-    record.message = 'The application restarted. Nothing is automatically repeated; inspect the domain state before another request.';
-    if (storage.status().mutationsAllowed) await persist(record).catch(() => {});
+  async function closeUnfinished() {
+    for (const record of records.values()) {
+      if (!['pending', 'running'].includes(record.status)) continue;
+      record.status = record.status === 'pending' ? 'expired' : 'uncertain';
+      record.updatedAt = new Date(now()).toISOString();
+      record.message = 'The application restarted. Nothing is automatically repeated; inspect the domain state before another request.';
+      if (storage.status().mutationsAllowed) await persist(record).catch(() => {});
+    }
   }
+  await closeUnfinished();
   const receiptView = record => {
     const { resultRef: _resultRef, result: _result, ...publicRecord } = record;
     if (record.confirmationSource !== 'client') return publicRecord;
@@ -159,9 +163,9 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
         : 'The approved request returned. Inspect domain job status for background work.' })).catch(error => {
       const status = Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 500;
       const outcome = [499, 500, 502, 503, 504].includes(status) ? 'uncertain' : 'failed';
-      // HTTP transport intentionally drops raw response bodies; errors remain
-      // status-only.
-      return { status: outcome, error: { statusCode: status }, message: outcome === 'uncertain'
+      // HTTP transport drops raw response bodies; beside the status only the
+      // app's own sentence (`reason`) is left.
+      return { status: outcome, error: { statusCode: status, ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}) }, message: outcome === 'uncertain'
         ? 'Execution may have been accepted. Inspect the original domain state; this operation is never automatically repeated.'
         : 'The original owner rejected the request. Refresh its state before preparing another request.' };
     }).then(async outcome => {
@@ -192,6 +196,13 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       await expire(); const items = [...records.values()].filter(value => query.get('status') === 'all' || value.status === 'pending');
       const views = await Promise.all(items.slice(-100).reverse().map(item => query.get('view') !== 'summary' ? view(item) : receiptView(item)));
       return { status: 200, data: { items: views, total: items.length, storage: storage.status() } };
+    }
+    // The person's button in the AI requests window, never a tool. A request still waiting was not run and has to be asked again.
+    if (path === '/api/mcp/operations/start-again' && method === 'POST') {
+      if (closed || storage.status().mutationsAllowed) throw fail(409, 'The AI records are working. There is nothing to set aside.');
+      if (running.size) throw fail(409, 'An AI request is still running. Try again when it has ended.');
+      pending.clear(); await storage.startAgain(); await closeUnfinished(); onChange();
+      return { status: 200, data: { storage: storage.status() } };
     }
     const match = /^\/api\/mcp\/operations\/([^/]+)(?:\/(approve|deny))?$/.exec(path);
     if (!match || !uuid.test(match[1])) throw fail(404, 'The application operation was not found.');

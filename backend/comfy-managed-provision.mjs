@@ -2,8 +2,8 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { folderUsage } from './storage-cleanup.mjs';
-import { mkdir, open, lstat, readdir, readFile, writeFile, rename, unlink, statfs } from 'node:fs/promises';
-import { join, dirname, sep } from 'node:path';
+import { mkdir, open, lstat, readdir, readFile, writeFile, rename, rm, unlink, statfs } from 'node:fs/promises';
+import { basename, join, dirname, sep } from 'node:path';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';
@@ -279,7 +279,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
     accelerators: (job, control) => sage.ensure(job, control),
     async prepareFallback(job, control) {
       await control.guard();
-      // Preserve the rejected, app-owned candidate for diagnostics. No user
+      // Keep the rejected, app-owned candidate until the other version is complete. No user
       // installation is adopted, deleted or rewritten by this recovery path.
       await plainTree(job.root);
       const retained = join(job.target, 'rejected-ComfyUI-' + randomUUID());
@@ -287,6 +287,11 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       job.retainedCandidates = [...(job.retainedCandidates || []), retained];
       delete job.packageManifest; delete job.compatibility; delete job.installedNodes; delete job.comfyCommit;
       control.append(`Retained rejected source and environment at ${retained}.\n`);
+    },
+    /** The version taken instead is complete: the rejected one, a whole installation of several GB, is of no use any more. */
+    async dropRejected(job) {
+      for (const path of job.retainedCandidates || []) if (dirname(path) === job.target && basename(path).startsWith('rejected-ComfyUI-')) await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      job.retainedCandidates = [];
     },
     async tools(job, control) {
       await control.guard();

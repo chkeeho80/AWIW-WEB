@@ -25,7 +25,7 @@ function decode(value) {
 }
 const cleanName = value => { const name = String(value ?? '').replace(/[\x00-\x1f]/g, '').trim().slice(0, 60); if (!name) throw fail(400, 'Give the signature a name.'); return name; };
 
-// A shape from any picture: its transparency when it has some, otherwise its brightness (white strokes on black).
+// A shape from any picture: its transparency when it has some, otherwise its brightness: white strokes on black, or ink on light paper.
 export async function signatureShape(buffer) {
   let image;
   try { image = sharp(buffer, { limitInputPixels: 40_000_000, failOn: 'error' }); await image.metadata(); } catch { throw fail(400, 'This picture cannot be read.'); }
@@ -33,15 +33,17 @@ export async function signatureShape(buffer) {
   let transparent = 0; for (let i = 3; i < data.length; i += 4) if (data[i] < 250) transparent++;
   const alpha = Buffer.alloc(info.width * info.height);
   const useAlpha = transparent > alpha.length * 0.02;
-  for (let p = 0, i = 0; p < alpha.length; p++, i += 4) {
-    if (useAlpha) alpha[p] = data[i + 3];
-    else { const grey = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]; alpha[p] = Math.max(0, Math.min(255, Math.round((grey - 28) * 255 / (235 - 28)))); }
-  }
+  const grey = p => 0.2126 * data[p * 4] + 0.7152 * data[p * 4 + 1] + 0.0722 * data[p * 4 + 2], { width, height } = info;
+  let edge = 0; for (let x = 0; x < width; x++) edge += grey(x) + grey((height - 1) * width + x); for (let y = 0; y < height; y++) edge += grey(y * width) + grey((y + 1) * width - 1);
+  const paper = edge / (2 * (width + height)), ink = paper > 127;
+  for (let p = 0; p < alpha.length; p++)
+    alpha[p] = useAlpha ? data[p * 4 + 3] : Math.max(0, Math.min(255, Math.round(ink ? (paper - 28 - grey(p)) * 255 / (paper - 48) : (grey(p) - 28) * 255 / (235 - 28))));
   const shape = await sharp({ create: { width: info.width, height: info.height, channels: 3, background: '#ffffff' } }).joinChannel(alpha, { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
   return trimmed(shape);
 }
 async function trimmed(png) {
   try {
+    if ((await sharp(png).stats()).channels.at(-1).max < 8) throw fail(400, 'The picture has no visible signature.');
     const out = await sharp(png).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 8 }).png().toBuffer({ resolveWithObject: true });
     if (out.info.width < 4 || out.info.height < 4) throw fail(400, 'The picture has no visible signature.');
     return out.data;

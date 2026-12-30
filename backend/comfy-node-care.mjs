@@ -9,7 +9,7 @@ const ACTIONS = new Set(['update', 'version', 'parts', 'install', 'git', 'folder
 const later = ms => new Promise(done => setTimeout(done, ms));
 const quote = name => `"${name.replace(/"/g, '')}"`;
 
-export function createComfyNodeCare({ management, board, runtime, stopReadiness, request, log = () => {}, ownPack = null, wait = later, readyWithin = 15 * 60_000 }) {
+export function createComfyNodeCare({ management, board, runtime, stopReadiness, request, log = () => {}, ownPack = null, isLooking = () => false, wait = later, readyWithin = 15 * 60_000 }) {
   const states = new Map(), launching = new Set();
   const publicState = id => structuredClone(states.get(id) || null);
   const busy = id => Boolean(states.get(id) && !states.get(id).finishedAt);
@@ -60,14 +60,31 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
     }));
     return items.map(item => ({ name: item.repository || item.source, steps: [action === 'git' ? { kind: 'node-git-install', repository: item.repository } : { kind: 'node-local-install', source: item.source }], parts: true }));
   }
+  /** A look for newer versions, or at AWIW's own nodes, holds the installation for as long as it takes: this comes after it. */
+  async function whenFree(env, work) {
+    for (;; await wait(400)) {
+      if (isLooking(env.id)) continue;
+      try { return await work(); } catch (error) { if (error.code !== 'management_busy') throw error; }
+    }
+  }
   async function carry(env, state, body, follow = () => {}) {
-    const plan = await management.reviewAction(env.id, body), job = await management.applyAction(env.id, { planId: plan.id });
+    const { plan, job } = await whenFree(env, async () => { const plan = await management.reviewAction(env.id, body); return { plan, job: await management.applyAction(env.id, { planId: plan.id }) }; });
     state.jobId = job.id;
     for (;;) {
       const now = (await management.getJobs(env.id, { includeCompletedOutput: false })).jobs.find(row => row.id === job.id);
       if (now) { state.stage = now.stage || ''; follow(now); if (!['queued', 'running'].includes(now.status)) { state.jobId = null; state.stage = ''; if (now.status !== 'complete') throw Object.assign(fail(409, now.error || 'The change did not finish.'), { jobId: job.id }); return plan; } }
       await wait(400);
     }
+  }
+  /** Looks at the changes while ComfyUI still runs: when not one of them can be made, it says why of each, and ComfyUI stays on. */
+  async function refusals(env, plans) {
+    const refused = [];
+    for (const plan of plans) {
+      if (plan.own) return null;
+      try { await whenFree(env, () => management.tryAction(env.id, plan.steps[0])); return null; }
+      catch (error) { refused.push({ name: plan.name, id: plan.id || '', ok: false, error: error.message, jobId: null }); }
+    }
+    return refused;
   }
   function begin(env, value, work) {
     if (busy(env.id)) throw fail(409, 'Another change of ComfyUI or its nodes is running. Wait for it to finish.');
@@ -82,21 +99,24 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
     if (busy(env.id)) throw fail(409, 'Another change of the custom nodes is running. Wait for it to finish.');
     const activity = runtime.activity(env.id), plans = await plansOf(env, action, items);
     if (activity.owned) { const ready = await stopReadiness(env); if (!ready.canStopForUpdate) throw fail(409, ready.blocker?.message || 'ComfyUI cannot be stopped now.'); }
-    return begin(env, { action, names: plans.map(plan => plan.name), ids: items.map(item => item.id || item.nodeId || item.jobId || '') }, async state => {
+    return begin(env, { action, names: plans.map(plan => plan.name), ids: items.map(item => item.id || item.nodeId || item.jobId || item.repository || item.source || '') }, async state => {
+      const refused = runtime.activity(env.id).owned && await refusals(env, plans);
+      if (refused) { state.results = refused; return; }
       const run = board.lastRun(env.id), stopped = await stopOwned(env);
       try {
         for (const [at, plan] of plans.entries()) {
-          state.at = at; state.step = 'changing';
+          state.at = at; state.step = 'changing'; let came = false;
           try {
             if (plan.own) await ownPack.bring(env);
             let done; for (const step of plan.steps || []) done = await carry(env, state, step);
             if (plan.parts) {
+              came = true;
               // What came from Git or a folder says nothing of its parts beforehand: they are put in once it is there.
               const node = (await management.getInventory(env.id, { includeCompletedOutput: false })).nodes.find(node => node.name === done.name);
               if (node && (node.dependencies.includes('install.py') || (await board.lacking(env, node, true))?.length !== 0)) await carry(env, state, node.git && node.capabilities.canChooseVersion ? { kind: 'node-version', name: node.id, revision: node.head, runInstallScript: true } : { kind: 'node-dependencies', name: node.id });
             }
             state.results.push({ name: plan.name, id: plan.id || done.name || '', ok: true });
-          } catch (error) { state.results.push({ name: plan.name, id: plan.id || '', ok: false, error: error.message, jobId: error.jobId || null }); }
+          } catch (error) { state.results.push({ name: plan.name, id: plan.id || '', ok: false, came, error: error.message, jobId: error.jobId || null }); }
         }
       } finally {
         if (stopped) { state.step = 'starting'; state.started = await startAs(env, run).catch(error => { log(env.id, 'error', `ComfyUI did not start again: ${error.message}`); return false; }); }

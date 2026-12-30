@@ -56,10 +56,10 @@ function graphFor(prompt, schemas) {
   for (const [id, entry] of Object.entries(prompt)) {
     const schema = schemas[entry.class_type], entries = schemaInputs(schema, entry.inputs), inputs = [], widgets_values = [], widgets_values_named = {};
     const known = new Set(entries.map(([name]) => name));
-    for (const name of Object.keys(entry.inputs)) if (!known.has(name)) throw fail('incompatible_music_node', `${entry.class_type} no longer accepts ${name}.`);
+    for (const name of Object.keys(entry.inputs)) if (!known.has(name)) throw fail('incompatible_music_node', `ComfyUI node ${entry.class_type} no longer accepts ${name}.`);
     for (const [name, spec, group] of entries) {
       const [inputType, options = {}] = spec, value = entry.inputs[name];
-      if (group === 'required' && value === undefined) throw fail('incompatible_music_node', `${entry.class_type} requires ${name}.`);
+      if (group === 'required' && value === undefined) throw fail('incompatible_music_node', `ComfyUI node ${entry.class_type} requires ${name}.`);
       const widget = !options.forceInput && scalar.has(kind(spec));
       if (widget) {
         const chosen = Array.isArray(value) || value === undefined ? widgetDefault(spec) : value;
@@ -67,7 +67,7 @@ function graphFor(prompt, schemas) {
         widgets_values.push(chosen); widgets_values_named[name] = chosen;
         if (value === undefined) entry.inputs[name] = chosen;
         if (options.control_after_generate) { widgets_values.push('fixed'); widgets_values_named.control_after_generate = 'fixed'; }
-      } else if (value !== undefined && !Array.isArray(value)) throw fail('incompatible_music_node', `${entry.class_type}: ${name} needs a connected input.`);
+      } else if (value !== undefined && !Array.isArray(value)) throw fail('incompatible_music_node', `ComfyUI node ${entry.class_type}: ${name} needs a connected input.`);
       if (!widget || !options.socketless) inputs.push({ name, type: Array.isArray(inputType) ? 'COMBO' : inputType, link: null, ...(widget ? { widget: { name } } : {}) });
     }
     const index = nodes.length;

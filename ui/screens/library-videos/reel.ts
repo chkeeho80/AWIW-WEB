@@ -13,7 +13,8 @@ import {ModelSearch} from '../../parts/library/model-search.ts';
 import {MediaLibrary} from '../../parts/library/media-library.ts';
 import {collections,editModelLink,type Collection,type LinkEdit} from '../../data/library-media.ts';
 import {getTrack,type Track,type TrackInfo} from '../../data/library-tracks.ts';
-import {aspect,clamp,Film,monthName,spool} from './film.ts';
+import {failureOf} from '../../data/live.ts';
+import {aspect,clamp,Film,monthName,shownIfRead,spool} from './film.ts';
 import {caption,detail,summary} from './detail.ts';
 import {styles} from './styles.ts';
 
@@ -58,7 +59,7 @@ export class VideoLibrary extends MediaLibrary{
   disconnectedCallback(){
     last=this.selected()||last;this.viewer++;this.resize.disconnect();
     for(const timer of [this.playTimer,this.hoverTimer,this.noteTimer,this.exitTimer,this.releaseTimer])clearTimeout(timer);
-    this.search?.stop();
+    this.search?.stop();this.keepNotes(this.active?.record);
     this.root?.querySelectorAll('video').forEach(v=>{v.pause();v.removeAttribute('src');v.load();});
     super.disconnectedCallback();
   }
@@ -133,7 +134,7 @@ export class VideoLibrary extends MediaLibrary{
         <div class="lr-far-tiles">${list.map(v=>html`<button data-lr-far=${v.id} class=${this.chosen.has(v.id)?'is-chosen':''} style=${'aspect-ratio:'+aspect(v)}
           @mouseenter=${(e:Event)=>this.hover(e.currentTarget as HTMLElement,v)} @mouseleave=${()=>this.hover()}
           @click=${(e:MouseEvent)=>{const i=this.shown.indexOf(v);if(this.picking)this.choose(i,e.shiftKey);else{this.setFar(false);this.film.center(i,true);}}}>
-          <img loading="lazy" decoding="async" src=${v.thumbnailUrl||''} alt=""></button>`)}</div>`):nothing}</div>
+          <img loading="lazy" decoding="async" src=${v.thumbnailUrl||''} alt="" @load=${shownIfRead} @error=${shownIfRead}></button>`)}</div>`):nothing}</div>
       <div class="lr-float"><video muted loop playsinline></video></div><div class="lr-sel">${this.selection()}</div></div>`;
   }
   protected layer(filter:boolean){this.setFar(false);super.layer(filter);}
@@ -143,7 +144,7 @@ export class VideoLibrary extends MediaLibrary{
       const item=await this.direct(id);if(key!==this.viewer)return;
       const n=this.shown.indexOf(item);if(n>=0)this.film.center(n,true);
       void this.open(item,true);
-    }catch(e){if(key===this.viewer){this.fail(e);this.context.onDetailChange?.(null,{replace:true});}}
+    }catch(e){if(key===this.viewer){this.fail(failureOf(e).status===404?new Error(L('이 영상은 지금 라이브러리에 없어요','This video is not in the library now')):e);this.context.onDetailChange?.(null,{replace:true});}}
   }
   private fly(back:boolean){
     const video=this.get<HTMLVideoElement>('.lr-big-screen video'),a=this.get('.lr-cell.is-on .lr-fr')?.getBoundingClientRect();
@@ -156,6 +157,7 @@ export class VideoLibrary extends MediaLibrary{
   }
   private async open(item?:Track,quiet=false){
     if(!item)return;
+    this.keepNotes(this.active?.record);
     this.viewer++;clearTimeout(this.exitTimer);clearTimeout(this.releaseTimer);this.closing=false;this.leaving=undefined;this.play(false);this.search?.stop();this.search=undefined;
     const first=!this.active;
     const session:Open={item,busy:false,editing:false,collections:[]};this.active=session;
@@ -169,11 +171,12 @@ export class VideoLibrary extends MediaLibrary{
       const [record,shelves]=await Promise.all([getTrack(item.id,this.signal),collections('video',this.signal).catch(()=>[])]);
       if(this.active!==session)return;
       session.record=record;session.collections=shelves;this.requestUpdate();
-    }catch{/* The list item still has the playable file. */}
+    }catch(e){if(this.active===session&&!this.signal.aborted)this.fail(e);}
   }
   protected dismiss(quiet=false){
     this.viewer++;
     if(!this.active)return;
+    this.keepNotes(this.active.record);
     this.fly(true);this.get<HTMLVideoElement>('.lr-big video')?.pause();
     this.search?.stop();this.search=undefined;this.leaving=this.active;this.active=undefined;
     this.closing=true;

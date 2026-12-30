@@ -17,7 +17,7 @@ export function appOperationEffect(tool) {
   // These existing owners expose bounded operations with their own revision,
   // stable-ID admission and result/recovery contracts. No install or upload.
   if (/^awiw_(?:image(?:_edit)?|video|music|voice)_(?:generate|save)$/.test(name)
-    || /^awiw_settings_(?:downloads_update|content_ratings_update|civitai_check)$/.test(name)
+    || /^awiw_settings_(?:content_ratings_update|civitai_check)$/.test(name)
     || /^awiw_(?:runtime_start|task_control|workflow_validate)$/.test(name)
     || /(?:_preview|_review|_cancel|_check|_refresh)$/.test(name)
     || /^awiw_civitai_(?:curate_feed_(?:create|update|favorite_set|creator_add)|curate_collection_register|curate_query_start|studio_(?:draft_(?:create|update|resource_set|favorite_set)|resource_.*))$/.test(name)) return effect('none', 'change');

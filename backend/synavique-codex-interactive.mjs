@@ -4,7 +4,7 @@ import { StringDecoder } from 'node:string_decoder';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
-import { SYNAVIQUE_APP_SERVER, synaviqueCodexAppApprovalTools } from './synavique-app-permissions.mjs';
+import { SYNAVIQUE_APP_SERVER, synaviqueAppCallLines, synaviqueCodexAppApprovalTools } from './synavique-app-permissions.mjs';
 import { synaviqueMediaResultPreviews } from './synavique-media-previews.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
@@ -53,9 +53,11 @@ function messageOnlyToolApproval(params) {
     || meta.codex_approval_kind !== 'mcp_tool_call'
     || meta.codex_request_type !== undefined && meta.codex_request_type !== 'approval_request') return null;
   if (meta.tool_name !== undefined && !safeId(meta.tool_name)) return null;
-  const details = [clean(params.message, 1200)];
+  // Codex's own message only names the server; for a call to AWIW the tool and its arguments are said instead.
+  const ours = params.serverName === SYNAVIQUE_APP_SERVER && meta.tool_name && synaviqueAppCallLines(meta.tool_name, meta.tool_params);
+  const details = ours || [clean(params.message, 1200)];
   const fields = new Set(['repository_full_name', 'repository', 'owner', 'repo', 'branch', 'branch_name', 'base_ref', 'path', 'file_path', 'filename']);
-  if (Array.isArray(meta.tool_params_display)) for (const param of meta.tool_params_display.slice(0, 15)) {
+  if (!ours && Array.isArray(meta.tool_params_display)) for (const param of meta.tool_params_display.slice(0, 15)) {
     if (param && fields.has(param.name) && ['string', 'number', 'boolean'].includes(typeof param.value)) {
       details.push(clean(param.name, 80) + ': ' + clean(String(param.value), 280));
     }

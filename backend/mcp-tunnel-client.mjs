@@ -88,7 +88,6 @@ export function createMcpTunnelClient({ directory, platform = process.platform, 
       if ((await status()).installed) return status();
       await ensureTunnelDirectory(parent);
       await inspectTunnelPath(target, { allowMissing: true });
-      if (await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw fail('An unverified client folder already exists. It was preserved.', 'MCP_CLIENT_UNVERIFIED', 409);
       const stage = tunnelChildPath(parent, '.install-' + randomUUID()), archive = tunnelChildPath(stage, 'release.zip'), unpacked = tunnelChildPath(stage, 'unpacked');
       await ensureTunnelDirectory(stage); await ensureTunnelDirectory(unpacked);
       try {
@@ -111,7 +110,9 @@ export function createMcpTunnelClient({ directory, platform = process.platform, 
         combined.throwIfAborted(); notify({ phase: 'verifying', receivedBytes: received }); await inspect(unpacked);
         await writeFile(tunnelChildPath(unpacked, 'installation.json'), JSON.stringify({ version: release.version, source: release.source, sha256: release.sha256, bytes: received, installedAt: new Date().toISOString() }) + '\n', { flag: 'wx', mode: 0o600 });
         await inspectTunnelPath(parent, { directory: true }); await inspectTunnelPath(target, { allowMissing: true });
-        if (await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw fail('The client installation changed before publication.', 'MCP_CLIENT_CONFLICT', 409);
+        // A folder with a missing or changed file is there already: it is set aside once the new one is ready, never deleted.
+        const old = await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+        if (old) await rename(target, tunnelChildPath(parent, `${release.version}.unverified-${Date.now()}`)).catch(() => { throw fail('The old connection program is still in use. Restart the PC and install it again.', 'MCP_CLIENT_CONFLICT', 409); });
         await rename(unpacked, target); await inspect(target);
         notify({ phase: 'installed', receivedBytes: received }); return status();
       } finally {

@@ -12,14 +12,17 @@ const FAULTS = {
 };
 
 /** Runs the program to its end; resolves with what it wrote and what it said (the last `said` characters of it).
- * `faults`: for each way it can go wrong its [status, words, characters of what the program said to add], or a function of that text that makes the error:
+ * `faults`: for each way it can go wrong its [status, words], or a function of what the program said that makes the error. What the program itself said names files of this
+ * PC in its own words, so it goes to the log, not to the person:
  * `missing` it cannot be started, `failed` it ended badly, `slow` and `still` out of time and out of progress, `large` it wrote more than `limit`, `stopped` by the signal.
  * `seconds`: the length of media it writes; its time grows with that and its progress is watched (ffmpeg-watch.mjs), told to `onTime` in seconds.
  * `stops`: a set its stop is kept in while it runs, for an owner that closes with programs still running.
  * A program stopped half way is waited for, so that its files are free once this rejects.
  * @returns {Promise<{ output: Buffer, text: string }>} */
 export function runMedia(binary, args, { signal, input, cwd, limit = 64 * 1024 ** 2, said = 8192, timeoutMs = 0, seconds = 0, stallMs, onTime, stops, faults = {}, spawnProcess = spawn } = {}) {
-  const fault = (what, text = '') => { const row = faults[what] || FAULTS[what]; if (typeof row === 'function') return row(text); const [status, words, more = 0] = row; return fail(status, words + (more && text.trim() ? ' ' + text.trim().slice(-more) : '')); };
+  const fault = (what, text = '') => { const row = faults[what] || FAULTS[what]; if (typeof row === 'function') return row(text); const [status, words] = row;
+    if (what === 'failed' && text.trim()) console.error(words, text.trim().slice(-1200));
+    return what === 'failed' && /No space left on device/.test(text) ? fail(507, 'The drive has no room left.') : fail(status, words); };
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(fault('stopped'));
     if (!binary) return reject(fault('missing'));

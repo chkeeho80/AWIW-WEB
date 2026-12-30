@@ -7,6 +7,7 @@ import { withComposerHint } from './comfy-composer-hints.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { createComfyImageBlend } from './comfy-image-blend.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
+import { whileAwaited } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
 import { createPromptJson, isJsonPrompt } from './prompt-json.mjs';
 import { createPromptEnglish, sendInEnglish } from './prompt-english.mjs';
@@ -119,7 +120,7 @@ export function createComfyImageService({ getEnvironment, request, readTogether 
     return { ...result, settings: prepared.settings, graph: prepared.graph };
   }
   const blend = createComfyImageBlend({ prepare, getEnvironment, request, submit, getJob });
-  async function handle({ method, path, query, body = {} }) {
+  async function handle({ method, path, query, body = {}, signal }) {
     const cells = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/blend(?:\/([A-Za-z0-9_-]{1,200})(?:\/([0-9-]{3,8})(\/preview)?)?)?$/);
     if (cells) {
       const [, environmentId, promptId, key, small] = cells;
@@ -135,7 +136,7 @@ export function createComfyImageService({ getEnvironment, request, readTogether 
     getEnvironment(environmentId);
     if (action === 'catalog' && method === 'GET' && !promptId) return { data: await catalog(environmentId) };
     if (action === 'prepare' && method === 'POST' && !promptId) return { data: await prepare(environmentId, body) };
-    if (action === 'generate' && method === 'POST' && !promptId) return { status: 202, data: await generate(environmentId, body) };
+    if (action === 'generate' && method === 'POST' && !promptId) return { status: 202, data: await generate(environmentId, body, whileAwaited(signal)) };
     if (action === 'jobs' && method === 'GET') return { data: promptId ? await getJob(environmentId, decodeURIComponent(promptId)) : await listJobs(environmentId, query) };
     throw fail(405, 'This Image action does not support that method.');
   }

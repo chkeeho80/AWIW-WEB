@@ -95,6 +95,7 @@ export function versionView(input: VersionInput) {
       if (bad) {
         const flows = new Set(care.lacking.flatMap(pack => pack.flows)).size, shown = care.lacking.slice(0, 3).map(pack => pack.name).join(', '), more = care.lacking.length - 3;
         sentence = care.started === false ? { key: previous ? 'badStart' : 'badStartOnly', values: { ...names } }
+          : care.compared === false ? { key: 'badPacksUnsure', values: { names: more > 0 ? `${shown} +${more}` : shown } }
           : { key: `${flows ? 'badPacksUsed' : 'badPacks'}${previous && care.way === 'update' ? '' : 'Only'}`, values: { ...names, names: more > 0 ? `${shown} +${more}` : shown, flows } };
         acts = [...(previous ? [{ id: 'back' as const, label: { key: 'coreBack', values: { to: previous.version } }, look: 'primary' as const }] : []),
           ...(care.started === false ? [] : [{ id: 'nodes' as const, label: { key: 'fixNodes' }, look: 'word' as const, href: '#comfy/custom-nodes' }]), { id: 'keep', label: { key: 'keepSo' }, look: 'quiet' }];

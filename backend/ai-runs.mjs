@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { openAppDatabase } from './app-database.mjs';
+import { openAppDatabase, openHistory } from './app-database.mjs';
 import { queuedReferences } from './reminique-assist.mjs';
 
 export const isActive = run => run.status === 'queued' || run.status === 'running';
@@ -15,9 +15,16 @@ export const isActive = run => run.status === 'queued' || run.status === 'runnin
 //   errors          { stopping, missing, tooLarge, busy, endpoint }: each makes the error to throw
 //   interrupted     [message, code] for a request the app stopped under; failure(run, error) the same for one that failed
 //   tidy(run)       puts a request's own parts right when it ends early or late
-export async function createAiRuns({ dataDir, file, table, updatedColumn = false, shown, keep = 0, maxBytes, limit = 1, idPrefix, kind, summary, errors, interrupted, failure, tidy = () => {}, onActivity = () => {} }) {
+export async function createAiRuns(options) {
+  const { dataDir, file, onActivity = () => {} } = options, filename = path.join(dataDir, file);
   await mkdir(dataDir, { recursive: true });
-  const db = openAppDatabase(path.join(dataDir, file)), dated = updatedColumn ? 'updated_at TEXT NOT NULL,' : '';
+  return openHistory(filename, () => {
+    const db = openAppDatabase(filename);
+    try { return openRuns(db, options); } catch (error) { db.close(); throw error; }
+  }, data => onActivity({ kind: 'history-set-aside', data }));
+}
+function openRuns(db, { table, updatedColumn = false, shown, keep = 0, maxBytes, limit = 1, idPrefix, kind, summary, errors, interrupted, failure, tidy = () => {}, onActivity = () => {} }) {
+  const dated = updatedColumn ? 'updated_at TEXT NOT NULL,' : '';
   db.exec(`CREATE TABLE IF NOT EXISTS ${table}(id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,${dated}payload TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS ${table}_created ON ${table}(created_at DESC); CREATE INDEX IF NOT EXISTS ${table}_status ON ${table}(status);`);
   const rows = (tail, ...values) => db.prepare(`SELECT payload FROM ${table} ${tail}`).all(...values).map(row => JSON.parse(row.payload));

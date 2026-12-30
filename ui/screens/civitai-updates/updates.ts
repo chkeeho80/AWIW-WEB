@@ -297,9 +297,9 @@ export class CivitaiUpdates extends LitElement {
   }
 
   private status() {
-    const failed = memory.catalog.sources.filter(source => source.error);
-    if (!this.error && !failed.length) return nothing;
-    return html`<div class="un-status">${this.error ? html`<p class="un-warn" role="alert">${this.error} ${this.tool(tr('readAgain'), () => rereadUpdates(this.listKey()))}</p>` : nothing}${failed.map(source => html`<p class="un-warn" role="alert">${sourceLabel(source.id)} · ${source.count ? tr('unreachable', { count: source.count }) : source.error} ${this.tool(tr('tryAgain'), () => void this.refresh(source.id), this.refreshing)}</p>`)}</div>`;
+    const failed = memory.catalog.sources.filter(source => source.error), odd = memory.catalog.sources.filter(source => !source.error && source.skipped);
+    if (!this.error && !failed.length && !odd.length) return nothing;
+    return html`<div class="un-status">${this.error ? html`<p class="un-warn" role="alert">${this.error} ${this.tool(tr('readAgain'), () => rereadUpdates(this.listKey()))}</p>` : nothing}${failed.map(source => html`<p class="un-warn" role="alert">${sourceLabel(source.id)} · ${source.count ? tr('unreachable', { count: source.count }) : source.error} ${this.tool(tr('tryAgain'), () => void this.refresh(source.id), this.refreshing)}</p>`)}${odd.map(source => html`<p class="un-warn" role="status">${sourceLabel(source.id)} · ${tr('skipped', { count: source.skipped! })}</p>`)}</div>`;
   }
 
   private front() {

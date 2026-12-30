@@ -12,6 +12,8 @@ export type Track=Pick<ImageDetail,'id'|'name'|'file'|'favorite'|'availability'|
   relativePath?:string;thumbnailUrl?:string;videoUrl?:string;audioUrl?:string;hasAudio?:boolean;
 };
 export type TrackInfo=Track & ImageDetail & {
+  /** The file is cut short or broken: only the record can be shown. */
+  damaged?:boolean;
   metadata?:{music?:Generation;voice?:Generation;radio?:Generation;audio?:{title?:string}};
   videoGeneration?:{kind:string;settings?:{prompt?:string};environmentId?:string;promptId?:string;fileIndex?:number};
 };

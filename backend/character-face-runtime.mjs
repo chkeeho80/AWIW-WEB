@@ -161,7 +161,8 @@ export function createCharacterFaceRuntime({appRoot, dataDir, getBasePython = as
     lastError = ''; phase = 'python';
     preparation = (async () => {
       await ownedDirectory(runtimeRoot, true); await ownedDirectory(venvRoot, true); await ownedDirectory(modelsRoot, true);
-      if (!await plainFile(python, 100 * 1024 * 1024)) await runProcess(base, ['-m', 'venv', venvRoot], {signal: controller.signal, timeoutMs: 120000});
+      // Also over a folder that is there: one that was cut off while it was made has its Python and lacks the rest.
+      await runProcess(base, ['-m', 'venv', venvRoot], {signal: controller.signal, timeoutMs: 120000});
       phase = 'packages';
       await runProcess(python, ['-I', '-m', 'pip', '--isolated', '--disable-pip-version-check', 'install', '--no-input', '--no-cache-dir', '--only-binary=:all:', '--index-url', 'https://pypi.org/simple', '-r', path.join(source, 'requirements.txt')], {signal: controller.signal, timeoutMs: 10 * 60 * 1000});
       const config = await manifest(); phase = 'models';

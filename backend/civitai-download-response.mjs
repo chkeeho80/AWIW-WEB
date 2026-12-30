@@ -1,5 +1,12 @@
 import { fail, networkFailure } from './civitai-client.mjs';
 
+// What a refusal of Civitai itself means for the person. A storage server's refusal says nothing they could act on.
+const refusal = status => status === 401 ? fail(401, 'Civitai asks for a key to download this file. Put your Civitai key in Settings, or a new one if it is there already.')
+  : status === 403 ? fail(403, 'Civitai does not allow this download. The model may still be in early access, or its maker closed it.')
+  : [404, 410].includes(status) ? fail(404, 'This file is no longer on Civitai.')
+  : status === 429 ? fail(429, 'Civitai is receiving too many requests. Wait a little, then try again.')
+  : fail(502, 'The model download could not start.');
+
 // The native downloader never receives provider URLs or credentials. Each of
 // its range requests passes this same redirect and authorization boundary.
 export async function openCivitaiDownload({ versionId, file, baseUrl, tokenProvider, fetchImpl, signal, range, onRequest }) {
@@ -21,7 +28,7 @@ export async function openCivitaiDownload({ versionId, file, baseUrl, tokenProvi
       if (!location) throw fail(502, 'The download redirect did not identify a destination.');
       url = new URL(location, url).href; continue;
     }
-    if (!response.ok || !response.body) { await response.body?.cancel().catch(() => {}); throw fail(502, 'The model download could not start.'); }
+    if (!response.ok || !response.body) { await response.body?.cancel().catch(() => {}); throw refusal(first ? response.status : 0); }
     return response;
   }
   throw fail(502, 'The model download redirected too many times.');

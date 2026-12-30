@@ -17,7 +17,7 @@ export const SETTINGS: [string, string][] = [['sampler', 'Sampler'], ['scheduler
 export type PostActions = {
   field(name: 'title' | 'detail' | 'modelVersionId', value: string): void; addTags(text: string): void; removeTag(index: number): void;
   save(): void; recoveryCopy(): void; useSaved(): void; duplicate(): void; exportFile(): void; remove(): void;
-  add(): void; one(id: string): void; look(): void; recover(remoteId: number): void;
+  add(): void; one(id: string): void; look(): void; recover(remoteId: number): void; notThere(): void;
   find(images: string[]): void; dropModel(versionId: number): void; hideAll(hide: boolean): void;
   model(index: number, key: 'weight' | 'included', value: string | boolean): void; removeModel(index: number): void; sameModels(): void; hide(): void; sending(key: 'sendJpg' | 'sendWorkflow', on: boolean): void;
   text(name: 'positive' | 'negative', value: string): void; setting(key: string, value: string): void; raw(): void;
@@ -53,7 +53,7 @@ export function foot(view: Pick<PostView, 'work' | 'busy'>, on: PostActions, mor
   const { work, busy } = view, d = work.draft!, at = standing(d);
   return html`${work.saveError ? saving(work, on) : nothing}<div class="sd-foot">${work.saveError || at !== 'local' && at !== 'changed' ? nothing : saving(work, on)}${more}
     <button type="button" class="sd-word" ?disabled=${busy} @click=${on.duplicate}>${tr(at === 'sent' && d.kind === 'images' ? 'duplicateNew' : 'duplicate')}</button><button type="button" class="sd-word" @click=${on.exportFile}>${tr('saveAsFile')}</button>
-    ${['stopped', 'unsure', 'going'].includes(at) ? nothing : html`<button type="button" class="sd-word" ?disabled=${busy} @click=${on.remove}>${tr(at === 'local' ? 'removeHere' : 'removeOnlyHere')}</button>`}</div>`;
+    ${['unsure', 'going'].includes(at) ? nothing : html`<button type="button" class="sd-word" ?disabled=${busy} @click=${on.remove}>${tr(remoteId(d) ? 'removeOnlyHere' : 'removeHere')}</button>`}</div>`;
 }
 
 /** One model: its picture, its name, what is told of it, and what can be done with it. */
@@ -108,9 +108,9 @@ const ofPicture = (on: PostActions, read: boolean, locked: boolean) => html`<but
   ${read ? nothing : html`<button type="button" class="sd-word" ?disabled=${locked} @click=${on.takeOut}>${tr('takeOut')}</button>`}`;
 
 /** The answer of a send never came: the number of the draft made there tells whether it arrived. */
-export const numberForm = (busy: boolean, on: Pick<PostActions, 'recover'>, there: 'posts' | 'articles') => html`<form class="sd-number" @submit=${(event: Event) => { event.preventDefault(); on.recover(Number(new FormData(event.target as HTMLFormElement).get('number'))); }}>
+export const numberForm = (busy: boolean, on: Pick<PostActions, 'recover' | 'notThere'>, there: 'posts' | 'articles') => html`<form class="sd-number" @submit=${(event: Event) => { event.preventDefault(); on.recover(Number(new FormData(event.target as HTMLFormElement).get('number'))); }}>
   <label>${tr('numberThere')}<input name="number" type="number" min="1" required placeholder=${tr('numberHint')}></label><button class="sd-go is-small" ?disabled=${busy}>${tr('check')}</button></form>
-  <div class="sd-line"><a class="sd-word" href=${civitaiVisitUrl('https://civitai.com/' + there, visitDomain.get())} target="_blank" rel="noopener noreferrer">${tr('lookThere')} ↗</a></div>`;
+  <div class="sd-line"><a class="sd-word" href=${civitaiVisitUrl('https://civitai.com/' + there, visitDomain.get())} target="_blank" rel="noopener noreferrer">${tr('lookThere')} ↗</a><button type="button" class="sd-word" ?disabled=${busy} @click=${on.notThere}>${tr('notThere')}</button></div>`;
 
 /** The words beside an open post. */
 export function beside(view: PostView, on: PostActions) {

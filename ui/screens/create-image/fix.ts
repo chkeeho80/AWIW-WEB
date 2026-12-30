@@ -165,7 +165,7 @@ export class ImageFix{
   private async go(){
     const {shown,s}=this;if(!shown||this.going||!this.ready||!this.host.usable())return;
     this.going=true;this.peek=null;
-    const words=this.words.trim(),{place,borrowed,engine}=this;
+    const words=this.words.trim(),{place,borrowed,engine,painting}=this;
     try{
       // New clothes are drawn where the old ones were taken off, so both pictures have to be looked over first.
       if(this.can?.selection?.places&&clothesReplaced({place,words,borrowed:!!borrowed})){
@@ -178,7 +178,8 @@ export class ImageFix{
         ...(place==='mark'?{mask:{maskId:this.mark}}:painted?{mask:{maskDataUrl:painted}}:{})});
       const step={from:shown.job,words:words||`${k('가져온','Borrowed')} ${named(place)[0].replace(/^the /,'')}`,place};
       this.asked={words,borrowed,step};
-      if(await s.change(body,step)){this.borrowed=undefined;this.words='';this.place='';this.painting=false;this.near=''}
+      this.empty();
+      if(!await s.change(body,step,words)&&!s.signal.aborted)Object.assign(this,{words,place,borrowed,painting});
     }catch(e){this.host.report(e)}
     finally{this.going=false}
     this.host.repaint();
@@ -255,6 +256,10 @@ export class ImageFix{
   /** After each drawing of the screen. */
   updated(){
     if(this.on)void this.readCatalog();
+    const {said}=this.fix;
+    if(said&&!this.s.dispatching&&this.shown?.job===said.from){
+      delete this.fix.said;this.words=said.words;this.place=['mark','paint'].includes(said.place)?'':said.place;this.host.save();
+    }
     this.settle();this.paintLight();
   }
 

@@ -1,7 +1,9 @@
 import { css, html, nothing } from 'lit';
-import {getLocale} from '../../../shared/i18n.js';
+import {getLocale,koEn as L} from '../../../shared/i18n.js';
 
 export const countText = (n: number) => n.toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en-US');
+
+export const damagedText = () => L('이 파일은 손상되어 읽을 수 없어요', 'This file is damaged and cannot be read');
 
 /** A title is also a button. Each library supplies its own destination and placement. */
 export function libraryTitle(name: string, hint: string, open: () => void, count?: string, className="", picked="") {

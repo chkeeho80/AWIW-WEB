@@ -1,3 +1,4 @@
+import { enKo } from './i18n.js';
 export const CHARACTER_AGE_MIN = 18, CHARACTER_AGE_MAX = 80, CHARACTER_HEIGHT_MIN = 140, CHARACTER_HEIGHT_MAX = 210;
 const option = (field, value, prompt) => ({ value, labelKey: `characterStudio.option.${field}.${value}`, prompt });
 const field = (key, entries) => ({ key, labelKey: `characterStudio.appearance.${key}`, options: entries.map(([value, prompt]) => option(key, value, prompt)) });
@@ -90,7 +91,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ITEMS = 64;
 const MAX_STORED_ITEMS = 1024;
 const MAX_RECORDS = 128;
-const fail = message => new Error(`Character Studio: ${message}`);
+const fail = (message, korean) => new Error(enKo(`Character Studio: ${message}`, korean || `Character Studio: ${message}`));
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto.randomUUID();
 export const characterIsDeleted = value => typeof value?.deletedAt === 'string' && Number.isFinite(Date.parse(value.deletedAt));
@@ -421,9 +422,9 @@ export function createCharacterStudioStore({ storage, key = 'awiw.character-stud
   let expectedRaw, loaded = false;
   const requireStorage = () => { if (!storage?.getItem || !storage?.setItem) throw fail('Local storage is unavailable. Export the draft to keep a copy.'); };
   function parse(text) {
-    if (typeof text !== 'string' || new TextEncoder().encode(text).length > MAX_BYTES) throw fail('The import exceeds 4 MiB.');
-    let value; try { value = JSON.parse(text); } catch { throw fail('Invalid JSON file.'); }
-    if (!plain(value) || value.format !== 'awiw-character-studio' || value.version !== 1 || Object.keys(value).some(name => !['format', 'version', 'state'].includes(name))) throw fail('Unsupported character export.');
+    if (typeof text !== 'string' || new TextEncoder().encode(text).length > MAX_BYTES) throw fail('The import exceeds 4 MiB.', '가져올 파일이 4MiB보다 커요.');
+    let value; try { value = JSON.parse(text); } catch { throw fail('Invalid JSON file.', '이 파일을 읽지 못했어요. 파일이 깨졌거나 다른 파일이에요.'); }
+    if (!plain(value) || value.format !== 'awiw-character-studio' || value.version !== 1 || Object.keys(value).some(name => !['format', 'version', 'state'].includes(name))) throw fail('Unsupported character export.', 'AWIW에서 내보낸 캐릭터 파일이 아니에요.');
     return collection(value.state, true);
   }
   function exportJSON(state) {

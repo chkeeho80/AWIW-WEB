@@ -160,8 +160,9 @@ export async function createStorageCleanupService({ dataDir, appRoot, isBusy = (
   async function background(kind, work) {
     if (task) throw fail(409, 'A cleanup step is already running. Wait for it to finish.');
     failure = null; const promise = serial(kind, work);
-    promise.catch(error => { failure = { kind, message: error.message, at: new Date(clock()).toISOString() }; log.error(`AWIW storage cleanup ${kind} failed:`, error.message); });
-    const quick = await Promise.race([promise.then(value => ({ value }), () => null), new Promise(resolve => setTimeout(() => resolve(null), 1500))]);
+    promise.catch(error => { failure = { kind, error: error.message, at: new Date(clock()).toISOString() }; log.error(`AWIW storage cleanup ${kind} failed:`, error.message); });
+    // One that fails at once says so in this answer too.
+    const quick = await Promise.race([promise.then(value => ({ value })), new Promise(resolve => setTimeout(() => resolve(null), 1500))]);
     return { status: quick ? 200 : 202, data: quick ? quick.value : { running: kind } };
   }
   async function handle({ method, path: route, body = {} }) {

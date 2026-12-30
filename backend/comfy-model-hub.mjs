@@ -10,7 +10,8 @@ import {hubBundleSummary,hubCatalogContextSummary} from './comfy-model-hub-proje
 import {describeHubVariant,describeHubBundle} from './comfy-model-hub-status.mjs';
 import {inspectHubSource,openHubDownload} from './comfy-model-hub-hf.mjs';
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,createDownloadDirectory,pathKey,safeDownloadFilename,validateDownloadPath} from './download-routing.mjs';
-import {writeAll,fileIdentity,recoverDownloadStage,syncDirectory} from './civitai-download.mjs';
+import {writeAll,fileIdentity,recoverDownloadStage,discardEarlierStages,syncDirectory} from './civitai-download.mjs';
+import {troubleText} from './file-trouble.mjs';
 import {assertDownloadRoom,continuedReader,selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from './download-transfer.mjs';
 import {publishDownload} from './download-publication.mjs';
 import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
@@ -199,7 +200,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       const staged=await fs.lstat(temporary,{bigint:true});if(staged.isSymbolicLink()||statSignature(staged)!==statSignature(verifiedStat))throw fail(409,'The verified download stage changed before publication.','stage-changed');
       job.destination=target;job.verifiedDigest=file.sha256;save(job);
       // Atomic publication: a concurrent downloader can never be overwritten.
-      await publishDownload(temporary,target,{identity:verifiedStat,rootIdentity:job.staging.rootIdentity,signal:combined,assertDirectory:()=>assertDownloadDirectory(snapshot)});file.destination=target;file.root=root;file.status='complete';save(job);await syncDirectory(root);await recoverDownloadStage(job);job.staging=null;job.verifiedDigest=null;job.destination=null;
+      await publishDownload(temporary,target,{identity:verifiedStat,rootIdentity:job.staging.rootIdentity,signal:combined,assertDirectory:()=>assertDownloadDirectory(snapshot)});file.destination=target;file.root=root;file.status='complete';save(job);await syncDirectory(root);await recoverDownloadStage(job);await discardEarlierStages(list().filter(other=>other.id!==job.id),target,save);job.staging=null;job.verifiedDigest=null;job.destination=null;
       // Atomic publication changes ctime. The inode, content size and exact
       // nanosecond mtime must still match the verified staging bytes.
       await indexVerifiedFile(job,file,target,root,combined,info=>['dev','ino','size','mtimeNs'].every(key=>info[key]===verifiedStat[key]));
@@ -231,11 +232,11 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     }catch(error){
       signal.throwIfAborted();
       job.loaderConnection={status:'needs-connection',restartRequired:false};
-      job.warning=[job.warning,'The files were saved and registered, but their loader paths need attention: '+error.message].filter(Boolean).join('\n');
+      job.warning=[job.warning,'The files were saved and registered, but their loader paths need attention: '+troubleText(error)].filter(Boolean).join('\n');
     }
     save(job);
   }
-  async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}await finishPublication(job,controller.signal);if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes saved aria2 ranges.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes saved aria2 ranges.':'Canceled. Retry restarts incomplete files.'):error.message;const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
+  async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}await finishPublication(job,controller.signal);if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes saved aria2 ranges.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes saved aria2 ranges.':'Canceled. Retry restarts incomplete files.'):troubleText(error);const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
   async function pump(){if(working||closed)return;working=true;try{while(!closed){const job=list().reverse().find(job=>job.status==='queued');if(!job)break;await execute(job);}}finally{working=false;}}
   function wake(){const task=Promise.resolve().then(pump);pending.add(task);void task.finally(()=>pending.delete(task));}
   async function start(body,signal,{environmentId,replayAccepted=false,resumeFrom}={}){

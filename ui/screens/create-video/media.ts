@@ -66,7 +66,7 @@ export class VideoMedia {
     if(token!==this.token||s.draft!==d||!s.canEdit())return;
     if(role==='audio'||role==='video'){
       const maximum=Math.min(s.remaining(role),asset?.duration||15);
-      if(maximum<2)throw Error(tr('referenceMultimodalLimit'));
+      if((role==='audio'?s.remaining(role):maximum)<2)throw Error(tr('referenceMultimodalLimit'));
       this.release();this.range={role,body,maximum};
       if(file)this.fileUrl=URL.createObjectURL(file);
       this.update();await Promise.resolve();this.root.querySelector<HTMLDialogElement>('[data-range]')?.showModal();
@@ -193,7 +193,7 @@ export class VideoMedia {
         ${!this.fileUrl?nothing:range.role==='audio'?html`<audio controls @loadedmetadata=${(e:Event)=>this.probeRange(e)} src=${this.fileUrl}></audio>`:
           html`<video controls @loadedmetadata=${(e:Event)=>this.probeRange(e)} src=${this.fileUrl}></video>`}
         <label>${tr('trimStart')}<input name="start" type="number" required min="0" step=".01" value="0"></label>
-        <label>${tr('trimEnd')}<input name="end" type="number" required min="2" step=".01" value=${range.maximum}></label>
+        <label>${tr('trimEnd')}<input name="end" type="number" required min=${range.role==='audio'?'.01':'2'} step=".01" value=${range.maximum}></label>
         ${close}<button ?disabled=${s.locked}>${tr('referenceUseRange')}</button></form>`:nothing}
     </dialog>`;
   }

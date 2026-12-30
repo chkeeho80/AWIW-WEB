@@ -2,7 +2,7 @@
 import { css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { getLocale, koEn } from '../../../shared/i18n.js';
-import { aiRequests, answerAi, recordsBroken, type AiRequest } from '../../data/ai-requests.ts';
+import { aiRequests, answerAi, recordsBroken, requestFrom, requestName, startRecordsAgain, type AiRequest } from '../../data/ai-requests.ts';
 import { AskWindow, askFrame } from '../../parts/ask-window.ts';
 import { base } from '../../parts/base.ts';
 
@@ -43,8 +43,9 @@ class AiRequestsWindow extends AskWindow<void> {
     return html`<dialog aria-labelledby="heading"><header>
         <h2 id="heading">${broken ? koEn('AI 실행 기록 복구 필요', 'AI execution records need recovery') : koEn('AI의 앱 작업 실행 승인', 'Confirm AI application requests')}</h2>
         <button type="button" @click=${this.leave}>${koEn('닫기', 'Close')}</button></header>
-      ${broken ? html`<p class="warn" role="alert">${koEn('AI 실행 기록을 안전하게 읽거나 저장하지 못해 실행 확인이 필요한 MCP 작업을 보류했어요. 이전 작업이 중복 실행되지 않도록 기존 기록은 보존했어요. 실행 기록을 복구한 뒤 다시 시도하세요. AI 서비스를 다시 연결하는 것으로 해결되지는 않아요.',
-          'AWIW cannot safely read or save AI execution records. MCP operations that require execution confirmation are paused to prevent repeating an earlier operation. Existing records are preserved. Recover the execution record store before trying again; reconnecting the AI service does not repair it.')}</p>`
+      ${broken ? html`<p class="warn" role="alert">${koEn('AI 실행 기록을 안전하게 읽거나 저장하지 못해 실행 확인이 필요한 MCP 작업을 보류했어요. 이전 작업이 중복 실행되지 않도록 기존 기록은 보존했어요. 새 기록으로 시작하면 옛 기록 파일은 지우지 않고 따로 옮겨 두고, 승인을 다시 할 수 있어요. AI가 하던 작업이 있었다면 끝났는지 먼저 확인하세요.',
+          'AWIW cannot safely read or save AI execution records. MCP operations that require execution confirmation are paused to prevent repeating an earlier operation. Existing records are preserved. Starting new records moves the old files aside without deleting them, and requests can be approved again. If an AI was in the middle of something, check first whether it was done.')}</p>
+          <div class="actions"><button type="button" class="allow" data-action="new-records" ?disabled=${Boolean(this.answering)} @click=${this.#newRecords}>${koEn('새 기록으로 시작', 'Start new records')}</button></div>`
         : html`<p>${koEn('대상과 요청 내용을 확인하세요. 승인한 작업은 파일 삭제·설치·명령 실행·외부 전송을 할 수 있어요. 창을 닫아도 승인되지 않아요.',
           'Check the exact target and arguments. Approving can delete files, install software, execute commands or transfer data externally. Closing this window does not approve anything.')}</p>`}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -52,13 +53,17 @@ class AiRequestsWindow extends AskWindow<void> {
   }
   #item(item: AiRequest, broken: boolean) {
     const held = broken || Boolean(this.answering);
-    return html`<article><h3>${item.title}</h3><p>${item.connectionLabel} · ${item.toolName}</p>
+    return html`<article><h3>${requestName(item)}</h3><p>${requestFrom(item)} · ${item.toolName}</p>
       ${item.review ? html`<h3>${koEn('AWIW에서 확인한 실제 실행 대상', 'Verified target from AWIW')}</h3><pre>${JSON.stringify(item.review, null, 2)}</pre>` : nothing}
       <pre>${JSON.stringify(item.arguments, null, 2)}</pre>
       <div class="actions"><span>${koEn(`${expiry(item.expiresAt)}까지`, `Until ${expiry(item.expiresAt)}`)}</span>
         <button type="button" ?disabled=${held} @click=${() => this.#answer(item, 'deny')}>${koEn('거절', 'Deny')}</button>
         <button type="button" class="allow" ?disabled=${held} @click=${() => this.#answer(item, 'approve')}>${koEn('이 내용으로 실행 승인', 'Approve this exact request')}</button></div></article>`;
   }
+  #newRecords = async () => {
+    this.answering = 'records'; this.error = '';
+    try { await startRecordsAgain(); } catch (error) { this.error = (error as Error).message; } finally { this.answering = ''; }
+  };
   async #answer(item: AiRequest, answer: 'approve' | 'deny') {
     this.answering = item.id; this.error = '';
     try { await answerAi(item, answer); } catch (error) { this.error = (error as Error).message; } finally { this.answering = ''; }

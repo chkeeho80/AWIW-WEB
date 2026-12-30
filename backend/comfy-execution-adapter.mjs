@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 
 const terminal=new Set(['complete','completed','failed','canceled','cancelled','interrupted']);
 const status=value=>value==='completed'?'complete':value==='cancelled'?'canceled':value;
+// A request whose answer was lost may still be on its way into the queue for a moment.
+const ACCEPTING_MS=30000;
 const cancelUnavailable=()=>Object.assign(new Error('Cancellation requires a confirmed execution owner supported by this adapter.'),{statusCode:409,code:'execution_cancel_unavailable'});
 
-export function createComfyExecutionAdapter({comfy,migration=()=>null}) {
+export function createComfyExecutionAdapter({comfy,migration=()=>null,now=Date.now}) {
   const nativeJobs=()=>comfy.activityJobs().filter(row=>row.promptId);
   return {
     listEnvironments:()=>Promise.all(comfy.listEnvironments().map(async row=>{
@@ -48,17 +50,23 @@ export function createComfyExecutionAdapter({comfy,migration=()=>null}) {
       const queue=await comfy.execution.queue(receipt.environmentId);
       const queued=queue.items?.find(item=>item.promptId===receipt.owner?.id);
       if(queued)return{status:queued.status==='running'?'running':'queued'};
-      const history=await comfy.execution.history(receipt.environmentId,receipt.owner?.id);
-      if(history.some(item=>item.promptId===receipt.owner?.id)){
+      const history=await comfy.execution.history(receipt.environmentId,receipt.owner?.id),record=history.find(item=>item.promptId===receipt.owner?.id);
+      if(record){
         const latest=nativeJobs().find(job=>job.environmentId===receipt.environmentId&&job.promptId===receipt.owner?.id);
-        return latest&&terminal.has(latest.status)?{status:status(latest.status)}:{exists:true,status:'running'};
+        // ComfyUI writes its history when a prompt is over, however it ended.
+        return latest&&terminal.has(latest.status)?{status:status(latest.status)}:{status:record.status?.status_str==='error'?'failed':'complete'};
       }
-      // Native absence is not proof that an unacknowledged submission stopped.
-      return{exists:false,confirmed:false};
+      // The engine answered and holds the prompt it once accepted neither in its queue nor in its history: it came back without it.
+      return{exists:false,confirmed:true};
     },
-    // Only this Node-owned migration service can confirm that its lost group
-    // left no child process running. Unacknowledged prompts remain reserved.
-    reconcileOperation:receipt=>migration()?.reconcileExecutionOperation?.(receipt)??null,
+    async reconcileOperation(receipt){
+      const migrated=migration()?.reconcileExecutionOperation?.(receipt);
+      if(migrated!=null)return migrated;
+      // No answer ever named the prompt of this admission, so only an empty queue shows that nothing of it runs.
+      if(receipt.kind!=='generation'||!(now()-Date.parse(receipt.unconfirmedAt)>=ACCEPTING_MS))return null;
+      const queue=await comfy.execution.queue(receipt.environmentId);
+      return queue.items?.length===0?{exists:false,confirmed:true}:null;
+    },
     async cancelOperation(receipt){
       if(receipt.owner?.kind==='prompt'&&receipt.owner.id)return comfy.execution.cancel(receipt.environmentId,{promptId:receipt.owner.id});
       const result=await migration()?.cancelExecutionOperation?.(receipt);

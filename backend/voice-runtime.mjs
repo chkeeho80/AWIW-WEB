@@ -8,6 +8,7 @@ import { normalizeVoiceAudio, publishVoiceAudio } from './voice-audio-level.mjs'
 import { VOICE_TTS_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 import { fail as appFail } from './app-error.mjs';
 import { pathKey } from './file-paths.mjs';
+import { clearAway } from './clear-away.mjs';
 export { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 export const VOICE_ASR_LANGUAGES = ['Auto','Chinese','English','Cantonese','Arabic','German','French','Spanish','Portuguese','Indonesian','Italian','Korean','Russian','Thai','Vietnamese','Japanese','Turkish','Hindi','Malay','Dutch','Swedish','Danish','Finnish','Polish','Czech','Filipino','Persian','Greek','Hungarian','Macedonian','Romanian'];
 export const VOICE_ALIGNER_LANGUAGES = ['Chinese','English','Cantonese','French','German','Italian','Japanese','Korean','Portuguese','Russian','Spanish'];
@@ -143,6 +144,8 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   const app=path.resolve(appRoot),data=path.resolve(dataDir),source=path.join(app,'resources/awiw-voice-runtime'),runtimeRoot=path.join(app,'runtimes/voice');
   speaker??=createVoiceSpeaker({worker:path.join(source,'worker.py'),env:{...pythonEnv,...offlineEnv}});
   let settingUp=false;
+  // Working folders of an app that was closed in the middle of a run.
+  const swept=fs.readdir(data).then(names=>Promise.all(names.filter(name=>name.startsWith('voice-runtime-')).map(name=>clearAway(path.join(data,name)))),()=>{});
   async function roots() {
     const provided=await getModelRoots();
     const values=Array.isArray(provided)?provided:[];
@@ -271,7 +274,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
     if(payload.modelId && payload.modelId!==status.modelId || payload.model && payload.model!==status.modelId)throw fail('Choose the supported Voice model.');
     const lora=payload.lora&&status.loras?.find(item=>item.id===payload.lora);
     if(payload.lora&&!lora)throw fail('The chosen voice LoRA is no longer in the models folder. Choose another or go without one.',409);
-    await fs.mkdir(data,{recursive:true});const temporary=await fs.mkdtemp(path.join(data,'voice-runtime-'));
+    await swept;await fs.mkdir(data,{recursive:true});const temporary=await fs.mkdtemp(path.join(data,'voice-runtime-'));
     try {
       let inputPath=payload.inputPath,referencePath=payload.referencePath;
       if(!speechKind(kind)){
@@ -327,7 +330,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
       }
       onProgress?.({phase:'complete',message:speechKind(kind)?'Speech ready':kind==='aligner'?'Lyric timing ready':'Transcription ready',progress:1});return result;
     } finally {
-      const resolved=path.resolve(temporary);if(path.dirname(resolved)===data&&path.basename(resolved).startsWith('voice-runtime-'))await fs.rm(resolved,{recursive:true,force:true});
+      await clearAway(temporary);
     }
   }
   const options=(payload,config)=>({...config,signal:config?.signal??payload.signal,onProgress:config?.onProgress??payload.onProgress});

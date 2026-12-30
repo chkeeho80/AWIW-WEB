@@ -13,6 +13,7 @@ import { referenceFor } from './reminique-assist.mjs';
 import { directWork } from './canvas-direct-ai.mjs';
 import { handoverReason, watchQuiet } from './ai-quiet.mjs';
 import { fail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 // How long one round of making may take while the AI waits to look at it.
@@ -128,7 +129,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
       // The AI still meant to go on when its rounds ran out: what it started is made, but it did not look at it — said, not left silent.
       if (entry.roundsOut) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`);
         entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 이 요청의 ${entry.rounds}회 확인을 다 써서 AI가 지켜보기를 멈췄어요. 마지막에 시작한 카드는 만들어지지만 AI가 확인하지는 않았어요. 이어서 하려면 다시 요청해 주세요.` : `⚠ This request used all ${entry.rounds} rounds, so the AI stopped watching. The cards it last started are being made, but it has not looked at them. Ask again to go on.`}`.trim(); }
-    }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
+    }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(troubleText(error) || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);
         // The app's own record of the request, shown under the AI's words: what was made and how it stands now, and what was not taken.
         try { const now = owned(id); entry.record = { cards: [...new Set([...entry.added, ...entry.made])].flatMap(key => { const node = now.nodes.find(row => row.id === key); return node ? [{ id: key, title: short(node.title || node.kind, 80), kind: node.kind, state: now.results?.[key]?.status || 'none' }] : []; }).slice(0, 30),

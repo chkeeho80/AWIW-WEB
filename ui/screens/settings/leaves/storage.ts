@@ -4,7 +4,7 @@
 import { html } from 'lit';
 import '../../../parts/question/question.ts';
 import type { Question } from '../../../parts/question/question.ts';
-import { emptyTrash, findOwnerless, moveOwnerless, restoreBatch, storageCleanup } from '../../../data/storage-cleanup.ts';
+import { emptyTrash, findOwnerless, moveOwnerless, restoreBatch, storageCleanup, type StepResult } from '../../../data/storage-cleanup.ts';
 import { failureOf } from '../../../data/live.ts';
 import { getLocale } from '../../../../shared/i18n.js';
 import { storageView } from '../view.ts';
@@ -21,11 +21,18 @@ export class StoragePage extends Leaf {
   #asking: { batchId: string } | { all: true } | null = null;
   #watching: (() => void) | null = null;
   #failureShown: unknown = null;
+  /** A move or a putting back that went on after its quick answer: its result is said when it ends. */
+  #waiting: 'lastMove' | 'lastRestore' | null = null;
 
   connectedCallback() {
     super.connectedCallback();
     this.#watching = storageCleanup.subscribe(value => {
       if (value.error && value.error !== this.#failureShown) { this.#failureShown = value.error; this.context.toast(value.error.message, { kind: 'error' }); }
+      if (this.#waiting && value.data && !value.data.task) {
+        const ended = value.data.failure ? null : value.data[this.#waiting];
+        this.#waiting = null;
+        if (ended) this.#tell({ ...ended, failedCount: ended.failed });
+      }
       this.requestUpdate();
     });
     // the list reads it once; the page shows it as it is now
@@ -33,6 +40,12 @@ export class StoragePage extends Leaf {
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#watching?.(); }
 
+  #tell(result: StepResult) {
+    const left = result.failedCount ? ' ' + tr('leftOver', { count: count(result.failedCount) }) : '';
+    if (result.moved !== undefined) this.context.toast(tr('moved', { count: count(result.moved), size: size(result.movedBytes ?? 0) }) + left);
+    if (result.restored !== undefined) this.context.toast(tr('restored', { count: count(result.restored) }) + left);
+    if (result.deleted !== undefined) this.context.toast(tr('deleted', { size: size(result.deletedBytes ?? 0) }));
+  }
   async #act(action: Action, batchId = '') {
     if (action === 'empty' || action === 'empty-all') {
       this.#asking = action === 'empty' ? { batchId } : { all: true }; this.requestUpdate(); await this.updateComplete;
@@ -47,9 +60,8 @@ export class StoragePage extends Leaf {
       const found = storageCleanup.get().data?.found;
       const result = action === 'find' ? await findOwnerless() : action === 'move' ? await moveOwnerless(found?.findId ?? '')
         : action === 'restore' ? await restoreBatch(batchId) : await emptyTrash(action === 'empty' ? { batchId } : { all: true });
-      if (result.moved !== undefined) this.context.toast(tr('moved', { count: count(result.moved), size: size(result.movedBytes ?? 0) }));
-      if (result.restored !== undefined) this.context.toast(tr('restored', { count: count(result.restored) }));
-      if (result.deleted !== undefined) this.context.toast(tr('deleted', { size: size(result.deletedBytes ?? 0) }));
+      if (result.running) this.#waiting = action === 'move' ? 'lastMove' : action === 'restore' ? 'lastRestore' : null;
+      else this.#tell(result);
     } catch (error) { if (this.isConnected) this.context.toast(failureOf(error).message, { kind: 'error' }); }
     this.#busy = ''; this.requestUpdate();
   }
@@ -74,7 +86,9 @@ export class StoragePage extends Leaf {
       ${row(tr('ownerless'), html`<div class="line">${button('find', tr('find'), view.find.disabled)}${view.move ? button('move', tr('move', { count: count(view.move.count), size: size(view.move.bytes) }), view.move.disabled) : ''}</div>`,
         view.found ? view.found.count ? tr('foundAt', { at: when(view.found.at) }) : tr('foundNone') : tr('ownerlessHelp', { days: view.keepDays.copiesOlderThan }))}
       </div><div class="apart">
-      ${view.batches.length ? view.batches.map(batch => row(when(batch.createdAt), html`<div class="line"><span>${tr('batchLine', { reason: reasonOf(batch.reason), count: count(batch.items), size: size(batch.bytes) })}</span>
+      ${view.batches.length ? view.batches.map(batch => batch.unreadable
+        ? row(when(batch.createdAt), html`<div class="line"><span>${tr('unreadBatch', { size: size(batch.bytes) })}</span>${button('empty', tr('deleteNow'), batch.disabled, batch.id, true)}</div>`)
+        : row(when(batch.createdAt), html`<div class="line"><span>${tr('batchLine', { reason: reasonOf(batch.reason), count: count(batch.items), size: size(batch.bytes) })}</span>
         ${button('restore', tr('putBack'), batch.disabled, batch.id)}${button('empty', tr('deleteNow'), batch.disabled, batch.id, true)}</div>`, tr('deletedOn', { at: when(batch.deleteAfter) })))
         : row(tr('cleanupTrash'), html`<span class="dim">${tr('empty')}</span>`, null, 'fact')}
       ${view.emptyAll ? row(tr('allBatches'), button('empty-all', tr('deleteAll', { size: size(view.emptyAll.bytes) }), view.emptyAll.disabled, '', true)) : ''}</div>

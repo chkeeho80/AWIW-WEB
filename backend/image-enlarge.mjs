@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { DEFAULT_WAY, enlargedSize, isEnlarge } from '../shared/image-enlarge.js';
 import { fail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { jobOver, waitForJob } from './job-wait.mjs';
 
 const KEPT = 50, RUNNING = ['working', 'saving'];
@@ -41,7 +42,7 @@ export function createImageEnlarge({ postprocessing, engine, listEnvironments, c
     if (Boolean(assetId) === Boolean(edit.sourceId)) throw fail(400, 'Choose one picture to make larger.');
     const place = environment(environmentId), { items } = await engine.enlargeWays(place), way = items.find(item => item.id === chosen.way);
     if (!way?.available) throw fail(409, way?.reason || 'This way of enlarging is not on this PC.', 'no-way');
-    const same = assetId && [...jobs.values()].find(job => job.assetId === assetId && RUNNING.includes(job.status));
+    const same = assetId && [...jobs.values()].find(job => job.assetId === assetId && job.target === chosen.target && job.way === chosen.way && RUNNING.includes(job.status));
     if (same) return view(same);
     const source = assetId ? await postprocessing.createSource({ assetId }) : postprocessing.getSource(edit.sourceId);
     if (assetId && !enlargedSize(source, chosen.target)) throw fail(409, 'This picture is already that large.', 'large-enough');
@@ -51,7 +52,7 @@ export function createImageEnlarge({ postprocessing, engine, listEnvironments, c
     for (const [id, old] of jobs) if (jobs.size > KEPT && !RUNNING.includes(old.status)) jobs.delete(id);
     const work = postprocessing.save({ ...edit, sourceId: source.id }, { enlarge: picture => draw(job, picture, controller.signal) })
       .then(result => Object.assign(job, { status: 'complete', result }),
-        error => Object.assign(job, controller.signal.aborted ? { status: 'stopped' } : { status: 'failed', error: { code: error.code || null, message: error.message } }))
+        error => Object.assign(job, controller.signal.aborted ? { status: 'stopped' } : { status: 'failed', error: { code: error.code || null, message: troubleText(error) } }))
       .finally(() => { working.delete(work); controllers.delete(job.id); });
     working.add(work);
     return view(job);

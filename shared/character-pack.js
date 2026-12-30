@@ -1,4 +1,5 @@
 import { appRequestInit } from './app-request.js';
+import { enKo } from './i18n.js';
 export const CHARACTER_PACK_EXTENSION = '.awiw-character-pack';
 export const CHARACTER_PACK_MIME = 'application/vnd.awiw.character-pack+json';
 export const CHARACTER_PACK_MAX_BYTES = 64 * 1024 * 1024;
@@ -24,8 +25,8 @@ export async function readCharacterPack(file) {
   if (!file || typeof file.text !== 'function' || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > CHARACTER_PACK_MAX_BYTES) throw failure('Choose a character pack no larger than 64 MiB.', 'CHARACTER_PACK_TOO_LARGE');
   const text = await file.text();
   if (new TextEncoder().encode(text).length > CHARACTER_PACK_MAX_BYTES) throw failure('Character packs must fit within 64 MiB.', 'CHARACTER_PACK_TOO_LARGE');
-  let pack; try { pack = JSON.parse(text); } catch { throw failure('This file is not valid character pack JSON.'); }
-  if (!validPack(pack)) throw failure('Choose an AWIW character pack version 1.');
+  let pack; try { pack = JSON.parse(text); } catch { throw failure(enKo('This file is not valid character pack JSON.', '캐릭터 팩 파일을 읽지 못했어요. 파일이 깨졌거나 다른 파일이에요.')); }
+  if (!validPack(pack)) throw failure(enKo('Choose an AWIW character pack version 1.', 'AWIW 캐릭터 팩이 아니에요.'));
   return pack;
 }
 export async function importCharacterPack({ fetcher = (...args) => fetch(...args), pack, signal } = {}) {

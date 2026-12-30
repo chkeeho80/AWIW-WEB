@@ -24,8 +24,8 @@ export class RoomVoice{
     const d=s.draft,v=s.voice,state=v.state,trial=s.trial,heard=(on:boolean)=>()=>{this.playing=on;this.repaint()};
     if(v.isOpen(d.id))return html`<aside class="voice" aria-label=${vv('voices')}>${trial?.candidates.map((row,i)=>{
       const done=row.status==='complete',word=done?state.playing===i?rr('pause'):rr('play'):vv({running:'rowMaking',failed:'rowFailed',canceled:'rowStopped'}[row.status]||'rowWaiting');
-      return html`<button class="take" data-audition=${i} aria-pressed=${state.chosen===i} ?data-playing=${state.playing===i} title=${row.error||row.note||''} ?disabled=${!done} @click=${()=>v.listen(i)}>
-        <b>${row.label||i+1}</b>${wave(30)}<span>${word}</span></button>`})}</aside>`;
+      return html`<button class="take" data-audition=${i} aria-pressed=${state.chosen===i} ?data-playing=${state.playing===i} title=${row.error||k(row.note||'',row.how||'')} ?disabled=${!done} @click=${()=>v.listen(i)}>
+        <b>${k(row.label||'',row.voice||'')||i+1}</b>${wave(30)}<span>${word}</span></button>`})}</aside>`;
     return html`<aside class="voice" aria-label=${rr('voice')}>${d.voice?.savedAt?html`<button class="says" ?data-playing=${this.playing} @click=${this.play}><span>${d.voice.text}</span>${wave(30)}</button>
         <audio data-cr-voice preload="none" src=${'/api/canvas/voices/'+encodeURIComponent(d.id)+'?v='+encodeURIComponent(d.voice.savedAt)}
           @play=${heard(true)} @pause=${heard(false)} @ended=${heard(false)}></audio>

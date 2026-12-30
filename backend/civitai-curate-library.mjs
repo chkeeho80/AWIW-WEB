@@ -1,6 +1,6 @@
 import { isObject as object } from './plain-values.mjs';
-import { mkdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './civitai-client.mjs';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
@@ -17,15 +17,15 @@ export async function createCurateLibrary({ dataDir, legacyFeeds = () => [], nor
   validateText = text, onFeedChanged = () => {} }) {
   await mkdir(dataDir, { recursive: true });
   const file = join(dataDir, 'civitai-curate.json');
-  let state = { feeds: [], cache: {}, catalog: null };
+  let state = { feeds: [], cache: {}, catalog: null }, damage = null, unread = null;
   try { state = JSON.parse(await readFile(file, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  catch (error) { if (error instanceof SyntaxError) damage = error; else if (error.code !== 'ENOENT') throw error; }
   if (!object(state) || !Array.isArray(state.feeds) || !object(state.cache)
     || state.catalog !== null && !object(state.catalog)
     || state.selectedId != null && typeof state.selectedId !== 'string'
-    || state.migrated !== undefined && typeof state.migrated !== 'boolean') throw new Error('Invalid saved Curate library.');
+    || state.migrated !== undefined && typeof state.migrated !== 'boolean') { damage = new Error('Invalid saved Curate library.'); state = { feeds: [], cache: {}, catalog: null }; }
   const seen = new Set();
-  state.feeds = state.feeds.map(feed => {
+  const readFeed = feed => {
     if (!object(feed) || typeof feed.id !== 'string' || !/^feed_[a-f0-9-]{36}$/.test(feed.id) || seen.has(feed.id)
       || !Number.isSafeInteger(feed.revision) || feed.revision < 1
       || typeof feed.createdAt !== 'string' || !Number.isFinite(Date.parse(feed.createdAt))
@@ -34,8 +34,16 @@ export async function createCurateLibrary({ dataDir, legacyFeeds = () => [], nor
     const name = validateText(feed.name, 160, 'Feed name');
     if (!name) throw new Error('Invalid saved Curate feed name.');
     return { ...feed, name, rules: normalizeRules(feed.rules), mature: feed.mature === true, favorite: feed.favorite === true };
-  });
+  };
+  state.feeds = state.feeds.flatMap(feed => { try { return [readFeed(feed)]; } catch (error) { damage = error; return []; } });
   const store = createAtomicStateStore({ path: file, initialState: state });
+  // What cannot be read stays under another name, the feeds that can be read go on, and the screen says so.
+  if (damage) {
+    const aside = `${file}.unread-${Date.now()}`;
+    await copyFile(file, aside); await store.save(state);
+    unread = { file: basename(aside), kept: state.feeds.length };
+    console.error(`The saved Curate feeds could not all be read. The file was kept as ${aside}:`, damage.message);
+  }
   if (!state.migrated) {
     const imported = copy(state);
     for (const item of await legacyFeeds()) {
@@ -81,7 +89,7 @@ export async function createCurateLibrary({ dataDir, legacyFeeds = () => [], nor
     return result;
   }
   function listFeeds() {
-    return copy({ items: state.feeds, selectedId: state.feeds.some(feed => feed.id === state.selectedId) ? state.selectedId : null });
+    return copy({ items: state.feeds, selectedId: state.feeds.some(feed => feed.id === state.selectedId) ? state.selectedId : null, ...(unread ? { unread } : {}) });
   }
   function getFeed(feedId) { return copy(find(state, feedId)); }
   async function saveFeed(value, {preserveMature = false} = {}) {

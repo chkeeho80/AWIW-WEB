@@ -13,7 +13,11 @@ const STEPS = ['assets', 'engine', 'civitai', 'ai'];
 
 export function createOnboarding({ dataDir, appRoot, listModelSources, listImageSources }) {
   const file = path.join(dataDir, 'onboarding.json');
-  async function read() { try { return JSON.parse(await readFile(file, 'utf8')); } catch { return {}; } }
+  // (A file that is there and cannot be read: the welcome was met before, and does not come back over a person's work.)
+  async function read() {
+    try { return JSON.parse(await readFile(file, 'utf8')); }
+    catch (error) { return error.code === 'ENOENT' ? {} : { completedAt: new Date(0).toISOString() }; }
+  }
   async function state() {
     const saved = await read(), { root, outputDirectory } = managedComfyPaths(appRoot), own = ({ path: folder }) => ![root, outputDirectory].some(place => containsPath(place, folder));
     const modelSources = listModelSources().filter(own).length, imageSources = listImageSources().filter(own).length;

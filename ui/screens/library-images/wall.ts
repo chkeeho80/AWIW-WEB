@@ -179,10 +179,12 @@ export class Wall {
   view(actions: {
     down: () => void; open: (i:number) => void; through: (door:Door) => void; search: (q:string) => void;
     enter: () => void; create: () => void; folders: () => void;
-  }) {
+  }, lost: string[]) {
     if (!this.table) return nothing;
     const total = this.all.length, few = total < WALL_MID.length;
-    const note = !total ? L('아직 그림이 없어요 · 만들면 이 벽에 걸려요','No pictures yet · what you make hangs on this wall')
+    const away = !total && lost.length;
+    const note = away ? L('그림 폴더에 닿지 못해요: ','The folder of pictures cannot be reached: ')+lost.join(', ')
+      : !total ? L('아직 그림이 없어요 · 만들면 이 벽에 걸려요','No pictures yet · what you make hangs on this wall')
       : few ? L('장의 그림 · 만들수록 벽이 채워져요','pictures · the wall fills as you make more')
       : L('장의 그림 · 벽은 들를 때마다 다르게 뽑아요','pictures · a different wall every visit');
     return html`<div class="lt-wall" @click=${(e:Event) => { if(e.target===e.currentTarget) actions.down(); }}>
@@ -198,8 +200,8 @@ export class Wall {
           <em>${this.hint}</em>` : nothing}
         <nav>${this.doors.map(d => html`<button type="button" @pointerenter=${() => this.point(d)}
           @pointerleave=${() => this.point()} @click=${() => actions.through(d)}>${d.title}<i>${countText(d.items.length)}</i></button>`)}
-        ${few ? html`<button type="button" class="lt-make" @click=${actions.create}>${L('그림 만들러 가기','Make a picture')}</button>` : nothing}
-        ${!total ? html`<button type="button" @click=${actions.folders}>${L('폴더 등록하기','Register a folder')}</button>` : nothing}</nav>
+        ${few && !away ? html`<button type="button" class="lt-make" @click=${actions.create}>${L('그림 만들러 가기','Make a picture')}</button>` : nothing}
+        ${!total ? html`<button type="button" @click=${actions.folders}>${away ? L('폴더 관리','Folders') : L('폴더 등록하기','Register a folder')}</button>` : nothing}</nav>
       </div>
       ${this.cards.map(({index},n) => {
         const [c,r,w,h] = this.shape[n];

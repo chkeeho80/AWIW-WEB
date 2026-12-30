@@ -46,7 +46,7 @@ export class ModelPanel{
   private busy=new Map<string,string>();
   private pairs=new Map<string,Pairs>();
   private edit?:Edit;
-  private record?:{m:Model;draft?:Note;saved?:boolean;hint?:Model['civitaiStrength']};
+  private record?:{m:Model;draft?:Note;saved?:boolean;/** A strength outside the limit, as typed: not kept. */over?:string;hint?:Model['civitaiStrength']};
   private timer=0;
   auxOpen='';
   q='';
@@ -68,7 +68,9 @@ export class ModelPanel{
     if(!d)return;
     if(input.hasAttribute('data-ld-memo'))d.memo=input.value.slice(0,2000);
     else if(input.hasAttribute('data-ld-strength')){
-      if(input.validity.badInput||Math.abs(+input.value)>10)delete d.strength;
+      const over=Math.abs(+input.value)>10?input.value:undefined;
+      if(over!==this.record!.over){this.record!.over=over;this.redraw();}
+      if(input.validity.badInput||over)delete d.strength;
       else d.strength=input.value.trim()===''?null:Number(input.value);
     }else return;
     this.schedule();
@@ -170,7 +172,7 @@ export class ModelPanel{
       <div class="ld-sheet-list" data-ld-aux-list>${auxList()}</div>`;
   }
   view(m:Model){
-    const {busy,change:edit,flush,edit:cls}=this,{draft,saved,hint:suggestion}=this.record||{};
+    const {busy,change:edit,flush,edit:cls}=this,{draft,saved,over,hint:suggestion}=this.record||{};
     const hint=Number.isFinite(suggestion?.value)?String(suggestion?.value):'';
     const tip=suggestion?L(`Civitai 예시 그림 ${suggestion.samples}장에 쓰인 강도의 가운데 값 · 누르면 이 강도로 적어 둬요`,`The middle strength of ${suggestion.samples} Civitai example pictures · click to use it`):'';
     const base = isBase(m), gone = m.availability === 'missing', manage = canManage(m), state_ = busy.get(m.id) || '';
@@ -190,12 +192,12 @@ export class ModelPanel{
       <div class="ld-note" style="--k:3" @input=${edit} @focusout=${flush}>${base ? '' : html`<div class="ld-str">
       <label>
       <span>${L('내가 쓰는 강도', 'My strength')}</span>
-      <input type="number" step="0.05" min="-10" max="10" inputmode="decimal" data-ld-strength placeholder=${hint||"—"} .value=${String(draft?.strength??"")}>
+      <input type="number" step="0.05" min="-10" max="10" inputmode="decimal" data-ld-strength placeholder=${hint||"—"} .value=${over??String(draft?.strength??"")}>
       </label>
       <button type="button" class="ld-str-hint" data-ld-act="strength-civitai" ?hidden=${!hint} data-value=${hint} title=${tip} aria-label=${tip}>${hint?"Civitai "+hint:""}
       </button>
       </div>`}<label class="ld-memo">
-      <span>${L('메모', 'Memo')} <i data-ld-saved>${saved?L("· 적어 뒀어요","· saved"):""}
+      <span>${L('메모', 'Memo')} <i data-ld-saved>${over?L("· 강도는 -10에서 10까지예요","· strength goes from -10 to 10"):saved?L("· 적어 뒀어요","· saved"):""}
       </i>
       </span>
       <textarea rows="1" maxlength="2000" spellcheck="false" placeholder="${L('어디에 잘 맞는지, 같이 쓰는 모델…', 'What it suits, what you pair it with…')}" data-ld-memo .value=${draft?.memo||""}></textarea>

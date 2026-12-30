@@ -45,13 +45,16 @@ export const addDraftImages = (id: string, revision: number, imageIds: string[])
 export const setDraftCover = (id: string, revision: number, imageId: string) => change<Draft>(draftPath(id, '/cover'), { revision, imageId });
 export const addDraftAttachment = (id: string, revision: number, file: { name: string; base64: string }) => change<Draft>(draftPath(id, '/attachments'), { revision, ...file });
 export const removeAttachment = (assetId: string) => change<Draft>(`${ROOT}/assets/${encodeURIComponent(assetId)}`, {}, 'DELETE');
-export const duplicateDraft = (id: string) => change<Draft>(draftPath(id, '/duplicate'), {});
+/** `evenIfThere`: the person was told that this post may be on Civitai already and wants a copy anyway (refused with 409 without it). */
+export const duplicateDraft = (id: string, evenIfThere = false) => change<Draft>(draftPath(id, '/duplicate'), evenIfThere ? { evenIfThere } : {});
 /** What would go to Civitai, with a fresh nonce for sending exactly this revision (nothing leaves the PC). */
 export const reviewDraft = (id: string): Promise<DraftReview> => appRequest(draftPath(id, '/review'), { body: {} });
 /** Sends the looked-over revision to Civitai as an unpublished draft. The screen reads the draft back and then the list (old T:247). */
 export const submitDraft = (id: string, nonce: string, revision: number): Promise<Draft> => appRequest(draftPath(id, '/submit'), { body: { nonce, revision } });
 /** Resumes a send that stopped halfway, with the remote draft Civitai already has. */
 export const recoverDraft = (id: string, remoteId: number) => change<Draft>(draftPath(id, '/recover'), { remoteId });
+/** The person looked on Civitai: the post whose answer never came is not there. It can be sent again, changed and deleted. */
+export const notThereDraft = (id: string) => change<Draft>(draftPath(id, '/not-there'), {});
 export const exportDraft = (id: string): Promise<Record<string, unknown>> => appRequest(draftPath(id, '/export'));
 export const importDraft = (document: unknown) => change<Draft>(`${ROOT}/import`, { document });
 

@@ -41,6 +41,8 @@ const watched = closeWatchers();
 /** Follows the remix for as long as a page shows it. */
 export function watchRemix(watch: (job: RemixJob | null | undefined) => void) {
   const release = watched.take(remix), leave = remix.subscribe(({ data }) => watch(data));
+  // What is known already is not told again by the reading: whoever comes later hears it here.
+  watch(remix.get().data);
   return () => { release(); leave(); };
 }
 

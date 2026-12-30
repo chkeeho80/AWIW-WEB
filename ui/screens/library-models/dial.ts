@@ -75,6 +75,7 @@ export class ModelLibrary extends LitElement {
     door.open=id=>{if(this.loaded)this.open(id);else door.want=id;};
     door.close=()=>{this.dismissRemote(true);this.leave();};
     window.addEventListener('keydown',this.keys,{signal:this.signal});
+    window.addEventListener('pagehide',()=>this.panel.flush(),{signal:this.signal});
     closeBeside(this,()=>this.leave(),e=>(e.composedPath()[0] as Element).matches('.ld-ring,.ld-stage'),()=>!this.detail||this.menu||this.sheet||!!this.folders.shown||!!this.remote);
     void this.reload();
   }
@@ -84,17 +85,17 @@ export class ModelLibrary extends LitElement {
     const {door}=this.context;door.open=door.close=null;
     closeModelDownload();super.disconnectedCallback();
   }
-  private reload=async()=>{
+  private reload=async(again=false)=>{
     const revision=++this.revision;
     clearTimeout(this.timer);
     const {door}=this.context,standing=!this.loaded&&!door.want&&!door.aux?known:undefined;
     if(standing)this.stand(standing);
     try{
       const {items,refreshing}=await catalog(this.signal);if(this.signal.aborted||revision!==this.revision)return;
-      if(!standing||JSON.stringify(items)!==JSON.stringify(standing))this.stand(items);
+      if(!(standing||again)||JSON.stringify(items)!==JSON.stringify(this.data.items))this.stand(items);
       known=this.data.items;
       if(refreshing){
-        const check=()=>{this.timer=window.setTimeout(()=>{if(this.choosing)check();else void this.reload();},3000);};check();
+        const check=()=>{this.timer=window.setTimeout(()=>{if(this.choosing||(this.renderRoot as ShadowRoot).activeElement?.closest('.ld-note'))check();else void this.reload(true);},3000);};check();
       }
     }catch(e){if(!this.loaded)this.failed=true;else if(!this.signal.aborted)this.context.toast((e as Error).message,{kind:'error'});}
     this.refresh();
@@ -151,7 +152,8 @@ export class ModelLibrary extends LitElement {
   private leave(){if(this.detail&&this.family)this.browse(this.family,this.baseModel,undefined,this.detail.at);}
   private open=(id:string)=>{
     if(this.detail?.m.id===id)return;
-    const m=this.data.byId.get(id);
+    // A version of Civitai that is here already opens as the person's own.
+    const m=this.data.byId.get(id)||this.data.items.find(item=>'civitai:'+item.civitai?.version?.id===id);
     if(m){
       this.dismissRemote(true);
       if(!isAux(m))return this.show(m,undefined,true);

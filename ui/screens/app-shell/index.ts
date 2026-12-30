@@ -3,7 +3,7 @@
 import { getLocale, koEn } from '../../../shared/i18n.js';
 import { mountCivitaiVisitLinks } from '../../../shared/civitai-visit-links.js';
 import { activeWork } from '../../data/active-work.ts';
-import { aiRequests, recordsBroken } from '../../data/ai-requests.ts';
+import { aiRequests, recordsBroken, requestFrom, requestName } from '../../data/ai-requests.ts';
 import { followServerLanguage } from '../../data/app-language.ts';
 import { contentRatings } from '../../data/civitai-settings.ts';
 import { closeRatings, promptRatingsOnce } from '../../parts/civitai/ratings.ts';
@@ -91,7 +91,7 @@ export function startApp(guests: Guests) {
   aiRequests.subscribe(({ data }) => {
     const items = data?.items ?? [], fresh = items.filter(item => !told.has(item.id));
     told = new Set(items.map(item => item.id));
-    if (fresh[0]) notices.show(koEn(`${fresh[0].connectionLabel}이(가) 승인을 기다려요: ${fresh[0].title}`, `${fresh[0].connectionLabel} is waiting for your approval: ${fresh[0].title}`), { kind: 'info' });
+    if (fresh[0]) notices.show(koEn(`${requestFrom(fresh[0])}에서 승인을 기다려요: ${requestName(fresh[0])}`, `${requestFrom(fresh[0])} is waiting for your approval: ${requestName(fresh[0])}`), { kind: 'info' });
     if (shown) name(shown);
   });
 
@@ -127,7 +127,10 @@ export function startApp(guests: Guests) {
   // A Create page's composer floats above the window's bottom edge: notices stand clear of it.
   notices.floor = () => document.querySelector('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
 
-  addEventListener('awiw:languagechange', () => { notices.clear(); address.follow({ again: true, keep: true }); });
+  addEventListener('awiw:languagechange', () => {
+    notices.clear();
+    if (shown && slot.view?.reword?.()) name(shown); else address.follow({ again: true, keep: true });
+  });
   // (While pages change with motion, the page being left is still on show: the new address is not its own.)
   const asked = () => pageAt(location.hash.slice(1).split('?')[0]!), tell = () => { if (asked().route === shown?.route) slot.view?.moved?.(); };
   addEventListener('hashchange', () => { address.follow(); tell(); });

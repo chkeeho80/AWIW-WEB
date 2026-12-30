@@ -328,7 +328,7 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
             styleDigest: createHash('sha256').update(JSON.stringify(draft.style ?? '')).digest('hex'),
             contextOnly: true, omittedFieldsPreserved: true } };
         }
-        if (method === 'PATCH') {
+        if (method === 'PUT') {
           if (!object(body) || Object.keys(body).some(key => !['revision','workId','patches'].includes(key)) || !identifier(body.workId) || !Number.isSafeInteger(body.revision) || body.revision < 0) throw fail(400, 'Choose one exact Music work revision and writing change set.');
           const current = get('music');
           if (current.revision !== body.revision) throw fail(409, 'Music works changed. Read the current revision.');

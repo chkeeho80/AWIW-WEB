@@ -5,7 +5,7 @@
 // an article's writing page (letter.ts). What is written is kept by save.ts. The windows: finding models on Civitai
 // (windows/finder.ts), all that is sent and a picture's own data (windows/details.ts).
 import { LitElement, html, nothing } from 'lit';
-import { addDraftAttachment, addDraftImages, askPublished, categoryList, createDraft, draftList, duplicateDraft, exportDraft, importDraft, readDraft, recoverDraft, removeAttachment, removeDraft, reviewDraft, setDraftCover, submitDraft, templateList } from '../../data/civitai-studio.ts';
+import { addDraftAttachment, addDraftImages, askPublished, categoryList, createDraft, draftList, duplicateDraft, exportDraft, importDraft, notThereDraft, readDraft, recoverDraft, removeAttachment, removeDraft, reviewDraft, setDraftCover, submitDraft, templateList } from '../../data/civitai-studio.ts';
 import type { Draft, DraftImage, DraftKind, DraftList, DraftReview, DraftRow } from '../../data/civitai-studio-types.ts';
 import { forgetCovers, watchCovers } from './covers.ts';
 import { contentRatings, visitDomain } from '../../data/civitai-settings.ts';
@@ -27,7 +27,7 @@ import { Stage, type Shot, type StagePost, type Where } from './stage.ts';
 import { studioStyles } from './styles.ts';
 import { tr } from './text.ts';
 import { start, titles } from './titles.ts';
-import { carried, clock, counts, hasGone, IMPORT_LIMIT, isPublic, MODEL_LIMIT, POST_LIMIT, previewOf, ratio, remoteId, shownDrafts, standing, thumbUrl, unknownModels, untitled } from './view.ts';
+import { carried, clock, counts, hasGone, IMPORT_LIMIT, isPublic, mayBeThere, MODEL_LIMIT, POST_LIMIT, previewOf, ratio, remoteId, shownDrafts, standing, thumbUrl, unknownModels, untitled } from './view.ts';
 import './windows/finder.ts';
 import type { FinderHost, StudioFinder } from './windows/finder.ts';
 import './windows/details.ts';
@@ -361,7 +361,9 @@ export class CivitaiStudio extends LitElement {
     input.value = '';
     if (!file) return;
     if (file.size > IMPORT_LIMIT) { this.error = tr('importTooLarge'); return; }
-    await this.run(async () => { const made = await importDraft(JSON.parse(await file.text())); await this.work.flush(); this.resting = true; this.letter.way = 0; return made; });
+    await this.run(async () => {
+      let post: unknown; try { post = JSON.parse(await file.text()); } catch { throw new Error(tr('notPostFile')); }
+      const made = await importDraft(post); await this.work.flush(); this.resting = true; this.letter.way = 0; return made; });
   }
   private retry = () => { if (this.retrying) return; this.retrying = true; draftList.nudge(); };
   /** One step back: from the look to the post, from one picture to all, from adding to the post, and from there to the first page. */
@@ -501,8 +503,10 @@ export class CivitaiStudio extends LitElement {
     duplicate: async () => {
       const d = this.work.draft;
       if (!d || this.busy) return;
+      const twice = mayBeThere(d);
+      if (twice && !await this.question({ title: tr(remoteId(d) ? 'askTwiceThere' : 'askTwice'), text: tr('twiceText'), yes: tr('duplicateAnyway') })) return;
       try { if (this.work.dirty && !this.work.locked()) await this.work.save(); } catch (error) { this.failed(error); return; }
-      await this.run(() => duplicateDraft(d.id));
+      await this.run(() => duplicateDraft(d.id, twice));
     },
     exportFile: async () => {
       const d = this.work.draft;
@@ -520,6 +524,10 @@ export class CivitaiStudio extends LitElement {
     add: () => this.startAdding(), one: id => this.show(id), look: () => { void this.lookOver(); },
     // The answer of a send never came: the number of the draft made there tells whether it arrived.
     recover: id => { void this.run(() => recoverDraft(this.work.draft!.id, id)); },
+    notThere: async () => {
+      const d = this.work.draft;
+      if (d && await this.question({ title: tr('askNotThere'), text: tr('notThereText'), yes: tr('notThereYes') })) await this.run(() => notThereDraft(d.id));
+    },
     find: ids => this.find(ids), dropModel: id => this.finderHost.takeOut(id, this.finderHost.images().map(image => image.galleryId)),
     hideAll: hide => this.change(d => { for (const image of d.images) image.hideMeta = hide; }),
     model: (index, key, value) => this.edit(image => { const row = image.resources[index]; if (!row) return; if (key === 'included') row.included = !!value; else row.weight = value === '' || !Number.isFinite(Number(value)) ? null : Number(value); }),

@@ -67,6 +67,15 @@ export async function pictureRecord(id:string):Promise<ImageDetail> {
 export const changePicture=(id:string,action:'favorite'|'annotation'|'collections',body:object)=>
   appRequest(imagePath(id)+'/'+action,{body});
 
+/** The whole list to write for what this window put in and took out (before → after): another window or an AI may have
+ * changed the picture's tags or collections since this window read them. */
+export async function listNow(id:string,list:'tags'|'collections',before:string[],after:string[]){
+  const now:ImageDetail=await appRequest(imagePath(id),{cache:'no-store'});
+  const there=list==='tags'?now.annotation?.tags||[]:(now.collections||[]).map(c=>typeof c==='string'?c:c.id);
+  if(there.join('\n')===before.join('\n'))return after;
+  return [...new Set([...there.filter(x=>after.includes(x)||!before.includes(x)),...after.filter(x=>!before.includes(x))])];
+}
+
 export async function createShelf(name:string) {
   const made=await appRequest('/api/gallery/collections',{body:{name}});
   return made.id || made.collection?.id;

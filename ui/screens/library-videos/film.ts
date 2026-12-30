@@ -46,6 +46,8 @@ function nearest(list:Cell[],at:number){
   const i=Math.min(lower(list,at),list.length-1);
   return i>0&&Math.abs(list[i-1].mid-at)<Math.abs(list[i].mid-at)?i:Math.max(0,i);
 }
+/** A preview that cannot be read leaves an empty frame, not the browser's broken picture. */
+export const shownIfRead=(e:Event)=>{(e.target as HTMLElement).style.visibility=e.type==='error'?'hidden':'';};
 type Drag={timeline:true}|{timeline:false;x:number;time:number;distance:number;speed:number};
 export class Film{
   data=spool([]);
@@ -215,7 +217,7 @@ export class Film{
         return html`<div class=${'lr-cell'+(!v?' is-lead':'')} data-lr-day=${!v?c.day.from:nothing} data-lr-n=${v?c.n:nothing} style=${'width:'+(c.width+gap)+'px'}>
         ${!v?html`<div class="lr-lead"><b>${c.day.name}</b><span>${count(c.day.list.length)}</span></div>`:
         html`<div class=${'lr-fr'+(v.availability&&v.availability!=='available'?' is-gone':'')} style=${'width:'+c.width+'px'}>
-          <img draggable="false" decoding="async" src=${v.thumbnailUrl||''} alt=""><span class="lr-len">${len(v.duration)}</span>${v.favorite?html`<span class="lr-heart">♥</span>`:nothing}</div>`}</div>`;
+          <img draggable="false" decoding="async" src=${v.thumbnailUrl||''} alt="" @load=${shownIfRead} @error=${shownIfRead}>${v.duration?html`<span class="lr-len">${len(v.duration)}</span>`:nothing}${v.favorite?html`<span class="lr-heart">♥</span>`:nothing}</div>`}</div>`;
       }),this.strip);
     }
     const push=this.lift*near.width*(this.grow-1)/2;

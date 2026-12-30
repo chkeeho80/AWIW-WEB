@@ -137,10 +137,10 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     persist();
     const [width, height] = SHAPES[current.shape];
     // Stopped, the picture's own ComfyUI prompt is cancelled too.
-    const picture = { comfyRequest, environmentId: current.environmentId, requestId: current.requestId, sleep };
+    const picture = { comfyRequest, environmentId: current.environmentId, requestId: current.requestId, sleep,
+      signal: current.controller.signal, stopped: () => fail(409, 'The first picture was stopped.', 'stopped') };
     const drawn = await drawPicture({ ...picture, name: current.name,
       settings: { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: current.seed } },
-      signal: current.controller.signal, stopped: () => fail(409, 'The first picture was stopped.', 'stopped'),
       onProgress: progress => { current.progress = progress; } });
     current.status = 'saving'; persist();
     current.image = { url: drawn.url, ...await savePicture({ ...picture, index: drawn.index }) };

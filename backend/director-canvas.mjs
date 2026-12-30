@@ -23,6 +23,7 @@ import { AUDIO_MIME, createCanvasSounds } from './canvas-sounds.mjs';
 import { createCanvasTidying } from './canvas-tidying.mjs';
 import { createCanvasVideos } from './canvas-videos.mjs';
 import { isEngineOffline } from './comfy-engine-state.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { createCanvasCasting } from './director-canvas-cast.mjs';
 import { canvasScope } from './made-by-scope.mjs';
@@ -35,7 +36,7 @@ const FULL = 'This canvas holds the most cards it can (2000). Remove cards you n
 const stamp = () => new Date().toISOString();
 const clone = value => structuredClone(value);
 
-export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, recycleFile = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, songLines, songHeard, songWords, voice, readSpeech, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, recycleFile = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, songLines, songHeard, songWords, voice, readSpeech, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, assetKnown = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   await convertOldCanvases([boardRoot, trashRoot], join(directory, 'before-one-kind'));
@@ -43,11 +44,14 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // Nothing is being made in a canvas just read from the disk: what was waiting or running then is told so.
   const woken = board => { for (const result of Object.values(board.results || {})) if (['queued', 'running'].includes(result.status)) { result.status = 'failed'; result.error = 'The app was closed while this was being made.'; }
     if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1; return board; };
-  for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
-    try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
-      boards.set(board.id, woken(board)); } } catch {} }
-  const owned = id => { const board = ID.test(id || '') && boards.get(id); if (!board) throw fail(404, 'This canvas was not found.'); return board; };
-  const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 });
+  // A canvas whose file cannot be read is not "none": its file stays as it is, the lists name it, and it is read again whenever they are.
+  const unread = new Set();
+  const readBoard = async name => { try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (!plain(board) || !ID.test(board.id || '') || board.id + '.json' !== name || !Array.isArray(board.nodes)) throw new Error('It holds no canvas.');
+      boards.set(board.id, woken(board)); unread.delete(name); } catch (error) { if (error.code === 'ENOENT') return void unread.delete(name); if (!unread.has(name)) console.error('Canvas: a file could not be read and was left as it is:', name, troubleText(error)); unread.add(name); } };
+  for (const name of await readdir(boardRoot)) if (/^[A-Za-z0-9_-]+\.json$/.test(name)) await readBoard(name);
+  const unreadNow = async () => { for (const name of [...unread]) await readBoard(name); return unread.size ? { unread: [...unread] } : {}; };
+  const owned = id => { const board = ID.test(id || '') && boards.get(id); if (!board) throw unread.has(id + '.json') ? fail(503, 'This canvas could not be read. Its file was left as it is.', 'canvas_unreadable') : fail(404, 'This canvas was not found.'); return board; };
+  const persist = async (board, file = join(boardRoot, board.id + '.json')) => { const temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 });
     // (On Windows the rename is refused for an instant while anything else has the board's file open — a backup, a virus scan, a tool
     // reading it: a card that had just been made was marked failed with "EPERM … rename". It is tried again for a second.)
     for (let tries = 0; ; tries += 1) { try { await rename(temp, file); return; } catch (error) { if (tries >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) { await rm(temp, { force: true }).catch(() => {}); throw error; } await new Promise(done => setTimeout(done, 50)); } } };
@@ -66,13 +70,13 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const atWork = id => active?.boardId === id || queue.some(job => job.boardId === id);
   const casting = createCanvasCasting({ characters }), jobs = createCanvasJobs({ boards, update, pollMs, videoCancel });
   // (The small pictures of a canvas in the trash are still seen: the trash shows canvases as they were.)
-  const seen = async id => boards.get(id) || await tidying.inBin(id) || owned(id);
+  const seen = async id => boards.get(id) || (await tidying.binned(id))?.board || owned(id);
   const files = createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }), { bringFile, bytesOf, dropUnusedFile, factsOf, filePath, lastOf, sizeOf, stripOf } = files;
   const pictures = createCanvasPictures({ owned, files, jobs, imageEdit });
   const sounds = createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets, recycleFile });
   const videos = createCanvasVideos({ owned, files, jobs, sounds, pollMs, videoSource, videoGenerate, videoJob, motion, memoryOf, releaseMemory, restartComfy, readAsset });
   const library = createCanvasLibrary({ boards, owned, update, filePath, keepVideo, assetOf, assetsOf, assetsAt, forgetAssets });
-  const tidying = createCanvasTidying({ boards, owned, update, locked, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
+  const tidying = createCanvasTidying({ boards, unread, persist, owned, update, locked, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
   const view = board => ({ ...clone(board), state: state(board), limits: { cards: LIMITS.nodes, files: LIMITS.files } });
@@ -95,38 +99,48 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // The layout is saved whole, so it is only taken from a screen that has seen the latest one: a window left open
   // with an older layout cannot wipe cards (and what they made) that were added somewhere else.
   async function save(id, body) {
-    if (!plain(body)) throw fail(400, 'Provide the canvas.');
+    // (Put in the trash, or taken out of it, in this very moment: looked for once more.)
+    try { return await saveWhole(id, body); } catch (error) { if (error.statusCode !== 404) throw error; return saveWhole(id, body); } }
+  // What a card made, kept until the app closes: a card taken away and brought back (one step back) comes back with it.
+  const taken = new Map();
+  function settle(board, copies = {}) { const kept = new Set(board.nodes.map(node => node.id)), away = taken.get(board.id) || new Map(); taken.set(board.id, away);
+    for (const [id, had] of away) if (kept.has(id)) { away.delete(id); if (board.results[id] || board.takes?.[id]) continue; if (had.result) board.results[id] = had.result; if (had.takes) { (board.takes ||= {})[id] = had.takes; (board.shown ||= {})[id] = had.shown; } }
+    for (const id of new Set([...Object.keys(board.results), ...Object.keys(board.takes || {})])) if (!kept.has(id)) { const result = board.results[id]; away.set(id, clone({ ...(['done', 'failed'].includes(result?.status) ? { result } : {}), ...(board.takes?.[id] ? { takes: board.takes[id], shown: board.shown?.[id] } : {}) })); }
+    // A copied card shows what its original made.
+    for (const [to, from] of Object.entries(copies).slice(0, LIMITS.nodes)) if (kept.has(to) && !board.results[to] && board.results[from]?.status === 'done') board.results[to] = clone(board.results[from]);
+    for (const key of Object.keys(board.results)) if (!kept.has(key)) delete board.results[key]; keepTakes(board, kept, copies); }
+  async function saveWhole(id, body) {
+    if (!plain(body) || ![body.nodes, body.wires, body.groups].every(Array.isArray)) throw fail(400, 'Provide the whole canvas: its nodes, wires and groups.');
     // Nothing is dropped quietly: a canvas that would hold more than it can is refused whole, with what to do about it.
-    if (Array.isArray(body.nodes) && body.nodes.length > LIMITS.nodes) throw fail(409, FULL, 'canvas_full');
-    if (Array.isArray(body.wires) && body.wires.length > LIMITS.wires || Array.isArray(body.groups) && body.groups.length > LIMITS.groups) throw fail(409, 'This canvas has more wires or groups than it can hold. Remove some, or go on in a new canvas.', 'canvas_full');
-    const layout = cleanCanvasLayout(body, owned(id).files), kept = new Set(layout.nodes.map(node => node.id));
+    if (body.nodes.length > LIMITS.nodes) throw fail(409, FULL, 'canvas_full');
+    if (body.wires.length > LIMITS.wires || body.groups.length > LIMITS.groups) throw fail(409, 'This canvas has more wires or groups than it can hold. Remove some, or go on in a new canvas.', 'canvas_full');
+    // (A canvas put in the trash while a window still has it open goes on being saved there: nothing written in it is lost.)
+    const bin = boards.has(id) ? null : await tidying.binned(id), stood = bin?.board || owned(id), layout = cleanCanvasLayout(body, stood.files);
     // A character renamed on its card is renamed in the Character menu too: it is one character, wherever it is seen.
-    const before = new Map(owned(id).nodes.filter(node => node.kind === 'character').map(node => [node.id, node.title || '']));
+    const before = new Map(stood.nodes.filter(node => node.kind === 'character').map(node => [node.id, node.title || '']));
     const renamed = layout.nodes.filter(node => node.kind === 'character' && node.characterId && (node.title || '').trim() && before.has(node.id) && before.get(node.id) !== node.title);
     // (Renamed only once the save is taken: a save refused as made in an older window renames nobody.)
-    const saved = await update(id, board => {
+    const saved = await (bin ? tidying.changeBinned : update)(bin?.key || id, board => {
       if (body.layoutRevision !== board.layoutRevision) throw fail(409, 'This canvas was changed in another window. Reload to see it.', 'canvas_changed_elsewhere');
       Object.assign(board, layout); board.layoutRevision += 1; if (typeof body.name === 'string' && body.name.trim()) board.name = words(body.name, LIMITS.name).trim();
-      // A copied card shows what its original made.
-      for (const [to, from] of Object.entries(plain(body.copies) ? body.copies : {}).slice(0, LIMITS.nodes)) if (kept.has(to) && !board.results[to] && board.results[from]?.status === 'done') board.results[to] = clone(board.results[from]);
-      for (const key of Object.keys(board.results)) if (!kept.has(key)) delete board.results[key]; keepTakes(board, kept, plain(body.copies) ? body.copies : {}); });
+      settle(board, plain(body.copies) ? body.copies : {}); });
     for (const node of renamed) await casting.rename(node.characterId, node.title).catch(() => {});
-    return view(saved);
+    return { ...view(saved), ...(bin ? { trashed: bin.key } : {}) };
   }
   // Steps taken by something other than the screen (an AI, a preset): cards are put down, wired, written and removed
   // in one go. Screens that have the canvas open show the result within a few seconds.
   // The same rules as a save from the screen: only what a card of its kind may carry is kept.
-  function relaid(next) { const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
-    for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key]; keepTakes(next, kept); }
+  function relaid(next) { Object.assign(next, cleanCanvasLayout(next, next.files)); next.layoutRevision += 1; settle(next); }
   async function apply(id, body) {
-    if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100) throw fail(400, 'Provide 1 to 100 canvas steps.');
+    if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100 || !body.ops.every(plain)) throw fail(400, 'Provide 1 to 100 canvas steps.');
     const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
     const board = owned(id), had = new Set(Object.keys(board.files || {})), brought = new Map(); let done;
     const known = await readSteps(board, body.ops, { step, choices: kind => { if (typeof modelChoices !== 'function') throw fail(409, 'Models cannot be chosen here.'); return modelChoices(board.environmentId, kind); },
       fps: async key => { const card = board.nodes.find(row => row.id === key), item = card && canvasMedia(board, card); return chosenTake(board, key)?.fps || item && item.kind !== 'image' && (await factsOf(board, item))?.fps || 24; } });
+    for (const [index, op] of body.ops.entries()) if (op.op === 'add' && ID.test(op.assetId || '') && !op.fileId && op.fromCanvas === undefined && assetKnown && !await assetKnown(op.assetId)) throw step(index, `there is no "${op.assetId}" in the library.`);
     try {
       for (const [index, op] of body.ops.entries()) if (op.op === 'add' && op.fromCanvas !== undefined) { if (!ID.test(op.fromCanvas || '') || !ID.test(op.fileId || '')) throw step(index, 'say which canvas ("fromCanvas") and which of its files ("fileId").');
-        brought.set(index, await bringFile(id, op.fromCanvas, op.fileId).catch(error => { throw step(index, String(error?.message || error)); })); }
+        brought.set(index, await bringFile(id, op.fromCanvas, op.fileId).catch(error => { throw step(index, troubleText(error)); })); }
       await update(id, next => { if (next.nodes.length + body.ops.filter(op => op.op === 'add').length > LIMITS.nodes) throw fail(409, 'The canvas holds the most cards it can (2000).');
         done = putSteps(next, body.ops, known, { step, newId: randomUUID, choose: (board, row) => chooseTake(board, row, making), making: nodeId => making(id, nodeId),
           at: plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null,
@@ -164,7 +178,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw stopped(); } } } }
       catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active);
         if (active.controller.signal.aborted) { if (!backToTake(next, job.nodeId)) delete next.results[job.nodeId]; }
-        else if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), ...(error?.memory ? { memory: error.memory } : {}), at: stamp() }; }).catch(() => {}); }
+        else if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(troubleText(error) || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), ...(error?.memory ? { memory: error.memory } : {}), at: stamp() }; }).catch(() => {}); }
       finally { active = null; }
     }
   }
@@ -211,8 +225,8 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await tidying.restore(body.restore)), items: await tidying.trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await tidying.purge(body.purge, body.confirm)), items: await tidying.trashed() } }; throw fail(400, 'Say restore or purge.'); }
       return { data: { items: await tidying.trashed() } }; }
     // Every canvas as it is seen from far away, those in the trash too, and how much of each is still being made.
-    if (path === '/api/canvas/overview') { if (method !== 'GET') throw fail(405, 'Use GET.');
-      return { data: { items: [...boards.values()].map(board => { const { active: now, queued } = state(board); return { ...summary(board), ...(now ? { doing: now.nodeId } : {}), making: (now ? 1 : 0) + queued.length, sketch: sketchOf(board) }; }), trash: await tidying.trashed(true) } }; }
+    if (path === '/api/canvas/overview') { if (method !== 'GET') throw fail(405, 'Use GET.'); const lost = await unreadNow();
+      return { data: { items: [...boards.values()].map(board => { const { active: now, queued } = state(board); return { ...summary(board), ...(now ? { doing: now.nodeId } : {}), making: (now ? 1 : 0) + queued.length, sketch: sketchOf(board) }; }), trash: await tidying.trashed(true), ...lost } }; }
     if (path === '/api/canvas/library') { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: library.libraryList() }; }
     if (path === '/api/canvas/library/find') { if (method !== 'GET') throw fail(405, 'Use GET.'); const asked = key => query?.get?.(key) || '';
       return { data: await library.libraryThings({ media: asked('media') || 'image', q: asked('q'), canvas: asked('canvas'), offset: asked('offset'), limit: asked('limit') }) }; }
@@ -233,9 +247,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await files.openFile(file[1], file[2]) };
     const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask-hand|ask-wait|ask))?$/); if (!match) return null;
     const [, id, action] = match;
-    if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
+    if (!id && !action && method === 'GET') { const lost = await unreadNow(); return { data: { ...lost, items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } }; }
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
-    if (id && !action && method === 'GET') return { data: view(owned(id)) };
+    // (`trash=1`: from the trash too, for a window that has it open.)
+    if (id && !action && method === 'GET') { const bin = !boards.has(id) && query?.get?.('trash') === '1' ? await tidying.binned(id) : null; return { data: bin ? { ...view(woken(bin.board)), trashed: bin.key } : view(owned(id)) }; }
     if (id && !action && method === 'POST') return { data: await save(id, body) };
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), takes: clone(board.takes), shown: clone(board.shown), state: state(board), asks: asks.brief(id) } }; }
     if (id && action === 'outline' && method === 'GET') return { data: outlineOf(owned(id)) };
@@ -255,7 +270,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (id && action === 'own' && method === 'POST') return { data: await sounds.own(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await files.upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await library.keep(id, body) };
-    if (id && action === 'clear' && method === 'POST') return { data: await tidying.clear(id, body) };
+    if (id && action === 'clear' && method === 'POST') { const done = await tidying.clear(id, body); if (done.cleared) taken.delete(id); return { data: done }; }
     if (id && action === 'line' && method === 'POST') return { data: await sounds.line(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await library.assetFor(id, body) };
     if (id && action === 'remove' && method === 'POST') return { data: await tidying.remove(id) };

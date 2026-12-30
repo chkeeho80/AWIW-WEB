@@ -17,6 +17,8 @@ import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit
 import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-video-waveform.mjs';
 import { fileSignature as signature, caseKey as key } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { AUDIO_MIME, IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
 import { hashFile } from './file-digest.mjs';
 
@@ -310,16 +312,18 @@ export async function createVideoEditService({ directory, worksDirectory, memory
         const others = JSON.stringify([works, jobsLeft]), named = copyTokens(JSON.stringify([work, renders]));
         const gone = state.sources.filter(item => named.has(item.id) && !others.includes(item.id)), goneIds = new Set(gone.map(item => item.id));
         const next = { ...state, works, jobs: jobsLeft, sources: state.sources.filter(item => !goneIds.has(item.id)), uploads: state.uploads.filter(item => !goneIds.has(item.sourceId)) };
-        assertCapacity(next); state.works = next.works; state.jobs = next.jobs; state.sources = next.sources; state.uploads = next.uploads; await persist();
-        for (const job of renders) { await jobs.guard(); await fs.rm(jobs.owned(job.id), { recursive: true, force: true }); }
-        for (const item of gone) { await sources.guard(); for (const name of [item.id + item.extension, item.id + '.poster.png']) await fs.unlink(sources.owned(name)).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+        const before = { ...state };
+        assertCapacity(next); state.works = next.works; state.jobs = next.jobs; state.sources = next.sources; state.uploads = next.uploads;
+        try { await persist(); } catch (error) { Object.assign(state, before); throw error; }
+        for (const job of renders) { await jobs.guard(); await clearAway(jobs.owned(job.id)); }
+        for (const item of gone) { await sources.guard(); for (const name of [item.id + item.extension, item.id + '.poster.png']) await clearAway(sources.owned(name)); }
         return { deleted: true, workId, preservedMedia: true, removedRenders: renders.length, removedSources: gone.length };
       }
       const previous = {...work};
       const next = { ...work, revision: work.revision + 1, updatedAt: stamp() };
       if (operation === 'trash') next.deletedAt = stamp(); else delete next.deletedAt;
       assertCapacity(replaced('works', next)); Object.assign(work, next); if (operation === 'restore') delete work.deletedAt;
-      await persist();
+      try { await persist(); } catch (error) { delete work.deletedAt; Object.assign(work, previous); throw error; }
       rememberEdit(previous,work);
       return { work: publicWork(work) };
     });
@@ -378,7 +382,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       }
       job.resultSignature = signature(await fs.stat(filename, { bigint: true })); job.status = 'succeeded'; job.progress = 1;
     } catch (error) {
-      job.status = controller.signal.aborted || error.statusCode === 499 ? 'canceled' : 'failed'; job.error = { code: error.code || 'video_edit_failed', message: String(error.message || 'The render failed.').slice(0, 2000) };
+      job.status = controller.signal.aborted || error.statusCode === 499 ? 'canceled' : 'failed'; job.error = { code: error.code || 'video_edit_failed', message: (troubleText(error) || 'The render failed.').slice(0, 2000) };
       if (scratch) await dropUnfinished(job);
     }
     finally {

@@ -18,6 +18,9 @@ while ($true) {
         [AwiwRecycle]::File([string]$recycleRequest.path)
         [Console]::WriteLine('AWIW_RECYCLED')
     } catch {
-        [Console]::WriteLine('AWIW_RECYCLE_FAILED ' + (([string]$_.Exception.GetBaseException().Message) -replace '\s+', ' '))
+        # What Windows itself refuses is told by its number: its text is in the language of Windows, or only "HRESULT".
+        $cause = $_.Exception.GetBaseException()
+        $said = if (('{0:X8}' -f $cause.HResult) -like '8013*') { [string]$cause.Message } else { 'HRESULT: 0x{0:X8}' -f $cause.HResult }
+        [Console]::WriteLine('AWIW_RECYCLE_FAILED ' + ($said -replace '\s+', ' '))
     }
 }

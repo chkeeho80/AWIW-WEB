@@ -34,9 +34,9 @@ export type RemoteConnection = {
   configuration: { provider: 'quick' | 'tailscale'; rememberApproval: boolean; autoStart: boolean; allowImageGeneration: boolean;
     /** Missing until it has been chosen once. */ toolCapabilities?: string[]; publicUrl?: string | null; imageUrl?: string | null };
   toolPermissions?: ToolPermissions;
-  tailscale?: { installed: boolean; loggedIn: boolean; hostname?: string | null; ready: boolean; lastError: string | null; setupUrl: string | null };
+  tailscale?: { installed: boolean; loggedIn: boolean; hostname?: string | null; ready: boolean; lastError: { code: string; message: string } | null; setupUrl: string | null };
   client: ClientInstall;
-  runtime: { state: string; pid?: number | null; checkedAt?: string | null; url?: string | null; lastError: string | null; relayConnected?: boolean; lastExit?: { at: string; reason?: string } | null;
+  runtime: { state: string; pid?: number | null; checkedAt?: string | null; url?: string | null; lastError: { code: string; message: string } | null; relayConnected?: boolean; lastExit?: { at: string; reason?: string } | null;
     preparation?: { stage: RemoteStage; failedStage: string | null; tunnelConnectedAt?: string | null; dnsReadyAt?: string | null; httpsReadyAt?: string | null;
       startedAt?: string | null; stageStartedAt?: string | null; deadlineAt?: string | null; elapsedMs?: number | null };
     recovery?: { enabled: boolean; pending: boolean; attempt: number; maxAttempts: number; exhausted: boolean } };
@@ -86,10 +86,12 @@ export type StorageCleanup = {
   copies: { key: string; labelEn: string; labelKo: string; files: number; bytes: number }[];
   logs: { key: string; labelEn: string; labelKo: string; files: number; bytes: number }[];
   keepDays: { logs: number; trash: number; copiesOlderThan: number };
-  trash: { batches: { id: string; createdAt: string; deleteAfter: string; reason: string; items: number; bytes: number }[]; items: number; bytes: number };
+  trash: { batches: { id: string; createdAt: string; deleteAfter: string; reason: string; items: number; bytes: number; unreadable?: true }[]; items: number; bytes: number };
   lastAuto: { at: string; caches: { removedBytes: number }[]; logs: { removedBytes: number }[]; trash?: { deletedBytes: number }; errors: string[] } | null;
   found: { findId: string; at: string; count: number; bytes: number; stores: { key: string; count: number; bytes: number; recent?: number; recentBytes?: number; error?: string }[] } | null;
-  failure: { message: string } | null;
+  lastMove: { moved: number; movedBytes: number; failed: number } | null;
+  lastRestore: { restored: number; failed: number } | null;
+  failure: { error: string } | null;
   task: CleanupTask | null;
 };
 

@@ -697,6 +697,8 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
           if(combined.aborted){await stopProcess();if(timeout.aborted&&!signal?.aborted&&!controller.signal.aborted)throw error('ai-generation-timeout','The local AI request exceeded its time limit.',408);throw stopped();}
           if(owned?.requestEndpoint&&(cause.name==='TypeError'||cause.name==='TimeoutError'||cause.cause?.code)){
             owned.failureCause=cause;owned.failureAt=new Date(nowMs()).toISOString();retainRuntimeFailure(owned,cause);
+            // The record above keeps the raw words; the person reads what happened.
+            if(cause.name==='TypeError')cause.message='The local AI engine stopped while it was answering. Try it once more.';
           }
           lastError=String(cause.message||cause);throw cause;
         }finally{combined.removeEventListener('abort',abort);activeControllers.delete(controller);
@@ -755,6 +757,8 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     operations(environment){return[...processOwners.values()].filter(owned=>!owned.exited&&owned.environmentId===environment.environmentId).map(owned=>({id:owned.id,kind:'worker',status:owned.stopping?'stopping':owned.child?'running':'starting',owner:{kind:'local-ai-process',id:owned.id}}));},
     readOperation(receipt){
       const owned=receipt.owner?.kind==='local-ai-process'&&processOwners.get(receipt.owner.id);
+      // An engine of an earlier AWIW: Windows ends a program together with the one that started it.
+      if(!owned&&platform==='win32')return{exists:false,confirmed:true};
       if(!owned||owned.environmentId!==receipt.environmentId)return{exists:false,confirmed:false};
       return owned.exited?{status:owned.outcome||'complete'}:{exists:true,status:owned.stopping?'stopping':owned.child?'running':'starting'};
     },

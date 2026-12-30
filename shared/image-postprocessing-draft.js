@@ -43,6 +43,7 @@ export function restoreImagePostprocessingDraft(value) {
     lutStrength: Number.isFinite(value?.lutStrength) && value.lutStrength >= 0 && value.lutStrength <= 1 ? value.lutStrength : 1,
     ...(source&&value?.signature&&typeof value.signature==='object'&&!Array.isArray(value.signature)?{signature:{...value.signature}}:{}),
     ...(source&&isEnlarge(value?.enlarge)?{enlarge:{target:value.enlarge.target,way:value.enlarge.way}}:{}),
+    ...(source&&/^[a-f0-9-]{36}$/.test(value?.enlarging||'')?{enlarging:value.enlarging}:{}),
     outputFormat: ['jpeg', 'webp', 'hdr-avif'].includes(value?.outputFormat) ? value.outputFormat : 'png',
     targetNits: Number.isFinite(value?.targetNits) && value.targetNits >= 100 && value.targetNits <= 2000 ? Math.round(value.targetNits) : 650,
     hdrBackground: typeof value?.hdrBackground === 'string' && /^#[a-fA-F0-9]{6}$/.test(value.hdrBackground) ? value.hdrBackground.toLowerCase() : '#ffffff',

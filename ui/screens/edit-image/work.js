@@ -3,7 +3,7 @@ import {imageWorkSupportsWorkspace} from '../../../shared/image-workspace-kind.j
 import {workGestures} from '../../data/creation-context.ts';
 import {reportEngineError} from '../../../shared/comfy-engine.js';
 import {EditImages,emptyEdit,restoreEdit,editSnapshot,duplicateEdit,authoredEdit,pictureChoice} from '../../data/edit-image.js';
-import {enlargeWays} from '../../data/image-enlarge.ts';
+import {enlargeWays,finishEnlarge} from '../../data/image-enlarge.ts';
 import {FixTools} from '../../data/image-fix.ts';
 import {Photo} from './photo.js';
 import {koEn} from '../../../shared/i18n.js';
@@ -186,10 +186,17 @@ export class ImageWork{
     });
     return this.incoming(value,current);
   }
-  async save(){
-    const b=this.basic,id=this.session.getActiveId(),ch=this.ctx.character;
+  save(){return this.keep(begun=>this.api.render(this.basic,this.photo.capture(),this.env,true,this.view.placement(true),begun))}
+  /** The screen was left while the picture was being made larger: it is waited for again. */
+  resume(){
+    const {enlarging:id}=this.basic;
+    if(id&&!this.enlarging&&this.enabled&&this.photo)void this.run(()=>this.keep(begun=>{begun(id);return finishEnlarge({id,status:'working'},this.scope.signal)}));
+  }
+  /** Takes in the picture `make` comes to; an enlarging it begins is remembered with the work until then. */
+  async keep(make){
+    const {signal}=this.scope,b=this.basic,id=this.session.getActiveId(),ch=this.ctx.character;
     const binding=ch?.characterEditSaveBinding(this.character,id);
-    const result=await this.api.render(b,this.photo.capture(),this.env,true,this.view.placement(true),id=>{this.enlarging=id;this.view.requestUpdate()}).finally(()=>{this.enlarging=''});
+    const result=await make(job=>{this.enlarging=b.enlarging=job;this.change()}).finally(()=>{this.enlarging='';if(!signal.aborted&&b.enlarging){delete b.enlarging;this.change()}});
     if(!result){this.notice=koEn('멈췄어요 · 저장하지 않았어요','Stopped · nothing was saved');return}
     b.savedResult={assetId:result.assetId,width:result.width,height:result.height,sourceId:b.source.id,url:'/api/gallery/images/'+encodeURIComponent(result.assetId)+'/file'};
     b.dirty=false;

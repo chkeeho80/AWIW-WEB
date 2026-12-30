@@ -5,6 +5,7 @@ import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES, downloadCategory } from '../shared
 import { fail } from './civitai-client.mjs';
 import { containsPath, pathKey } from './file-paths.mjs';
 import { isPlainObject as plainObject } from './plain-values.mjs';
+import { MODEL_EXTENSIONS } from './metadata.mjs';
 export { containsPath, pathKey };
 
 const groups = new Map(DOWNLOAD_GROUPS.map(group => [group.id, group]));
@@ -34,6 +35,9 @@ export function validateDownloadRouting(value) {
   return output;
 }
 
+// What a model page ships: the model, or the settings, words, workflows and pictures that go with it. Never a program.
+const SHIPPED = new Set([...MODEL_EXTENSIONS, '.onnx', '.zip', '.yaml', '.yml', '.json', '.txt', '.png', '.jpg', '.jpeg', '.webp']);
+
 export function safeDownloadFilename(filename) {
   if (typeof filename !== 'string' || !filename || filename.length > 255 || filename === '.' || filename === '..' || path.basename(filename) !== filename || /[<>:"/\\|?*\u0000-\u001f\u007f]/.test(filename) || /[. ]$/.test(filename) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(filename)) throw fail(400, 'The provider filename cannot be used safely.');
   return filename;
@@ -41,6 +45,7 @@ export function safeDownloadFilename(filename) {
 
 export function routeDownload({ version, file, routing, fallbackPath, modelDefaults, sources = [], sourceId = '', destinationPath = '' }) {
   const {group, family} = downloadCategory(version, file), filename = safeDownloadFilename(file?.name);
+  if (!SHIPPED.has(path.extname(filename).toLowerCase())) throw fail(400, `This is not a model or a file that goes with one, so it is not downloaded: ${filename}`);
   let directory, registrationRoot, rule;
   if (sourceId && destinationPath) throw fail(400, 'Choose either a registered destination or a one-time download folder.');
   if (destinationPath) {
@@ -102,7 +107,8 @@ export function createDownloadDirectoryInspector({ fileSystem = fs } = {}) {
     }
     const deepest = entries.at(-1), key = deepest && pathKey(deepest.path);
     if (deepest && !canonical.has(key)) canonical.set(key, fileSystem.realpath(deepest.path));
-    if (!deepest || pathKey(await canonical.get(key)) !== key) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
+    if (!deepest) throw fail(409, 'This drive is not connected. Connect it or choose a folder on another drive.');
+    if (pathKey(await canonical.get(key)) !== key) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
     return {directory, entries, absent};
   };
 }

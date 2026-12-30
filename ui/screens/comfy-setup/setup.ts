@@ -195,7 +195,7 @@ export class ComfySetup extends LitElement {
           ${this.fold('advanced', tr('advanced'), html`<div class="advanced">${field('python', 'python', { list: 'python-options' })}
             <datalist id="python-options">${(info.python.candidates ?? []).map(item => html`<option value=${item.path}>${item.source}</option>`)}</datalist>
             <small>${tr('pythonHelp')}</small>${this.button({ ...inspect, primary: false, label: 'analyze' })}
-            <div class="advanced">${field('port', 'port', { type: 'number', min: 1 })}<small>${tr('portHelp')}</small></div></div>`)}
+            <div class="advanced">${field('port', 'port', { type: 'number', min: 1 })}${view.portWrong ? html`<p class="notice">${tr('portWrong', { from: 1 })}</p>` : html`<small>${tr('portHelp')}</small>`}</div></div>`)}
           ${this.fold('details', tr('details'), details)}
           ${this.issues(info.issues)}
         </div>

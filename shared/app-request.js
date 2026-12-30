@@ -6,7 +6,10 @@ import { getLocale } from './i18n.js';
 
 const CHANGES = new Set(['POST', 'PUT', 'DELETE']);
 const UNREADABLE = { en: 'The local server returned an unreadable response.', ko: '로컬 서버의 응답을 읽을 수 없습니다.' };
+const SILENT = { en: 'AWIW does not answer. It may be closed or starting again.', ko: '앱에서 답이 없어요. AWIW가 꺼졌거나 다시 켜지는 중일 수 있어요.' };
 const korean = () => getLocale() === 'ko';
+// The browser says "Failed to fetch" (a TypeError) when the app itself is not there.
+const silent = error => error instanceof TypeError ? Object.assign(new Error(SILENT[korean() ? 'ko' : 'en'], { cause: error }), { code: 'APP_SILENT' }) : error;
 
 export function appRequestInit(body, { method, signal, headers, cache, keepalive } = {}) {
   const verb = (method || (body === undefined ? 'GET' : 'POST')).toUpperCase(), change = CHANGES.has(verb);
@@ -47,7 +50,8 @@ export async function readAppReply(response) {
  * @returns {Promise<any>}
  */
 export async function appRequest(url, { body, method, signal, headers, cache, keepalive, fetcher = (...args) => fetch(...args), fallback, isCurrent, describe, extra } = {}) {
-  const response = await fetcher(url, appRequestInit(body, { method, signal, headers, cache, keepalive }));
+  let response;
+  try { response = await fetcher(url, appRequestInit(body, { method, signal, headers, cache, keepalive })); } catch (error) { throw silent(error); }
   // Read here, not through readAppReply: the same number of awaits as a plain fetch keeps replies in the order screens expect.
   let data = null, readable = true;
   try { data = await response.json(); } catch { readable = false; }

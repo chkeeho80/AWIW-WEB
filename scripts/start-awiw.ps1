@@ -417,7 +417,8 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
                 return
             }
             try {
-                $owner = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
+                # Read as UTF-8: Windows PowerShell's own reading garbles a folder name with Korean letters.
+                $owner = [System.IO.File]::ReadAllText($lockPath) | ConvertFrom-Json
                 if ($owner.projectRoot -eq $workspace -and $owner.supervisorId) {
                     $status = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $owner.port + '/api/app/runtime') -TimeoutSec 1
                     if ($status.managed -and $status.supervisorId -eq $owner.supervisorId) {

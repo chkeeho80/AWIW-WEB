@@ -40,7 +40,7 @@ import { createGalleryFileOperations } from './gallery-file-operations.mjs';
 import { createGalleryRoutes } from './gallery-routes.mjs';
 import { initializeGalleryMaintenance, shrinkGalleryFileIfWanted, startMetadataCompaction } from './gallery-metadata-compaction.mjs';
 
-export async function createGalleryService({dataDir,memoryHistory,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,memoryHistory,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},readFoldersAfter=Promise.resolve(),onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const db=openGalleryDatabase(dataDir);
@@ -71,7 +71,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     throw cause;
   }
   const scans=new Map(),watchers=new Map(),watchStarts=new Set(),removingSources=new Set(),thumbnailJobs=new Map(),thumbnailJobSources=new Map(),thumbnailWaiters=[],deletionSources=new Map(),metadataJobs=new Map(),thumbnailRequests=new Map();
-  let closed=false,catalogDisposed=false,stopPromise=null,closePromise=null,preparing=null,searchTimer=null,searching=null;
+  const stopping=Promise.withResolvers();let closed=false,catalogDisposed=false,stopPromise=null,closePromise=null,preparing=null,searchTimer=null,searching=null;
   const renderThumbnail=createGalleryThumbnailRenderer({scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const videoProcessor=createGalleryVideoProcessor({...videoProcessorOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const waveforms=createGalleryWaveforms({...waveformOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery waveform cache moved.');}});
@@ -213,7 +213,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(stopPromise)return stopPromise;
     const cleanup=[];
     const attempt=work=>{try{cleanup.push(Promise.resolve(work()));}catch(error){cleanup.push(Promise.reject(error));}};
-    closed=true;stopCompaction();attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
+    closed=true;stopping.resolve();stopCompaction();attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
     if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
     for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();
     clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}
@@ -253,7 +253,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(previous.startedAt&&['complete','error','paused'].includes(previous.status))onActivity({kind:'scan',sourceKind:'gallery',baseline:true,imported:true,data:{id:item.id,name:persisted.name,path:persisted.path,progress:previous}});
     if(item.paused){if(item.watch_enabled)startWatch(item.id);continue;}
     writeProgress(item.id,{...previous,runId:randomUUID(),trigger:'startup',status:'running',phase:'discovering',discovered:0,total:null,indexed:0,unchanged:0,updated:0,added:0,missing:0,current:'',startedAt:now(),error:''});db.prepare("UPDATE sources SET status='scanning',error='' WHERE id=?").run(item.id);
-    const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
+    const task=(async()=>{await yieldTurn();await Promise.race([readFoldersAfter,stopping.promise]);if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
   }
   scheduleSearch();
   // What a person put into a collection is kept: no tidying up elsewhere in the app takes it away (2026-11-29: the place pictures

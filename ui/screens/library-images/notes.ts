@@ -2,7 +2,7 @@ import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {koEn as L} from '../../../shared/i18n.js';
 import {toClipboard} from '../../parts/clipboard.ts';
-import {changePicture,type Shelves,type ImageDetail} from '../../data/library-media.ts';
+import {changePicture,listNow,type Shelves,type ImageDetail} from '../../data/library-media.ts';
 
 type Status = {tags:string[]; ids:string[]; notes:string};
 const clean=(tags?:string[])=>Array.isArray(tags)?tags.filter(t=>typeof t==='string'&&t.trim()).slice(0,50):[];
@@ -85,6 +85,10 @@ export class Notes {
       try{
         const patch=await change(before);
         if(!patch)return;
+        this.state={...before,...patch};
+        this.onChange();
+        if(patch.tags)patch.tags=await listNow(this.record.id,'tags',before.tags,patch.tags);
+        if(patch.ids)patch.ids=await listNow(this.record.id,'collections',before.ids,patch.ids);
         this.state={...before,...patch};
         this.onChange();
         await changePicture(this.record.id,patch.ids?'collections':'annotation',patch);

@@ -245,7 +245,7 @@ export class AssetBrowser extends LitElement{
           <div class="ies-grid" data-ies-list style="--ies-columns:${sizes[this.size]}" aria-busy=${this.loading||this.choosing} @scroll=${this.more}>
             ${timeline(tr,this.items,mode,i=>this.tile(i,order.get(i.id)))}
             ${this.loading?html`<p class="ies-empty" role="status">${tr('loading')}</p>`:
-              !this.items.length&&!this.next?html`<p class="ies-empty">${tr(this.error?'loadFailed':this.total?'pageEmpty':this.q.trim()?'noMatches':'empty')}</p>`:
+              !this.items.length&&!this.next?html`<p class="ies-empty">${tr(this.error?'loadFailed':this.total?'pageEmpty':this.q.trim()||this.flow!=='all'||this.scope.kind!=='all'?'noMatches':'empty')}</p>`:
               this.next?html`<div class="ies-more" data-ies-more>${button('next','loadMore',this.busy)}</div>`:nothing}
           </div>
         </main>

@@ -119,6 +119,11 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
       if(!isAudio(r.format)&&!isVideo(r.format))preview=await openImagePreview(r);
       const output=await (isAudio(r.format)?audioThumbnail:isVideo(r.format)?videoProcessor.thumbnail:renderThumbnail)({...preview||original,filename:r.file,width:r.width,height:r.height,...options,assertCurrent:async()=>{if(live.closed)throw failure(503,'Gallery is closed.');if(signature(await original.handle.stat({bigint:true}))!==r.signature||preview&&signature(await preview.handle.stat({bigint:true}))!==preview.previewSignature)throw failure(409,'The asset changed while creating its thumbnail.');}});
       return await use(output);
+    }catch(error){
+      // The picture reader (sharp) gives a plain error for a file it cannot decode; everything else carries a code.
+      if(error.constructor!==Error||error.statusCode||error.code)throw error;
+      console.error('AWIW could not read a picture:',error.message);
+      throw Object.assign(failure(422,'This file is damaged or incomplete and cannot be read.'),{cause:error});
     }finally{await preview?.handle.close();await original?.handle.close();thumbnailActive--;thumbnailWaiters.shift()?.resolve();}
   }
   // A still picture at the size of a screen, for places that show it large but not whole. Drawn anew each time and kept

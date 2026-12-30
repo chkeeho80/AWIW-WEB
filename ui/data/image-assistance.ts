@@ -6,7 +6,7 @@ import {readEnvironments} from './comfy-environments.ts';
 
 export type Recommendation = {
   settings:Draft;environment:{environmentId:string;executionBinding?:object};title?:string;
-  promptAtClick?:string;signal?:AbortSignal;approval?:unknown;
+  promptAtClick?:string;approval?:unknown;
 };
 /** One earlier work: a picture that came of like words, and what it was made with. `count` pictures came of the same text and models. */
 export type Earlier={id:string;at:number;count:number;base:string;loras:string[];steps?:string;cfg?:string;sampler?:string;ready:boolean;byName:boolean;missing:string[]};

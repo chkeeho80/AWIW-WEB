@@ -35,17 +35,17 @@ export class SoundLibrary extends MediaLibrary{
     this.player=wave({host:this,root:this.renderRoot.querySelector('.library-disc')!,signal:this.signal,
       learn:s=>this.learn(s),refresh:this.updateView,select:(n,range)=>this.choose(n,range),
       change:(v,options)=>this.context.onDetailChange?.(v,options),
-      state:()=>({busy:this.covered||!!this.more,pick:this.filters.current,loading:this.loading,query:this.query,order:this.order,
+      state:()=>({busy:this.covered||!!this.more||this.naming,pick:this.filters.current,loading:this.loading,query:this.query,order:this.order,
         chosen:this.chosen,choosing:this.picking,any:this.bars.length>0}),
       error:message=>this.context.toast?.(message,{kind:'error'})});
     window.addEventListener('keydown',this.key,{signal:this.signal});
     this.start();
   }
-  disconnectedCallback(){for(const id of this.timers)clearTimeout(id);super.disconnectedCallback();}
+  disconnectedCallback(){this.keepNotes(this.more?.detail);for(const id of this.timers)clearTimeout(id);super.disconnectedCallback();}
   protected selected(){return this.player?.current()?.id;}
   protected occupied(){return !!(this.more||this.naming||this.player?.opened||this.player?.playing);}
   protected dismiss(quiet=false){
-    this.more=undefined;this.naming=false;this.player?.hush();this.player?.close(quiet);this.requestUpdate();
+    this.keepNotes(this.more?.detail);this.more=undefined;this.naming=false;this.player?.hush();this.player?.close(quiet);this.requestUpdate();
   }
   protected openById(id:string){
     let item=this.list.find(s=>s.id===id);
@@ -169,7 +169,7 @@ export class SoundLibrary extends MediaLibrary{
     if(seek)return p.seek((e.clientX-seek.left)/seek.width);
     if(a==='folders')return this.layer(false);
     if(a==='choose'){this.dismiss();this.select(!this.picking);return;}
-    if(a==='more-close'||target.matches('.ld-more')){this.more=undefined;this.requestUpdate();return;}
+    if(a==='more-close'||target.matches('.ld-more')){this.keepNotes(this.more?.detail);this.more=undefined;this.requestUpdate();return;}
     if(!a||a.startsWith('sel-'))return;
     if(a==='prev'||a==='next')return p.shift(a==='prev'?-1:1);
     if(a==='play')return p.toggle();

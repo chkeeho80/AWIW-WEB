@@ -1,6 +1,7 @@
 import {html,nothing} from 'lit';
 import {getLocale,koEn as L} from '../../../shared/i18n.js';
 import {relatedModelTarget} from '../../../shared/related-model.js';
+import {damagedText} from '../../parts/library/title.ts';
 import type {MediaContext} from '../../parts/library/media-library.ts';
 import type {Track,TrackInfo} from '../../data/library-tracks.ts';
 import type {Collection} from '../../data/library-media.ts';
@@ -13,7 +14,7 @@ export function dayName(key:string) {
   const ko = getLocale() === 'ko', text = ko ? `${m}월 ${d}일` : new Date(y, m - 1, d).toLocaleDateString('en', { month: 'short', day: 'numeric' });
   return y === now.getFullYear() ? text : ko ? `${y}년 ${text}` : `${text}, ${y}`;
 }
-const meta = (v:Track) => [len(v.duration), (v.width || '?') + '×' + (v.height || '?'), v.hasAudio ? L('소리 있음', 'with sound') : L('소리 없음', 'silent'), [v.sourceName, ...String(v.folder || '').split(/[\\/]/).filter(Boolean).slice(-2)].filter(Boolean).slice(-2).join(' › ')].filter(Boolean).join(' · ');
+const meta = (v:Track) => [...(v.width && v.height ? [len(v.duration), v.width + '×' + v.height, v.hasAudio ? L('소리 있음', 'with sound') : L('소리 없음', 'silent')] : []), [v.sourceName, ...String(v.folder || '').split(/[\\/]/).filter(Boolean).slice(-2)].filter(Boolean).slice(-2).join(' › ')].filter(Boolean).join(' · ');
 export function summary(d?:TrackInfo){
   const prompt=(d?.metadata?.positive||d?.videoGeneration?.settings?.prompt||'').trim();
     const models = (d?.relations || []).map(r => ({ r, t: relatedModelTarget(r) })).map(({ r, t }) => ({ key: r.referenceKey || '', mine: !!r.userLink, link: !!(r.canLink && r.referenceKey && (!t.local || r.userLink)), id: t.local?.id || '', name: t.local?.name || r.reference?.name?.split(/[\\/]/).pop()?.replace(/\.\w+$/, '') || '' })).filter(m => m.name);
@@ -61,10 +62,11 @@ export function detail(v:Track,d:TrackInfo|undefined,order:Track[],app:MediaCont
       </header>
       ${gone ? html`<p class="lr-gone">
       <b>${L('파일이 없어요', 'The file is gone')}</b>${L('이 영상 파일은 지워졌거나 폴더에서 사라졌어요. 라이브러리에는 기록만 남아 있어서 편집하거나 다른 화면으로 보낼 수 없어요. 아래 ‘남은 기록 지우기’로 기록도 지울 수 있어요.', 'This video file was deleted or left its folder. Only its library record is left, so it cannot be edited or sent to other screens. Remove record below clears the record too.')}</p>` : html`<nav class="lr-dos">${openEdit ? row('edit', L('편집으로', 'Edit'), L('편집 화면에서 열어요', 'Opens in the editor'), true) : ''}${sendVideo ? row('send', L('이어서 만들기', 'Continue in Create'), L('만들기로 보내 이어서 만들어요', 'Sends it to Create to carry on from it')) : ''}${openMotion ? row('motion', L('동작 따라하기에 쓰기', 'Use as motion'), L('동작 화면의 참고 영상으로 써요', 'Becomes the reference video in Motion')) : ''}${reuse && openSettings ? row('reuse', L('같은 설정으로 만들기', 'Make with these settings'), L('쓴 모델과 값을 만들기에 불러와요', 'Brings its models and values into Create')) : ''}${row('reminique', L('레미니크', 'Reminique'), L('연결된 작업과 자료 보기', 'See linked work and assets'))}</nav>`}
+      ${d?.damaged ? html`<p class="lr-gone"><b>${damagedText()}</b></p>` : ''}
       ${prompt ? html`<section>
       <h4>${L('프롬프트', 'Prompt')}<button type="button" class="lr-link" data-lr-act="copy">${L('복사', 'Copy')}</button>
       </h4>
-      <p class="lr-prompt">${(prompt)}</p>${openPrompt ? html`<button type="button" class="lr-link" data-lr-act="prompt">${L('이 프롬프트로 이미지 만들기', 'Make an image with this prompt')}</button>` : ''}</section>` : d ? html`<section>
+      <p class="lr-prompt">${(prompt)}</p>${openPrompt ? html`<button type="button" class="lr-link" data-lr-act="prompt">${L('이 프롬프트로 이미지 만들기', 'Make an image with this prompt')}</button>` : ''}</section>` : d && !d.damaged ? html`<section>
       <h4>${L('프롬프트', 'Prompt')}</h4>
       <p class="lr-none">${L('이 영상에는 만든 정보가 남아 있지 않아요.', 'No generation details are saved in this video.')}</p>
       </section>` : ''}

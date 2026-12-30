@@ -117,7 +117,7 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
   // Reuse the same saved identities and direct asset membership as review().
   // Take the point before an AI reply. Check revocation again at commit.
   async function capture(key,only,displayed,omitted,setting){
-    const version=memoryHistory?.choiceReferenceVersion?.(),workVersion=memoryHistory?.workVersion?.();
+    const version=memoryHistory?.consentVersion(),workVersion=memoryHistory?.workVersion?.();
     let point;
     const focus={key,direct:true,displayed,capture(kind,work,state){
       if(version===undefined||!permitsSituation(kind,omitted))return;
@@ -130,10 +130,10 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
     const assets=[...focus.members(key).keys()];
     // A saved change during the answer can invalidate a live comparison.
     // A historical observation still belongs to the time the user spoke.
-    const current=()=>workVersion===memoryHistory?.workVersion?.()&&version===memoryHistory?.choiceReferenceVersion?.();
+    const current=()=>workVersion===memoryHistory?.workVersion?.()&&version===memoryHistory?.consentVersion();
     return {catalog:selected,current,observation:(workKey,hidden)=>{
       if(!point||workKey!==key||!selected.has(key)||!permitsSituation(point.kind,hidden)||
-          version!==memoryHistory.choiceReferenceVersion()||assets.length>64)return;
+          version!==memoryHistory.consentVersion()||assets.length>64)return;
       if(assets.length&&!memoryHistory.allowSituationAssets?.(assets))return;
       return {...point,...(assets.length?{assets:assets.map(id=>keyOf('situation-asset',id))}:{})};
     }};

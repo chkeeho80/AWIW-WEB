@@ -9,6 +9,7 @@ import { createYouTubeUpload } from './youtube-upload.mjs';
 import { getYouTubeUploadCardApproval } from './youtube-upload-card.mjs';
 import { getYouTubeActionCardApproval } from './youtube-action-card.mjs';
 import { isPlainObject as plain } from './plain-values.mjs';
+import { openHistory } from './app-database.mjs';
 
 const tools={upload:'awiw_youtube_video_upload',video_update:'awiw_youtube_video_update',playlist_create:'awiw_youtube_playlist_create',playlist_add:'awiw_youtube_playlist_video_add',playlist_remove:'awiw_youtube_playlist_video_remove',comment_reply:'awiw_youtube_comment_reply'};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -24,20 +25,21 @@ const snippetFields=['title','description','tags','categoryId','defaultLanguage'
 const statusFields=['privacyStatus','license','embeddable','publicStatsViewable','publishAt','selfDeclaredMadeForKids','containsSyntheticMedia'];
 const pageFields=['maxResults','pageToken'];
 
-export async function createYouTubeChannelManagement({youtube,dataDir,resolveVideoAsset,now=Date.now,platform=process.platform,protect,unprotect}) {
+export async function createYouTubeChannelManagement({youtube,dataDir,resolveVideoAsset,now=Date.now,platform=process.platform,protect,unprotect,onHistorySetAside}) {
   const error=youtube.error,directory=join(dataDir,'youtube','management'),file=join(directory,'jobs.json');
   const uploader=createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,protect,unprotect});
-  let state={version:1,jobs:[],links:[]},tail=Promise.resolve(),closed=false;
+  let state={version:1,jobs:[],links:[]},tail=Promise.resolve(),closed=false,unsaved=false,retry=null;
   const workers=new Map();
   const iso=()=>new Date(now()).toISOString();
   await inspectTunnelPath(file,{allowMissing:true});
-  try {
+  await openHistory(file,async()=>{ try {
     const info=await lstat(file);if(!info.isFile()||info.nlink!==1||info.size>32*1048576)throw error('youtube_storage_unavailable');
-    state=JSON.parse(await readFile(file,'utf8'));
-    if(!plain(state)||state.version!==1||!Array.isArray(state.jobs)||state.jobs.length>10000||!Array.isArray(state.links)||state.links.length>10000
-      ||state.jobs.some(row=>!uuid(row.jobId)||!uuid(row.operationId)||!Object.hasOwn(tools,row.action)||!['queued','running','complete','failed','uncertain'].includes(row.status)||!plain(row.input)||typeof row.inputDigest!=='string'||!plain(row.review)))throw error('youtube_storage_unavailable');
+    const bytes=await readFile(file,'utf8');let saved;try{saved=JSON.parse(bytes);}catch{/* Told below. */}
+    if(!plain(saved)||saved.version!==1||!Array.isArray(saved.jobs)||saved.jobs.length>10000||!Array.isArray(saved.links)||saved.links.length>10000
+      ||saved.jobs.some(row=>!uuid(row.jobId)||!uuid(row.operationId)||!Object.hasOwn(tools,row.action)||!['queued','running','complete','failed','uncertain'].includes(row.status)||!plain(row.input)||typeof row.inputDigest!=='string'||!plain(row.review)))throw Object.assign(error('youtube_storage_unavailable'),{damaged:true});
+    state=saved;
     for(const job of state.jobs)if(['queued','running'].includes(job.status)){job.status='uncertain';job.phase='interrupted';job.errorCode='youtube_mutation_uncertain';job.updatedAt=iso();}
-  } catch(cause){if(cause.code!=='ENOENT')throw error('youtube_storage_unavailable');}
+  } catch(cause){if(cause.code!=='ENOENT')throw cause.damaged?cause:error('youtube_storage_unavailable');} },onHistorySetAside);
   // An upload's resumable address is kept, encrypted, only while that upload can still be finished or confirmed: until
   // it is complete or failed, and for an unconfirmed one at most the week YouTube keeps an unfinished upload. After that
   // the unconfirmed upload is recorded as expired and its address is removed.
@@ -58,7 +60,14 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     }catch(cause){throw error(cause.code==='youtube_job_capacity'?cause.code:'youtube_storage_unavailable');}finally{if(staged){try{await inspectTunnelPath(temporary);await unlink(temporary);}catch{/* Preserve source index on a failed replacement. */}}}
   }
   function edit(change) {
-    const task=tail.then(async()=>{const next=structuredClone(state),result=change(next);await publish(next);state=next;return result;});tail=task.catch(()=>{});return task;
+    const task=tail.then(async()=>{const next=structuredClone(state),result=change(next);await publish(next);state=next;unsaved=false;return result;});tail=task.catch(()=>{});return task;
+  }
+  // How a change ended is known only here. When the disk refuses it, it is kept in memory and written again until it is taken.
+  function settle(change) {
+    tail=tail.then(async()=>{const next=structuredClone(state);change(next);try{await publish(next);}catch{writeLater();}state=next;});return tail;
+  }
+  function writeLater() {
+    unsaved=true;clearTimeout(retry);if(!closed)retry=setTimeout(()=>edit(()=>{}).catch(writeLater),5000).unref();
   }
   function requireOpen(){if(closed)throw error('youtube_closed');}
   function normalize(action,input) {
@@ -198,7 +207,7 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
       return {jobId:job.jobId,status:'failed',action};
     }
     const controller=new AbortController(),worker={controller,promise:null};workers.set(job.jobId,worker);
-    const update=patch=>edit(next=>{const value=next.jobs.find(row=>row.jobId===job.jobId);Object.assign(value,patch,{...(Number.isSafeInteger(patch.bytesSent)?{bytesSent:Math.max(value.bytesSent||0,patch.bytesSent)}:{}),updatedAt:iso()});if(patch.dispatched&&!value.dispatchedAt)value.dispatchedAt=iso();delete value.dispatched;});
+    const patched=patch=>next=>{const value=next.jobs.find(row=>row.jobId===job.jobId);Object.assign(value,patch,{...(Number.isSafeInteger(patch.bytesSent)?{bytesSent:Math.max(value.bytesSent||0,patch.bytesSent)}:{}),updatedAt:iso()});if(patch.dispatched&&!value.dispatchedAt)value.dispatchedAt=iso();delete value.dispatched;},update=patch=>edit(patched(patch));
     worker.promise=Promise.resolve().then(async()=>{
       let dispatched=false;
       const mark=async patch=>{if(patch.dispatched)dispatched=true;await update(patch);};
@@ -220,10 +229,10 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
           result={...(Object.hasOwn(normalized,'publishAt')?{publishAt:normalized.publishAt}:{}),...(typeof response.id==='string'?{id:clean(response.id,128)}:{}),...(normalized.videoId?{videoId:normalized.videoId,url:'https://www.youtube.com/watch?v='+encodeURIComponent(normalized.videoId)}:{}),...(normalized.playlistId?{playlistId:normalized.playlistId}:{})};
           if(action==='playlist_create'){if(!id(response.id)||response.snippet?.channelId!==normalized.channelId)throw error('youtube_mutation_uncertain');result={id:response.id,playlistId:response.id,url:'https://www.youtube.com/playlist?list='+encodeURIComponent(response.id)};}
         }
-        await edit(next=>{const value=next.jobs.find(row=>row.jobId===job.jobId);Object.assign(value,{status:'complete',phase:'complete',result,updatedAt:iso(),...(action==='upload'?{bytesSent:review.asset.bytes,totalBytes:review.asset.bytes}:{})});delete value.errorCode;if(action==='upload'&&!next.links.some(row=>row.operationId===job.operationId))next.links.push({operationId:job.operationId,jobId:job.jobId,assetId:normalized.assetId,videoId:result.videoId,channelId:normalized.channelId,url:result.url,createdAt:iso()});});
+        await settle(next=>{const value=next.jobs.find(row=>row.jobId===job.jobId);Object.assign(value,{status:'complete',phase:'complete',result,updatedAt:iso(),...(action==='upload'?{bytesSent:review.asset.bytes,totalBytes:review.asset.bytes}:{})});delete value.errorCode;if(action==='upload'&&!next.links.some(row=>row.operationId===job.operationId))next.links.push({operationId:job.operationId,jobId:job.jobId,assetId:normalized.assetId,videoId:result.videoId,channelId:normalized.channelId,url:result.url,createdAt:iso()});});
       } catch(cause) {
         const safe=youtube.safeError(cause),uncertain=dispatched&&(safe.statusCode>=500||safe.statusCode===499||safe.code==='youtube_asset_changed'||closed);
-        await update({status:uncertain?'uncertain':'failed',phase:uncertain?'needs-review':'failed',errorCode:uncertain?(action==='upload'?'youtube_upload_uncertain':'youtube_mutation_uncertain'):safe.code}).catch(()=>{});
+        await settle(patched({status:uncertain?'uncertain':'failed',phase:uncertain?'needs-review':'failed',errorCode:uncertain?(action==='upload'?'youtube_upload_uncertain':'youtube_mutation_uncertain'):safe.code}));
       } finally {workers.delete(job.jobId);if(action==='upload')await pruneSessions().catch(()=>{});}
     });
     return {jobId:job.jobId,status:'queued',action};
@@ -266,5 +275,5 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     return null;
   }
   await pruneSessions().catch(()=>{});
-  return {handle,prepareMutation,executeMutation,readUploadCardJob,readActionCardJob,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));await tail;}};
+  return {handle,prepareMutation,executeMutation,readUploadCardJob,readActionCardJob,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));clearTimeout(retry);await tail;if(unsaved)await edit(()=>{}).catch(()=>{});}};
 }

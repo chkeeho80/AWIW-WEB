@@ -13,7 +13,9 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
  const running=new Map();
  async function trpc(procedure,payload,options={}){assertActive(options.signal);return parsedTrpc(await client.request('/api/trpc/'+procedure,{method:'POST',body:{json:payload},signal:options.signal,expectedCredentialHash:options.expectedCredentialHash}));}
  function imagesNeeded(draft){if(draft.kind==='images')return draft.images;const ids=new Set(studioMarkdownImageIds(draft.content));if(draft.coverId)ids.add(draft.coverId);if([...ids].some(gid=>!draft.images.some(i=>i.galleryId===gid)))throw fail(400,'The article refers to an image that is not attached.');return draft.images.filter(i=>ids.has(i.galleryId));}
- async function fingerprints(draft,options={}){const values=[],sizes=new Map();for(const image of imagesNeeded(draft)){const file=isStudioVideo(image)?await digestGalleryVideo(image,options):await readGallery(image,options);values.push([image.galleryId,file.digest]);sizes.set(image.galleryId,file.size??file.bytes.length);}for(const attachment of db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY id').all(draft.id)){await readAttachment(attachment,options);values.push([attachment.id,attachment.digest]);}return{values,sizes,digest:hash(JSON.stringify(values))};}
+ // A file that is gone is said by its name: which picture to put back, or to leave out of a copy.
+ const gone=image=>error=>{throw error.statusCode===404||error.code==='ENOENT'?Object.assign(fail(409,`This file of the post is no longer in the library: ${image.name}. Put it back and read its folder again, or send a copy of the post without it.`),{reasonCode:'picture_missing'}):error;};
+ async function fingerprints(draft,options={}){const values=[],sizes=new Map();for(const image of imagesNeeded(draft)){const file=await (isStudioVideo(image)?digestGalleryVideo:readGallery)(image,options).catch(gone(image));values.push([image.galleryId,file.digest]);sizes.set(image.galleryId,file.size??file.bytes.length);}for(const attachment of db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY id').all(draft.id)){await readAttachment(attachment,options);values.push([attachment.id,attachment.digest]);}return{values,sizes,digest:hash(JSON.stringify(values))};}
  function validateReady(draft){if(draft.state==='uncertain')throw fail(409,'The previous create result is uncertain. Record and verify the remote draft ID before retrying.');if(draft.kind==='images'&&!draft.images.length)throw fail(400,'Add at least one Gallery image.');if(draft.kind==='article'&&(!draft.title.trim()||!draft.content.trim()))throw fail(400,'An article needs a title and body.');if(draft.kind==='images'&&draft.state==='submitted')throw fail(409,'This post has already been created.');}
  const positive=value=>Number.isSafeInteger(value)&&value>0;
  const assets=draft=>db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY rowid').all(draft.id);
@@ -115,7 +117,8 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
     const attachments=[];for(const asset of db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY rowid').all(draft.id))attachments.push(await uploadAttachment(draft,asset,options));
     if(!draft.remote?.id||draft.kind==='article'){
        if(summary&&draft.kind==='article'&&draft.remote?.id){const existing=await readRemote(draft,draft.remote.id,options);assertActive(options.signal);unpublishedArticle(existing,accountId,draft.remote.id);}
-       assertActive(options.signal);draft.state='creating';save(draft);const raw=await trpc(draft.kind==='article'?'article.upsert':'post.createWithImages',draft.kind==='article'?articlePayload(draft,attachments):await postPayload(draft),options);
+       const payload=draft.kind==='article'?articlePayload(draft,attachments):await postPayload(draft);
+       assertActive(options.signal);draft.state='creating';save(draft);const raw=await trpc(draft.kind==='article'?'article.upsert':'post.createWithImages',payload,options);
       if(draft.kind==='article'){const remoteId=id(typeof raw==='number'?raw:raw?.id,false);if(summary&&(typeof raw!=='object'||raw.status!=='Draft'||raw.publishedAt!==null)||raw?.status&&raw.status!=='Draft'||draft.remote?.id&&draft.remote.id!==remoteId)throw fail(502,'Civitai returned an unexpected article state.');draft.remote={id:remoteId,url:`https://civitai.com/articles/${remoteId}`,status:'Draft'};}
       else{const remoteId=id(raw?.id,false);if(summary&&raw.publishedAt!==null||raw.publishedAt!=null||raw.published===true||!Array.isArray(raw.imageIds)||raw.imageIds.length!==draft.images.length||new Set(raw.imageIds).size!==raw.imageIds.length)throw fail(502,'Civitai did not confirm the exact unpublished image post.');draft.remote={id:remoteId,imageIds:raw.imageIds.map(v=>id(v,false)),url:`https://civitai.com/posts/${remoteId}`,published:false};}
        draft.state='partial';save(draft);assertActive(options.signal);
@@ -136,7 +139,11 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
      }
     }
      assertActive(options.signal);draft.state='submitted';draft.error='';save(draft);return publicDraft(draft);
-   }catch(e){draft.state=draft.state==='creating'?'uncertain':'partial';draft.error=e.message||'The draft operation failed.';save(draft);throw Object.assign(fail(e.statusCode||502,draft.error),{draft:publicDraft(draft)});}finally{running.delete(draft.id);}
+   }catch(e){
+     // Only a refusal of the key or of too many requests, and a request that never left, prove that nothing was made. After any
+     // other answer the post may be there, and sending it again could make a second one.
+     const nothingMade=e.neverSent||[401,403,429].includes(e.statusCode);
+     draft.state=draft.state==='creating'&&!nothingMade?'uncertain':'partial';draft.error=e.message||'The draft operation failed.';save(draft);throw Object.assign(fail(e.statusCode||502,draft.error),{draft:publicDraft(draft),...(e.reasonCode?{reasonCode:e.reasonCode}:{})});}finally{running.delete(draft.id);}
   });running.set(draft.id,work);return work;
  }
 
@@ -172,5 +179,7 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
   if(summary&&await credential(options)!==draft.submissionReview.credentialHash)throw fail(409,'The Civitai credential changed during recovery.');assertActive(options.signal);
   draft.state='partial';draft.error='';save(draft);return publicDraft(draft);
  }
- return {review,submit,recover,replay,status,busy:draftId=>running.has(draftId)};
+ // The person looked on Civitai and it is not there: the post is theirs again, to send, change or delete.
+ function notThere(draft){if(draft.state!=='uncertain')throw fail(409,'This draft does not need identity recovery.');draft.state='local';draft.error='';save(draft);return publicDraft(draft);}
+ return {review,submit,recover,notThere,replay,status,busy:draftId=>running.has(draftId)};
 }

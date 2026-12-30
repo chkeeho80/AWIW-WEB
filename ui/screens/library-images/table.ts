@@ -8,6 +8,7 @@ import {folderStyle} from '../../parts/library/folder-style.ts';
 import {fileStyle} from '../../parts/library/file-style.ts';
 import {FileActions} from '../../parts/library/file-actions.ts';
 import {dialogStyle} from '../../parts/library/modal.ts';
+import {lostFolders} from '../../data/library-folders.ts';
 import {Selection} from './selection.ts';
 import {pickStyle} from './pick-style.ts';
 import { readTable,readStatus,type ImageTable } from '../../data/library-table.ts';
@@ -46,6 +47,12 @@ export class ImageLibrary extends LitElement {
   private shelves=new Shelves(this.life.signal,this.refresh);
   private pick?:Selection;
   private folders?:Folders;
+  /** With no picture at all: the folders that cannot be reached now, so an unplugged drive is not called an empty library. */
+  private lost:string[]=[];
+  private async lookForFolders(){
+    if(this.desk?.camera.units.length){this.lost=[];return;}
+    try{const lost=await lostFolders(this.life.signal);if(lost.join()!==this.lost.join()){this.lost=lost;this.requestUpdate();}}catch{/* asked again with the next look */}
+  }
   private folderRefresh=0;
   private toggleFolders=()=>{
     this.pick?.closeMenu();
@@ -158,7 +165,7 @@ export class ImageLibrary extends LitElement {
       this.search(q);
     });
     if(old&&(this.landing||!data.ids.length))this.wall.show(desk.camera);
-    if(!data.ids.length)this.landing=this.arrived=true;
+    if(!data.ids.length){this.landing=this.arrived=true;void this.lookForFolders();}
     if(this.query)this.search(this.query);
     this.requestUpdate();
   }
@@ -178,6 +185,7 @@ export class ImageLibrary extends LitElement {
       const status=await readStatus(signal);
       if(signal.aborted||!status?.key||this.desk!==d)return;
       if(status.stale){delay=700;return;}
+      if(!d.camera.units.length)await this.lookForFolders();
       // A completed folder change can precede a new status key.
       const refresh=this.folderRefresh;
       if(refresh||status.key!==d.camera.data.key){
@@ -408,7 +416,7 @@ export class ImageLibrary extends LitElement {
           search:q=>{clearTimeout(this.debounce);this.debounce=window.setTimeout(()=>this.search(q),240);},
           enter:()=>{if(this.query&&d){down();d.fly(d.camera.fit(this.box,this.box?150:70),1050,false);}},
           create:()=>this.context.openCreate(), folders:this.toggleFolders
-        })}
+        },this.lost)}
         ${empty ? nothing : html`<button type="button" class="lt-descend" @click=${down}>
           ${L('휠을 굴리면 책상으로 내려가요','Roll the wheel to step down to the table')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>`}

@@ -30,6 +30,8 @@ export const welcomeData=(signal:AbortSignal)=>{
     inspectFolder:(path:string):Promise<FoundFolder>=>read('/api/asset-folders/inspect?'+new URLSearchParams({path})),
     /** Registers the folders and gives back the ids of the new sources. */
     async bring(models:string[],images:string[]):Promise<string[]>{
+      // Kept first: with folders of the person's own the welcome only comes back for a step that is written down.
+      await finishStep('assets').catch(()=>{});
       const replies=await Promise.all([models.length&&post('/api/model-sources/batch',{paths:models,autoSync:true}),images.length&&post('/api/gallery/sources/batch',{paths:images})]);
       // The built-in ComfyUI may be installed already, and it draws only with folders it was told about.
       if(models.length)await post('/api/comfy/setup/managed/link-models');

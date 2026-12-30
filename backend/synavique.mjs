@@ -12,6 +12,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { stat, rm } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
+import { openHistory } from './app-database.mjs';
 import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError, usesMainSession } from './synavique-store.mjs';
 import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin, createProviderLoginCheck, forgetProviderChecks } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
@@ -95,11 +96,15 @@ export function prepareSynaviquePrompt(options) {
   } };
 }
 
-export async function createSynaviqueService({ dataDir, memoryHistory, workMemory, readCreativeBrief, readPairAdvice, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
+export async function createSynaviqueService({ dataDir, memoryHistory, workMemory, readCreativeBrief, readPairAdvice, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask, onHistorySetAside } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   if (mediaOwner !== undefined && typeof mediaOwner !== 'function') throw new TypeError('Use an application-owned media reader.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
-  const store = await createSynaviqueStore({ directory: storageDirectory, appRoot, memoryHistory });
+  const store = await openHistory(resolve(storageDirectory, 'synavique.sqlite'), async () => {
+    const store = await createSynaviqueStore({ directory: storageDirectory, appRoot, memoryHistory });
+    try { store.recoverInterrupted(); } catch (error) { store.close(); throw error; }
+    return store;
+  }, onHistorySetAside);
   const materials = await createSynaviqueMaterials({ directory: storageDirectory });
   const assetMaterials = gallery ? await createSynaviqueAssetMaterials({ directory: storageDirectory, gallery }) : null;
   const materialOwner = async (method, roomId, id) => {
@@ -113,7 +118,6 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     readMaterial: (roomId, id) => materialOwner('read', roomId, id), prepareImageSource, prepareImageMask,
     isRoomMaterialSent: (roomId, id) => store.isGeneralRoom(roomId) && store.hasUserAttachment(roomId, id),
   }) : null;
-  store.recoverInterrupted();
   const adapter = { inspectProvider: providers.inspectProvider || inspectProvider, runProvider: providers.runProvider || runProvider,
     inspectModelCatalog: providers.inspectModelCatalog || inspectModelCatalog,
     inspectProviderUsage: providers.inspectProviderUsage || inspectProviderUsage };
@@ -439,7 +443,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       }
       await mediaPending;
       if (run.controller.signal.aborted) throw Object.assign(new Error('응답을 중단했습니다.'), { code: 'ABORT_ERR' });
-      if (!result?.text?.trim()) throw new Error('CLI가 최종 답변을 반환하지 않았습니다. 연결 상태와 도구 권한을 확인해 주세요.');
+      if (!result?.text?.trim()) throw Object.assign(new Error('The AI CLI completed without a text response.'), { code: 'EMPTY_RESPONSE' });
       execution.context.deliveryState = 'returned';
       flushText();
       acceptingEvents = false;

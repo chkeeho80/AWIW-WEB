@@ -23,8 +23,8 @@ registerMessages('editVideo',{
   ko:{saveFolder:'저장 폴더',browseFolder:'폴더 선택',trash:'휴지통',activeWorks:'영상 편집 작업',restore:'복원',deleteWorkHelp:'저장된 편집 작업을 영구 삭제해요. 원본 영상·가져온 파일·자산에 저장한 출력 결과는 보존돼요.',deletePermanently:'작업 영구 삭제'}
 });
 registerMessages('editVideo',{
-  en:{videoAssetsHelp:'Choose an available video from your library.',searchVideos:'Search videos',loadingVideos:'Loading videos…',openingVideo:'Opening video…',noVideos:'No videos available. Open a video file from your computer.',noMatchingVideos:'No videos match this search.',noAvailableVideos:'No available videos in a supported format on this page.',videoLoadFailed:'Videos could not be loaded.',videoOpenFailed:'The video could not be opened. Try again.'},
-  ko:{videoAssetsHelp:'라이브러리에서 사용 가능한 영상을 선택하세요.',searchVideos:'영상 검색',loadingVideos:'영상 불러오는 중…',openingVideo:'영상 여는 중…',noVideos:'사용 가능한 영상이 없어요. 컴퓨터에서 영상 파일을 불러오세요.',noMatchingVideos:'검색에 맞는 영상이 없어요.',noAvailableVideos:'이 페이지에는 지원하는 형식의 영상이 없어요.',videoLoadFailed:'영상을 불러오지 못했어요.',videoOpenFailed:'영상을 열지 못했어요. 다시 시도하세요.'}
+  en:{videoAssetsHelp:'Choose an available video from your library.',searchVideos:'Search videos',loadingVideos:'Loading videos…',openingVideo:'Opening video…',noVideos:'No videos available. Open a video file from your computer.',noMatchingVideos:'No videos match.',noAvailableVideos:'No available videos in a supported format on this page.',videoLoadFailed:'Videos could not be loaded.',videoOpenFailed:'The video could not be opened. Try again.'},
+  ko:{videoAssetsHelp:'라이브러리에서 사용 가능한 영상을 선택하세요.',searchVideos:'영상 검색',loadingVideos:'영상 불러오는 중…',openingVideo:'영상 여는 중…',noVideos:'사용 가능한 영상이 없어요. 컴퓨터에서 영상 파일을 불러오세요.',noMatchingVideos:'조건에 맞는 영상이 없어요.',noAvailableVideos:'이 페이지에는 지원하는 형식의 영상이 없어요.',videoLoadFailed:'영상을 불러오지 못했어요.',videoOpenFailed:'영상을 열지 못했어요. 다시 시도하세요.'}
 });
 registerMessages('editVideo',{en:{processed:'Rendered result'},ko:{processed:'렌더링 결과'}});
 registerMessages('editVideo',{

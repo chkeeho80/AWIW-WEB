@@ -218,7 +218,13 @@ export function createCleanupTrash({ directory, keepDays = 30, clock = Date.now,
   async function readManifest(id) {
     const folder = batchDir(id);
     try { return JSON.parse(await fs.readFile(path.join(folder, 'manifest.json'), 'utf8')); } catch (error) { if (!missing(error)) throw error; }
-    try { const [head, ...lines] = (await fs.readFile(path.join(folder, 'journal.jsonl'), 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line)); return { ...head, items: lines }; }
+    try {
+      const text = await fs.readFile(path.join(folder, 'journal.jsonl'), 'utf8');
+      // A last line cut short by a stop is no entry yet: an entry is written whole before its files move.
+      const [head, ...items] = text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(line => JSON.parse(line));
+      if (!head) throw new SyntaxError('The journal has no first line.');
+      return { ...head, items };
+    }
     catch (error) { if (missing(error)) throw fail(404, 'That batch is no longer in the cleanup trash.'); throw error; }
   }
   async function list() {
@@ -227,7 +233,11 @@ export function createCleanupTrash({ directory, keepDays = 30, clock = Date.now,
       try { const manifest = await readManifest(entry.name); const live = manifest.items.filter(item => !item.restoredAt);
         batches.push({ id: manifest.id, createdAt: manifest.createdAt, deleteAfter: manifest.deleteAfter, reason: manifest.reason, items: live.length, bytes: live.reduce((total, item) => total + item.bytes, 0),
           stores: Object.entries(live.reduce((counts, item) => ({ ...counts, [item.store]: (counts[item.store] || 0) + 1 }), {})).map(([store, count]) => ({ store, count })) }); }
-      catch { /* a batch whose manifest is unreadable is left alone and not listed */ } }
+      catch {
+        // Listed so it can be seen; only a person's own choice of this batch deletes it.
+        const folder = path.join(root, entry.name), info = await fs.stat(folder).catch(() => null); if (!info) continue;
+        batches.push({ id: entry.name, createdAt: info.birthtime.toISOString(), deleteAfter: null, reason: 'unreadable', unreadable: true, items: 0, bytes: (await folderUsage(folder)).bytes, stores: [] });
+      } }
     return batches.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   /** Moves copies in. Each item: { store, id, bytes, files: [path], record?: { take(): row, put(row) } }. */
@@ -261,7 +271,7 @@ export function createCleanupTrash({ directory, keepDays = 30, clock = Date.now,
     return report;
   }
   async function restore(id, { stores }) {
-    const folder = batchDir(id), manifest = await readManifest(id), report = { batchId: id, restored: 0, restoredBytes: 0, failed: [] };
+    const folder = batchDir(id), manifest = await readManifest(id).catch(error => { throw error instanceof SyntaxError ? fail(409, 'The list of this batch could not be read, so nothing was put back.') : error; }), report = { batchId: id, restored: 0, restoredBytes: 0, failed: [] };
     for (const item of manifest.items) {
       if (item.restoredAt) continue;
       const store = stores.get(item.store), back = [];
@@ -288,7 +298,7 @@ export function createCleanupTrash({ directory, keepDays = 30, clock = Date.now,
   async function empty({ batchId, all = false, expired = false } = {}) {
     const now = clock(), report = { deleted: 0, deletedBytes: 0 };
     for (const batch of await list()) {
-      if (batchId ? batch.id !== batchId : !(all || expired && Date.parse(batch.deleteAfter) <= now)) continue;
+      if (batchId ? batch.id !== batchId : batch.unreadable || !(all || expired && Date.parse(batch.deleteAfter) <= now)) continue;
       await fs.rm(batchDir(batch.id), { recursive: true, force: true }); report.deleted++; report.deletedBytes += batch.bytes;
     }
     if (batchId && !report.deleted) throw fail(404, 'That batch is no longer in the cleanup trash.');

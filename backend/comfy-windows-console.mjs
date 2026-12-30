@@ -111,9 +111,14 @@ export async function spawnWindowsConsole({ executable, cwd, env, limit, startHo
       render();
     }
   };
+  // Writing out the whole scrollback takes longer than most pieces of output are apart: what comes close together is
+  // written out once. A prompt or an ended command is not waited for.
+  let drawn = 0, soon = null;
+  function draw() { clearTimeout(soon); soon = null; render(); drawn = Date.now(); }
   process.onData(data => {
     terminal.write(data, () => {
-      render();
+      if (!pendingPrompts.length && !pendingCompletions.length && Date.now() - drawn < 80) { soon ??= setTimeout(draw, 80); return; }
+      draw();
       const prompts = pendingPrompts; pendingPrompts = [];
       const completions=pendingCompletions;pendingCompletions=[];
       for(const receipt of completions){if(command?.id===receipt.id){command.completion?.marker?.dispose();command.completion=receipt;}else receipt.marker?.dispose();}
@@ -126,7 +131,7 @@ export async function spawnWindowsConsole({ executable, cwd, env, limit, startHo
     child.stdin.destroyed = true;
     // Drain pending VT parsing before closing/persisting the last snapshot.
     terminal.write('', () => {
-      render(); child.exitCode = exitCode; child.signalCode = signal || null;
+      draw(); child.exitCode = exitCode; child.signalCode = signal || null;
       disposed = true; terminal.dispose(); child.emit('close', exitCode, signal);
     });
   });

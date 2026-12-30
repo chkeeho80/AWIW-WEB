@@ -1,8 +1,9 @@
-import { copyFile, mkdir, realpath, lstat, open, unlink } from 'node:fs/promises';
+import { copyFile, mkdir, realpath, lstat, open } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
 import { fail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { comfyApiUrl } from './comfy-transport.mjs';
@@ -75,7 +76,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
     } finally {
       clearTimeout(timeout); controller.abort(); controllers.delete(controller); await handle?.close();
       // This exact private temporary path was allocated above, never a user path.
-      await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      await clearAway(temporary);
     }
   }
   async function resolveFile(environmentId, promptId, fileIndex = 0) {
@@ -112,7 +113,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
       await guard(); const current = await lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
       if (!current) return;
       if (!current.isFile() || current.isSymbolicLink() || current.dev !== before.dev || current.ino !== before.ino || current.size !== before.size || current.mtimeMs !== before.mtimeMs || current.ctimeMs !== before.ctimeMs) throw fail(409, 'The temporary video cache changed before cleanup.');
-      await unlink(path);
+      await clearAway(path);
     } : undefined;
     return { path, filename: file.filename, mimeType, ...(generation ? { generation } : {}), ...(dispose ? { dispose } : {}) };
   }

@@ -181,11 +181,12 @@ export function createDirectMaking(on) {
     const card = board.nodes.find(node => node.id === id), plan = PLAN[kindOf(card)]; if (!plan) throw fail(409, 'This card cannot be made here yet.', 'canvas_not_yet');
     const inputs = await inputsOf(board, card); return { card, inputs, plan: await plan(board, card, inputs, seed, at) };
   }
-  const keep = (board, id, take) => on.update(board.id, next => {
+  // (`from`: the card a take was newly made from, as it was asked for: Reminique remembers what came of it.)
+  const keep = (board, id, take, from) => on.update(board.id, next => {
     if (!next.nodes.some(node => node.id === id)) return;
     next.takes = { ...next.takes, [id]: [...(next.takes?.[id] || []), take].slice(-TAKES) }; 
     // (Faces are to choose from: the card goes on showing the one chosen before, if there is one.)
-    if (take.fresh) { if (!backToTake(next, id)) delete next.results[id]; return; } next.shown = { ...next.shown, [id]: take.id }; next.results[id] = asResult(take); });
+    if (take.fresh) { if (!backToTake(next, id)) delete next.results[id]; return; } next.shown = { ...next.shown, [id]: take.id }; next.results[id] = asResult(take); }, from);
 
   /** Says at once why a card cannot be made, before it is put in line. */
   async function check(board, id, body) {
@@ -225,8 +226,8 @@ export function createDirectMaking(on) {
     async join(board, plan, job) {
       // (The words of a song laid under the film are written where they are sung: it is measured for that, once.)
       const { captions } = plan.settings, song = captions && captions !== 'none' && plan.sounds.find(row => row.role === 'song'); if (song && on.songTimes) song.sung = (await on.songTimes(board.id, song.from, job.controller.signal))?.lines;
-      const { fileId, size, seconds } = await on.film(board, job, tools => makeJoin(plan, tools)), fps = plan.cuts[0].fps;
-      return { kind: 'video', fileId, size, seconds, fps, frames: Math.round(seconds * fps), wires: board.wires.filter(wire => wire.to === job.nodeId).map(({ id: _id, to: _to, ...wire }) => wire) };
+      const { fileId, size, seconds, cuts } = await on.film(board, job, tools => makeJoin(plan, tools)), fps = plan.cuts[0].fps;
+      return { kind: 'video', fileId, size, seconds, fps, frames: Math.round(seconds * fps), cuts, wires: board.wires.filter(wire => wire.to === job.nodeId).map(({ id: _id, to: _to, ...wire }) => wire) };
     },
     sound: async (board, plan, job) => ({ kind: 'audio', ...await on.music(board, plan.body, job), sent: plan.words }),
     speech: async (board, plan, job) => ({ kind: 'audio', ...await on.speech(board, plan, job), sent: plan.words }),
@@ -252,7 +253,7 @@ export function createDirectMaking(on) {
       const doing = what => on.doing(board.id, job.nodeId, what), told = await on.inEnglish(plan, signal, () => doing('words')); if (told !== plan) await doing('');
       const made = await unstuck(board, job, () => (RUN[plan.way] || RUN.picture)(board, told, job, signal));
       await keep(board, job.nodeId, { id: on.newId(), ...(told.note ? { note: told.note } : {}), ...made, ...(person ? { fresh: true } : {}), settings: plan.settings, care: card.care || [], ...(card.ownCare?.length ? { ownCare: card.ownCare } : {}),
-        ...(job.mend ? { did: 'mend', of: plan.of } : {}), inputs: inputs.map(({ role, from, key }) => ({ role, from, key })), at: on.now(), took: took() });
+        ...(job.mend ? { did: 'mend', of: plan.of } : {}), inputs: inputs.map(({ role, from, key }) => ({ role, from, key })), at: on.now(), took: took() }, mended ? undefined : { ...card, settings: plan.settings });
     }
   }
   /** Another take of a card shown again, the stretch of it that is used, or one put away. A take put away stays in the library as everything made does. */

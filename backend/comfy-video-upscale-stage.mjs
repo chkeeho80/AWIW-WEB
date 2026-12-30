@@ -1,8 +1,9 @@
-import {copyFile,lstat,mkdir,realpath,unlink} from 'node:fs/promises';
+import {copyFile,lstat,mkdir,realpath} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {isAbsolute,join,parse,resolve} from 'node:path';
 import { fail as appFail } from './app-error.mjs';
+import { clearAway } from './clear-away.mjs';
 import { fileSignature, pathKey as key } from './file-paths.mjs';
 
 const fail = (statusCode,message) => appFail(statusCode, message, 'video_upscale_stage_invalid');
@@ -65,7 +66,7 @@ export function createComfyVideoUpscaleStage({maxBytes=2*1024**3,createId=random
       try{info=await lstat(destination,{bigint:true});}catch(error){if(error.code==='ENOENT')return;throw error;}
       if(!info.isFile()||info.isSymbolicLink()||fileSignature(info)!==owned||key(await realpath(destination))!==key(destination))
         throw fail(409,'The staged video changed; its replacement was preserved.');
-      await guard();await unlink(destination);
+      await guard();await clearAway(destination);
     });
     try{
       await guard();await assertSourceCurrent();canceled(signal);

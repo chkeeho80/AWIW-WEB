@@ -64,11 +64,16 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   // Words the person adds to a reference view's prompt for every character (the server keeps them; Director canvas uses them too).
   const defaultsUrl = '/api/character-studio/reference-defaults';
   const editedDefaults = new Set();
-  const defaultsReady = Promise.resolve().then(() => fetcher(defaultsUrl)).then(response => response?.ok ? response.json() : null).then(data => {
-    if (!data?.defaults || typeof data.defaults !== 'object') return;
+  // Read before they are ever written: words that could not be read are asked for again, never written over.
+  let defaultsRead = null;
+  const readDefaults = () => defaultsRead ??= Promise.resolve().then(() => fetcher(defaultsUrl,appRequestInit())).then(async response => {
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.defaults || typeof data.defaults !== 'object') throw new Error(data?.error?.message || tr('sharedSaveError'));
+    if (data.setAside) toast(ex('defaultsSetAside',{name:data.setAside}),{kind:'error'});
     for (const [role,text] of Object.entries(data.defaults)) if (!editedDefaults.has(role)) cs.referenceDefaults[role]=text;
     if (visible() && cs.sharedReady) paintResults();
-  }).catch(() => {});
+  }).catch(error => { defaultsRead = null; throw error; });
+  void readDefaults().catch(() => {});
   function setReferenceDefault(role,value) {
     if (!CHARACTER_REFERENCE_ROLES.includes(role)) return;
     editedDefaults.add(role);
@@ -76,7 +81,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     if (text.trim()) cs.referenceDefaults[role]=text;
     else delete cs.referenceDefaults[role];
     clearTimeout(defaultsTimer);
-    defaultsTimer=setTimeout(()=>{void defaultsReady.then(()=>fetcher(defaultsUrl,appRequestInit({defaults:cs.referenceDefaults},{method:'PUT'})))
+    defaultsTimer=setTimeout(()=>{void readDefaults().then(()=>fetcher(defaultsUrl,appRequestInit({defaults:cs.referenceDefaults},{method:'PUT'})))
       .then(response=>{if(!response.ok)throw new Error(tr('sharedSaveError'));})
       .catch(error=>toast(error.message,{kind:'error'}));},500);
   }
@@ -246,7 +251,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     const target=cs.collection.items.find(row=>row.id===id);if(!target||characterIsPurged(target))throw new Error(ex('targetChanged'));
     const version=expectedVersion??target.lifecycleVersion;
     clearTimeout(cs.saveTimer);await sync.flush();const latest=await sync.loadLatest({apply:true});
-    const saved=latest.state.items.find(row=>row.id===id);if(!saved||saved.lifecycleVersion!==version)throw new Error(ex('targetChanged'));
+    const saved=latest.state.items.find(row=>row.id===id);if(!saved||saved.lifecycleVersion!==version)throw new Error(ex('characterGone'));
     await api.lifecycle({revision:latest.revision,id,action});await sync.loadLatest({apply:true});
     if(action==='restore'){showCharacter(id);void persist({touch:false});}
     await refresh();paintLibrary();toast(ex(action==='restore'?'restored':action==='purge'?'purged':'trashed'));
@@ -387,10 +392,11 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   // chosen face (Character face comparison); a try alike enough is approved at once. A view none of whose tries is alike enough
   // keeps its most alike try, unapproved, for the person to choose. Back views show no face: their first try is approved.
   const ROOM_NEEDED=['front','portrait','back','fullbody'],AUTO_ROLES=ROOM_NEEDED,AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
+  /** null: no likeness was found in it; undefined: it could not be compared at all. */
   async function faceScoreOf(assetId){
     try{const response=await fetcher('/api/character-studio/face-similarity/score',appRequestInit({characterId:current().id,assetIds:[assetId]}));
-      const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}
-    return null;
+      if(!response.ok)return undefined;
+      const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}return null;}catch{return undefined;}
   }
   // Back views have no face to score: the signed-in AI looks at the tries beside the view they were turned from (the
   // upper-body front, or the full-body front) and says how surely each is the same person from behind (0–10, 7 is enough).
@@ -437,6 +443,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
             if(!verdict){made.approved=true;persist();break;}
             if(verdict.ok&&verdict.best&&adoptTry(draft,role,verdict.best,true))break;continue;}
           const score=await faceScoreOf(made.assetId);tries.push({assetId:made.assetId,score});
+          if(score===undefined)break; // Nothing could compare it: more tries would not be judged either. It is left for the person.
           if(Number.isFinite(score)&&score>=(AUTO_ENOUGH[role]??AUTO_ENOUGH.default)){made.approved=true;persist();break;}}
         const now=current().references[role];
         if(tries.length&&!now?.approved){const best=tries.reduce((one,two)=>(two.score??-1)>(one.score??-1)?two:one,tries[0]);

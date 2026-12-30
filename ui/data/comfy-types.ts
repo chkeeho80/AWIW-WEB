@@ -21,8 +21,8 @@ export type PastRun = Omit<RunSummary, 'hasError'>;
 export type RuntimeSummaryReply = { runtime: RunSummary; hasError: boolean; history: PastRun[]; detail: RunDetail };
 
 /** `detail` of `GET …/runtime?view=summary&detail=run` (comfyRunDetail): the current run's settings and errors (tokens masked),
- *  the viewed run's log file path. Start, stop and restart answer with the stored run, which has the same first three. */
-export type RunDetail = { config?: LaunchConfig; error?: string; logError?: string; logPath?: string };
+ *  the viewed run's log file path, and why ComfyUI could not be started together with AWIW. Start, stop and restart answer with the stored run, which has the same first three. */
+export type RunDetail = { config?: LaunchConfig; error?: string; withAppError?: string; logError?: string; logPath?: string };
 export type RuntimeFullReply = { runtime: PastRun & RunDetail; history: PastRun[] };
 
 export type LogEntry = { seq: number; at: string; stream: string; text: string };
@@ -221,12 +221,12 @@ export type NodeBoard = {
 };
 /** One press carried through (comfy-node-care.mjs): what is being done now, or how it ended. */
 export type NodeCare = { id: string; action: string; step: string; stage?: string; at?: number; names?: string[]; ids?: string[]; flow?: string | null; left?: string[]; round?: number;
-  stopping?: boolean; startedAt: string; finishedAt: string | null; results: { name: string; id: string; ok: boolean; error?: string }[]; error: string; started?: boolean };
+  stopping?: boolean; startedAt: string; finishedAt: string | null; results: { name: string; id: string; ok: boolean; came?: boolean; error?: string }[]; error: string; started?: boolean };
 /** A change of ComfyUI itself (comfy-core-care.mjs): the steps it entered, with the length of each line written during one. */
 export type CoreStep = 'fetch' | 'stop' | 'keep' | 'parts' | 'swap' | 'restore' | 'start' | 'packs';
 export type CoreCare = { id: string; action: 'core'; way: 'update' | 'back'; from: string | null; to: string | null; step: CoreStep | 'checking' | 'waiting' | 'done';
   steps: { key: CoreStep; at: number; lines: number[] }[]; line: string; cancelable: boolean; canceled: boolean; outputJobId: string | null;
-  lacking: { key: string; name: string; flows: string[] }[]; packs?: string[]; outcome: 'done' | 'failed' | 'canceled' | null; reason?: string; failedAt?: CoreStep;
+  lacking: { key: string; name: string; flows: string[] }[]; packs?: string[]; compared?: boolean; outcome: 'done' | 'failed' | 'canceled' | null; reason?: string; failedAt?: CoreStep;
   started?: boolean; startError?: string; startedAt: string; finishedAt: string | null; error: string };
 /** GET …/core. `past`: the versions changed to, newest first; `previous`: the one kept, and the packs changed since. */
 export type CoreVersion = { installed: string | null; latest: string | null; available: boolean; url: string | null; unread: string; past: { version: string; at: string | null }[];

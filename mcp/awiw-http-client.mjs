@@ -1,6 +1,7 @@
 import { normalizeCivitaiVisitDomain } from '../shared/civitai-visit-links.js';
+import { ownSentence } from '../backend/error-language.mjs';
 import { sanitizeMcpActor } from './actor.mjs';
-import { youtubeMcpPublicError, isYouTubeMcpErrorPath, YOUTUBE_MCP_ERROR_MAX_BYTES } from './youtube-public-errors.mjs';
+import { youtubeMcpPublicError, YOUTUBE_MCP_ERROR_MAX_BYTES } from './youtube-public-errors.mjs';
 const internalErrors = new WeakSet();
 // Public validation guidance is authored here, never copied from provider text.
 export const composerValidationHint = code => code === 'invalid_video_prompt' ? {
@@ -117,7 +118,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Use a valid cancellation signal.');
     if (signal?.aborted) throw fail(499, 'The AWIW request was cancelled.');
     const method = requestFields.method?.value ?? 'GET', path = requestFields.path?.value;
-    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
+    if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
     safePath(path);
     const target = new URL(path, base);
     if (target.origin !== base.origin || !target.pathname.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
@@ -165,17 +166,15 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
           const retryAfterMs = mcpRetryAfterMs(response.headers.get('retry-after'));
           if (retryAfterMs !== undefined) Object.assign(error, { retryAfterMs });
         }
-        // Only explicit local domain codes and typed identifiers may cross.
-        // Provider prose, paths and unknown error details remain opaque.
-        const youtubeEndpoint = isYouTubeMcpErrorPath(path);
+        // Only explicit local domain codes, typed identifiers and the app's own
+        // plain sentences may cross. Provider prose, paths and unknown error
+        // details remain opaque.
         const validationHint = path === '/api/mcp-composers/video/generate' ? composerValidationHint : null;
-        if ((youtubeEndpoint || response.status === 400 && method === 'POST' && validationHint)
-          && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
+        if (/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
           && response.body?.getReader) {
           const length = response.headers.get('content-length');
-          const errorLimit = youtubeEndpoint ? YOUTUBE_MCP_ERROR_MAX_BYTES : 8192;
-          const boundedError = youtubeEndpoint ? length === null || /^\d+$/.test(length) && Number(length) <= errorLimit : Number(length ?? 0) <= errorLimit;
-          if (boundedError) try {
+          const errorLimit = YOUTUBE_MCP_ERROR_MAX_BYTES;
+          if (length === null || /^\d+$/.test(length) && Number(length) <= errorLimit) try {
             reader = response.body.getReader();
             const chunks = []; let bytes = 0, complete = false;
             for (;;) {
@@ -185,9 +184,10 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
             }
             if (complete && bytes <= errorLimit) {
               const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)));
-              const legacyLength = length === null || /^\d+$/.test(length) && Number(length) <= 8192;
-              const hint = legacyLength && bytes <= 8192 && response.status === 400 && method === 'POST' ? validationHint?.(value?.error?.code) : undefined;
+              const hint = response.status === 400 && method === 'POST' ? validationHint?.(value?.error?.code) : undefined;
               if (hint) error.validation = hint;
+              const reason = response.status === 500 ? undefined : await ownSentence(value?.error?.message);
+              if (reason) error.reason = reason;
               const youtube = youtubeMcpPublicError(value?.error, { path, status: response.status });
               if (youtube) error.youtube = youtube;
             }

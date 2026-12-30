@@ -45,9 +45,11 @@ export function comfyNodeInstallName({ name, repository, source } = {}) {
 const exists = path => lstat(path).then(() => true).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
 // Windows keeps no executable bit, so a folder that came another way than a clone must not look edited because of it.
 const FILE_MODE = process.platform === 'win32' ? ['-c', 'core.fileMode=false'] : [];
+const GIT_SAYS = [[/repository .* not found|could not read Username|Authentication failed/i, 'There is no repository at this address, or it is private.'],
+  [/Could not resolve host|unable to access/i, 'The download service could not be reached. Check the internet connection and try again.']];
 const git = async (cwd, args, timeout = 30_000) => {
   try { const result = await exec(await gitExecutable(), ['-c', 'core.hooksPath=' + join(cwd, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.file.allow=never', ...FILE_MODE, ...args], { cwd, windowsHide: true, timeout, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }); return args.includes('-z') ? result.stdout : result.stdout.trim(); }
-  catch (error) { throw Object.assign(fail(409, comfyGitDiagnosticDetail(error.stderr || error.message)), {
+  catch (error) { throw Object.assign(fail(409, GIT_SAYS.find(([raw]) => raw.test(error.stderr || ''))?.[1] || comfyGitDiagnosticDetail(error.stderr || error.message)), {
     code: 'comfy_git_command_failed', gitErrorCode: typeof error.code === 'string' ? error.code : '',
     gitExitCode: Number.isInteger(error.code) ? error.code : null, gitStderr: comfyGitDiagnosticDetail(error.stderr) }); }
 };
@@ -178,13 +180,14 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, l
     if (python) await verifyContainedUnlinkedPath(plan.venv, dirname(plan.python));
   }
   const blocked = blocker => Object.assign(fail(409, blocker.message), { code: blocker.code, blocker });
-  async function review(env, body, validate) {
+  // (trial: could this be done at all? Asked while ComfyUI still runs, so that it is not stopped for nothing. The answer cannot be applied.)
+  async function review(env, body, validate, { trial = false } = {}) {
     const state = operation(env);
-    if (state.blocker && (!updatePreview(body.kind) || !state.canReview)) throw blocked(state.blocker);
+    if (state.blocker && !(trial && state.blocker.kind === 'runtime') && (!updatePreview(body.kind) || !state.canReview)) throw blocked(state.blocker);
     inspections.add(env.id);
-    try { if (validate) await validate(); return await prepareReview(env, body); } finally { inspections.delete(env.id); }
+    try { if (validate) await validate(); const plan = await prepareReview(env, body, trial); if (trial) plans.delete(plan.id); return plan; } finally { inspections.delete(env.id); }
   }
-  async function prepareReview(env, body) {
+  async function prepareReview(env, body, trial) {
     // A review closed without being applied is of no use after its ten minutes.
     for (const [id, plan] of plans) if (plan.expiresAt < Date.now()) plans.delete(id);
     const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'core-restore', 'nodes-update', 'node-registry-install', 'node-version'];
@@ -196,13 +199,13 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, l
       if (extended(kind)) {
         const occupied = await listening(env);
         if (kind === 'core-restore') plan.previous = lastCoreChange(env.id);
-        if (occupied && !updatePreview(kind)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
+        if (occupied && !trial && !updatePreview(kind)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
         await operations.review(env, body, plan);
         plan.operation = await liveOperation(env, { ignoreInspection: true, externalListening: occupied }); plan.canApply = plan.operation.canApply; plan.applyBlocker = plan.operation.blocker;
         plans.set(plan.id, plan); return plan;
       }
       {
-        if (await listening(env)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
+        if (!trial && await listening(env)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
         if (['node-enable', 'node-disable', 'node-remove'].includes(kind)) {
           const target = await packagePath(root, body.name); Object.assign(plan, { target, targetProof: await fingerprint(target), name: body.name, description: `${kind}: ${body.name}` });
           const disabled = body.name.startsWith('.disabled/') || body.name.endsWith('.disabled');
@@ -449,6 +452,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, l
     }),
     checkUpdates: environmentOperation(checkUpdates),
     reviewAction: environmentOperation(review),
+    tryAction: environmentOperation(async (env, body) => { await review(env, body, undefined, { trial: true }); }),
     reviewSourceAction: environmentOperation(async (env, body) => {
       if (!['node-git-install', 'node-local-install'].includes(body.kind)
         || Object.keys(body).some(key => !['kind', 'repository', 'source', 'name'].includes(key))) throw fail(400, 'Use supported source-install review fields.');

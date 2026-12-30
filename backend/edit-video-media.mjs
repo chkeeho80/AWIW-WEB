@@ -45,7 +45,7 @@ export async function readVideoEditFontInfo(filename) {
   return { assScale, ...(family ? { family } : {}) };
 }
 
-const SOUND_RATE = 48000;
+const SOUND_RATE = 48000, SOUND_UNREAD = 'The sound could not be read.', VIDEO_UNREAD = 'This video file could not be read. It may be damaged or cut short.';
 /** The filters of one voice of the film, from `shift` seconds into the stretch [0, length] its fades belong to: fades are
  *  read on the whole stretch, so a preview that begins later does not start them again. */
 function soundLevel({ gainDb, fadeIn, fadeOut }, shift, length) {
@@ -58,11 +58,11 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
   let closed = false;
   // A render of `seconds` of video may take processTimeoutMs plus time in step with its length, and is stopped once it stops
   // reporting progress (ffmpeg-watch.mjs); a short probe keeps the fixed limit.
-  const execute = async (binary, args, { signal, limit = 2 * 1024 ** 2, progress, seconds = 0 } = {}) => { if (closed) throw fail(499, 'Video editing was stopped.'); return (await runMedia(binary, args, { signal, stops, limit, said: 12000, timeoutMs: processTimeoutMs, seconds, onTime: progress, spawnProcess, faults: {
+  const execute = async (binary, args, { signal, limit = 2 * 1024 ** 2, progress, seconds = 0, failed = 'The video could not be processed.' } = {}) => { if (closed) throw fail(499, 'Video editing was stopped.'); return (await runMedia(binary, args, { signal, stops, limit, said: 12000, timeoutMs: processTimeoutMs, seconds, onTime: progress, spawnProcess, faults: {
     stopped: () => fail(499, closed ? 'Video editing was stopped.' : 'Video editing was canceled.'), missing: [503, 'The bundled FFmpeg tools are unavailable. Restore AWIW application dependencies.'], slow: [408, 'Video editing exceeded its processing time limit.'],
-    still: [408, 'Video editing stopped making progress for two minutes, so it was stopped.'], large: [413, 'The media response exceeds its size limit.'], failed: [422, 'The video could not be processed.', 1600] } })).output; };
+    still: [408, 'Video editing stopped making progress for two minutes, so it was stopped.'], large: [413, 'The media response exceeds its size limit.'], failed: [422, failed] } })).output; };
   async function probe(filename, signal) {
-    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_aspect_ratio,duration,color_space,color_range,color_transfer,color_primaries,bit_rate,sample_rate,channels,channel_layout:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal });
+    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_aspect_ratio,duration,color_space,color_range,color_transfer,color_primaries,bit_rate,sample_rate,channels,channel_layout:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal, failed: VIDEO_UNREAD });
     let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, 'The imported video metadata could not be decoded.'); }
     const video = info.streams?.find(item => item.codec_type === 'video');
     if (!video || !Number.isInteger(video.width) || !Number.isInteger(video.height) || video.width < 2 || video.height < 2 || video.width * video.height > 100000000) throw fail(422, 'Choose a readable video under 100 megapixels per frame.');
@@ -84,8 +84,8 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
   }
   /** A sound to lay over a film: how long it is and what it holds. */
   async function probeSound(filename, signal) {
-    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '67108864', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'flac,mp3,wav,ogg,mov,aac,matroska,webm', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels,duration:format=duration', '-of', 'json', filename], { signal });
-    let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, 'The sound could not be read.'); }
+    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '67108864', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'flac,mp3,wav,ogg,mov,aac,matroska,webm', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels,duration:format=duration', '-of', 'json', filename], { signal, failed: SOUND_UNREAD });
+    let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, SOUND_UNREAD); }
     const audio = info.streams?.[0], duration = Number(audio?.duration) || Number(info.format?.duration);
     if (!audio || !Number.isFinite(duration) || duration < 0.05) throw fail(422, 'Choose a sound file that can be played.');
     return { duration, audioCodec: String(audio.codec_name || '').slice(0, 80), audioSampleRate: Number(audio.sample_rate) || 0, audioChannels: Number(audio.channels) || 0 };

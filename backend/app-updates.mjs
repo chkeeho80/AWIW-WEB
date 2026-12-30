@@ -3,7 +3,7 @@ import { copyFile, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createReleaseCatalog } from './app-update-releases.mjs';
 import { prepareRelease } from './app-update-files.mjs';
-import { assertUpdateSpace, probeUpdateSource } from './app-update-runner.mjs';
+import { assertUpdateSpace, probeUpdateSource, removeCopies } from './app-update-runner.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { fail as appFail } from './app-error.mjs';
 
@@ -104,6 +104,7 @@ export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, pre
       } else if (state.status === 'preparing' || state.status === 'ready') {
         state.status = 'failed'; state.operation = { ...operation, status: 'failed', phase: 'interrupted' };
         state.error = { code: 'update_preparation_interrupted', message: 'Update preparation was interrupted. Existing application files were not replaced. Review the original operation before trying again.' };
+        await removeCopies(folder);
       }
     }
   }
@@ -179,6 +180,7 @@ export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, pre
       if (dispatched || closed) return;
       dispatched = true;
       preparing = (async () => {
+        let handedOver = false;
         try {
           const plan = await prepare({ appRoot: projectRoot, operationDir, release: confirmed.release, nodeExecutable,
             onPhase: async ({ phase, progress = null }) => { state.operation = { ...operation, phase, progress }; await save(); } });
@@ -197,8 +199,10 @@ export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, pre
           for (const [name, frozenName = name] of FROZEN_UPDATE_HELPERS) await copyFile(join(projectRoot, 'backend', name), join(operationDir, frozenName));
           state.status = 'applying'; state.operation = { ...operation, status: 'applying', phase: 'restarting', progress: null }; await save();
           await writeUpdateJson(join(projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId: id, status: 'applying', phase: 'restarting' });
-          await runtime.requestUpdate(id);
+          handedOver = true; await runtime.requestUpdate(id);
         } catch (error) {
+          // What was fetched and unpacked for it is of no use any more. (Before it is told: from then on the update can be tried again.)
+          if (!handedOver) await removeCopies(operationDir);
           state.status = 'failed'; state.operation = { ...operation, status: 'failed', phase: 'failed' }; state.error = publicError(error); await save();
           await writeUpdateJson(join(projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId: id, status: 'failed', phase: 'not-replaced' });
         }

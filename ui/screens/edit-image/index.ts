@@ -330,7 +330,7 @@ export class EditImage extends LitElement{
   }
   protected updated(){
     const {w}=this;if(!w?.api||w.life.signal.aborted||!this.photo)return;
-    this.keepThrough();if(this.tool==='filter')this.paintBands();
+    w.resume();this.keepThrough();if(this.tool==='filter')this.paintBands();
   }
   protected render(){
     const {w}=this;if(!w)return nothing;

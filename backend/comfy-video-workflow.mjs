@@ -555,19 +555,19 @@ function graphFor(prompt, schemas) {
   const nodes = [], links = [];
   for (const [id, entry] of Object.entries(prompt)) {
     const schema = schemas[entry.class_type];
-    if (!schema?.input) throw fail('video_setup_required', `${entry.class_type} is not available.`);
+    if (!schema?.input) throw fail('video_setup_required', `ComfyUI node ${entry.class_type} is not available.`);
     const inputs = [], widgets_values = [], widgets_values_named = {};
     const expanded = videoSchemaInputs(schema, entry.inputs), known = new Set(expanded.map(([name]) => name));
-    for (const name of Object.keys(entry.inputs)) if (!known.has(name)) throw fail('incompatible_video_node', `${entry.class_type} no longer accepts ${name}.`);
+    for (const name of Object.keys(entry.inputs)) if (!known.has(name)) throw fail('incompatible_video_node', `ComfyUI node ${entry.class_type} no longer accepts ${name}.`);
     for (const [name, spec, group] of expanded) {
       const [type, options = {}] = spec, value = entry.inputs[name];
       const widget = !options.forceInput && (Array.isArray(type) || ['STRING', 'INT', 'FLOAT', 'FLOAT,INT', 'BOOLEAN', 'COMBO'].includes(type));
-      if (value === undefined && group === 'required') throw fail('incompatible_video_node', `${entry.class_type} requires ${name}.`);
+      if (value === undefined && group === 'required') throw fail('incompatible_video_node', `ComfyUI node ${entry.class_type} requires ${name}.`);
       if (widget) {
         const chosen = value ?? options.default ?? choices(spec)?.[0];
         if (chosen !== undefined) {
-          if (Array.isArray(choices(spec)) && !choices(spec).includes(chosen) && !(['LoadImage:image', 'LoadVideo:file', 'LoadAudio:audio'].includes(entry.class_type + ':' + name))) throw fail('incompatible_video_node', `${entry.class_type}: ${name} is unavailable.`);
-          if ((type === 'INT' && !Number.isSafeInteger(chosen)) || (['INT', 'FLOAT', 'FLOAT,INT'].includes(type) && (typeof chosen !== 'number' || !Number.isFinite(chosen) || Number.isFinite(options.min) && chosen < options.min || Number.isFinite(options.max) && chosen > options.max)) || type === 'BOOLEAN' && typeof chosen !== 'boolean' || type === 'STRING' && typeof chosen !== 'string') throw fail('incompatible_video_node', `${entry.class_type}: ${name} is outside the connected runtime limits.`);
+          if (Array.isArray(choices(spec)) && !choices(spec).includes(chosen) && !(['LoadImage:image', 'LoadVideo:file', 'LoadAudio:audio'].includes(entry.class_type + ':' + name))) throw fail('incompatible_video_node', `ComfyUI node ${entry.class_type}: ${name} is unavailable.`);
+          if ((type === 'INT' && !Number.isSafeInteger(chosen)) || (['INT', 'FLOAT', 'FLOAT,INT'].includes(type) && (typeof chosen !== 'number' || !Number.isFinite(chosen) || Number.isFinite(options.min) && chosen < options.min || Number.isFinite(options.max) && chosen > options.max)) || type === 'BOOLEAN' && typeof chosen !== 'boolean' || type === 'STRING' && typeof chosen !== 'string') throw fail('incompatible_video_node', `ComfyUI node ${entry.class_type}: ${name} is outside the connected runtime limits.`);
           if (value === undefined) entry.inputs[name] = chosen;
           widgets_values.push(chosen); widgets_values_named[name] = chosen;
           if (options.control_after_generate === true) { widgets_values.push('fixed'); widgets_values_named.control_after_generate = 'fixed'; }

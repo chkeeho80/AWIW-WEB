@@ -6,6 +6,8 @@ import { nativeLines, speechRule, videoShotFrames } from './director-canvas-fram
 import { runFfmpeg } from './director-canvas-join.mjs';
 import { environmentForNewWork } from '../shared/composer-execution-environment.js';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { troubleText } from './file-trouble.mjs';
 
 // A character's own voice, found on the Voice page: the video model (FastH3) makes the character say one line in three different
 // voices; the person listens and keeps one. Kept, it is the same voice file the Director canvas keeps (director-canvas/voices/<id>),
@@ -88,12 +90,17 @@ export async function createVoiceCharacterService({ recycleVoice, dataDir, voice
   const root = join(dataDir, 'voice-character'), runsRoot = join(root, 'auditions');
   await mkdir(runsRoot, { recursive: true });
   const ffmpeg = async () => ffmpegPath || (await import('ffmpeg-static')).default;
-  let closed = false, active = null;
+  let closed = false, active = null, writing = Promise.resolve();
   const queue = [];
   const runPath = id => join(runsRoot, id + '.json'), folder = id => join(root, 'files', id);
-  async function save(run) { run.updatedAt = now(); await writeFile(runPath(run.id), JSON.stringify(run)); onActivity({ kind: 'voice-character', id: run.id, status: run.status }); }
+  async function save(run) {
+    run.updatedAt = now(); const path = runPath(run.id), words = JSON.stringify(run), written = writing.then(async () => { await writeFile(path + '.tmp', words); await replaceAtomicFile(path + '.tmp', path); });
+    writing = written.catch(() => {}); await written; onActivity({ kind: 'voice-character', id: run.id, status: run.status });
+  }
   async function read(id) {
     if (!ID.test(id || '')) throw fail(404, 'This voice audition could not be found.');
+    // One being made is the same record for everybody, so a voice kept meanwhile stays kept.
+    if (active?.run?.id === id) return active.run;
     try { return JSON.parse(await readFile(runPath(id), 'utf8')); } catch { throw fail(404, 'This voice audition could not be found.'); }
   }
   // Candidates the person chose not to use: the record is marked first, so a file still open somewhere is retried at the next start.
@@ -157,8 +164,8 @@ export async function createVoiceCharacterService({ recycleVoice, dataDir, voice
   async function drain() {
     if (active || closed) return;
     const id = queue.shift(); if (!id) return;
-    const controller = new AbortController(); active = { id, controller };
-    try { await make(await read(id), controller.signal); } catch { /* recorded on the run */ } finally { active = null; void drain(); }
+    const controller = new AbortController(), making = active = { id, controller };
+    try { making.run = await read(id); await make(making.run, controller.signal); } catch { /* recorded on the run */ } finally { active = null; void drain(); }
   }
 
   async function make(run, signal) {
@@ -193,7 +200,7 @@ export async function createVoiceCharacterService({ recycleVoice, dataDir, voice
           Object.assign(row, { status: 'complete', finishedAt: now(), took: Math.round((Date.now() - Date.parse(row.startedAt)) / 1000) });
         } catch (error) {
           if (signal.aborted) throw error;
-          Object.assign(row, { status: 'failed', error: text(error?.message, 300) || 'This voice could not be made.' });
+          Object.assign(row, { status: 'failed', error: text(troubleText(error), 300) || 'This voice could not be made.' });
         }
         await save(run);
       }
@@ -201,7 +208,7 @@ export async function createVoiceCharacterService({ recycleVoice, dataDir, voice
       if (run.status === 'failed') run.error = run.candidates.find(row => row.error)?.error || 'No voice could be made.';
     } catch (error) {
       const stopped = signal.aborted;
-      run.status = stopped ? 'canceled' : 'failed'; run.error = stopped ? '' : text(error?.message, 300) || 'The voices could not be made.';
+      run.status = stopped ? 'canceled' : 'failed'; run.error = stopped ? '' : text(troubleText(error), 300) || 'The voices could not be made.';
       for (const row of run.candidates) if (ACTIVE.has(row.status)) Object.assign(row, { status: stopped ? 'canceled' : 'failed', ...(stopped ? {} : { error: run.error }) });
     }
     run.finishedAt = now(); await save(run);

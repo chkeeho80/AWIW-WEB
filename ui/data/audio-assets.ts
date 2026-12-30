@@ -9,7 +9,7 @@ export async function chooseAudio(session:{ctx:{chooseAsset:ChooseAsset};work:ob
   const words:Record<string,string>={
     useThis:labels.choose,assetsDescription:k('음악이나 음성을 골라 주세요.','Choose a music or voice recording.'),
     choosing:k('음원 여는 중…','Opening audio…'),
-    noMatches:k('검색에 맞는 음원이 없어요.','No matching audio.'),
+    noMatches:k('조건에 맞는 음원이 없어요.','No matching audio.'),
     pageEmpty:k('이 페이지에는 사용할 수 있는 음원이 없어요.','No available audio on this page.'),
     ...labels,loadFailed:k('음원을 불러오지 못했어요.','Could not load audio.'),openFailed:k('음원을 열지 못했어요.','Could not open audio.'),
   };

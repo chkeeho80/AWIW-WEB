@@ -1,5 +1,6 @@
 // One Director board and the list of boards: reading, saving, one step back, and every request made for it.
 // The layout is saved a moment after it was last touched; results are read again while something is being made.
+// The order of saving, merging and leaving is told in ui/screens/director/SCREEN.md ("저장하는 순서").
 import { mergeLayout } from './board-merge.ts';
 import { NamedChoices } from './model-choices.ts';
 import type { ModelChoice, ModelLists } from './model-choices.ts';
@@ -13,7 +14,7 @@ import { readEnvironments } from './comfy-environments.ts';
 import { source } from './library-film.ts';
 import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Shown, SketchCard, Take, Use, View } from './director-types.ts';
 
-const BOARD_KEY = 'awiw.director.canvas.v1';
+const BOARD_KEY = 'awiw.director.canvas.v1', UNSAVED_KEY = 'awiw.director.canvas.unsaved.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
 const enc = encodeURIComponent;
 /** The models read the last time, by environment: a canvas opened again has its cards' names at once. */
@@ -21,6 +22,11 @@ const lastModels = new Map<string, ModelLists>();
 const opaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const FILE_TYPES = /^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/;
 export const takesFile = (file: File) => FILE_TYPES.test(file.type);
+
+type Layout = Pick<Board, 'name' | 'nodes' | 'wires' | 'groups'>;
+/** What a window could not save before it went: the layout it had, and the one that was made from. */
+type Unsaved = { window: string; board: string; base: Layout; mine: Layout };
+const layoutOf = ({ name, nodes, wires, groups }: Layout): Layout => ({ name, nodes, wires, groups });
 
 type Environment = { id: string; name?: string; [key: string]: unknown };
 export type Person = { id: string; name: string; wear?: string; pictures: { assetId: string; view: string }[] };
@@ -80,8 +86,10 @@ export const takeShown = (board: Board, take: Take): Shown => ({ kind: take.kind
 
 export class DirectorBoards {
   boards: BoardRow[] = [];
+  /** The files of canvases that could not be read. */
+  unread: string[] = [];
   /** Every canvas and those in the trash, as they are seen from far away. */
-  far: { items: FarBoard[]; trash: FarBoard[] } | null = null;
+  far: { items: FarBoard[]; trash: FarBoard[]; unread?: string[] } | null = null;
   board: Board | null = null;
   environments: Environment[] = [];
   /** What a card can be made with, by kind (backend/model-choices.mjs). */
@@ -105,6 +113,10 @@ export class DirectorBoards {
   #modelsAt = 0;
   #saveTimer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<void> | null = null;
+  /** How often a save came through: what was read before the last one is older than what stands here. */
+  #saves = 0;
+  readonly #window = crypto.randomUUID();
+  #kept = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #history: string[] = [];
   #undoTo?: number;
@@ -134,9 +146,9 @@ export class DirectorBoards {
   #changed(what: Change, reread = false) { if (this.open) this.#options.changed(what, reread); }
 
   start() { this.#controller = new AbortController(); }
-  /** Leaving: what is unsaved is sent first, and only then are the requests let go. */
+  /** Leaving: what is unsaved is sent first (or kept in this browser), and only then are the requests let go. */
   stop() {
-    const ending = this.#controller, last = this.#dirty && this.board ? this.flush().catch(() => {}) : Promise.resolve();
+    const ending = this.#controller, last = this.unsettled ? this.flush().catch(() => void this.keepUnsaved()) : Promise.resolve();
     clearTimeout(this.#timer); this.#round += 1; this.recall?.cancel();
     void last.finally(() => ending?.abort());
     this.#controller = null;
@@ -153,7 +165,7 @@ export class DirectorBoards {
     if (environments.status === 'fulfilled') this.environments = environments.value.items;
     void this.#loadVoices();
     if (boards.status === 'rejected') { this.error = (boards.reason as Error)?.message || this.#options.fallback(); this.#changed('list'); return 'left'; }
-    this.boards = boards.value.items || [];
+    this.boards = boards.value.items || []; this.unread = boards.value.unread || [];
     const linked = this.boards.find(row => row.id === link.board);
     if (link.card && !linked) return 'gone';
     if (linked && link.card) { await this.openBoard(linked.id, true); return own === this.#round && this.#is(linked.id) ? 'linked' : 'left'; }
@@ -169,19 +181,20 @@ export class DirectorBoards {
   async openBoard(id: string, linked = false, after?: Promise<unknown>) {
     await this.flush();
     const [board] = await Promise.all([this.request(`${BOARDS}/${enc(id)}`), after]);
-    this.#show(board, linked);
+    // (Something may have been written while it was read.)
+    await this.flush(); this.#show(board, linked);
   }
   async create(newName: (count: number) => string) {
     await this.flush();
     const binding = newComposerEnvironment(this.environments);
     const board: Board = await this.request(BOARDS, { name: newName(this.boards.length + 1), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
     this.boards.unshift({ id: board.id, name: board.name, environmentId: board.environmentId, cards: 0 });
-    this.#show(board, false);
+    await this.flush(); this.#show(board, false);
   }
   #show(board: Board, linked: boolean) {
     if (!this.open) return;
     this.recall?.reset();
-    this.linked = linked; this.board = board; this.#agree(board); this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
+    this.linked = linked; this.board = board; this.#agree(board); this.#dirty = false; this.saveError = ''; this.#putUnsaved(); this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
     this.#changed('board');
@@ -197,7 +210,7 @@ export class DirectorBoards {
   }
   /** Into the bin, from where it can be brought back. (Another one is opened first when it is the open one.) */
   async putAway(id: string) { await this.request(`${BOARDS}/${enc(id)}/remove`, {}); await this.readFar(); }
-  async bringBack(key: string) { await this.request(TRASH, { restore: key }); await this.readFar(); }
+  async bringBack(key: string) { await this.request(TRASH, { restore: key }); if (this.board?.trashed) await this.reread(); await this.readFar(); }
   /** What deleting for good would take. */
   async countPurge(key: string): Promise<{ files: number; left: number; own: number }> { return (await this.request(TRASH, { purge: key })).found || { files: 0, left: 0, own: 0 }; }
   async purge(key: string) { await this.request(TRASH, { purge: key, confirm: true }); await this.readFar(); }
@@ -208,52 +221,87 @@ export class DirectorBoards {
     this.linked = false; this.#dirty = true;
     clearTimeout(this.#saveTimer); this.#saveTimer = setTimeout(() => void this.flush().catch(this.#options.report), 700);
   }
+  /** Done once what stands here is on the server. */
   async flush(): Promise<void> {
-    await this.#saveBoard();
-  }
-  async #saveBoard(): Promise<void> {
     clearTimeout(this.#saveTimer);
-    if (this.#saving) await this.#saving.catch(() => {});
-    const board = this.board;
-    if (!board || !this.#dirty) return;
-    this.#dirty = false;
-    const copies = this.#copies; this.#copies = {};
-    const { name, nodes, wires, groups, layoutRevision } = board, sent = JSON.stringify({ name, nodes, wires, groups });
-    const headers = this.recall?.take(), undoTo = this.#undoTo;
-    this.#undoTo = undefined;
-    this.#saving = this.request(this.#base(board), { name, nodes, wires, groups, layoutRevision, copies },
-      undoTo === undefined ? headers : { ...headers, 'X-AWIW-Canvas-Undo': String(undoTo) }).then(data => {
-      if (this.board?.id === board.id) { this.#absorb(data); this.board.layoutRevision = data.layoutRevision; this.#agreed = sent; }
-      if (this.saveError) { this.saveError = ''; this.#changed('save'); }
-    }, async error => {
-      this.#dirty = true; this.#copies = { ...copies, ...this.#copies };
-      if (error?.code === 'canvas_changed_elsewhere') return this.reread();
-      if (this.board === board && undoTo !== undefined) this.#rememberUndo(undoTo);
-      if (!isAbort(error)) { this.saveError = error?.message || this.#options.fallback(); this.#changed('save'); }
-      throw error;
-    }).finally(() => { this.#saving = null; });
+    if (this.#saving) { await this.#saving.catch(() => {}); return this.flush(); }
+    if (!this.board || !this.#dirty) return;
+    this.#saving = this.#send(this.board.id).finally(() => { this.#saving = null; });
     await this.#saving;
     this.#changed('layout');
+  }
+  async #send(id: string): Promise<void> {
+    const headers = this.recall?.take();
+    for (let tries = 1; ; tries += 1) {
+      const board = this.board!, layout = layoutOf(board), sent = JSON.stringify(layout), copies = this.#copies, undoTo = this.#undoTo;
+      this.#dirty = false; this.#copies = {}; this.#undoTo = undefined;
+      try {
+        const data: Board = await this.request(this.#base(board), { ...layout, layoutRevision: board.layoutRevision, copies }, undoTo === undefined ? headers : { ...headers, 'X-AWIW-Canvas-Undo': String(undoTo) });
+        this.#absorb(data); this.board!.layoutRevision = data.layoutRevision; this.board!.trashed = data.trashed; this.#agreed = sent; this.#saves += 1; this.#dropUnsaved();
+        if (this.saveError) { this.saveError = ''; this.#changed('save'); }
+        return;
+      } catch (caught) {
+        let error = caught as Error & { code?: string; status?: number };
+        this.#dirty = true; this.#copies = { ...copies, ...this.#copies };
+        // Changed somewhere else since it was read here: what was changed here is put on that, and sent again at once.
+        if (error.code === 'canvas_changed_elsewhere' && tries < 6) try { this.#stand(await this.#read(id)); continue; } catch (unread) { error = unread as typeof error; }
+        if (undoTo !== undefined) this.#rememberUndo(undoTo);
+        if (isAbort(error)) throw error;
+        this.saveError = error.message || this.#options.fallback(); this.#changed('save');
+        // Deleted for good somewhere else: there is nothing to save it to.
+        if (error.status === 404) { this.#dirty = false; return; }
+        if (this.open && !(Number(error.status) < 500)) this.#saveTimer = setTimeout(() => void this.flush().catch(() => {}), 5000);
+        throw error;
+      }
+    }
+  }
+
+  // What could not be saved before the page went is kept in this browser and put on the canvas when it is opened next.
+  #unsaved(): Unsaved[] { try { return JSON.parse(this.#options.storage?.getItem(UNSAVED_KEY) || '[]'); } catch { return []; } }
+  /** Whether nothing is lost when the page goes now. */
+  keepUnsaved(): boolean {
+    if (!this.board || !this.unsettled) return true;
+    const mine: Unsaved = { window: this.#window, board: this.board.id, base: JSON.parse(this.#agreed), mine: layoutOf(this.board) };
+    try { this.#options.storage!.setItem(UNSAVED_KEY, JSON.stringify([...this.#unsaved().filter(row => row.window !== this.#window), mine])); return this.#kept = true; } catch { return false; }
+  }
+  #leaveUnsaved(rows: Unsaved[]) { try { if (rows.length) this.#options.storage?.setItem(UNSAVED_KEY, JSON.stringify(rows)); else this.#options.storage?.removeItem(UNSAVED_KEY); } catch { /* it is only put on once more */ } }
+  #dropUnsaved() { if (this.#kept) { this.#kept = false; this.#leaveUnsaved(this.#unsaved().filter(row => row.window !== this.#window)); } }
+  /** (Where the canvas was changed since, it stays as it is now.) */
+  #putUnsaved() {
+    const all = this.#unsaved(), here = all.filter(row => row.board === this.board!.id); if (!here.length) return;
+    for (const { base, mine } of here) Object.assign(this.board!, layoutOf(mergeLayout(base, this.board!, mine)));
+    this.#leaveUnsaved(all.filter(row => !here.includes(row))); this.touch();
   }
   #absorb(data: Partial<Board>) {
     if (!this.board || data.id && data.id !== this.board.id) return;
     for (const key of ['results', 'state', 'files', 'revision', 'takes', 'shown'] as const) if (data[key] !== undefined) Object.assign(this.board, { [key]: data[key] });
   }
   #agree({ name, nodes, wires, groups }: Board) { this.#agreed = JSON.stringify({ name, nodes, wires, groups }); }
-  /** The server's layout, with what was changed here and not saved yet put on it (and saved a moment later). */
+  /** The server's layout, with what was changed here and not saved yet (or is on its way) put on it. */
   #joined(data: Board): Board {
-    const mine = this.#dirty && this.board?.id === data.id ? mergeLayout(JSON.parse(this.#agreed), this.board, data) : null;
+    const mine = this.unsettled && this.board?.id === data.id ? mergeLayout(JSON.parse(this.#agreed), this.board, data) : null;
     this.#agree(data);
-    if (mine) this.touch();
+    if (this.#dirty) this.touch();
     return mine || data;
+  }
+  /** As the server has it, in the trash too. */
+  #read(id: string): Promise<Board> { return this.request(`${BOARDS}/${enc(id)}?trash=1`); }
+  #stand(data: Board) {
+    if (this.board?.id !== data.id) return;
+    this.recall?.reset();
+    this.board = this.#joined(data); this.asks.items = data.asks || []; if (!this.unsettled) this.#copies = {}; this.#history = []; this.#undoTo = undefined;
+    this.#changed('board', true);
   }
   /** The board as the server has it now: changed in another window, or by something other than this screen. */
   async reread() {
-    const id = this.board!.id, data: Board = await this.request(`${BOARDS}/${enc(id)}`);
-    if (!this.#is(id)) return;
-    this.recall?.reset();
-    this.board = this.#joined(data); this.asks.items = data.asks || []; if (!this.#dirty) this.#copies = {}; this.#history = []; this.#undoTo = undefined;
-    this.#changed('board', true);
+    const id = this.board!.id;
+    for (;;) {
+      await this.#saving?.catch(() => {});
+      const saves = this.#saves, data = await this.#read(id);
+      if (!this.#is(id)) return;
+      // (Saved while it was read: read before that, it would take back what was just written.)
+      if (!this.#saving && saves === this.#saves) return this.#stand(data);
+    }
   }
   /** One step back for what was just moved, added, wired or removed (never for what was made). */
   checkpoint() {
@@ -300,8 +348,8 @@ export class DirectorBoards {
   /** A reply that carries the whole layout: the server put cards down itself. */
   #take(data: Board, soon = false) {
     if (!this.#is(data.id)) return;
-    const { nodes, wires, groups, layoutRevision } = this.#joined(data);
-    Object.assign(this.board!, { nodes, wires, groups, layoutRevision });
+    // (A layout from before the last save is not laid over what was written since.)
+    if (data.layoutRevision >= this.board!.layoutRevision) { const { nodes, wires, groups, layoutRevision } = this.#joined(data); Object.assign(this.board!, { nodes, wires, groups, layoutRevision }); }
     this.#absorb(data); this.#history = []; this.#undoTo = undefined;
     this.#changed('results'); this.#schedule(soon);
   }
@@ -373,7 +421,9 @@ export class DirectorBoards {
     this.#timer = setTimeout(() => void this.#poll().catch(() => {}).then(() => this.#schedule()), soon ? 400 : busy ? pollMs : pollMs * 4);
   }
   async #poll() {
-    const id = this.board!.id, stands = () => JSON.stringify([this.board!.results, this.board!.state, this.board!.shown]), before = stands(), data = await this.request(this.#base() + '/state');
+    const id = this.board!.id, stands = () => JSON.stringify([this.board!.results, this.board!.state, this.board!.shown]), before = stands();
+    // (Put in the trash somewhere else: read again, it says so.)
+    const data = await this.request(this.#base() + '/state').catch(async (error: { status?: number }) => { if (error.status === 404 && this.#is(id) && !this.board!.trashed) await this.reread(); throw error; });
     if (!this.#is(id)) return;
     this.#absorb(data);
     const asks = JSON.stringify(data.asks || null);
@@ -382,8 +432,8 @@ export class DirectorBoards {
     // Opened while ComfyUI was off or starting: what it can make with is asked again until it answers.
     if (!this.models.image && Date.now() - this.#modelsAt > 15000) void this.readModels();
     // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
-    const { layoutRevision } = this.board!;
-    if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== layoutRevision && !this.unsettled && !this.#options.handsOn()) {
+    const { layoutRevision, trashed } = this.board!;
+    if (Number.isInteger(data.layoutRevision) && (trashed || data.layoutRevision !== layoutRevision) && !this.unsettled && !this.#options.handsOn()) {
       // (Which cards an AI at work has put there is known before they are seen: its hand draws them, ai-hand.ts.)
       if (this.asks.running.length) await this.readAsks();
       if (this.#is(id)) await this.reread();

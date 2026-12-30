@@ -86,6 +86,8 @@ class DirectorCanvas extends LitElement {
     const signal = (this.#events = new AbortController()).signal, view = window;
     view.addEventListener('pointermove', this.#move, { signal }); view.addEventListener('pointerup', this.#up, { signal }); view.addEventListener('pointercancel', this.#up, { signal });
     view.addEventListener('keydown', this.#keys, { signal });
+    // (Only what this browser cannot keep is worth a question.)
+    view.addEventListener('beforeunload', event => { if (!this.desk.boards.keepUnsaved()) event.preventDefault(); }, { signal });
     this.#leave = [this.desk.follow(() => this.requestUpdate()), this.desk.followMoves(() => this.requestUpdate()), this.desk.strands.follow(() => this.requestUpdate())];
     this.#sizes.observe(this); this.#library = libraryPicker(this.desk, this);
   }

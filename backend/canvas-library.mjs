@@ -1,7 +1,8 @@
 // What the library and the other canvases see of a canvas: its things by kind, where else each is used, how its film came to be;
 // and the library item a card stands for.
 import { fail } from './app-error.mjs';
-import { chosenTake, madeRows, takesInUse, takesPassed } from './canvas-direct.mjs';
+import { chosenTake, madeRows, takesInUse, takesPassed, useOf } from './canvas-direct.mjs';
+import { cutsOf } from '../shared/canvas-direct-join.js';
 import { canvasMedia, ID, words } from './canvas-layout.mjs';
 import { canvasAlsoIn, canvasThingKeys, canvasUseIndex } from './director-canvas-shared.mjs';
 import { isObject as plain } from './plain-values.mjs';
@@ -97,11 +98,13 @@ export function createCanvasLibrary({ boards, owned, update, filePath, keepVideo
         if (one.kind === 'image' && canvasMedia(board, one)) { const kind = libraryKind(board, one); found.push({ nodeId: one.id, role: kind === 'place' || kind === 'prop' ? kind : 'picture', title: (one.title || '').slice(0, 200) }); } }
       return found; };
     const videos = board.nodes.filter(node => node.kind === 'video' && canvasMedia(board, node)), film = videos.find(node => libraryKind(board, node) === 'film');
-    const parts = film ? into(film.id).filter(node => node.kind === 'video' && canvasMedia(board, node)).map(node => node.id) : [];
+    // The cuts the shown film was joined from, each as long as it is in it. (One joined before this was kept: by its wires, before what the join itself took off.)
+    const take = film && chosenTake(board, film.id), used = ({ from, use }) => { const clip = chosenTake(board, from); return clip?.frames ? cutsOf([{ wire: { use }, use: useOf(board, nodes.get(from)), frames: clip.frames, fps: clip.fps }])[0].seconds : 0; };
+    const cuts = take?.cuts || (film ? (take?.wires || board.wires.filter(wire => wire.to === film.id)).filter(wire => { const node = nodes.get(wire.from); return node?.kind === 'video' && canvasMedia(board, node); }).map(wire => ({ from: wire.from, seconds: used(wire) })) : []), parts = cuts.map(cut => cut.from);
     const made = {}; for (const node of videos) { if (node === film) continue; const list = from(node).slice(0, 8); if (list.length) made[node.id] = list; }
     const first = (parts.length ? nodes.get(parts[0]) : null) || film || videos[0];
     const { width, height } = first?.settings || {}, size = first && (canvasMedia(board, first)?.size || chosenTake(board, first.id)?.size || (width && height ? [width, height] : null));
-    return { film: film ? { nodeId: film.id, parts } : null, made, ratio: size ? size.join(':') : '' }; }
+    return { film: film ? { nodeId: film.id, parts, seconds: cuts.map(cut => cut.seconds) } : null, made, ratio: size ? size.join(':') : '' }; }
   // What the other canvases made, found for the canvas AI by a word in a card's name, in the words it was made from or in its canvas's
   // name (an empty word lists the newest). A library item is put on another canvas as it is; a file only a canvas keeps comes as
   // "canvasFile" (canvas id / file id) and is copied onto the canvas that takes it.

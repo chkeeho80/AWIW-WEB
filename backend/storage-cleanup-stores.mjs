@@ -55,12 +55,26 @@ function rowStore({ key, label, root, database, table, pattern, why }) {
     } };
 }
 
+// What an HDR export left in AWIW's ComfyUI: its input and its two working files, all named by one id. (An export clears
+// them itself now; these are from before, or from one that was cut short.)
+function hdrStore({ input, output }) {
+  return { key: 'hdr-exports', label: ['Working files of HDR exports', 'HDR 내보내기 작업 파일'], roots: [input, output],
+    async list() {
+      const byId = new Map();
+      const add = async (id, file) => { const info = await fileFacts(file); if (!info) return;
+        const copy = byId.get(id) || { id, tokens: [id], files: [], bytes: 0, createdMs: 0 }; copy.files.push(file); copy.bytes += ownBytes(info); copy.createdMs = Math.max(copy.createdMs, info.mtimeMs); byId.set(id, copy); };
+      for (const entry of await names(input)) { const id = entry.isFile() && entry.name.match(new RegExp(`^AWIW-HDR-(${UUID})\\.png$`))?.[1]; if (id) await add(id, path.join(input, entry.name)); }
+      for (const entry of await names(output)) { const id = entry.isDirectory() && entry.name.match(new RegExp(`^hdr-process-(${UUID})$`))?.[1]; if (id) for (const file of await names(path.join(output, entry.name))) await add(id, path.join(output, entry.name, file.name)); }
+      return [...byId.values()];
+    } };
+}
+
 /**
  * The cleanup layout of one AWIW installation. dataDir is the app data folder; appRoot the installation (its built-in
  * ComfyUI keeps the uploaded inputs). Only folders AWIW itself fills are listed; nothing else is touched.
  */
 export function storageCleanupLayout({ dataDir, appRoot }) {
-  const data = (...parts) => path.join(dataDir, ...parts), input = path.join(managedComfyPaths(appRoot).root, 'input');
+  const data = (...parts) => path.join(dataDir, ...parts), engine = managedComfyPaths(appRoot), input = path.join(engine.root, 'input');
   const caches = [
     { key: 'civitai-media', label: ['Civitai previews', 'Civitai 미리보기'], directory: data('civitai-media'), capBytes: 5 * GB, accept: name => /^[a-f\d]{64}$/.test(name) },
     { key: 'civitai-updates-media', label: ['Civitai update previews', 'Civitai 소식 미리보기'], directory: data('civitai-updates-media'), capBytes: 1 * GB },
@@ -78,12 +92,14 @@ export function storageCleanupLayout({ dataDir, appRoot }) {
     rowStore({ key: 'postprocessing', label: ['Picture finishing inputs', '그림 후처리 사본'], root: data('image-postprocessing'), database: data('image-postprocessing', 'postprocessing.sqlite3'), table: 'sources', pattern: new RegExp(`^(post_${UUID})\\.png$`) }),
     fileStore({ key: 'comfy-input-edits', label: ['Edit inputs sent to ComfyUI', 'ComfyUI로 보낸 편집 입력'], root: path.join(input, 'awiw_edits'), pattern: new RegExp(`^(awiw-edit-(?:${UUID}|[0-9a-f]{64}))\\.png$`) }),
     fileStore({ key: 'comfy-input-video', label: ['Video inputs sent to ComfyUI', 'ComfyUI로 보낸 영상 입력'], root: path.join(input, 'awiw_video_inputs'), pattern: /^(awiw-(?:video|reference)-[0-9a-f]{64})\.(?:png|mp4|wav)$/, tokens: id => [id] }),
+    hdrStore({ input: path.join(input, 'awiw_postprocessing'), output: path.join(engine.outputDirectory, '.awiw-image-previews') }),
   ];
   // A store's own list of its copies never makes them owned. The inputs sent to ComfyUI are uploaded again for every
   // run (from AWIW's own copy), so a finished job's record does not
-  // keep them; a job that is still submitting, queued or running does.
-  const own = { 'image-edits': ['comfy/image-edits/assets.sqlite3'], 'video-source-images': ['comfy/video-sources/assets.sqlite3'], postprocessing: ['image-postprocessing/postprocessing.sqlite3:sources'],
-    'comfy-input-edits': [FINISHED_JOBS], 'comfy-input-video': [FINISHED_JOBS] };
+  // keep them; a job that is still submitting, queued or running does. A finished edit and its Assets record name the copy it
+  // was made from, but nothing opens that copy again: the picture itself is opened. A work that names one keeps it.
+  const own = { 'image-edits': ['comfy/image-edits/assets.sqlite3'], 'video-source-images': ['comfy/video-sources/assets.sqlite3'], postprocessing: ['image-postprocessing/postprocessing.sqlite3:sources', 'image-postprocessing/postprocessing.sqlite3:results', 'gallery.sqlite3'],
+    'comfy-input-edits': [FINISHED_JOBS], 'comfy-input-video': [FINISHED_JOBS], 'hdr-exports': [FINISHED_JOBS] };
   for (const store of stores) store.ownRecords = own[store.key] || [];
   return { caches, logs, stores, sharedDirectory: data('comfy', 'shared-files'), owners: () => ownerSources(dataDir), trashDirectory: data('storage-cleanup', 'trash'), stateFile: data('storage-cleanup', 'state.json') };
 }

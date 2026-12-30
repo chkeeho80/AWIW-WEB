@@ -4,7 +4,9 @@ import type {Scene} from './first-run-scene.ts';
 import {tr} from './first-run-text.ts';
 
 type Block=()=>TemplateResult|typeof nothing;
-type Option=[key:string,label:string|(()=>string),note?:string];
+/** Words are asked for each time they are drawn, so they follow the language while they stand there. */
+export type Said=()=>string;
+type Option=[key:string,label:Said,note?:Said];
 /** How long what was said takes to go. */
 const LEAVING=650;
 
@@ -33,11 +35,11 @@ export class Words {
     await this.scene.wait(LEAVING);
     this.past=[];this.changed();
   }
-  title(text:string){return this.show(()=>html`<h1>${text}</h1>`)}
-  say(text:string){return this.show(()=>html`<p class="sub">${text}</p>`)}
+  title(text:Said){return this.show(()=>html`<h1>${text()}</h1>`)}
+  say(text:Said){return this.show(()=>html`<p class="sub">${text()}</p>`)}
 
   /** Asks and waits for the answer. */
-  ask(text:string,sub:string,options:Option[]){
+  ask(text:Said,sub:Said|null,options:Option[]){
     this.title(text);
     if(sub)this.say(sub);
     return this.choose(options);
@@ -50,7 +52,7 @@ export class Words {
   }
   buttons(options:Option[],done:(key:string)=>void){
     return html`<div class="acts">${options.map(([key,label,note],i)=>html`<button type=${key==='submit'?'submit':'button'} class=${i===this.lit?'lit':''} data-key=${key}
-      @pointermove=${this.point} @focus=${()=>this.light(i)} @click=${()=>{if(key!=='submit')done(key);}}>${typeof label==='string'?label:label()}${note?html`<small>${note}</small>`:nothing}</button>`)}</div>`;
+      @pointermove=${this.point} @focus=${()=>this.light(i)} @click=${()=>{if(key!=='submit')done(key);}}>${label()}${note?html`<small>${note()}</small>`:nothing}</button>`)}</div>`;
   }
   /** Only a pointer that moves picks: an answer may come up under one that rests. It takes the keyboard along, so Enter takes what is lit. */
   private point=({currentTarget}:PointerEvent)=>{(currentTarget as HTMLElement).focus({preventScroll:true});};
@@ -77,12 +79,12 @@ export class Words {
     catch{this.signal.throwIfAborted();return null}
   }
   /** Something the next question rests on. Not knowing is not the same as there being nothing: the person is told, and may try again. */
-  async known<T>(read:()=>Promise<T>,missed:string){
+  async known<T>(read:()=>Promise<T>,missed:Said){
     for(;;){
       try{return {answer:await read()}}
       catch{this.signal.throwIfAborted()}
       await this.move();
-      if(await this.ask(missed,tr('missedSub'),[['retry',tr('retry')],['next',tr('goOn')]])==='next')return null;
+      if(await this.ask(missed,()=>tr('missedSub'),[['retry',()=>tr('retry')],['next',()=>tr('goOn')]])==='next')return null;
       await this.move();
     }
   }

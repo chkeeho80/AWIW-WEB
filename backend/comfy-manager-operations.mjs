@@ -118,7 +118,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
   async function download(url, limit = 5 * 1024 ** 2) {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash || parsed.port && parsed.port !== '443' || !['api.github.com', 'api.comfy.org', 'cdn.comfy.org', 'storage.googleapis.com'].includes(parsed.hostname) && !parsed.hostname.endsWith('.comfy.org')) throw fail(400, 'The package source is not a supported official HTTPS endpoint.');
-    const response = await fetchImpl(url, { redirect: 'error', headers: { Accept: 'application/json', 'User-Agent': 'AWIW-WEB' }, signal: AbortSignal.timeout(60000) });
+    const response = await fetchImpl(url, { redirect: 'error', headers: { Accept: 'application/json', 'User-Agent': 'AWIW-WEB' }, signal: AbortSignal.timeout(60000) })
+      .catch(error => { throw error.name !== 'TimeoutError' && error.message !== 'fetch failed' ? error : Object.assign(fail(502, 'The download service could not be reached. Check the internet connection and try again.'), { cause: error }); });
     if (!response.ok) throw fail(502, `The remote service returned HTTP ${response.status}.`);
     if (Number(response.headers.get('content-length')) > limit) throw fail(413, 'The remote response is too large.');
     const chunks = []; let bytes = 0;
@@ -148,7 +149,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
   async function release(env, { fresh = false } = {}) {
     const installed = env.root ? await coreVersion(await rootFor(env)) : null;
     if (!installed || !VERSION.test(installed)) return { installed, latest: null, available: false };
-    const newest = await latestRelease({ kept: !fresh }), latest = newest.tag_name.replace(/^v/, '');
+    // The version put in here is known without the release list too.
+    const newest = await latestRelease({ kept: !fresh }).catch(error => { throw Object.assign(error, { installed }); }), latest = newest.tag_name.replace(/^v/, '');
     return { installed, latest, available: compare(latest, installed) > 0, url: newest.html_url || null };
   }
   /** When the commit a pack stands at was made (kept per commit). */

@@ -1,5 +1,5 @@
 import { updateBodySnapshot } from './civitai-updates-cached-body.mjs';
-import { openAppDatabase } from './app-database.mjs';
+import { openAppDatabase, openHistory } from './app-database.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -64,12 +64,16 @@ export function normalizeUpdate(raw, source, { body = false, mediaUrl, expectedA
 export async function createUpdatesLibrary({ dataDir, getContentRatings }) {
   await fs.mkdir(dataDir, { recursive: true });
   const mediaDir = path.join(dataDir, 'civitai-updates-media'); await fs.mkdir(mediaDir, { recursive: true });
-  const db = openAppDatabase(path.join(dataDir, 'civitai-updates.sqlite3'));
-  try {
-    db.exec(`CREATE TABLE IF NOT EXISTS feeds(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS items(key TEXT PRIMARY KEY,bucket TEXT NOT NULL,data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,url TEXT NOT NULL,mime TEXT);`);
-  } catch (error) { db.close(); throw error; }
+  const filename = path.join(dataDir, 'civitai-updates.sqlite3');
+  const db = await openHistory(filename, () => {
+    const db = openAppDatabase(filename);
+    try {
+      db.exec(`CREATE TABLE IF NOT EXISTS feeds(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS items(key TEXT PRIMARY KEY,bucket TEXT NOT NULL,data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,url TEXT NOT NULL,mime TEXT);`);
+      return db;
+    } catch (error) { db.close(); throw error; }
+  });
   const readFeed = id => parse(db.prepare('SELECT data FROM feeds WHERE id=?').get(id)?.data, { id, observedAt: '', attemptedAt: '', error: '', nextCursor: null });
   const saveFeed = feed => db.prepare('INSERT INTO feeds VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(feed.id, JSON.stringify(feed));
   const readItem = (source, id) => parse(db.prepare('SELECT data FROM items WHERE key=?').get(itemKey(source, id))?.data);
@@ -99,7 +103,7 @@ export async function createUpdatesLibrary({ dataDir, getContentRatings }) {
       for (const item of retained.slice(120)) db.prepare('DELETE FROM items WHERE key=?').run(itemKey(item.source, item.id));
       const referenced = referencedMedia(allItems());
       saveMedia(result.media.filter(row => referenced.has(row.id)));
-      saveFeed({ ...feed, observedAt: updateTime(), attemptedAt: updateTime(), error: '', nextCursor: result.nextCursor,
+      saveFeed({ ...feed, observedAt: updateTime(), attemptedAt: updateTime(), error: '', nextCursor: result.nextCursor, skipped: result.skipped,
         ...(feed.id === 'articles' ? { articleRevision: UPDATE_ARTICLE_REVISION } : {}) });
     });
   }

@@ -245,7 +245,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     const controller = new AbortController();
     const task = { controller, promise: null }; installing = task; installProgress = { receivedBytes: 0, totalBytes: 28122468 };
     task.promise = Promise.resolve().then(() => client.install({ signal: controller.signal, onProgress: progress => { installProgress = { receivedBytes: progress.receivedBytes || 0, totalBytes: progress.totalBytes || progress.downloadBytes || 28122468 }; } }))
-      .catch(() => { runtime.lastError = { code: 'mcp_install_failed', message: 'The official tunnel client could not be installed. Check the connection and retry.' }; })
+      .catch(error => { runtime.lastError = { code: 'mcp_install_failed', message: error.statusCode ? error.message : 'The official tunnel client could not be installed. Check the connection and retry.' }; })
       .finally(() => { if (installing === task) { installing = null; installProgress = null; } });
   }
 

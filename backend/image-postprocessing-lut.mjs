@@ -16,10 +16,10 @@ export function parseCubeLut(content, name = 'Look.cube') {
   if (typeof content !== 'string' || !content.trim() || Buffer.byteLength(content) > LUT_MAX_BYTES || content.includes('\0')) throw fail('Choose a CUBE LUT up to 16 MiB.');
   let size = null, title = '', domainMin = [0, 0, 0], domainMax = [1, 1, 1], samplesStarted = false;
   const domains = new Set(), rows = [];
-  for (const raw of content.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+  for (const raw of content.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
     const line = raw.trim(); if (!line || line.startsWith('#')) continue;
-    const titleMatch = line.match(/^TITLE\s+"([^"\r\n]*)"\s*(?:#.*)?$/i);
-    if (titleMatch && !samplesStarted && !title) { title = titleMatch[1].replace(/[\x00-\x1f]/g, '').slice(0, 200); continue; }
+    const titleMatch = line.match(/^TITLE\b\s*(?:"([^"]*)"|(.*))/i);
+    if (titleMatch && !samplesStarted && !title) { title = (titleMatch[1] ?? titleMatch[2]).trim().replace(/[\x00-\x1f]/g, '').slice(0, 200); continue; }
     const tokens = line.split('#')[0].trim().split(/\s+/), directive = tokens[0].toUpperCase();
     if (directive === 'LUT_3D_SIZE') {
       if (samplesStarted || size !== null || tokens.length !== 2 || !/^\d+$/.test(tokens[1])) throw fail('The LUT must declare one 3D size before its samples.');
@@ -29,6 +29,12 @@ export function parseCubeLut(content, name = 'Look.cube') {
       if (samplesStarted || domains.has(directive) || tokens.length !== 4) throw fail('The LUT input domain is invalid.');
       domains.add(directive); const values = tokens.slice(1).map(number);
       if (directive === 'DOMAIN_MIN') domainMin = values; else domainMax = values; continue;
+    }
+    // DaVinci Resolve writes one range for all three channels.
+    if (directive === 'LUT_3D_INPUT_RANGE') {
+      if (samplesStarted || domains.size || tokens.length !== 3) throw fail('The LUT input domain is invalid.');
+      const [low, high] = tokens.slice(1).map(number);
+      domains.add('DOMAIN_MIN').add('DOMAIN_MAX'); domainMin = [low, low, low]; domainMax = [high, high, high]; continue;
     }
     if (!size || tokens.length !== 3 || /^[A-Za-z_]/.test(tokens[0])) throw fail('Use a standalone LUT_3D_SIZE CUBE file.');
     samplesStarted = true; rows.push(tokens.map(number));

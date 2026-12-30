@@ -1,4 +1,5 @@
 import { fail } from './civitai-client.mjs';
+import { ownSentence } from './error-language.mjs';
 import { UPDATES_ROOT, UPDATE_SOURCES, validUpdateId } from './civitai-updates-library.mjs';
 import { UPDATE_BODY_LIMIT, updatePage, updateDetail, updateTextPage } from './civitai-updates-mcp-projections.mjs';
 
@@ -82,7 +83,7 @@ export function createUpdatesMcpHttpHandler(operations) {
       throw fail(path === UPDATES_ROOT || path === UPDATES_ROOT + '/refresh' ? 405 : 404, 'The Updates summary action does not exist.');
     } catch (error) {
       const status = Object.hasOwn(messages, error.statusCode) ? error.statusCode : 502;
-      throw fail(status, messages[status]);
+      throw fail(status, await ownSentence(error.message) || messages[status]);
     }
   };
 }

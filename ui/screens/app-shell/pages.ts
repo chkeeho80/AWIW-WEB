@@ -114,7 +114,8 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     const text = String(positive || '').trim();
     if (text) void toImage('openPrompt')({ text, negativePrompt: String(negative || '') });
   };
-  guests.onRecommendedPair(value => toImage('openRecommendedPair')(value as never));
+  // (The page a pairing was chosen on ends as this one opens: its signal says whether to go, and stays behind.)
+  guests.onRecommendedPair(async ({ signal, ...value }) => signal?.aborted ? false : toImage('openRecommendedPair')(value as never));
 
   // ---------- ComfyUI ----------
   const comfyModule = () => import('../comfy/index.ts');
@@ -139,10 +140,10 @@ export function createPages({ slot, address, toast, guests }: Shell) {
   // ---------- the pages that are drawn once and only send ----------
   /** The first-run welcome has the window for itself: no menu, no star. */
   const alone = (on: boolean) => { document.documentElement.toggleAttribute('data-alone', on); document.querySelector<HTMLElement>('#sidebar')!.inert = on; };
-  type Plain<Context> = { mount(host: HTMLElement, context: Context): void; unmount(): void };
+  type Plain<Context> = { mount(host: HTMLElement, context: Context): void; unmount(): void; reword?(): boolean };
   const plain = <Context>(load: () => Promise<Plain<Context>>, contextOf: () => Context | Promise<Context>) => new Page(async () => {
     const [module, context] = await Promise.all([load(), contextOf()]);
-    return host => { module.mount(host, context); return { close: module.unmount }; };
+    return host => { module.mount(host, context); return { close: module.unmount, reword: module.reword }; };
   });
   const doors: Record<string, Door> = {
     'assets/images': { closed() { if (new URLSearchParams(location.hash.split('?')[1]).has('asset')) address.changed(null, { replace: true }); } },

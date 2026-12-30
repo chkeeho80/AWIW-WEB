@@ -16,8 +16,8 @@ export type Pairs={models?:Pick<Model,'id'|'availability'>[];families?:string[]}
 type Related={items?:{id:string}[];total?:number};
 const asset=(id:string)=>'/api/model-assets/'+encodeURIComponent(id);
 const model=(id:string)=>'/api/models/'+encodeURIComponent(id);
-const request=<T>(path:string,signal?:AbortSignal,method='GET',body?:object):Promise<T>=>
-  appRequest(path,{signal,cache:'no-store',method,body});
+const request=<T>(path:string,signal?:AbortSignal,method='GET',body?:object,keepalive=false):Promise<T>=>
+  appRequest(path,{signal,cache:'no-store',method,body,keepalive});
 
 export async function catalog(signal:AbortSignal){
   const page=(offset:number)=>request<{items:Model[];total?:number;refreshing?:boolean}>('/api/model-assets?limit=120&offset='+offset,signal);
@@ -37,7 +37,7 @@ export async function catalog(signal:AbortSignal){
 }
 export const related=(id:string,s:AbortSignal)=>request<Related>(model(id)+'/related-images?limit=60',s);
 export const note=(id:string,s:AbortSignal)=>request<Note>(asset(id)+'/note',s);
-export const saveNote=(id:string,body:Note)=>request(asset(id)+'/note',undefined,'PUT',body);
+export const saveNote=(id:string,body:Note)=>request(asset(id)+'/note',undefined,'PUT',body,true);
 export const classification=(id:string,s:AbortSignal)=>request<Classification>(asset(id)+'/classification',s);
 export const classify=(id:string,body:Pick<Classification,'mode'|'revision'|'purposes'>)=>request(asset(id)+'/classification',undefined,'PUT',body);
 export const goesWith=(id:string,s:AbortSignal)=>request<Pairs>('/api/components/works-with?'+new URLSearchParams({id}),s);

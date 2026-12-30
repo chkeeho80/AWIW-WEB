@@ -124,10 +124,11 @@ export function createCliUpdates({ inspect, isBusy = () => false, fetchImpl = fe
       const after = now?.version || null;
       for (const key of cache.keys()) if (key.startsWith(provider + '|')) cache.delete(key);
       const changed = Boolean(after && after !== before);
-      // Updaters report "nothing to upgrade" as a failure (winget does); a
-      // fresh check tells that apart from a real failure.
+      // Updaters report "nothing to upgrade" as a failure (winget does), or end well without having changed anything: a
+      // fresh check that knows the newest version decides. Where none can be known, the program's own exit code counts.
       const fresh = changed || !now ? null : await checkOne(provider, now, true);
-      const status = changed ? 'updated' : result.timedOut ? 'timeout' : result.code === 0 || (fresh && !fresh.updateAvailable && !fresh.error) ? 'already_latest' : 'failed';
+      const latest = fresh && !fresh.error && !fresh.unknownLatest ? !fresh.updateAvailable : result.code === 0;
+      const status = changed ? 'updated' : result.timedOut ? 'timeout' : latest ? 'already_latest' : 'failed';
       return { provider, method, before, after, updated: changed, status, ...(status === 'failed' || status === 'timeout' ? { detail: tidy(result.stderr || result.stdout) } : {}) };
     })();
     try { return await updating; } finally { updating = null; }

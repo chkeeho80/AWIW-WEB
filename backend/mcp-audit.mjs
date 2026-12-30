@@ -2,16 +2,18 @@ import { activityId } from './activity-store.mjs';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { mcpActorLabel, sanitizeMcpActor } from '../mcp/actor.mjs';
 import { fail } from './app-error.mjs';
+import { ownSentence } from './error-language.mjs';
 import { isObject as plain } from './plain-values.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const phases = new Set(['started', 'completed', 'failed']);
 const gatewayNames = new Set(['awiw_app_read', 'awiw_app_action', 'awiw_app_owner_request']);
-const fields = new Set(['id', 'toolName', 'gatewayName', 'actor', 'phase', 'at', 'statusCode']);
+const fields = new Set(['id', 'toolName', 'gatewayName', 'actor', 'phase', 'at', 'statusCode', 'reason']);
 const fact = (labelEn, labelKo, value) => ({ labelEn, labelKo, value: String(value) });
 
 // Only transport-owned, bounded metadata enters Activity. The route is not an
-// MCP tool and never accepts tool arguments, outputs, prompts or error messages.
+// MCP tool and never accepts tool arguments, outputs, prompts or error messages,
+// but for the app's own sentence of a refusal.
 export function createMcpAuditService({ getTools, recordEvent, clock = Date.now } = {}) {
   let closed = false;
   async function record(input) {
@@ -28,7 +30,7 @@ export function createMcpAuditService({ getTools, recordEvent, clock = Date.now 
     if (!tool) throw fail(400, 'The MCP activity tool is not registered.');
     const actor = input.actor === undefined ? undefined : sanitizeMcpActor(input.actor);
     if (input.actor !== undefined && !actor) throw fail(400, 'Use transport-authenticated MCP actor metadata.');
-    const effect = appOperationEffect(tool);
+    const effect = appOperationEffect(tool), reason = await ownSentence(input.reason);
     const event = {
       id: input.id, toolName: tool.name, title: tool.title || tool.name,
       phase: input.phase, observedAt: new Date(clock()).toISOString(),
@@ -36,6 +38,7 @@ export function createMcpAuditService({ getTools, recordEvent, clock = Date.now 
       ...(input.gatewayName ? { gatewayName: input.gatewayName } : {}),
       ...(actor ? { actor } : {}),
       ...(input.statusCode !== undefined ? { statusCode: input.statusCode } : {}),
+      ...(reason ? { reason } : {}),
     };
     const result = await recordEvent({ kind: 'mcp-operation', data: event });
     if (!result?.id) throw fail(503, 'The MCP execution metadata could not be retained.');
@@ -88,7 +91,7 @@ export function mcpAuditActivity(event, previous) {
     titleKo: '외부 AI · ' + event.title, target: mcpActorLabel(actor, 'Local or unlabelled MCP'), status,
     createdAt: old?.createdAt || at, startedAt: old?.startedAt || at, updatedAt: at,
     finishedAt: status === 'running' ? null : at, route: '#settings/ai-connections', controls: [],
-    detail: { toolName: event.toolName, ...(actor ? { actor } : {}), facts, errors: [],
+    detail: { toolName: event.toolName, ...(actor ? { actor } : {}), facts, errors: event.reason ? [{ message: event.reason }] : [],
       messageEn: 'This is the MCP call response. Background generation and installation have their own job status. Arguments and result contents are not retained here.',
       messageKo: 'MCP 호출의 응답 기록이에요. 백그라운드 생성·설치의 완료 상태는 해당 작업에서 확인하세요. 요청 인자와 결과 내용은 여기에 저장하지 않아요.' } };
 }

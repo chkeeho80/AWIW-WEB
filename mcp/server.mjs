@@ -232,6 +232,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         const retryAfterMs = status === 429 && Number.isSafeInteger(error?.retryAfterMs)
           && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000 ? error.retryAfterMs : undefined;
         const result = { error: { ...(youtubeError ? { ...youtubeError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
+          ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}),
           ...(validation ? { validation } : {}), ...(issues ? { issues } : {}) }), ...(status === 429 ? { nextAction: 'wait-then-read-original-state', automaticRetry: false,
             ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
@@ -247,9 +248,9 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       await observeTool({ ...base, phase: 'started', at: new Date().toISOString() });
       try {
         const result = await runTool(input, ctx);
-        const statusCode = result?.isError ? result.structuredContent?.error?.status : undefined;
+        const { status: statusCode, reason } = result?.isError ? result.structuredContent?.error ?? {} : {};
         await observeTool({ ...base, phase: result?.isError ? 'failed' : 'completed', at: new Date().toISOString(),
-          ...(Number.isInteger(statusCode) ? { statusCode } : {}) });
+          ...(Number.isInteger(statusCode) ? { statusCode } : {}), ...(reason ? { reason } : {}) });
         return result;
       } catch (error) {
         await observeTool({ ...base, phase: 'failed', at: new Date().toISOString(),

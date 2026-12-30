@@ -178,13 +178,14 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
  }
  async function removeDraft(draft,body={}){
   if(body.revision!==undefined){if(!Number.isSafeInteger(body.revision)||body.revision<=0)throw fail(400,'Use a positive draft revision.');if(body.revision!==draft.revision)throw fail(409,'This draft changed. Reload before removing it.');}
-  if(isBusy(draft.id)||['uploading','creating','uncertain','partial'].includes(draft.state))throw fail(409,'Resolve the pending remote operation before removing its local record.');
+  if(isBusy(draft.id)||['uploading','creating','uncertain'].includes(draft.state))throw fail(409,'Resolve the pending remote operation before removing its local record.');
   const files=db.prepare('SELECT filename FROM assets WHERE draft_id=?').all(draft.id).map(row=>row.filename);
   transaction(()=>{db.prepare('DELETE FROM drafts WHERE id=?').run(draft.id);db.prepare('DELETE FROM reviews WHERE draft_id=?').run(draft.id);});
   await removeFiles(files);return {removed:true};
  }
- async function duplicate(draft,{readAttachment,revision}){
+ async function duplicate(draft,{readAttachment,revision,evenIfThere}){
   if(revision!==undefined){if(!Number.isSafeInteger(revision)||revision<=0)throw fail(400,'Use a positive draft revision.');if(revision!==draft.revision)throw fail(409,'This draft changed. Reload before duplicating it.');}
+  if((draft.state==='uncertain'||draft.state==='partial'&&draft.remote?.id)&&evenIfThere!==true)throw Object.assign(fail(409,'This post may already be on Civitai, and sending a copy would put it there twice. Look there first; only the person can ask for a copy anyway, in Studio.'),{reasonCode:'may_already_exist'});
   const next=await stage({kind:draft.kind,title:draft.title}),files=[],assets=[];
   Object.assign(next,{detail:draft.detail,content:draft.content,tags:draft.tags,rating:draft.rating,category:draft.category,coverId:draft.coverId,coverOnlyImageId:draft.coverOnlyImageId,modelVersionId:draft.modelVersionId,images:draft.images.map(image=>({...image,upload:null,hideApplied:false,resourcesApplied:[]}))});
   try{

@@ -298,7 +298,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
   }
   return {
     readSourceImage: (id, sourceId) => run(() => sources.read(id, sourceId)),
-    catalog: id => run(() => catalog(id)), guidance:id=>run(()=>guidance(id)),storage: (id, body) => run(() => storage(id, body)), prepare: (id, body, options) => run(() => prepare(id, body, options), id),
+    catalog: id => run(() => catalog(id)), storage: (id, body) => run(() => storage(id, body)), prepare: (id, body, options) => run(() => prepare(id, body, options), id),
     preflight: (id, body, options) => run(() => preflight(id, body, options)),
     generate: (id, body, options) => run(() => generate(id, body, options), id), isPreparing: id => id == null ? preparing.size > 0 : preparing.has(id), listJobs, getJob, handle,
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => sources.close()); return closing; },

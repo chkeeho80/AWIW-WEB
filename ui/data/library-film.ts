@@ -16,7 +16,8 @@ export type Board={
   kinds?:Record<string,number>;used:number;discarded:number;
 };
 export type Work={environmentId?:string;items?:FilmItem[];screening?:{
-  ratio?:string;film?:{nodeId:string;parts?:string[]};made?:Record<string,FilmItem[]>
+  ratio?:string;/** `seconds`: how long each of the parts is in the film (0: not known). */
+  film?:{nodeId:string;parts?:string[];seconds?:number[]};made?:Record<string,FilmItem[]>
 }};
 export type Take='used'|'discarded';
 

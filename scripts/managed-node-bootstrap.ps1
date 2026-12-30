@@ -228,6 +228,14 @@ function Open-AwiwManagedNodeArchive([string]$ArchivePath, $Spec) {
     }
 }
 
+function Test-AwiwManagedNodeArchive([string]$AppRoot, [string]$ArchivePath, $Spec) {
+    try {
+        $null = Assert-AwiwManagedNodePath $AppRoot $ArchivePath
+        (Open-AwiwManagedNodeArchive $ArchivePath $Spec).Zip.Dispose()
+        return $true
+    } catch { return $false }
+}
+
 function Expand-AwiwManagedNodeArchive([string]$AppRoot, [string]$DestinationPath, $Archive) {
     New-AwiwManagedNodeDirectory $AppRoot $DestinationPath
     foreach ($item in $Archive.Entries) {
@@ -357,14 +365,21 @@ function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture, $Spec) {
                 Start-Sleep -Milliseconds 200
             }
         }
+        $changed = $false
         if ([System.IO.Directory]::Exists($runtime) -or [System.IO.File]::Exists($runtime)) {
             Send-AwiwNodeProgress 'checking'
-            Assert-AwiwManagedNodeRuntime $app $runtime $spec
-        } else {
+            $null = Assert-AwiwManagedNodePath $app $runtime
+            try { Assert-AwiwManagedNodeRuntime $app $runtime $spec } catch { $changed = $true }
+        }
+        # A folder that differs from the official one is replaced by a new one, and kept under another name.
+        if ($changed -or -not [System.IO.Directory]::Exists($runtime)) {
             $stage = Join-Path $base ('.stage-node-' + [System.Guid]::NewGuid().ToString('N'))
             New-AwiwManagedNodeDirectory $app $stage
             $download = Join-Path $stage 'distribution.zip'
-            Invoke-AwiwManagedNodeDownload -Uri $spec.Uri -DestinationPath $download -TimeoutSec 120
+            # The archive this folder came from lies in it: while that one is whole, nothing has to be fetched.
+            $kept = Join-Path $runtime '.awiw-node-distribution.zip'
+            if ($changed -and (Test-AwiwManagedNodeArchive $app $kept $spec)) { [System.IO.File]::Copy($kept, $download) }
+            else { Invoke-AwiwManagedNodeDownload -Uri $spec.Uri -DestinationPath $download -TimeoutSec 120 }
             $null = Assert-AwiwManagedNodePath $app $download
             try {
                 Send-AwiwNodeProgress 'verifying'
@@ -377,6 +392,7 @@ function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture, $Spec) {
             [System.IO.File]::WriteAllText((Join-Path $prepared '.awiw-node-runtime.json'), ($receipt | ConvertTo-Json -Compress), [System.Text.UTF8Encoding]::new($false))
             Assert-AwiwManagedNodeRuntime $app $prepared $spec
             $null = Assert-AwiwManagedNodePath $app $runtime -AllowMissing
+            if ($changed) { [System.IO.Directory]::Move($runtime, (Join-Path $base ('changed-' + $spec.Version + '-' + $Architecture + '-' + [System.DateTime]::Now.ToString('yyyyMMdd-HHmmss')))) }
             # Same-volume rename publishes only a complete, verified runtime.
             # Directory.Move refuses to overwrite any existing destination.
             [System.IO.Directory]::Move($prepared, $runtime)

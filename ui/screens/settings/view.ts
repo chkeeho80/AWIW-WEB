@@ -97,7 +97,7 @@ export function homeView({ updates, downloads, runtime, phase, asking, host }: H
   const state = phase !== 'running' ? phase : runtime?.state === 'restarting' ? 'restarting' : runtime?.state === 'stopping' ? 'stopping'
     : runtime?.state === 'running' ? 'running' : 'shutting-down';
   return {
-    version: updates.data?.current.version ?? null, host, dataFolder: downloads.data?.dataDirectory ?? null,
+    version: updates.data?.current.version ?? null, host, sentence: gone ? 'homeSilent' : 'homeRunning', dataFolder: downloads.data?.dataDirectory ?? null,
     server: { state: say(`server-${state}`), tone: (state === 'running' ? 'ok' : gone ? 'bad' : 'off') as Tone, busy: working },
     refresh: { disabled: working && phase !== 'loading' },
     restart: { shown: restartable, disabled: !controllable || asking },
@@ -147,17 +147,17 @@ export function storageView({ reading, busy, asking }: StorageInput) {
   return {
     state: 'ready' as const, error: reading.error,
     task: data.task ? say(`task-${data.task.kind}`, data.task.progress ? { done: data.task.progress.done, total: data.task.progress.total } : undefined) : null,
-    failure: data.failure?.message ?? null,
+    failure: data.failure?.error ?? null,
     caches: data.caches, logs: data.logs, keepDays: data.keepDays,
     lastAuto: data.lastAuto ? { at: data.lastAuto.at, freed: bytesFreed(data.lastAuto), errors: data.lastAuto.errors } : null,
     copies: data.copies.map(store => ({ ...store, found: store.files ? byStore.get(store.key) ?? null : null })),
     found: found ? { at: found.at, count: found.count, bytes: found.bytes } : null,
     find: { disabled: locked }, move: found?.count ? { disabled: locked, count: found.count, bytes: found.bytes } : null,
     batches: batches.map(batch => ({ ...batch, disabled: locked })),
-    emptyAll: batches.length > 1 ? { bytes: data.trash.bytes, disabled: locked } : null,
+    emptyAll: batches.filter(batch => !batch.unreadable).length > 1 ? { bytes: data.trash.bytes, disabled: locked } : null,
     /** Deleting for good asks first, naming what goes (decision 5: the app's own question, not the browser's). */
-    question: !asking ? null : named ? say('emptyBatchQuestion', { count: named.items, bytes: named.bytes })
-      : 'all' in asking ? say('emptyAllQuestion', { count: data.trash.items, bytes: data.trash.bytes }) : null,
+    question: !asking ? null : named?.unreadable ? say('emptyUnreadQuestion', { bytes: named.bytes }) : named ? say('emptyBatchQuestion', { count: named.items, bytes: named.bytes })
+      : 'all' in asking ? say('emptyAllQuestion', { count: data.trash.items, bytes: sum(batches.filter(batch => !batch.unreadable)) }) : null,
   };
 }
 

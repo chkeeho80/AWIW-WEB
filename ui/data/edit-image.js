@@ -19,7 +19,7 @@ export function restoreEdit(raw) {
   return {...raw,editor:{...e,workspaceVersion:1,mode:e.mode==='ai'?'ai':'basic',basic,ai}};
 }
 // Keep extensions in storage only. Never pass them to Filerobot or carry them onto another source.
-const knownBasic=new Set([...Object.keys(basicDraft()),'photoAdjustments','filterStrength','signature']);
+const knownBasic=new Set([...Object.keys(basicDraft()),'photoAdjustments','filterStrength','signature','enlarging']);
 export function editSnapshot(work,previous){
   const basic=work.editor.basic,prior=previous?.editor?.basic;
   if(!prior||typeof prior!=='object'||Array.isArray(prior)||prior.source?.id!==basic.source?.id)return work;
@@ -36,7 +36,7 @@ export function duplicateEdit(work) {
   delete next.characterEdit;
   delete next.pendingImage;
   next.editor.ai.job=null;next.editor.ai.guideJob=null;
-  next.editor.basic.savedResult=null;
+  next.editor.basic.savedResult=null;delete next.editor.basic.enlarging;
   return next;
 }
 export async function imageInput(file){
@@ -53,8 +53,8 @@ export class EditImages{
   constructor(fetcher,signal){
     this.fetcher=fetcher;this.signal=signal;
   }
-  request(path,body,method){
-    return appRequest(path,{fetcher:this.fetcher,signal:this.signal,isCurrent:()=>!this.signal.aborted,body,method,fallback:koEn('그림을 처리하지 못했어요.','Image processing failed.')});
+  request(path,body,method,signal){
+    return appRequest(path,{fetcher:this.fetcher,signal:signal?AbortSignal.any([this.signal,signal]):this.signal,isCurrent:()=>!this.signal.aborted,body,method,fallback:koEn('그림을 처리하지 못했어요.','Image processing failed.')});
   }
   async environments(){return (await readEnvironments(this.signal)).items}
   environment(work,items,id){
@@ -99,8 +99,8 @@ export class EditImages{
     if(!(row.lut||row).id)throw Error(t('imagePostprocessing.lutError'));
     return row.lut||row;
   }
-  /** @param {string} [path] @param {unknown} [body] @param {string} [method] */
-  signature(path='',body=undefined,method=undefined){return this.request(route+'/signatures'+path,body,method)}
+  /** @param {string} [path] @param {unknown} [body] @param {string} [method] @param {AbortSignal} [signal] */
+  signature(path='',body=undefined,method=undefined,signal=undefined){return this.request(route+'/signatures'+path,body,method,signal)}
   hdr(id,refresh=false){
     if(!id)return Promise.reject(Error(t('imagePostprocessing.hdrEnvironment')));
     if(refresh||this.hdrId!==id||!this.check){

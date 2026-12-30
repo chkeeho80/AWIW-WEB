@@ -287,9 +287,9 @@ export class CanvasBoards extends DeskPart {
           : html`${act(tr('boardRename'), () => this.#name(row))}${count ? act(tr('tidyGo', { count }), () => this.#clear(row, count)) : ''}${row.making ? '' : act(tr('trashBoard'), () => this.#putAway([row]), 'away')}`}</span>`}</div>`;
   }
   render() {
-    const { desk } = this, { far } = desk.boards, bare = this.find ? [] : this.#bare, none = !this.#rows.length && !bare.length;
+    const { desk } = this, { far } = desk.boards, bare = this.find ? [] : this.#bare, unread = this.bin || this.find ? [] : far?.unread || [], none = !this.#rows.length && !bare.length && !unread.length;
     return html`<canvas class=${this.over && !this.bin ? 'on' : ''} @click=${this.#press}></canvas>${repeat(this.#rows, one => keyOf(one.row), one => this.#label(one))}
-      ${bare.length ? html`<div class="bare"><span>${tr('boardsBare', { count: bare.length })}</span>${bare.map(row => html`<button type="button" @click=${() => this.#goIn(row.id)}>${row.name || tr('canvas')}</button>`)}<button type="button" class="t" @click=${() => desk.go(this.#putAway(bare))}>${tr('boardsBareAway')}</button></div>` : ''}
+      ${bare.length || unread.length ? html`<div class="bare">${unread.length ? html`<span role="alert">${tr('boardsUnread', { names: unread.join(', ') })}</span>` : ''}${bare.length ? html`<span>${tr('boardsBare', { count: bare.length })}</span>${bare.map(row => html`<button type="button" @click=${() => this.#goIn(row.id)}>${row.name || tr('canvas')}</button>`)}<button type="button" class="t" @click=${() => desk.go(this.#putAway(bare))}>${tr('boardsBareAway')}</button>` : ''}</div>` : ''}
       ${none ? html`<p class="none">${tr(this.find ? 'boardFindNone' : this.bin ? 'trashEmpty' : 'boardsNone')}</p>` : ''}
       <header class=${this.leaving ? 'off' : ''}><h2>${this.bin ? tr('trashTitle') : html`${tr('boardsTitle')}<span>${far?.items.length || 0}</span>`}</h2>
         <input class="find" type="text" .value=${this.find} placeholder=${tr('boardFind')} aria-label=${tr('boardFind')} @input=${(event: Event) => { this.find = (event.target as HTMLInputElement).value; this.over = ''; this.#scroll = 0; }}>

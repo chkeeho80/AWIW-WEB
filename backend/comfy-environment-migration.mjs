@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { strictlyInsidePath as inside, pathKey as canonical } from './file-paths.mjs';
+import { troubleText } from './file-trouble.mjs';
 import { fail } from './app-error.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -83,6 +84,8 @@ async function fileHash(root, path) {
   if (fileStamp(before) !== fileStamp(await lstat(path))) throw fail(409, 'Source file changed during verification. Review again.');
   return digest.digest('hex');
 }
+const partialOf = (output, item) => output + '.awiw-' + item.id + '.partial';
+const notMissing = error => { if (error.code !== 'ENOENT') throw error; };
 function destinationSummary(value) {
   if (typeof value === 'string') return value.slice(0, 2048);
   if (value && typeof value === 'object') return Object.fromEntries(['id', 'name', 'environmentId', 'status', 'path']
@@ -104,6 +107,19 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
     if (canceled.has(reviewId)) throw Object.assign(fail(409, 'Migration canceled. Verified copies and original files were preserved.'), { code: 'migration_canceled' });
   }
   await mkdir(receiptsDir, { recursive: true }); await safe(root, receiptsDir);
+  // A model copy that AWIW or the PC went off in: its unfinished file is as large as the model and of no use to anyone.
+  for (const receipt of await listReceipts().catch(() => [])) if (receipt.status === 'interrupted') await dropUnfinished(receipt).catch(() => {});
+  async function dropUnfinished(receipt) {
+    const plan = await readPlan(receipt.reviewId);
+    for (const record of receipt.items) {
+      const item = record.phase === 'copying' && record.mode === 'copy' && plan.items.find(row => row.id === record.id);
+      if (!item || !relativeName(item.name)) continue;
+      for (const file of item.files.filter(row => relativeName(row.name))) {
+        const partial = partialOf(join(root, 'model-library', 'imports', plan.id, item.name, file.name), item);
+        await safe(root, partial, { missing: true }); await unlink(partial).catch(notMissing);
+      }
+    }
+  }
   async function savePlan(plan) {
     const text = JSON.stringify(plan, null, 2);
     if (Buffer.byteLength(text) > 4 * 1024 * 1024) throw fail(413, 'Select a smaller migration folder.');
@@ -197,7 +213,7 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
           if (!workflowDocument(JSON.parse(data.toString('utf8')))) throw fail(409, 'This JSON is not a Comfy workflow. It was preserved.');
           add('workflow', file, { name: relative(path, file), sha256: hash(data) });
         }
-        catch (error) { plan.warnings.push(relative(source.root, file) + ': ' + error.message); }
+        catch (error) { plan.warnings.push(relative(source.root, file) + ': ' + (error instanceof SyntaxError ? 'This file could not be read as a workflow, so it is left out.' : troubleText(error))); }
       }
     }
     for (const base of nodeBases) for (const suffix of nodeFiles) {
@@ -216,7 +232,7 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
     record.files ??= [];
     for (const file of item.files) {
       assertRunning(plan.id);
-      const path = join(item.path, file.name), output = join(destination, file.name), partial = output + '.awiw-' + item.id + '.partial';
+      const path = join(item.path, file.name), output = join(destination, file.name), partial = partialOf(output, item);
       await safe(source.root, path);
       if (fileStamp(await lstat(path)) !== file.stamp) throw fail(409, 'Model file changed. Review again.');
       const digest = await fileHash(source.root, path);
@@ -225,7 +241,10 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
       if (await statOrNull(output)) {
         if (await fileHash(root, output) !== digest) throw fail(409, 'A copied model conflicts with the source. Both files were preserved.');
       } else {
-        if (!await statOrNull(partial)) await copyFile(path, partial, constants.COPYFILE_EXCL);
+        // What an earlier, cut-off copy of this very item left is unfinished: it is copied anew.
+        await unlink(partial).catch(notMissing);
+        try { await copyFile(path, partial, constants.COPYFILE_EXCL); }
+        catch (error) { await unlink(partial).catch(notMissing); throw error; }
         if (await fileHash(root, partial) !== digest || fileStamp(await lstat(path)) !== file.stamp)
           throw fail(409, 'A model copy failed verification. The source and partial copy were preserved.');
         await safe(root, dirname(output));
@@ -282,7 +301,7 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
           const item = plan.items.find(row => row.id === selection.id);
           let record = receipt.items.find(row => row.id === item.id);
           if (record?.status === 'complete') continue;
-          if (!record) { record = { id: item.id, kind: item.kind, mode: item.kind === 'models' ? selection.mode || 'link' : 'import', status: 'running', phase: 'prepared' }; receipt.items.push(record); }
+          if (!record) { record = { id: item.id, name: item.name, kind: item.kind, mode: item.kind === 'models' ? selection.mode || 'link' : 'import', status: 'running', phase: 'prepared' }; receipt.items.push(record); }
           if (['owner-started', 'reconciliation-required'].includes(record.phase)) {
             const reconciled = await reconcileImport?.({ plan: structuredClone(plan), item: structuredClone(item), receipt: structuredClone(record) });
             if (reconciled?.exists === true) { Object.assign(record, { status: 'complete', phase: 'complete', destination: destinationSummary(reconciled.destination) }); await persist(receipt); continue; }

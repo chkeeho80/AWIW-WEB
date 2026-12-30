@@ -38,8 +38,8 @@ export async function createImagePostprocessingHdr({postprocessing,hdr,outputDir
     const id=randomUUID(),stem=String(body.name||rendered.source.name||'Image').split(/[\\/]/).at(-1).replace(/\.[^.]*$/,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,100)||'Image';
     const filename=join(target.path,stem+'-HDR-'+id+'.avif'),previewPath=join(previews.path,id+'.png');
     await target.check();await previews.check();await fs.writeFile(previewPath,previewBuffer,{flag:'wx'});await fs.writeFile(filename,converted.buffer,{flag:'wx'});await target.check();await previews.check();
-    const indexed=await indexImageAsset(filename,{outputRoot:target.path,previewPath,postprocessing:provenance});
-    if(!indexed?.assetId)throw fail(503,'The HDR image was saved but could not be added to Assets.');
+    const {path:_file,...indexed}=await indexImageAsset(filename,{outputRoot:target.path,previewPath,postprocessing:provenance})||{};
+    if(!indexed.assetId)throw fail(503,'The HDR image was saved but could not be added to Assets.');
     return {...indexed,width:rendered.width,height:rendered.height,url:`/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`,previewUrl:`/api/gallery/images/${encodeURIComponent(indexed.assetId)}/thumbnail`,postprocessing:provenance};
   }
   async function handle({path,method,body,query,signal}){

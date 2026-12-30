@@ -291,7 +291,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     return (await synaviqueMedia)(request);
   };
   const readPairAdvice=(input,signal)=>readAssistantPair(()=>reminique.ready(),input,signal);
-  const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),
+  const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),onHistorySetAside:data=>activity.capture({kind:'history-set-aside',data}),
     readPairAdvice,workMemory:async()=>(await reminique.ready()).workMemory,
     readCreativeBrief:async(timeZone,signal)=>{
       const owner=await reminique.ready();
@@ -310,7 +310,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const validateCharacterOutput=(context,request)=>{if(typeof resolveCharacterOutput!=='function')throw failure(503,'Character output ownership is unavailable.');return resolveCharacterOutput(context,request);};
   const civitai=await start('civitai',createCivitaiService,{...civitaiOptions,dataDir:resolve(dataDir),library,galleryProvider:()=>gallery,onActivity,
     getDownloadModelDefaults:civitaiOptions.getDownloadModelDefaults||(()=>{const environment=comfy?.listEnvironments?.().find(item=>item.setup?.managed===true&&item.setup.origin==='awiw');return comfyDownloadDefaults(environment?comfy.getModelHubEnvironment(environment.id):{}, {appRoot:resolve(appRoot)});})});
-  gallery=await start('gallery',createGalleryService,{memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,resolveResources:civitai.resolveResources,getRelationCatalog:civitai.relationCatalog,createRelationResolver:civitai.createResourceResolver,subscribeRelations:civitai.subscribeRelations,getCachedVersion:civitai.getCachedVersion,requestFilenameLookup:civitai.requestFilenameLookup,answerFilenameMatch:civitai.answerFilenameMatch,localFilenameAnswer:civitai.localFilenameAnswer,localFilenameAnswersFor:civitai.localFilenameAnswersFor,onActivity});
+  // A move the last session did not finish is put right before the folders are read: a file already in its new place must not be listed as a new one.
+  const movesSettled=Promise.withResolvers();
+  gallery=await start('gallery',createGalleryService,{readFoldersAfter:movesSettled.promise,memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,resolveResources:civitai.resolveResources,getRelationCatalog:civitai.relationCatalog,createRelationResolver:civitai.createResourceResolver,subscribeRelations:civitai.subscribeRelations,getCachedVersion:civitai.getCachedVersion,requestFilenameLookup:civitai.requestFilenameLookup,answerFilenameMatch:civitai.answerFilenameMatch,localFilenameAnswer:civitai.localFilenameAnswer,localFilenameAnswersFor:civitai.localFilenameAnswersFor,onActivity});
   const imagePostprocessing=await start('imagePostprocessing',createImagePostprocessingService,{directory:resolve(dataDir,'image-postprocessing'),sharedDirectory:resolve(dataDir,'comfy','shared-files'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,validateCharacterContext:validateCharacterOutput,readCharacterSource:(environmentId,sourceId)=>comfy.imageEdits.readCharacterOutputSource(environmentId,sourceId),readGalleryImage:async id=>{
     const [image,detail]=await Promise.all([gallery.readImageForEdit(id),gallery.detail(id)]);
     return {...image,postprocessing:detail.postprocessing};
@@ -330,7 +332,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     return {assetIds:new Set([...open.assetIds,...mentioned.assetIds]),canvases:open.canvases,complete:mentioned.complete!==false};};
   // What a canvas made belongs to that canvas: the library keeps it out of its general list until it is kept.
   const canvasAssets=createCanvasAssets({directory:resolve(dataDir,'director-canvas'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),
-    outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
+    outputFolderOf:async environmentId=>comfy.outputFolderOf?.(environmentId)||null,outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
     signaturesOf:async ids=>new Map((gallery.productionCatalog({assetIds:ids}).items||[]).map(item=>[item.id,item.signature]))});
   memoryHistory.modelExperience.renders.wake();
   // Asked before a list is shown: tests are noted by their folders (read again only when the library's pictures changed), and
@@ -340,14 +342,20 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const imageEnlarge=await start('imageEnlarge',createImageEnlarge,{postprocessing:imagePostprocessing,engine:comfy.imageEdits,listEnvironments:()=>comfy.listEnvironments(),
     cancelPrompt:(environmentId,promptId)=>imageRequest('POST',`/api/comfy/environments/${encodeURIComponent(environmentId)}/cancel`,{promptId})});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
-  comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
+  await comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
   await executionEnvironments.refresh();
-  for(const item of comfy.listEnvironments().filter(item=>item.setup?.managed&&item.setup.origin==='awiw'))await gallery.addManagedOutputSource?.(item);
+  for(const item of comfy.listEnvironments().filter(item=>item.setup?.managed&&item.setup.origin==='awiw'))await gallery.addManagedOutputSource?.(item)?.catch(error=>console.error('AWIW output folder is not in Assets yet:',error.message));
   environmentMigration=await start('environmentMigration',createComfyEnvironmentMigration,{dataDir:resolve(dataDir),getEnvironment:id=>comfy.environments.get(id),library,
     readPresets:async id=>(await comfy.runtime.readLaunchOptions({environmentId:id})).presets,
     savePreset:async(id,body)=>comfy.runtime.updateLaunchPreset({environmentId:id,action:'save',...body}),
     configureModelPaths:({targetEnvironmentId,sources})=>comfy.runtime.configureImportedModelPaths({environmentId:targetEnvironmentId,sources}),
-    saveWorkflow:body=>comfy.workflows.save(body),isBusy:id=>comfy.executionAdmissionBusy(id),
+    saveWorkflow:body=>comfy.workflows.save(body),
+    // An import cut off while it was being saved: is it there since that review? (Saving is AWIW's own work, so nothing is still on its way.)
+    reconcileImport:async({plan,item})=>{const rows=item.kind==='workflow'?comfy.workflows.listSummaries({query:(item.name+' (imported)').slice(0,160),limit:100}).items
+      :(await comfy.runtime.readLaunchOptions({environmentId:plan.targetEnvironmentId})).presets;
+      const saved=rows.find(row=>row.name===(item.name+' (imported)').slice(0,160)&&row.updatedAt>plan.createdAt);
+      return saved?{exists:true,destination:saved}:{exists:false,confirmed:true};},
+    isBusy:id=>comfy.executionAdmissionBusy(id),
     acquireEnvironments:({sourceEnvironmentId,targetEnvironmentId})=>executionEnvironments.acquireMany({environments:[sourceEnvironmentId,targetEnvironmentId].map(environmentId=>({adapterId:'comfy',environmentId})),consumer:'comfy-migration',kind:'environment-mutation'}),
     withEnvironmentAdmission:(lease,operation)=>executionAdmissionContext.run(lease.leases.map(row=>row.id),operation)});
   modelHub=await start('modelHub',createComfyModelHub,{...modelHubOptions,getVoiceInventory:()=>voiceRuntime.inspect(),getDownloadTransfer:modelHubOptions.getDownloadTransfer||(()=>civitai.settings().downloadTransfer),getDownloadRouting:modelHubOptions.getDownloadRouting||(()=>civitai.settings().downloadRouting),dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
@@ -544,6 +552,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         const defaults=store.getDefaults(),cwd=resolve(dataDir,'director-canvas','ai');await mkdir(cwd,{recursive:true});
         return (await runProvider({provider,cwd,prompt,attachments,signal,onAlive,...(typeof onEvent==='function'?{onEvent}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:model||defaults.models?.[provider]},
           reasoning:{[provider]:reasoning||defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
+      keptVoices:async()=>(await voice.voices()).map(({id,name})=>({voiceId:id,name})),
       characters:async()=>(await import('./mcp/app-canvas-tools.mjs')).canvasCharacterList((await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data),
       // The person's library, as the AI may look through it: a search by words, or items by id; and a small picture of one item.
       library:async({q='',kind='image',ids}={})=>{const row=item=>({assetId:item.id,name:item.name||'',kind:item.mediaType,...(item.width&&item.height?{size:[item.width,item.height]}:{}),...(item.duration?{seconds:Math.round(item.duration)}:{}),...(item.audioKind?{audioKind:item.audioKind}:{}),made:String(item.modified||'').slice(0,10)});
@@ -557,6 +566,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // A character's own voice, kept from a canvas: read the collection, change that one character, save it back
     // (once more on a clash with a save made meanwhile).
     characterAssets:keepCharacterAssets,
+    assetKnown:id=>gallery.detail(id,{remote:false}).then(()=>true,error=>{if((error.statusCode||error.status)===404)return false;throw error;}),
     readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     songLines,songHeard,
     songWords:songText,
@@ -607,6 +617,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   })),{workspace:false});
   const assetMoves=await start('assetMoves',createAssetMovesService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity,
     onFilesMoved:async moves=>{await comfy.relocateOutputs(moves);await canvasAssets.relocate(moves);}});
+  movesSettled.resolve();
   const assetProvenance=await start('assetProvenance',createAssetProvenanceService,{...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
   library.attachProvenanceMetadata();
   const updates=await start('updates',createCivitaiUpdatesService,{dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
@@ -657,7 +668,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
-  const youtube=defer('youtube','youtube','/api/youtube',featureFactory('youtube','./backend/youtube.mjs','createYouTubeService',()=>({dataDir:resolve(dataDir),
+  const youtube=defer('youtube','youtube','/api/youtube',featureFactory('youtube','./backend/youtube.mjs','createYouTubeService',()=>({dataDir:resolve(dataDir),onHistorySetAside:data=>activity.capture({kind:'history-set-aside',data}),
     resolveVideoAsset:async({assetId,signal})=>{signal?.throwIfAborted();const asset=await videoAssets.resolve(assetId);const info=await stat(asset.path);return{...asset,assetId,size:info.size,mtimeMs:info.mtimeMs};}})),{workspace:false,idle:{activeJobs:()=>[]}});
   const youtubeAnalytics=defer('youtubeAnalytics','youtube-analytics','/api/youtube/analytics',async()=>{
     const factory=serviceFactories.youtubeAnalytics||(await import('./backend/youtube-analytics.mjs')).createYouTubeAnalytics;
@@ -691,7 +702,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   },{workspace:false});
   // Only previously unfinished owners initialize at boot. Completed work stays
   // in its existing store until a route, MCP request or internal consumer uses it.
-  for(const {name,service} of workspaces.values())if(name!=='curate'&&await workspaceNeedsRecovery(name,{dataDir:resolve(dataDir)}))await service.ready();
+  // A store that cannot be read never stops the app: its own workspace opens (a damaged history is set aside there), or says why when it is used.
+  for(const {name,service} of workspaces.values())if(name!=='curate'){
+    const unfinished=await workspaceNeedsRecovery(name,{dataDir:resolve(dataDir)}).catch(()=>true);
+    if(unfinished)await service.ready().catch(error=>console.error('AWIW could not prepare a workspace at the start:',name,error.message));
+  }
   let mcpAudit;
   const remoteAiConnections=await start('remoteAiConnections',createRemoteAiConnections,{dataDir:resolve(dataDir),onToolCall:event=>mcpAudit?.record(event),getBaseUrl:()=>{
     const address=server.address();
@@ -949,7 +964,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(pathname==='/api/model-sources/batch'){
           if(method!=='POST')throw failure(405,'Method not allowed');
           if(body.autoSync!==undefined&&typeof body.autoSync!=='boolean')throw failure(400,'Automatic Civitai sync must be a boolean.');
-          send(request,response,200,await registerSourceBatch(body.paths,{register:folder=>library.addSource(folder,{autoSync:body.autoSync===true}),scan:library.scanSource}));return;
+          send(request,response,200,await localizedState(await registerSourceBatch(body.paths,{register:folder=>library.addSource(folder,{autoSync:body.autoSync===true}),scan:library.scanSource}),errorLocale(request)));return;
         }
         if(pathname==='/api/model-sources'){
           if(method==='GET'){send(request,response,200,{items:library.listSources({scope:url.searchParams.get('scope')||'all',domain:url.searchParams.get('domain')||'all'}).map(civitai.decorateSource)});return;}
@@ -1017,6 +1032,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(modelNote){
           if(!['GET','PUT'].includes(method))throw failure(405,'Method not allowed');
           let id;try{id=decodeURIComponent(modelNote[1]);}catch{throw failure(400,'Invalid model asset ID.');}
+          if(method==='PUT')await modelAssetCatalog.read(id); // A note belongs to a model that is here.
           send(request,response,200,method==='GET'?modelNotes.get(id):await modelNotes.set(id,body||{}));return;
         }
         const modelClassification=pathname.match(/^\/api\/model-assets\/([^/]+)\/classification$/);
@@ -1139,6 +1155,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   resumeAssets.unref?.();
   reviews.start(()=>creationBusy(0));
   voiceReviews.start(()=>creationBusy(0));
+  // What an earlier AWIW was doing itself when it went off (an import, its own AI engine) holds no ComfyUI any more.
+  await executionEnvironments.reconcile(undefined,{ownWork:true});
   if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}
   return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }

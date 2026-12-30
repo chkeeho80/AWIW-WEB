@@ -34,6 +34,12 @@ export async function readSources(media:'image'|'audio'|'video',signal:AbortSign
   return {group:group.items||[],total:total?.items,missing,failed:failed?.items};
 }
 
+/** Folders of pictures that cannot be reached now (a drive that is off): their pictures are left out until they are back. */
+export async function lostFolders(signal:AbortSignal):Promise<string[]>{
+  const {items}:{items?:Source[]}=await appRequest(sources+'?mediaType=image',{signal,cache:'no-store'});
+  return (items||[]).filter(s=>s.status==='error').map(s=>s.name||s.path);
+}
+
 export async function registerFolder(path:string){
   const answer=await appRequest(sources+'/batch',{body:{paths:[path]},cache:'no-store'});
   const item=answer.items?.[0];

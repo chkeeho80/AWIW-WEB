@@ -177,7 +177,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     return [...folders.values()].sort((a,b) => a.sourceId.localeCompare(b.sourceId) || a.folder.localeCompare(b.folder));
   }
   async function list(input = {}, retry = false) {
-    const query = normalizeQuery(input), state = await snapshot(), scope = scoped(state.items,query);
+    const reading = scanning(), query = normalizeQuery(input), state = await snapshot(), scope = scoped(state.items,query);
     // Provider text and metadata status remain owned by the existing indexed
     // query. Obtain matching IDs without loading/decorating every full model.
     let matchingFiles = null;
@@ -222,8 +222,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       if (!retry) return list(input, true);
       throw fail(409, 'The model metadata changed while loading. Refresh the current model page.');
     }
-    // refreshing: answered from the last list while folders are still being read; ask again shortly for the new one.
-    return { items, total:matches.length, ...(state.settling ? { refreshing:true } : {}), facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
+    // refreshing: folders are being read, so more may come; ask again shortly.
+    return { items, total:matches.length, ...(state.settling || reading || scanning() ? { refreshing:true } : {}), facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
   }
   async function sources(input = {}) {
     const query = normalizeQuery(input), state = await snapshot();

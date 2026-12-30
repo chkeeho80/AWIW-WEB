@@ -31,11 +31,10 @@ function vendor(value) {
 
 // Installation guidance is intentionally separate from compatibility or speed
 // claims. A detected vendor does not prove that a specific GPU/driver is supported.
-export function buildComfyRecommendation({ platform, arch, gpus = [], cpuOnlyConfirmed = false } = {}) {
+export function buildComfyRecommendation({ platform, arch, gpus = [] } = {}) {
   const accelerator = ['nvidia', 'amd', 'intel', 'apple'].find(value => gpus.some(gpu => gpu.vendor === value)) || 'unknown';
   if (!['win32', 'darwin', 'linux'].includes(platform)) return { method: 'review', accelerator, reason: 'unsupported-platform', guideUrl: GUIDES.requirements };
   if (platform === 'darwin' && arch === 'arm64') return { method: 'manual', accelerator: 'apple', reason: 'apple-silicon', guideUrl: GUIDES.manual };
-  if (cpuOnlyConfirmed && gpus.length === 0) return { method: 'manual', accelerator: 'cpu', reason: 'cpu-only', guideUrl: GUIDES.manual };
   if (platform === 'linux') return { method: 'manual', accelerator, reason: 'linux', guideUrl: GUIDES.manual };
   if (platform === 'win32' && arch === 'x64' && ['nvidia', 'amd', 'intel'].includes(accelerator)) return { method: 'portable', accelerator, reason: 'windows-gpu', guideUrl: GUIDES.portable };
   if (platform === 'win32' && arch !== 'x64') return { method: 'review', accelerator, reason: 'unsupported-platform', guideUrl: GUIDES.requirements };

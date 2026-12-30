@@ -67,6 +67,8 @@ export type Board = {
   /** Every take stays in its card; `shown` says which one it shows. */
   takes?: Record<string, Take[]>; shown?: Record<string, string>;
   limits?: { cards?: number };
+  /** It lies in the trash, under this key (put there by another window or an AI while it was open here). */
+  trashed?: string;
   nodes: Card[]; wires: Wire[]; groups: Group[]; results: Record<string, Result>; state?: BoardState;
   files: Record<string, BoardFile>; songs?: Record<string, Song>; kept?: Record<string, unknown>; asks?: Ask[];
 };

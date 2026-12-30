@@ -41,8 +41,9 @@ export function plan(one?:Work){
   const byNode=new Map(items.filter(i=>i.nodeId&&!i.part).map(i=>[i.nodeId,i]));
   const joined=screen?.film&&byNode.get(screen.film.nodeId);
   const film=joined?.media==='video'?joined:undefined;
-  let cuts=joined?(screen?.film?.parts??[]).map(id=>byNode.get(id)).filter((i):i is FilmItem=>i?.media==='video'):[];
-  if(!cuts.length)cuts=numbered(items.filter(i=>i.kind==='cut'&&i.media==='video'&&!setAside(i.title)));
+  // (A cut that is no longer on the canvas keeps its time in the film.)
+  let cuts=joined?(screen?.film?.parts??[]).map((id,at)=>({item:byNode.get(id),used:screen?.film?.seconds?.[at]})):[];
+  if(!cuts.some(cut=>cut.item?.media==='video'))cuts=numbered(items.filter(i=>i.kind==='cut'&&i.media==='video'&&!setAside(i.title))).map(item=>({item,used:0}));
   function ingredients(item:FilmItem){
     const made:FilmItem[]=[];
     for(const row of item.nodeId&&screen?.made?.[item.nodeId]||[]){
@@ -55,11 +56,12 @@ export function plan(one?:Work){
   }
   const starts:number[]=[];
   let total=0;
-  const parts=cuts.map(item=>{
-    const seconds=Math.max(1,Number(item.seconds)||5);
-    starts.push(total);
+  const parts=cuts.flatMap(({item,used})=>{
+    const seconds=used||Number(item?.seconds)||5,start=total;
     total+=seconds;
-    return {item,seconds,made:ingredients(item)};
+    if(item?.media!=='video')return [];
+    starts.push(start);
+    return [{item,seconds,made:ingredients(item)}];
   });
   const stills=items.filter(i=>i.media==='image'&&['picture','place','prop','person'].includes(i.kind||''));
   return {film,parts,stills,starts,total,mode:film?'film':parts.length?'cuts':'stills'};

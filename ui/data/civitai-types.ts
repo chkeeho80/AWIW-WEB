@@ -5,7 +5,7 @@ export type CurateFeed = {
   id: string; name: string; favorite?: boolean; revision?: number;
   rules?: { creators?: { username: string }[]; [rule: string]: unknown };
 };
-export type CurateFeedList = { items: CurateFeed[] };
+export type CurateFeedList = { items: CurateFeed[]; /** The saved file was damaged: the name it is kept under, and how many feeds could be read. */ unread?: { file: string; kept: number } };
 /** A registered Civitai collection (GET /api/civitai/curate/collections items); only what Curate shows is read. */
 export type CurateCollection = { id: number; name: string; creator?: string; type?: string | null; itemCount?: number | null; previewUrl?: string | null; previewStatus?: string };
 export type CurateCollectionList = { items: CurateCollection[] };
@@ -39,7 +39,7 @@ export type UpdateItem = {
 /** Where the news comes from and how its last fetch went. */
 type UpdateSource = {
   id: string; status?: string; error?: string; stale?: boolean; count?: number;
-  archivePending?: number; archived?: number;
+  archivePending?: number; archived?: number; /** Posts left out because they could not be read. */ skipped?: number;
 };
 export type UpdatesCatalog = {
   items: UpdateItem[]; sources: UpdateSource[]; counts: Record<string, number>;

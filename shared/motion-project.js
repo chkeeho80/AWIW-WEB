@@ -17,6 +17,11 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, takes: [], view: 'pair', picker: null, busy: false, uploading:'', stopping:false, error: '', loop: true, playing: true, bench: false, showSteps: false, measured: {} };
   // The ordered IDs survive partial reads. Selection is independent of take numbering.
   let historyIds=[], savedJob='', savedAsset='';
+  // A look at a picture or video waits for ComfyUI's queue. One slot asks once: the look of what was there before is let go,
+  // or the waiting ones take every connection the browser gives the app.
+  const asking={base:null,ref:null};
+  const letGo=slot=>{asking[slot]?.abort();asking[slot]=null};
+  const askLook=(slot,path,body)=>{letGo(slot);asking[slot]=new AbortController();return api(route(path),{method:'POST',body,signal:asking[slot].signal})};
   const hasHistory=()=>historyIds.length>0;
   const snapshot=()=>JSON.parse(JSON.stringify({
     draft:state.draft,base:state.base,ref:state.ref,look:settledMotionLook(state.look),refLook:settledMotionLook(state.refLook),
@@ -60,7 +65,7 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     await refreshCatalog();
   }
   function dispose(){
-    epoch++;catalogRead++;unsubscribe?.();clearTimeout(timer);clearTimeout(catalogTimer);
+    epoch++;catalogRead++;letGo('base');letGo('ref');unsubscribe?.();clearTimeout(timer);clearTimeout(catalogTimer);
   }
   async function recheck(){
     if(state.env)await refreshCatalog();
@@ -83,6 +88,7 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   }
   async function applySnapshot(value = {}) {
     const own=++epoch;
+    letGo('base');letGo('ref');
     clearTimeout(timer); wayMemory={};
     state.uploading='';state.stopping=false;state.lastPicker=null;state.playing=true;state.busy=false;
     state.draft = { ...freshDraft(), ...(value.draft || {}), options: { ...freshDraft().options, ...(value.draft?.options || {}) } };
@@ -148,7 +154,7 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     state.draft.start=Math.max(0,Math.round(seconds*10)/10);fit();
   }
   function remove(kind){
-    delete state.measured[kind];
+    delete state.measured[kind];letGo(kind);
     if(kind==='ref'){state.ref=null;state.refLook=null;state.draft.start=0}
     else {state.base=null;state.look=null}
     state.bench=true;edited();paint();
@@ -185,16 +191,16 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   async function lookAtBase() {
     if (!state.base || !state.env) return;
     const own=epoch, id = state.base.id; state.look = { loading: true }; paint();
-    try { const look = await api(route('look'), { method: 'POST', body: { baseSourceId: id } }); if (alive()&&own===epoch&&state.base?.id === id) state.look = look; } catch (error) { if (alive()&&own===epoch&&state.base?.id === id) state.look = { error: error.message }; }
+    try { const look = await askLook('base', 'look', { baseSourceId: id }); if (alive()&&own===epoch&&state.base?.id === id) state.look = look; } catch (error) { if (error.name === 'AbortError') return; if (alive()&&own===epoch&&state.base?.id === id) state.look = { error: error.message }; }
     if(own===epoch&&alive()&&state.base?.id===id){edited();paint()}
   }
   async function lookAtRef() {
     if (!state.ref || !state.env) return;
     const own=epoch, id = state.ref.id; state.refLook = { loading: true }; paint();
     try {
-      const look = await api(route('look-reference'), { method: 'POST', body: { referenceSourceId: id } });
+      const look = await askLook('ref', 'look-reference', { referenceSourceId: id });
       if (alive()&&own===epoch&&state.ref?.id === id) { state.refLook = look; if (!state.ref.duration && look.duration) state.ref.duration = look.duration; if (!state.ref.width && look.width) Object.assign(state.ref, { width: look.width, height: look.height }); }
-    } catch (error) { if (alive()&&own===epoch&&state.ref?.id === id) state.refLook = { error: error.message, badges: [] }; }
+    } catch (error) { if (error.name === 'AbortError') return; if (alive()&&own===epoch&&state.ref?.id === id) state.refLook = { error: error.message, badges: [] }; }
     if(own===epoch&&alive()&&state.ref?.id===id){fit();edited();paint()}
   }
   function selectTake(job){

@@ -66,6 +66,6 @@ export function placeSaid(words) {
 }
 /** A step in the order of changes, as a word: "백금발로 바꿔 줘" is "백금발". */
 export function stepName(words) {
-  const said = clean(words).replace(/\s*(으?로)?\s*(바꿔|만들어)\s*(줘|주세요)$|[을를]\s*(넣어|씌워|입혀|그려|달아|추가해)\s*(줘|주세요)$/, '').replace(/(?<=[가-힣]{2})(으로|로)$/, '').replace(/^(?:(?:make|change|turn|dye)\s+(?:the|his|her)\s+(?:hair|eyes|glasses|hat|facial expression|top|trousers|clothes|shoes|background)\s+)?(?:(?:to|into)\s+)?/i, '');
+  const said = clean(words).replace(/\s*(으?로)?\s*(바꿔|만들어)\s*(줘|주세요)$|[을를]\s*(넣어|씌워|입혀|그려|달아|추가해)\s*(줘|주세요)$/, '').replace(/(?<=[가-힣])으로$|(?<=[가-힣]{2})로$/, '').replace(/^(?:(?:make|change|turn|dye)\s+(?:the|his|her)\s+(?:hair|eyes|glasses|hat|facial expression|top|trousers|clothes|shoes|background)\s+)?(?:(?:to|into)\s+)?/i, '');
   return said.length > 16 ? said.slice(0, 15).trimEnd() + '…' : said;
 }

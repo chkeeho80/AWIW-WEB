@@ -73,13 +73,16 @@ export function createLooks({db,aiBrain,own}) {
   // It goes on when the person has turned to something else; whoever asks next is told how far it is.
   function run(task) {
     if (work) return;
-    failed='';work=task().catch(error=>{failed=error?.code==='no-ai'?'no-ai':'lost';}).finally(()=>{work=undefined;});
+    failed='';work=task().catch(error=>{failed=['no-ai','little'].includes(error?.code)?error.code:'lost';}).finally(()=>{work=undefined;});
   }
   function begin(language) {
-    const taste=own.base(language);
     if (work || open()) return;
-    if (!taste) {failed='little';return;}
-    run(async()=>{const made=await write(told(taste.likes));db.prepare("INSERT INTO companion_look(at,state,likes,pictures,look) VALUES(?,'drawn',?,?,?)").run(Date.now(),JSON.stringify(taste.likes),JSON.stringify(taste.pictures),JSON.stringify(made));});
+    run(async()=>{
+      // Asked before it has a taste, it thinks of that first.
+      const taste=own.base(language) || await own.tell(language) && own.base(language);
+      if (!taste) throw fail(409,'Reminique has seen too little for a look yet.','little');
+      const made=await write(told(taste.likes));db.prepare("INSERT INTO companion_look(at,state,likes,pictures,look) VALUES(?,'drawn',?,?,?)").run(Date.now(),JSON.stringify(taste.likes),JSON.stringify(taste.pictures),JSON.stringify(made));
+    });
   }
   function seen(id,picture) {
     const at=open();

@@ -12,6 +12,8 @@ const days=[
   [/이번\s*주(?!말)|this week/iu,at=>[week(at),at+DAY]],
   [/(?:저번|지난)\s*달|last month/iu,at=>[month(at,-1),month(at)]],
   [/이번\s*달|this month/iu,at=>[month(at),at+DAY]],
+  // The last month of that name, this one included.
+  [/(?<!\d)(1[0-2]|[1-9])월(?!\s*\d)/u,(at,[,n])=>{const by=-((new Date(at).getMonth()+13-n)%12);return [month(at,by),month(at,by+1)]}],
 ];
 const asking=[
   /(?:어디\s*(?:있|갔|에)|어딨|찾아|보여|꺼내|기억\s*나|뭐로|뭘로|무엇으로|무슨\s*모델|어떤\s*모델|어떻게\s*만들|언제\s*만들)\S*(?:\s*(?:줘|주세요|줄래|볼래|봐))?/giu,
@@ -25,8 +27,9 @@ const asking=[
 export function whenAsked(text,now=Date.now()){
   let rest=text,span;
   for(const [name,of] of days){
-    if(!name.test(rest))continue;
-    span=of(now);
+    const named=name.exec(rest);
+    if(!named)continue;
+    span=of(now,named);
     rest=rest.replace(name,' ').replace(/^\s*에(?=\s)|\s에(?=\s)/u,' ');
     break;
   }

@@ -8,6 +8,8 @@ type Visit = { leaf: string; params: URLSearchParams; /** Open with the work tha
 /** A page on show. `turn` changes its leaf in place; false when it cannot. */
 export type View = {
   ready?: Promise<unknown>; close(): void; turn?(visit: Visit): boolean;
+  /** The language changed: true when the page says itself anew, so that what is going on in it is not started again. */
+  reword?(): boolean;
   /** The address bar moved while the page stays. */
   moved?(): void;
 };

@@ -38,5 +38,6 @@ export const isEngineOffline = error => error?.messageCode === ENGINE_OFFLINE;
 const STUCK = 'ComfyUI is stuck on a model it already let go. Start ComfyUI again in the launcher, then make this once more.';
 const stuck = message => message === STUCK || /'NoneType' object (has no attribute 'model_size'|is not callable)/.test(message || '');
 export const isEngineStuck = error => stuck(error?.message);
+const NO_MEMORY = 'There is not enough graphics memory for this. Close other programs that use the graphics card, or choose a smaller size, then try again.';
 /** What an error of ComfyUI means to a person, where AWIW knows it. */
-export const plainEngineError = message => stuck(message) ? STUCK : message;
+export const plainEngineError = message => stuck(message) ? STUCK : /out of memory|exceed allowed memory/i.test(message || '') ? NO_MEMORY : message;

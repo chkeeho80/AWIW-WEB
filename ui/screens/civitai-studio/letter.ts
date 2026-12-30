@@ -204,6 +204,8 @@ export class Letter {
     menu.style.top = (parseFloat(gutter?.style.top || '') || 0) + 28 + 'px'; menu.hidden = false;
     menu.querySelector<HTMLElement>('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
   }
+  /** Esc in a menu closes that menu only; the writing goes on. */
+  private menuKey = (event: KeyboardEvent) => { if (event.key !== 'Escape') return; event.preventDefault(); this.hideMenus(); this.editor?.focus(); };
   /** The line where a pulled block will stand; none for its own place. */
   private landing(to: number) {
     const surface = this.host.root()?.querySelector<HTMLElement>('.sd-surface'), line = surface?.querySelector<HTMLElement>('.sd-landing'), node = this.editor?.getBlocks()[to]?.dom as Element | null | undefined;
@@ -327,11 +329,11 @@ export class Letter {
             aria-label=${tr('moveBlock')} title=${tr('moveBlock')} draggable="true" @pointerdown=${() => { this.gripped = this.blockIndex; }} @click=${() => this.menu(true)}
             @dragstart=${(event: DragEvent) => { if (!this.editable()) { event.preventDefault(); return; } this.dragged = this.gripped; event.dataTransfer?.setData('text/plain', 'awiw-article-block'); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }}>⋮⋮</button></div><div class="sd-landing" hidden></div>
           <div class="sd-rich" ?hidden=${!!this.shown} ${ref(this.place)}></div>${this.shown ? html`<div class="letter-body sd-shown">${unsafeHTML(renderStudioMarkdown(templateContent(this.shown)))}</div>` : nothing}
-          <div class="sd-bar-format" hidden role="toolbar" aria-label=${tr('textFormat')} @mousedown=${(e: Event) => { if ((e.target as HTMLElement).closest('button, summary')) e.preventDefault(); }}>
+          <div class="sd-bar-format" hidden role="toolbar" aria-label=${tr('textFormat')} @keydown=${this.menuKey} @mousedown=${(e: Event) => { if ((e.target as HTMLElement).closest('button, summary')) e.preventDefault(); }}>
             <div class="sd-fmain">${FORMATS.map(([action, label, title]) => fmt(action, label.length > 3 ? tr(label) : label, tr(title)))}</div>
             <details class="sd-fmore"><summary aria-label=${tr('more')} title=${tr('more')}>${tr('more')}</summary><div>${MORE.map(([action, label]) => fmt(action, tr(label), tr(label)))}<button type="button" class="sd-fb"
               ?disabled=${locked} @click=${() => this.host.pick('body')}>${tr('pictureFromLibrary')}</button></div></details></div>
-          <div class="sd-blockmenu" hidden @mousedown=${(e: Event) => e.preventDefault()}>${BLOCKS.map(([kind, label, icon]) => html`<button type="button" class="sd-fb" data-block=${kind} @click=${() => this.block(kind)}><img class="icon" src="/public/icons/${icon}.svg" alt="">${tr(label)}</button>`)}
+          <div class="sd-blockmenu" hidden @keydown=${this.menuKey} @mousedown=${(e: Event) => e.preventDefault()}>${BLOCKS.map(([kind, label, icon]) => html`<button type="button" class="sd-fb" data-block=${kind} @click=${() => this.block(kind)}><img class="icon" src="/public/icons/${icon}.svg" alt="">${tr(label)}</button>`)}
             <button type="button" class="sd-fb" data-block="up" hidden @click=${() => this.block('up')}><img class="icon" src="/public/icons/chevron-up.svg" alt="">${tr('moveUp')}</button><button type="button" class="sd-fb" data-block="down" hidden
               @click=${() => this.block('down')}><img class="icon" src="/public/icons/chevron-down.svg" alt="">${tr('moveDown')}</button></div>
         </div></div></div>`)}<i class="sd-caret" hidden></i>

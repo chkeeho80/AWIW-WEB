@@ -47,7 +47,6 @@ function outcomes(db,time){
       state.kept=step==='keep';
       state.saved=state.kept?row.asset:'';
     }
-    if(step==='approve'||step==='endApproval')state.approved??=step==='approve';
     if(step!=='made'){
       // Bound long toggle histories and never match a truncated sequence.
       if(state.steps.length<=12)state.steps.push(step);
@@ -59,7 +58,7 @@ function outcomes(db,time){
   return cards;
 }
 
-// The applied receipt, generation and two live decisions must refer to
+// The applied receipt, the generation and the keeping of it must refer to
 // one card and one output. These are suggestion signals, never direct votes.
 export function canvasAdoptions(db,blocked,time,kind,scene,project,unit,permitted){
   const reactions=db.prepare(`SELECT asset,field,proposed,outcome,at FROM memory_edit_outcomes
@@ -97,7 +96,7 @@ export function canvasAdoptions(db,blocked,time,kind,scene,project,unit,permitte
     ${linkedRunSql} WHERE f.asset=? AND f.field=?`);
   for(const {asset,field,proposed,at,value:edit} of candidates.sort((a,b)=>a.at-b.at)){
     const work=asset.slice(0,asset.lastIndexOf(':')),board=projectOf(asset),take=cards.get(work);
-    if(!take?.saved||!take.approved||take.kind!==kind||take.at<=at||!board||board===project||
+    if(!take?.saved||take.kind!==kind||take.at<=at||!board||board===project||
        !permitted(kind,field,blocked)||asset!==unit(work))continue;
     const value=take[field];
     if(cardSetting(kind,field,value)===undefined||JSON.stringify(value)!==(edit??proposed))continue;

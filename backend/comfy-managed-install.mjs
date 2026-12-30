@@ -7,7 +7,7 @@ import { resolveManagedComfyRelease, managedFallbackSelection, validateManagedSo
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
-import { caseKey as key } from './file-paths.mjs';
+import { caseKey as key, containsPath } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { managedVcRuntimeStatuses } from '../shared/comfy-managed-codes.js';
 
@@ -64,7 +64,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   getManagedModelPaths = null,
   prepareAccelerators = async () => ({}),
   acceleratorRetryDelayMs = 30_000,
-  registerLocal, startRuntime, stopRuntime = async () => {}, onActivity = () => {}, platform = process.platform, arch = process.arch,
+  relocateEnvironment = async () => {}, registerLocal, startRuntime, stopRuntime = async () => {}, onActivity = () => {}, platform = process.platform, arch = process.arch,
   provision = createComfyManagedProvision({ pack }), resolveRelease = null, now = Date.now, createStateStore = createAtomicStateStore } = {}) {
   const path = join(dir, 'managed-setup.json');
   let stored;
@@ -92,6 +92,34 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     delete job.pid;
   }
   if (jobs.length) await persist();
+  await followMovedFolder().catch(error => console.error(`The built-in ComfyUI could not be followed to this folder: ${error.message}`));
+  // The AWIW folder was moved, and its built-in ComfyUI with it: every saved path still names the old place. Only the
+  // installation this AWIW made itself is followed (its own record lies in it), and only when nothing is left at the old place.
+  // That record is written last: cut off in between, this is done again at the next start.
+  async function followMovedFolder() {
+    const { target } = managedComfyPaths(appRoot), file = join(target, ownershipFile);
+    const record = JSON.parse(await readFile(file, 'utf8').catch(error => { if (error.code === 'ENOENT') return 'null'; throw error; }));
+    if (typeof record?.target !== 'string' || !isAbsolute(record.target) || key(resolve(record.target)) === key(target)) return;
+    const job = jobs.find(item => item.id === record.id && item.ownerToken && item.ownerToken === record.ownerToken);
+    const from = resolve(record.target, '..', '..');
+    if (!job || key(managedComfyPaths(from).target) !== key(resolve(record.target)) || await lstat(record.target).catch(() => null)) return;
+    await managedInstallPath(target);
+    const here = value => typeof value === 'string' && isAbsolute(value) && containsPath(from, value) ? join(resolve(appRoot), relative(from, value)) : value;
+    const moved = value => JSON.parse(JSON.stringify(value), (_name, item) => here(item));
+    if (job.environmentId) await relocateEnvironment(job.environmentId, moved);
+    // Python finds its own files through this one.
+    const python = join(target, 'ComfyUI', 'venv', 'pyvenv.cfg');
+    const config = await readFile(python, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    if (config !== null) {
+      await writeFile(python + '.tmp', config.replaceAll(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=[\\\\/])', 'gi'), () => resolve(appRoot)));
+      await replaceAtomicFile(python + '.tmp', python);
+    }
+    Object.assign(job, moved(job));
+    // What was tried at the new place before is answered by this.
+    for (const item of jobs) if (item.preparationOnly && key(item.target) === key(target)) item.supersededBy = job.id;
+    await persist();
+    await writeFile(file + '.tmp', JSON.stringify(moved(record), null, 2)); await replaceAtomicFile(file + '.tmp', file);
+  }
   const supported = platform === 'win32' && arch === 'x64';
   const available = () => { if (closed) throw fail(503, 'AWIW is shutting down.'); };
   const find = id => { const job = jobs.find(item => item.id === id); if (!job) throw fail(404, 'Installation record not found.'); return job; };
@@ -335,6 +363,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       job.failure = null;
       if (job.release) job.release.compatibility = job.compatibility?.status === 'ready' ? 'api-and-node-schemas-ready' : 'provisioner-check-complete';
       await writeReceipt(job); await persist();
+      if (job.retainedCandidates?.length) await provision.dropRejected?.(job).then(() => writeReceipt(job)).then(persist).catch(error => append(`Rejected version: ${error.message}\n`));
       if (linkAfterInstall) await linkModelFolders().catch(error => append(`Model folders: ${error.message}\n`));
     } catch (error) {
       if (job.stage === 'start' && job.environmentId) await stopRuntime(job.environmentId).catch(stopError => append(`Runtime cleanup: ${stopError.message}\n`));

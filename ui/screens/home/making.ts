@@ -173,7 +173,7 @@ export class Making {
       try{job=await currentJob(this.signal)}
       catch{if(!await this.pause(2000))return;continue;}
       // The app was started again meanwhile: nothing is being made any more.
-      if(!job){if(this.busy){this.stage.dissolve();this.settle();}return;}
+      if(!job){if(this.busy){this.stage.dissolve();this.settle(this.said);}return;}
       if(ACTIVE.includes(job.status)){
         if(!this.busy){this.busy=true;this.said=job.idea||'';this.stage.gather('',job.kind);}
         this.say({text:[made?.writer,progress(job)].filter(Boolean).join(' · '),options:[{id:'stop',label:tr('stop')}]});
@@ -184,7 +184,7 @@ export class Making {
         if(made?.id&&job.id===made.id)job.intent=made.intent;
         this.say(null);
         this.stage.land(job);
-      }else if(job.status==='stopped'){this.stage.dissolve();this.settle();}
+      }else if(job.status==='stopped'){this.stage.dissolve();this.settle(job.idea||this.said);}
       else if(job.status==='failed')this.fail(tr('failed',{message:job.error||''}));
       return;
     }

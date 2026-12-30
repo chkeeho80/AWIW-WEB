@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { clearAway } from './clear-away.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { runMedia } from './media-run.mjs';
@@ -15,7 +16,7 @@ const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,160}$/.
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
 const execute = async (binary, args) => (await runMedia(binary, args, { limit: 1024 * 1024, timeoutMs: 120000, faults: {
-  slow: [504, 'Reference media preparation timed out.'], large: [413, 'Reference inspection exceeded its result limit.'], failed: [422, 'The reference media could not be decoded.', 300] } })).output;
+  slow: [504, 'Reference media preparation timed out.'], large: [413, 'Reference inspection exceeded its result limit.'], failed: [422, 'The reference media could not be decoded.'] } })).output;
 export const isVideoMediaReference = id => typeof id === 'string' && ID.test(id);
 
 // Only copied, verified bytes enter this private store. Original Gallery files
@@ -84,8 +85,9 @@ export async function createVideoReferenceSources({ directory, sharedDirectory, 
       if (body.purpose !== undefined && !(body.purpose === 'motion' && mediaType === 'video')) throw fail(400, 'Only Motion keeps a longer video.');
       const maxSeconds = body.purpose === 'motion' ? MOTION_REFERENCE_MAX_SECONDS : 15;
       const trimStart = body.trimStart ?? 0, trimEnd = body.trimEnd ?? originalDuration;
-      if (![trimStart, trimEnd].every(Number.isFinite) || trimStart < 0 || trimEnd > originalDuration + 1e-6 || trimEnd <= trimStart || trimEnd - trimStart < 2 || trimEnd - trimStart > maxSeconds + 1e-6) throw fail(400, maxSeconds > 15 ? `Choose a video of 2 seconds to ${maxSeconds / 60} minutes.` : 'Select a 2–15 second reference interval inside the original file. Longer files are never trimmed automatically.');
-      const duration = trimEnd - trimStart;
+      if (![trimStart, trimEnd].every(Number.isFinite) || trimStart < 0 || trimEnd > originalDuration + 1e-6 || trimEnd <= trimStart || mediaType === 'video' && trimEnd - trimStart < 2 || trimEnd - trimStart > maxSeconds + 1e-6) throw fail(400, maxSeconds > 15 ? `Choose a video of 2 seconds to ${maxSeconds / 60} minutes.` : 'Select a 2–15 second reference interval inside the original file. Longer files are never trimmed automatically.');
+      // The video models listen to no less than two seconds: a shorter sound (one spoken word) gets silence after it.
+      const duration = Math.max(2, trimEnd - trimStart), short = trimEnd - trimStart < 2;
       const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...inputOptions, '-ss', String(trimStart), '-i', original, '-t', String(duration), '-map_metadata', '-1'];
       if (mediaType === 'video') {
         // ffmpeg autorotates phone footage before filters. Scale those actual
@@ -94,7 +96,7 @@ export async function createVideoReferenceSources({ directory, sharedDirectory, 
         const pixels = Number.isInteger(body.maxPixels) && body.maxPixels >= 200000 && body.maxPixels < 1032192 ? body.maxPixels : 1032192;
         const scale = `min(1,sqrt(${pixels}/(iw*ih)))`;
         args.push('-map', '0:v:0', '-map', '0:a:0?', '-vf', `fps=24,scale=w='max(2,trunc(iw*${scale}/2)*2)':h='max(2,trunc(ih*${scale}/2)*2)',setsar=1`, '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '32000', '-ac', '2', '-movflags', '+faststart');
-      } else args.push('-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '-ar', '32000', '-ac', '2');
+      } else args.push('-map', '0:a:0', '-vn', ...(short ? ['-af', `atrim=end=${trimEnd - trimStart},apad=whole_dur=2`] : []), '-c:a', 'pcm_s16le', '-ar', '32000', '-ac', '2');
       args.push('-n', output); await execute(ffmpegPath, args);
       const actual = await probe(output), normalizedVideo = actual.streams?.find(item => item.codec_type === 'video'), normalizedAudio = actual.streams?.find(item => item.codec_type === 'audio');
       const normalizedDuration = Number((mediaType === 'video' ? normalizedVideo : normalizedAudio)?.duration || actual.format?.duration);
@@ -106,8 +108,8 @@ export async function createVideoReferenceSources({ directory, sharedDirectory, 
       await checkRoot(); await fs.writeFile(owned(id, '.json'), JSON.stringify(value), { flag: 'wx', mode: 0o600 }); committed = true; return dto(value);
     } finally {
       // Only files of this newly allocated ID are removed.
-      await fs.rm(original, { force: true, maxRetries: 5, retryDelay: 50 });
-      if (!committed) await fs.rm(output, { force: true, maxRetries: 5, retryDelay: 50 });
+      await clearAway(original);
+      if (!committed) await clearAway(output);
     }
   }
   function run(operation) { if (closed) return Promise.reject(fail(503, 'Reference storage is shutting down.')); const promise = Promise.resolve().then(operation); pending.add(promise); promise.finally(() => pending.delete(promise)).catch(() => {}); return promise; }

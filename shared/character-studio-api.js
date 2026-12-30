@@ -1,4 +1,5 @@
 import { appRequestInit } from './app-request.js';
+import { enKo } from './i18n.js';
 const id = value => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value)) throw new Error('Choose an existing environment or request.');
   return encodeURIComponent(value);
@@ -22,7 +23,9 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
     const generating = body !== undefined && path.endsWith('/generate');
     let response;
     try { response = await fetcher(path, appRequestInit(body, { method, signal })); }
-    catch (error) { if (generating) { error.uncertain = true; error.requestId = body.requestId; } throw error; }
+    catch (error) { if (generating) { error.uncertain = true; error.requestId = body.requestId; }
+      // (The browser's own words for a server that does not answer are English and say nothing.)
+      if (error.name === 'TypeError') error.message = enKo('AWIW is not answering. Check that the app is running.', 'AWIW가 응답하지 않아요. 앱이 켜져 있는지 확인해 주세요.'); throw error; }
     let data;
     try { data = await response.json(); } catch { throw Object.assign(new Error('The application returned an unreadable reply. Refresh this exact request before trying again.'), { status: response.status, uncertain: generating, requestId: body?.requestId }); }
     if (!response.ok) throw Object.assign(new Error(data?.error?.message || data?.message || response.statusText || 'The application request failed.'), { status: response.status, code: data?.error?.code || data?.code, messageCode: data?.error?.messageCode, messageValues: data?.error?.messageValues, details: data?.error?.details || data?.details, uncertain: generating && response.status >= 500, requestId: body?.requestId });

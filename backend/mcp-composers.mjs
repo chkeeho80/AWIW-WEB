@@ -9,6 +9,7 @@ import { nativeComposerSettings, nativeComposerJob, nativeComposerFailure } from
 import { fail } from './app-error.mjs';
 import { caseKey as fold } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { isComfyPromptRejection } from './comfy-transport.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -144,7 +145,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       return { settings, ...(input.name ? { name: input.name } : {}) };
     }
     if (kind === 'music') {
-      const settings = { ...input.settings, folder: '', format: input.settings.format || 'wav' };
+      const settings = { ...input.settings, folder: '' };
       if (settings.taskType === 'repaint') {
         if (typeof port.source !== 'function') throw fail(503, 'Music Repaint source preparation is unavailable.');
         const source = await port.source(environmentId, { assetId: settings.sourceAssetId });
@@ -206,7 +207,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
         if (kind === 'voice') {
           // Voice owns its durable run with this ID. Its internal admission
           // metadata prevents adopting an unrelated pre-existing Voice run.
-          dispatched = true;
+          dispatched = true; failurePhase = 'native-not-dispatched';
           const run = await voice.submit(prepared, { requestId: input.requestId, fingerprint,
             assertExecutionAdmission: async () => { ready(kind, input.environmentId); } });
           if (!id(run?.id)) throw fail(502, 'The Voice request was not confirmed.');
@@ -227,8 +228,10 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       } catch (error) {
         // An accepted job can survive a lost acknowledgement or journal write.
         // Reconcile its durable native identity before declaring uncertainty.
+        // Nothing is uncertain once ComfyUI itself refused the workflow, or Voice, which lives in this process, holds no such run.
         let recovered = false;
-        try { const native = await nativeRecord(record); if (kind === 'voice' ? id(native?.id) : id(native?.promptId)) { await reconcile(record); recovered = true; } } catch { /* Keep uncertainty; never dispatch another job. */ }
+        if (isComfyPromptRejection(error)) dispatched = false;
+        try { const native = await nativeRecord(record); if (kind === 'voice' ? id(native?.id) : id(native?.promptId)) { await reconcile(record); recovered = true; } else if (kind === 'voice') dispatched = false; } catch { /* Keep uncertainty; never dispatch another job. */ }
         if (!recovered) {
           record.status = dispatched ? 'unknown' : 'failed'; record.recoveryRequired = dispatched;
           record.failure = nativeComposerFailure({ requestId: input.requestId, phase: dispatched ? 'unknown' : failurePhase,
@@ -266,13 +269,14 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       if(record.saveConflict)throw fail(409,'The Voice owner accepted different transcript text. Read the native Voice run and recover that exact save.');
       if(kind==='voice'&&native&&input.text!==undefined&&record.kindOfVoice!=='stt')throw fail(400,'Edited transcript text belongs only to a transcription result.');
       if (record.asset || kind === 'voice' && record.kindOfVoice === 'stt' && voiceTranscriptWork(record.work)) return view(record);
-      if (['video', 'music'].includes(kind) && (!Number.isSafeInteger(input.fileIndex) || !record.outputs.some(row => row.index === input.fileIndex))) throw fail(400, 'Choose an exact completed native output index.');
+      const only = record.outputs.length === 1 ? record.outputs[0].index : undefined, fileIndex = input.fileIndex ?? (['video', 'music'].includes(kind) ? only : undefined);
+      if (['video', 'music'].includes(kind) && !record.outputs.some(row => row.index === fileIndex)) throw fail(400, 'Choose an exact completed native output index.');
       if (['voice', 'image-edit'].includes(kind) && input.fileIndex !== undefined && input.fileIndex !== 0) throw fail(400, 'This Composer saves its single materialized result.');
       record.saveInput = input; await persist();
       ready(kind, input.environmentId);
       const result = kind === 'voice' ? await voice.save(record.nativeId, { ...(input.name ? {name:input.name} : {}),...(native && input.text !== undefined ? {text:input.text} : {}) })
         : await ports[kind].save(input.environmentId, record.nativeId, kind === 'image-edit'
-          ? { ...(input.name ? { name: input.name } : {}), requestId: input.requestId } : { fileIndex: input.fileIndex });
+          ? { ...(input.name ? { name: input.name } : {}), requestId: input.requestId } : { fileIndex });
       // Different external save UUIDs can concurrently target the same native
       // transcript. Its owner pins the first text. Never claim a second intent
       // succeeded merely because both calls received that owner's same promise.
@@ -281,7 +285,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       if (work) { record.work = work; delete record.asset; await persist(); return view(record); }
       const asset = result?.asset || result;
       if (!id(asset?.assetId)) throw fail(502, 'Asset saving did not return the registered result.');
-      record.asset = { assetId: asset.assetId, ...(id(asset.sourceId) ? { sourceId: asset.sourceId } : {}), ...(input.fileIndex !== undefined ? { fileIndex: input.fileIndex } : {}) };
+      record.asset = { assetId: asset.assetId, ...(id(asset.sourceId) ? { sourceId: asset.sourceId } : {}), ...(fileIndex !== undefined ? { fileIndex } : {}) };
       await persist(); return view(record);
     })();
     operation.inputFingerprint = hash(input); saving.set(operationKey, operation);

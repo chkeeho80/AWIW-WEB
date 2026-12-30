@@ -57,7 +57,7 @@ export function overall(board: NodeBoard, care: NodeCare | null, { now, core = f
   const words = (key: string, packs: BoardPack[]): Line => { const name = packs.length === 1 ? shortName(packs[0]) : (korean && ['둘', '셋', '넷', '다섯'][packs.length - 2]) || String(packs.length) + (korean ? '개' : ' packs'); return { tone: 'bad', key, values: { name, i: jo(name, '이', '가'), eun: jo(name, '은', '는') } }; };
   if (care?.finishedAt) {
     const failed = care.results.filter(row => !row.ok);
-    if (failed.length || care.error) notes.push({ tone: 'bad', key: failed.length ? 'careFailed' : 'careError', values: { name: failed.map(row => shortName(row)).join(', '), why: String(failed[0]?.error || care.error).split('\n')[0].slice(0, 160) }, act: { key: 'careClose', does: 'close' } });
+    if (failed.length || care.error) notes.push({ tone: 'bad', key: failed.length ? failed[0].came ? 'careLacks' : 'careFailed' : 'careError', values: { name: failed.map(row => shortName(row)).join(', '), why: String(failed[0]?.error || care.error).split('\n')[0].slice(0, 160) }, act: { key: 'careClose', does: 'close' } });
     if (care.started === false) notes.push({ tone: 'bad', key: 'careNotStarted', act: { key: 'goLauncher', does: 'launcher' } });
   }
   if (board.crash && board.state !== 'running') {

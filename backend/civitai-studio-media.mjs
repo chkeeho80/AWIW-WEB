@@ -5,6 +5,10 @@ import {
 } from './civitai-studio-validation.mjs';
 import { createHash } from 'node:crypto';
 import { comfyGraph, pictureToSend, sentForm } from './civitai-studio-picture.mjs';
+import { networkFailure } from './civitai-client.mjs';
+
+// Storage closed or does not know this upload session (it may have been completed, with the answer lost): it is no use any more.
+const sessionRefused = error => [400, 404, 502].includes(error.statusCode);
 
 function assertActive(signal) {
   if (signal?.aborted) throw Object.assign(fail(499, 'The Studio operation was cancelled.'), { cause: signal.reason });
@@ -111,7 +115,8 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     if (image.upload?.digest === expectedDigest && UUID.test(image.upload.uuid || '')) return;
     draft.uploads ||= {};
     let checkpoint = draft.uploads[slot];
-    if (!(checkpoint?.digest === expectedDigest && checkpoint.completing)) {
+    const resumed = checkpoint?.digest === expectedDigest && checkpoint.completing;
+    if (!resumed) {
       const file = await openGalleryVideo(image, signal);
       try {
         // The same start Civitai's post editor uses for every picture and video it uploads (useMediaUpload → useS3Upload).
@@ -147,9 +152,16 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
       } finally { await file.handle.close(); }
     }
     assertActive(signal);
-    await request('/api/upload/complete', {
-      method: 'POST', body: { ...checkpoint.session, parts: checkpoint.parts }, expectedCredentialHash: options.expectedCredentialHash,
-    }, signal);
+    try {
+      await request('/api/upload/complete', {
+        method: 'POST', body: { ...checkpoint.session, parts: checkpoint.parts }, expectedCredentialHash: options.expectedCredentialHash,
+      }, signal);
+    } catch (error) {
+      if (!sessionRefused(error)) throw error;
+      delete draft.uploads[slot]; await save(draft);
+      if (!resumed) throw error;
+      return uploadVideo(draft, image, expectedDigest, options);
+    }
     assertActive(signal);
     image.upload = { uuid: checkpoint.session.key.toLowerCase(), digest: expectedDigest, uploadedAt: stamp() };
     delete draft.uploads[slot];
@@ -222,7 +234,7 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
       return response.headers;
     } catch (error) {
       assertActive(operationSignal);
-      throw error;
+      throw error.statusCode ? error : networkFailure(error);
     }
   }
 
@@ -271,7 +283,10 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     assertActive(signal);
     const existing = draft.uploads[asset.id];
     if (existing?.digest === asset.digest && existing.result) return existing.result;
-    if (existing?.digest === asset.digest && existing.completing) return finishAttachment(draft, asset, existing, { signal, expectedCredentialHash: options.expectedCredentialHash });
+    if (existing?.digest === asset.digest && existing.completing) {
+      try { return await finishAttachment(draft, asset, existing, { signal, expectedCredentialHash: options.expectedCredentialHash }); }
+      catch (error) { if (!sessionRefused(error)) throw error; delete draft.uploads[asset.id]; await save(draft); }
+    }
     const bytes = await readAttachment(asset, { signal });
     const raw = await request('/api/upload', {
       method: 'POST', body: { filename: encodeURIComponent(asset.name), type: 'default', size: bytes.length, mimeType: asset.mime }, expectedCredentialHash: options.expectedCredentialHash,

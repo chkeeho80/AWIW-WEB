@@ -89,7 +89,7 @@ function safeGuide(value: string | undefined, method: string) {
   return GUIDES[method] ?? GUIDES.review;
 }
 const REASONS: Record<string, string> = { 'windows-gpu': 'reasonWindowsGpu', 'apple-silicon': 'reasonAppleSilicon', linux: 'reasonLinux',
-  'cpu-only': 'reasonCpuOnly', 'unknown-gpu': 'reasonUnknownGpu', 'unsupported-platform': 'reasonUnsupported' };
+  'unknown-gpu': 'reasonUnknownGpu', 'unsupported-platform': 'reasonUnsupported' };
 
 function existingView(input: SetupInput, button: (id: string, label: string, options?: Partial<SetupButton>) => SetupButton) {
   const { existing, busy, entry } = input, info = existing.inspection;
@@ -99,7 +99,7 @@ function existingView(input: SetupInput, button: (id: string, label: string, opt
     : !info ? 'empty' : !fresh ? 'stale' : !info.python.exists ? 'pythonMissing' : 'inspected';
   return {
     state, title: entry.editing ? 'editTitle' : 'existingTitle', externalWarning: existing.ownership !== 'internal',
-    staleWarning: Boolean(info) && !fresh, pythonMissing: Boolean(info) && !info?.python.exists,
+    staleWarning: Boolean(info) && !fresh, pythonMissing: Boolean(info) && !info?.python.exists, portWrong: portNumber(existing.port, 1) === null,
     installationType: info ? (['portable', 'venv', 'manual'].includes(info.installationType) ? info.installationType : 'unknown') : '',
     buttons: [
       button('browse', 'browse', { value: 'path' }),
@@ -218,7 +218,7 @@ function managedView(input: SetupInput, button: (id: string, label: string, opti
     /** A resumed installation is reviewed alone, without the form. */
     resume: Boolean(review?.resumeJobId),
     form: showJob ? null : {
-      cpu: form.profile === 'cpu',
+      cpu: form.profile === 'cpu', portWrong: portNumber(form.port, 1024) === null,
       reviewWarning: Boolean(review) && !reviewFresh,
       consent: resumeRecheck ? 'managedVcRecheckHelp' : 'managedConsent',
       buttons: [

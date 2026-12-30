@@ -132,6 +132,7 @@ export class Desk {
     void this.boards.checkBuild();
     const card = link.get('card') || '', to = link.get('to') || '';
     const opened = await this.boards.load({ board: link.get('board') || '', card }, number => tr('boardName', { number }));
+    if (this.boards.unread.length) this.toast(tr('boardsUnread', { names: this.boards.unread.join(', ') }), { kind: 'error' });
     if (opened === 'gone') this.toast(tr('referenceGone'), { kind: 'error' });
     if (opened === 'linked' && !this.show(card, to)) this.toast(tr('referenceGone'));
     this.#lookAhead();
@@ -295,8 +296,9 @@ export class Desk {
   fold(group: Group) { this.edit(() => { if (group.folded) delete group.folded; else group.folded = true; }); }
   // --- files and the library -----------------------------------------------
   async addFiles(files: Iterable<File>, at: Point, from: From | null = null) {
-    let [x, y] = at;
-    for (const file of [...files].slice(0, 12)) {
+    let [x, y] = at; const most = 12, all = [...files];
+    if (all.length > most) this.toast(tr('filesMost', { most, left: all.length - most }), { kind: 'error' });
+    for (const file of all.slice(0, most)) {
       if (!takesFile(file)) { this.toast(tr('fileKind'), { kind: 'error' }); continue; }
       try {
         const saved = await this.boards.addFile(file), card = this.add(saved.mime.startsWith('video/') ? 'video' : saved.mime.startsWith('audio/') ? 'audio' : 'image', [x, y], { from, file: saved });

@@ -10,6 +10,7 @@ import { fail } from './app-error.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { clearAway } from './clear-away.mjs';
 
 const AUDIO_MAX_SECONDS = 3600;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -101,7 +102,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   async function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false, seconds = 0) {
     const { output, text } = await runMedia(binary, args, { signal, limit, timeoutMs: processTimeoutMs, stallMs: stallTimeoutMs, seconds, spawnProcess, faults: {
       stopped: () => closed ? stopped() : canceled(), missing: [503, 'FFmpeg or FFprobe is unavailable. Reinstall AWIW dependencies.'], slow: [408, 'Video processing exceeded its time limit.'],
-      still: [408, 'Video processing stopped making progress for two minutes, so it was stopped.'], large: [413, 'Video processing output exceeded its limit.'], failed: [422, 'The video could not be processed.', 1200] } });
+      still: [408, 'Video processing stopped making progress for two minutes, so it was stopped.'], large: [413, 'Video processing output exceeded its limit.'], failed: [422, 'The video could not be processed.'] } });
     if (rejectErrorOutput && text) throw fail(422, 'The complete evidence could not be decoded without media errors.');
     return output;
   }
@@ -382,7 +383,9 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     reserved.add(id);
     const work = async signal => {
       await checkRoot(); const scratch = owned(`work-${id}`), output = owned(`${id}.${format}`), preview = owned(`${id}.preview.mp4`), recordFile = owned(`${id}.json`), temporaryRecord = owned(`${id}.json.tmp`);
-      let madeScratch = false, committed = false, madeOutput = false, madePreview = false, madeRecord = false;
+      let madeScratch = false, committed = false;
+      // Without a record, files of this id are what a conversion left when the app was closed in the middle of it.
+      if (!await fs.lstat(recordFile).catch(() => null)) for (const left of [scratch, output, preview, temporaryRecord]) await clearAway(left);
       try {
         await fs.mkdir(scratch); madeScratch = true;
         const item = await source(environmentId, { promptId, fileIndex }, signal);
@@ -413,23 +416,19 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         const record = { version: 1, id, projectId, environmentId, name, filename: `${name}.${format}`, format, extension: format, status: 'complete', mimeType: FORMATS[format],
           width: actual.width, height: actual.height, fps: actual.fps, duration: actual.duration, hasAudio: actual.hasAudio, ...(actual.animationFrames ? { animationFrames: actual.animationFrames } : {}),
           hasPreview, ...(hasPreview ? { previewHasAudio: item.hasAudio } : {}), createdAt: new Date().toISOString(), promptId, fileIndex };
-        await fs.link(encoded, output); madeOutput = true;
-        if (hasPreview) { await fs.copyFile(item.path, preview, constants.COPYFILE_EXCL); madePreview = true; await item.assertCurrent(); }
-        await fs.writeFile(temporaryRecord, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); madeRecord = true;
+        await fs.link(encoded, output);
+        if (hasPreview) { await fs.copyFile(item.path, preview, constants.COPYFILE_EXCL); await item.assertCurrent(); }
+        await fs.writeFile(temporaryRecord, JSON.stringify(record), { flag: 'wx', mode: 0o600 });
         check(signal); await replaceAtomicFile(temporaryRecord, recordFile); committed = true; records.set(id, record);
         return dto(record);
       } finally {
         // Only UUID-derived entries inside the verified private root are removed.
         await checkRoot();
-        if (!committed) {
-          if (madeOutput) await fs.unlink(output).catch(() => {});
-          if (madePreview) await fs.unlink(preview).catch(() => {});
-          if (madeRecord) await fs.unlink(temporaryRecord).catch(error => { if (error.code !== 'ENOENT') throw error; });
-        }
+        if (!committed && madeScratch) for (const part of [output, preview, temporaryRecord]) await clearAway(part);
         if (madeScratch) {
           const info = await fs.lstat(scratch);
           if (info.isSymbolicLink() || !info.isDirectory() || await fs.realpath(scratch) !== scratch || path.dirname(scratch) !== root) throw fail(403, 'Video export scratch storage moved.');
-          await fs.rm(scratch, { recursive: true, force: true });
+          await clearAway(scratch);
         }
       }
     };

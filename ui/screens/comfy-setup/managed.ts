@@ -83,6 +83,7 @@ function formPart(view: Managed, form: NonNullable<Managed['form']>, on: Managed
         <button type="button" class="word" aria-pressed=${profile.id === on.form.profile ? 'true' : 'false'} ?disabled=${on.busy}
           @click=${() => on.type('profile', profile.id)}>${profile.label}</button>`)}</div></div>
       ${text('port', 'port', true)}</div>
+    ${form.portWrong ? html`<p class="notice">${tr('portWrong', { from: 1024 })}</p>` : nothing}
     <small>${tr(form.cpu ? 'managedCpuHelp' : 'managedGpuHelp')}</small>
     <div class="toolbar">${buttonsOf(form.buttons, 'managed-review').map(button => on.button(button))}</div>
     ${view.review ? reviewed(view, form, on) : nothing}</section>`;

@@ -15,6 +15,7 @@ const CHUNK_BYTES=1024*1024;
 const TEXT_LIMIT=1024*1024;
 const PROBE_LIMIT=12*TEXT_LIMIT;
 const POSTER_LIMIT=2*TEXT_LIMIT;
+const DAMAGED='This file is damaged or incomplete and cannot be read.';
 const clean=value=>String(value||'').replaceAll('\0','').slice(0,256);
 const fraction=value=>{const parts=String(value||'').split('/').map(Number),number=parts.length===2?parts[0]/parts[1]:parts[0];return Number.isFinite(number)&&number>0?number:0;};
 
@@ -62,10 +63,10 @@ export function createGalleryVideoProcessor({scratchDir,validateScratch=async()=
   const execute=async(tool,args,outputLimit)=>{assertOpen();return(await runMedia(tool,args,{stops,limit:outputLimit,timeoutMs:processTimeoutMs,spawnProcess,faults:{
     stopped,missing:()=>failure(503,'The video decoder is unavailable. Reinstall AWIW dependencies or configure FFmpeg and FFprobe.',{reasonCode:'video-tool-unavailable'}),
     slow:()=>failure(408,'Video preparation exceeded its time limit. The original file is unchanged.',{reasonCode:'video-process-timeout'}),large:()=>failure(413,'Video preparation output exceeds its cache limit.',{reasonCode:'video-output-limit'}),
-    failed:text=>failure(422,('The video could not be decoded. '+text.trim().slice(-1600)).trim(),{reasonCode:'video-decode-failed'})}})).output;};
+    failed:text=>{console.error('AWIW could not read a video or sound:',text.trim().slice(-1600));return failure(422,DAMAGED,{reasonCode:'video-decode-failed'});}}})).output;};
   async function staged({handle,size,assertCurrent=async()=>{}},work){
     assertOpen();
-    if(!Number.isSafeInteger(size)||size<1)throw failure(422,'The video is empty or has an invalid size.',{reasonCode:'video-decode-failed'});
+    if(!Number.isSafeInteger(size)||size<1)throw failure(422,DAMAGED,{reasonCode:'video-decode-failed'});
     if(size>inputLimit)throw failure(413,'This video exceeds the temporary preparation size limit. Its original remains available.',{reasonCode:'video-input-limit',limitBytes:inputLimit});
     const before=await handle.stat();
     if(before.size!==size)throw failure(409,'The video changed before preparation.');

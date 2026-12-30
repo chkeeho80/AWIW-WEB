@@ -24,6 +24,8 @@ export const setup=(signal:AbortSignal):Promise<Setup>=>appRequest(path+'walk-se
 export const install=async():Promise<Setup>=>{const r=await appRequest(path+'walk-setup',{body:{}});return r.data||r;};
 export const changeWalk=(id:string,remove=false)=>appRequest(walkUrl(id),{method:remove?'DELETE':'POST',body:{}});
 export const deletePerson=characterDeletion();
+/** The characters' revision as it is now: another window or an AI may have changed them since they came on stage. */
+export const revisionOf=async(id:string,trash:boolean,signal:AbortSignal):Promise<number>=>(await appRequest('/api/character-assets/'+encodeURIComponent(id)+'?'+new URLSearchParams({limit:'1',view:trash?'trash':'active'}),{signal})).revision;
 export const renamePerson=(id:string,name:string)=>appRequest('/api/mcp-characters/characters/'+encodeURIComponent(id)+'/update',{body:{name}});
 export async function people(trash:boolean,signal:AbortSignal){
   const view=trash?'trash':'active',rows:Row[]=[],walkById=new Map<string,Walk>();

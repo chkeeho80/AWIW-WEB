@@ -328,7 +328,8 @@ export class VideoSession {
     const ref=Object.hasOwn(VIDEO_REFERENCE_FIELDS,role),kind=ref?role as Kind:'image';
     if(ref&&(this.draft.mode!=='reference'||!canAddVideoReference(this.draft,kind)))throw Error(tr('referenceMultimodalLimit'));
     const length=Number(body.trimEnd)-Number(body.trimStart);
-    if(kind!=='image'&&(!(length>=2)||length>this.remaining(kind)||Number(body.trimStart)<0))throw Error(tr('referenceRangeInvalid',{max:this.remaining(kind)}));
+    // (A sound under two seconds is filled up with silence as it is brought in.)
+    if(kind!=='image'&&(!(kind==='audio'?length>0:length>=2)||length>this.remaining(kind)||Number(body.trimStart)<0))throw Error(tr('referenceRangeInvalid',{max:this.remaining(kind)}));
     await this.exclusive(async()=>{
       const source=await this.source(this.owner,{...body,...(kind==='image'?{}:{mediaType:kind})});
       if(kind!=='image'&&(source.duration||length)>this.remaining(kind)+.001)throw Error(tr('referenceMultimodalLimit'));

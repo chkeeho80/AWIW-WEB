@@ -76,7 +76,8 @@ export async function downloadVerifiedAria2({ job, root, target, sizeBytes, sha2
     job.staging = stage; await handle.close(); handle = null;
   }
   job.transfer = { engine: 'aria2', version: transfer.version, resumed: stage.resumable === true }; save(job);
-  const capture = () => { capturing = capturing.then(async () => { if (await captureDownloadResume(job, { activeTransfer: true })) save(job); }); };
+  // A record of the progress that could not be written is written again a second later; it must not end the app.
+  const capture = () => { capturing = capturing.then(async () => { if (await captureDownloadResume(job, { activeTransfer: true })) save(job); }).catch(() => {}); };
   timer = setInterval(capture, 1000);
   try {
     await assertDirectory();
@@ -133,6 +134,8 @@ export function continuedReader(response, { open, sizeBytes, signal, wait = ms =
       for (;;) {
         let part, cause;
         try { part = await reader.read(); } catch (error) { if (signal?.aborted || !(sizeBytes > 0)) throw error; cause = error; }
+        // The line dropped after the last byte: nothing is missing (the caller checks the hash).
+        if (cause && received >= sizeBytes) return { done: true, value: undefined };
         if (part && !part.done) { received += part.value.byteLength; tries = 0; return part; }
         if (part && (!(sizeBytes > 0) || received >= sizeBytes)) return part;
         await again(cause || fail('download-interrupted', 'The connection was lost before the whole file arrived.'));
