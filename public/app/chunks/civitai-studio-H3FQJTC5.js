@@ -264,7 +264,7 @@ import{a as Co,b as Dl,c as Do,d as Eo,e as Ao,f as To,g as Xi}from"./chunk-DP5V
   .sd-tile p { display: grid; place-items: center; height: 100%; padding: 16px; overflow: hidden; color: var(--color-studio-faint); font-size: var(--font-size-14); line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
   .sd-tile .sd-first { align-content: end; justify-items: start; padding: 26px 30px; color: var(--color-ink-muted); font-size: var(--font-size-22); font-weight: var(--weight-medium); text-align: left; }
   .sd-tile.is-gone img { display: none; }
-  .sd-tile i { position: absolute; right: 8px; top: 6px; font-size: var(--font-size-13); font-style: normal; font-weight: var(--weight-medium); text-shadow: var(--shadow-studio-words); opacity: 0; transition: opacity .25s; }
+  .sd-tile i { position: absolute; right: 0; top: 0; padding: 6px 8px 18px 26px; background: var(--studio-corner-shade); font-size: var(--font-size-13); font-style: normal; font-weight: var(--weight-medium); text-shadow: var(--shadow-studio-words); opacity: 0; transition: opacity .25s; }
   .sd-tile.is-timed i { opacity: 1; }
   .sd-tile em { position: absolute; inset: auto 0 0; padding: 24px 9px 7px; background: var(--studio-note-shade); font-size: var(--font-size-13); font-style: normal; font-weight: var(--weight-medium); line-height: 17px; opacity: 0; transition: opacity .25s; pointer-events: none; }
   .sd-tile em:empty { display: none; }
