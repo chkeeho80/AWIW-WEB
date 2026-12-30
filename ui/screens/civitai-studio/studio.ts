@@ -529,6 +529,7 @@ export class CivitaiStudio extends LitElement {
       this.edit((source, d) => { for (const other of d.images) if (other !== source) other.resources = JSON.parse(JSON.stringify(source.resources)); });
     },
     hide: () => this.edit(image => { image.hideMeta = !image.hideMeta; }),
+    sending: (key, on) => this.change(d => { d[key] = on; }),
     text: (name, value) => this.edit(image => { image[name] = value; }), setting: (key, value) => this.setting(key, value),
     raw: () => { this.details = 'raw'; },
     move: to => { const id = this.image?.galleryId; this.change(d => { const from = d.images.findIndex(image => image.galleryId === id); if (from < 0 || to < 0 || to >= d.images.length) return; d.images.splice(to, 0, ...d.images.splice(from, 1)); }); },

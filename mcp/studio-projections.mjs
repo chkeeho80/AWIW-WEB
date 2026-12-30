@@ -39,7 +39,7 @@ export const studioDraftPage = (value, input = {}) => { overflow(value?.items, i
   return { ...fields(value, {}, ['offset', 'limit', 'total'], ['hasMore']), items: array(value?.items).map(header) }; };
 export const studioDraftDetail = value => {
   const row = value?.draft, tags = array(row?.tags), attachments = array(row?.attachments);
-  return { draft: { ...header(row), ...fields(row, { rating: 8, coverId: 180 }, ['contentLength', 'detailLength']),
+  return { draft: { ...header(row), ...fields(row, { rating: 8, coverId: 180 }, ['contentLength', 'detailLength'], ['sendJpg', 'sendWorkflow']),
     tags: tags.slice(0, 100).filter(value => typeof value === 'string').map(value => text(value, 768)),
     tagsTruncated: row?.tagsTruncated === true || tags.length > 100 || tags.some(value => typeof value === 'string' && text(value, 768) !== value),
     category: category(row?.category), modelVersionId: positive(row?.modelVersionId) ?? null,

@@ -16,7 +16,7 @@ import type { Draft, StudioTemplate } from '../../data/civitai-studio-types.ts';
 import { failureOf } from '../../data/live.ts';
 import { motionReduced } from '../../parts/base.ts';
 import { createLetterEditor, type LetterEditor } from './editor/editor.ts';
-import { foot, numberForm, tagsField, type PostActions } from './post.ts';
+import { foot, numberForm, sending, tagsField, type PostActions } from './post.ts';
 import type { DraftWork } from './save.ts';
 import { tr } from './text.ts';
 import { articleStats, bytes, fileUrl, remoteId, remoteUrl, standing, suggestedTags } from './view.ts';
@@ -344,6 +344,7 @@ export class Letter {
         <h5>${tr('rating')}</h5><div class="sd-choice">${RATINGS.map(value => html`<button type="button" aria-pressed=${String(d.rating === value)} ?disabled=${locked} @click=${set(draft => { draft.rating = value; })}>${value === 'PG13' ? 'PG-13' : value}</button>`)}</div>
         <h5>${tr('tags')}</h5>${tagsField(d, locked, actions)}
         ${suggestions.length ? html`<p class="sd-suggest">${suggestions.map(value => html`<button type="button" class="sd-word is-lit" ?disabled=${locked || d.tags.length >= 100} @click=${() => actions.addTags(value)}>+ ${value}</button>`)}<span>${tr('foundInBody')}</span></p>` : nothing}
+        ${sending(d, locked, actions)}
         <h5>${tr('filesAlong')}</h5>
         ${d.attachments.map(row => html`<div class="sd-model"><b>${row.name}</b><span>${bytes(row.size)}</span><button type="button" class="sd-off" title=${tr('takeOff')} aria-label="${tr('takeOff')} ${row.name}" ?disabled=${locked || busy} @click=${() => this.host.removeAttachment(row.id)}>×</button></div>`)}
         <div class="sd-line"><label class="sd-word ${locked || d.attachments.length >= 10 ? 'is-off' : ''}">+ ${tr('addFile')}<input type="file" class="sd-hidden" accept=".pdf,.zip,.json,.yaml,.yml,.txt,.md,.py" ?disabled=${locked || d.attachments.length >= 10}

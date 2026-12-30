@@ -97,11 +97,12 @@ export function createStudioMcpHttpHandler(operations) {
         return {status: 201, data: {draft: studioDraftDetail(await operations.createDraft(body, options))}};
       }
       if (method === 'POST' && draft && !draft[2]) {
-        const fields = ['title', 'detail', 'content', 'tags', 'rating', 'category', 'coverId', 'modelVersionId']; bodyFields(body, ['revision', ...fields]); revision(body.revision);
+        const fields = ['title', 'detail', 'content', 'tags', 'rating', 'category', 'coverId', 'modelVersionId', 'sendJpg', 'sendWorkflow']; bodyFields(body, ['revision', ...fields]); revision(body.revision);
         if (!fields.some(key => Object.hasOwn(body, key))) throw fail(400, message(400));
         if (body.title !== undefined) plainText(body.title, 200); if (body.detail !== undefined) bodyText(body.detail, 32768); if (body.content !== undefined) bodyText(body.content, MiB);
         if (body.tags !== undefined) {if (!Array.isArray(body.tags) || body.tags.length > 100) throw fail(400, message(400)); for (const tag of body.tags) plainText(tag, 128);}
         if (body.rating !== undefined && !['PG', 'PG13', 'R', 'X', 'XXX'].includes(body.rating) || body.coverId !== undefined && body.coverId !== '' && !galleryId(body.coverId) || body.modelVersionId !== undefined && body.modelVersionId !== null && !positive(body.modelVersionId)) throw fail(400, message(400));
+        if (['sendJpg', 'sendWorkflow'].some(key => body[key] !== undefined && typeof body[key] !== 'boolean')) throw fail(400, message(400));
         if (body.category !== undefined && body.category !== null) {bodyFields(body.category, ['id', 'name']); if (!positive(body.category.id)) throw fail(400, message(400)); plainText(body.category.name, 100);}
         return {data: {draft: studioDraftDetail(await operations.saveDraft({...body, draftId: draft[1]}, options))}};
       }

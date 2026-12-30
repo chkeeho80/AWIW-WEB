@@ -19,7 +19,7 @@ export type PostActions = {
   save(): void; recoveryCopy(): void; useSaved(): void; duplicate(): void; exportFile(): void; remove(): void;
   add(): void; one(id: string): void; look(): void; recover(remoteId: number): void;
   find(images: string[]): void; dropModel(versionId: number): void; hideAll(hide: boolean): void;
-  model(index: number, key: 'weight' | 'included', value: string | boolean): void; removeModel(index: number): void; sameModels(): void; hide(): void;
+  model(index: number, key: 'weight' | 'included', value: string | boolean): void; removeModel(index: number): void; sameModels(): void; hide(): void; sending(key: 'sendJpg' | 'sendWorkflow', on: boolean): void;
   text(name: 'positive' | 'negative', value: string): void; setting(key: string, value: string): void; raw(): void;
   move(to: number): void; library(): void; takeOut(): void;
 };
@@ -65,6 +65,13 @@ function models(images: DraftImage[], remove?: (id: number) => void) {
   return modelsOf(images).map(({ row, n }) => model(row, [about(row), images.length < 2 ? '' : n === images.length ? tr('inAll') : tr('inSome', { n })].filter(Boolean).join(' · '),
     remove ? html`<button type="button" class="sd-off" title=${tr('takeOffAll')} aria-label="${tr('takeOffAll')} · ${modelName(row)}" @click=${() => remove(Number(row.versionId))}>×</button>` : nothing));
 }
+
+/** One way of sending on a line: its name and a switch, what it means under the pointer. */
+const way = (title: string, note: string, on: boolean, locked: boolean, act: () => void) => html`<span title=${note}>${title}${toggle(on, title, locked, act)}</span>`;
+const asJpg = (d: Draft, locked: boolean, on: Pick<PostActions, 'sending'>) => way(tr(d.kind === 'article' ? 'picturesJpg' : 'sendJpg'), tr(d.sendJpg !== false ? 'jpgOn' : 'jpgOff'), d.sendJpg !== false, locked, () => on.sending('sendJpg', d.sendJpg === false));
+/** How the pictures go up. A post of videos only has nothing to choose; an article only ever shows its pictures, so no workflow is asked about. */
+export const sending = (d: Draft, locked: boolean, on: Pick<PostActions, 'sending'>) => { const pictures = d.images.filter(image => image.mediaType !== 'video'), hidden = pictures.length && pictures.every(image => image.hideMeta), goes = d.sendWorkflow === true, article = d.kind === 'article';
+  return !pictures.length && !article ? nothing : html`<div class="sd-ways">${asJpg(d, locked, on)}${article ? nothing : way(tr('sendWorkflow'), tr(!goes ? 'workflowOff' : hidden ? 'workflowHidden' : 'workflowOn'), goes, locked, () => on.sending('sendWorkflow', !goes))}</div>`; };
 
 /** Many pictures: what they carry, together, and the way to the ones that need a look. */
 function whole(view: PostView, on: PostActions) {
@@ -127,7 +134,7 @@ export function beside(view: PostView, on: PostActions) {
     <textarea class="sd-words-field" maxlength="32768" placeholder=${tr('wordsHint')} aria-label=${tr('postWords')} .value=${live(d.detail)} ?disabled=${locked} @input=${(event: Event) => on.field('detail', value(event))}></textarea>
     ${tagsField(d, locked, on)}
     <input class="sd-linked" inputmode="numeric" placeholder="+ ${tr('linkModel')}" title=${tr('linkModel')} aria-label=${tr('linkModel')} .value=${live(d.modelVersionId ? String(d.modelVersionId) : '')} ?disabled=${locked} @input=${(event: Event) => on.field('modelVersionId', value(event).replace(/\D/g, ''))}>
-    ${problem}${!n ? html`<p class="sd-say">${tr('emptyPost')}</p>` : n === 1 ? picture(view, d.images[0], true, on) : whole(view, on)}
+    ${problem}${!n ? html`<p class="sd-say">${tr('emptyPost')}</p>` : n === 1 ? picture(view, d.images[0], true, on) : whole(view, on)}${sending(d, locked, on)}
     <div class="sd-bar"><button type="button" class="sd-go" ?disabled=${busy || !n} @click=${on.look}>${n > 1 ? tr('sendMany', { n }) : tr('send')}</button><small>${tr('asDraft')}</small></div>
     ${foot(view, on, n === 1 ? ofPicture(on, false, locked) : nothing)}`;
 }

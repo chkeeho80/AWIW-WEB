@@ -45,6 +45,8 @@ Studio prepares what you post on Civitai. It has two sides.
 
 **Articles.** Your titles stand in a list beside the page you are writing. Start on an empty sheet or from a template. The editor has headings, quotes, lists, links, pictures and attached files, and **/** opens the list of blocks.
 
+Pictures go up **as JPG and without their workflow**. A 4K picture becomes much smaller, and the original in your library stays as it is. Turn **Send as JPG** off to send the original format, and turn **Include the workflow** on to show the ComfyUI workflow on Civitai. The last choice carries over to the next post. A picture whose prompt is hidden never sends its workflow.
+
 Everything is saved on this PC as you go, and nothing is uploaded while you edit. Before sending, one page shows what stays here and what goes to Civitai. Sending creates an **unpublished draft**; making it public is done on Civitai. If the connection breaks, only the pictures that did not arrive are sent again. Afterwards the post shows whether it is still a draft or published, with its reactions and comments.
 
 ## Updates

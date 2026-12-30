@@ -4,6 +4,7 @@ import {
   MiB, UUID, BUCKETS, fail, hash, stamp, validateStudioUploadUrl, attachmentLocation, VIDEO_LIMITS,
 } from './civitai-studio-validation.mjs';
 import { createHash } from 'node:crypto';
+import { comfyGraph, pictureToSend, sentForm } from './civitai-studio-picture.mjs';
 
 function assertActive(signal) {
   if (signal?.aborted) throw Object.assign(fail(499, 'The Studio operation was cancelled.'), { cause: signal.reason });
@@ -225,18 +226,28 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     }
   }
 
+  /** The size a picture has when it goes, and the ComfyUI graph written in it (null when there is none). */
+  async function aboutSending(draft, image, options = {}) {
+    const file = await readGallery(image, options);
+    return { size: (await pictureToSend(file, sentForm(draft, image))).bytes.length, graph: await graphOf(image) };
+  }
+  const graphOf = async image => comfyGraph((await galleryProvider().detail(image.galleryId)).originalMetadata?.raw);
+
   async function uploadImage(draft, image, expectedDigest, options = {}) {
     const signal = signalFor(options);
     const file = await readGallery(image, { signal });
     if (file.digest !== expectedDigest) throw fail(409, 'The selected image changed after review.');
-    if (image.upload?.digest === file.digest && UUID.test(image.upload.uuid)) return;
+    // What went up another way before goes up again, but not once its post is there: that post holds the first one.
+    const form = sentForm(draft, image);
+    if (image.upload?.digest === file.digest && UUID.test(image.upload.uuid) && ((image.upload.form || 'original') === form || draft.kind === 'images' && draft.remote?.id)) return;
+    const sent = await pictureToSend(file, form);
     assertActive(signal);
     const presign = await request('/api/v1/image-upload', { method: 'POST', body: {}, expectedCredentialHash: options.expectedCredentialHash }, signal);
     if (!presign || !UUID.test(presign.id || '')) throw fail(502, 'Civitai returned an invalid image upload identity.');
     const upload = validateStudioUploadUrl(presign.uploadURL);
-    await put(upload, file.bytes, file.mime, { signal });
+    await put(upload, sent.bytes, sent.mime, { signal });
     assertActive(signal);
-    image.upload = { uuid: presign.id.toLowerCase(), digest: file.digest, uploadedAt: stamp() };
+    image.upload = { uuid: presign.id.toLowerCase(), digest: file.digest, form, uploadedAt: stamp() };
     await save(draft);
   }
 
@@ -303,5 +314,5 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     return finishAttachment(draft, asset, draft.uploads[asset.id], { signal, expectedCredentialHash: options.expectedCredentialHash });
   }
 
-  return { readGallery, digestGalleryVideo, readAttachment, openAttachment, put, uploadImage, uploadVideo, uploadAttachment };
+  return { readGallery, digestGalleryVideo, readAttachment, openAttachment, put, aboutSending, graphOf, uploadImage, uploadVideo, uploadAttachment };
 }

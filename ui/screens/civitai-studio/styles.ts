@@ -121,6 +121,7 @@ export const studioStyles = css`
   .sd-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .is-off > .sd-face { opacity: .4; }
   .sd .sd-goer { display: flex; align-items: center; gap: 10px; margin-top: 6px; } .sd .sd-goer .sd-face { flex: none; width: 30px; height: 38px; font-size: var(--font-size-14); }
   .sd-with.is-apart { margin-top: 26px; }
+  .sd-ways { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 22px; font-size: var(--font-size-15); font-weight: var(--weight-medium); } .sd-ways span { display: flex; align-items: center; gap: 12px; }
   .sd-with b { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-medium); line-height: 24px; }
   .sd-with span { display: block; color: var(--color-ink-muted); font-size: var(--font-size-14); line-height: 24px; }
   .sd-with.is-off :is(b, span) { color: var(--color-studio-faint); }

@@ -44,7 +44,10 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   text(draftId,180,'Studio draft ID');
   const row=db.prepare('SELECT * FROM drafts WHERE id=?').get(draftId);
   if(!row)throw fail(404,'The Studio draft was not found.');
-  return {...json(row.payload),id:row.id,kind:row.kind,title:row.title,revision:row.revision,updatedAt:row.updated,state:row.state,error:row.error};
+  const kept=json(row.payload);
+  // A draft made before a person could choose: what already went up went as the file it was, workflow and all; what has not goes the usual way.
+  if(kept.sendJpg===undefined){const went=Boolean(kept.remote?.id||kept.images?.some(image=>image.upload));kept.sendJpg=!went;kept.sendWorkflow=went;}
+  return {...kept,id:row.id,kind:row.kind,title:row.title,revision:row.revision,updatedAt:row.updated,state:row.state,error:row.error};
  }
  function activityDraft(draft){const {id,kind,title,state,error,createdAt,updatedAt,submissionId,submissionStartedAt,remote}=draft;const videos=(draft.images||[]).filter(image=>image.mediaType==='video').length;return {id,kind,title,state,error,createdAt,updatedAt,submissionId,submissionStartedAt,remote,videos,pictures:(draft.images||[]).length-videos};}
  function save(draft,{bump=false}={}){
@@ -75,7 +78,11 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   if(detail.width>0&&detail.height>0){if('Size' in raw)raw.Size=`${detail.width}x${detail.height}`;for(const side of ['width','height'])if(side in raw)raw[side]=detail[side];}
   const references=studioReferenceSnapshot(detail).references,resources=resourceSnapshot(detail);
   return{galleryId:detail.id,name:detail.file,width:detail.width,height:detail.height,size:detail.size,modified:detail.modified,...(video?{mediaType:'video',mime:VIDEO_MIME[String(detail.format).toLowerCase()],duration:Math.round(Number(detail.duration||0)*1000)/1000,audio:detail.hasAudio===true}:{}),positive:meta.positive||'',negative:meta.negative||'',hideMeta:false,meta:raw,resources,references:safeMetadata(references),upload:null,hideApplied:false,resourcesApplied:[]};
- } async function stage(body={}){if(db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=DRAFT_LIMIT)throw fail(400,`The local Studio keeps at most ${DRAFT_LIMIT} drafts. Delete some before adding more.`);const draft={id:'studio_'+randomUUID(),kind:body.kind==='article'?'article':'images',title:body.title===undefined?'':text(body.title,body.kind==='article'?100:200,'Title'),detail:'',content:'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,images:[],remote:null,uploads:{},state:'local',revision:1,error:'',createdAt:stamp()};
+ }
+ // How pictures go up, as last chosen: a JPG without its workflow until something else is chosen. An article only ever shows the picture.
+ const lastChoice=()=>({sendJpg:true,sendWorkflow:false,...json(db.prepare("SELECT value FROM settings WHERE key='sending'").get()?.value,{})});
+ const sendChoice=kind=>{const last=lastChoice();return kind==='article'?{...last,sendWorkflow:false}:last;};
+ async function stage(body={}){if(db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=DRAFT_LIMIT)throw fail(400,`The local Studio keeps at most ${DRAFT_LIMIT} drafts. Delete some before adding more.`);const draft={id:'studio_'+randomUUID(),kind:body.kind==='article'?'article':'images',title:body.title===undefined?'':text(body.title,body.kind==='article'?100:200,'Title'),detail:'',content:'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,images:[],...sendChoice(body.kind),remote:null,uploads:{},state:'local',revision:1,error:'',createdAt:stamp()};
   if(body.content!==undefined)draft.content=text(body.content,MiB,'Article body');
   if(body.template){text(body.template,180,'Template ID');const template=STUDIO_TEMPLATES.find(t=>t.id===body.template)||db.prepare('SELECT * FROM templates WHERE id=?').get(body.template);if(template)draft.content=template.content;}
   if(body.imageIds!==undefined){for(const imageId of selectedGalleryIds(body.imageIds,draft))draft.images.push(await snapshot(imageId,draft.kind));}return draft;
@@ -87,6 +94,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   if(body.tags!==undefined)draft.tags=tags(body.tags,draft.kind==='article'?100:5);
   if(body.rating!==undefined){if(typeof body.rating!=='string'||!Object.hasOwn(RATINGS,body.rating))throw fail(400,'Choose a supported article rating.');draft.rating=body.rating;}
   if(body.modelVersionId!==undefined)draft.modelVersionId=id(body.modelVersionId);
+  for(const key of ['sendJpg','sendWorkflow'])if(body[key]!==undefined){if(typeof body[key]!=='boolean')throw fail(400,'How pictures are sent must be true or false.');draft[key]=body[key];}
   if(body.coverId!==undefined){if(body.coverId&&!draft.images.some(i=>i.galleryId===body.coverId))throw fail(400,'The cover must be an image attached to this draft.');draft.coverId=body.coverId;}
   if(body.category!==undefined){const categories=json(db.prepare("SELECT value FROM settings WHERE key='categories'").get()?.value,[]),unchanged=!!draft.category&&body.category?.id===draft.category.id&&body.category?.name===draft.category.name;if(body.category!==null&&!unchanged&&!categories.some(c=>c.id===body.category.id&&c.name===body.category.name))throw fail(400,'Choose a category from the refreshed Civitai list.');draft.category=body.category;}
   if(body.images!==undefined){if(!Array.isArray(body.images)||body.images.some(image=>!image||typeof image!=='object'||Array.isArray(image))||body.images.length>imageLimit(draft)||new Set(body.images.map(i=>i.galleryId)).size!==body.images.length)throw fail(400,'Image ordering is invalid.');draft.images=body.images.map(value=>{const image=draft.images.find(i=>i.galleryId===value.galleryId);if(!image)throw fail(400,'Add Gallery images before editing them.');const out={...image};for(const k of ['positive','negative'])if(value[k]!==undefined)out[k]=text(value[k],32768,'Prompt');if(value.hideMeta!==undefined){if(typeof value.hideMeta!=='boolean')throw fail(400,'Metadata visibility must be true or false.');out.hideMeta=value.hideMeta;}
@@ -110,11 +118,16 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
  function update(draft, body) {
   if (body.revision !== draft.revision) throw fail(409, 'This draft changed. Reload before saving.');
   editable(draft);
+  const before = { sendJpg: draft.sendJpg, sendWorkflow: draft.sendWorkflow };
   normalizePatch(draft, studioImageEditingPatch(draft, body));
+  const chosen = ['sendJpg', 'sendWorkflow'].filter(key => draft[key] !== before[key]);
   if (draft.coverOnlyImageId && !draft.images.some(image => image.galleryId === draft.coverOnlyImageId)) {
    draft.coverOnlyImageId = '';
   }
-  save(draft, { bump: true });
+  transaction(() => {
+   save(draft, { bump: true });
+   if (chosen.length) db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('sending', JSON.stringify({ ...lastChoice(), ...Object.fromEntries(chosen.map(key => [key, draft[key]])) }));
+  });
   return publicDraft(draft);
  }
  function updateImage(draft,body){
@@ -195,7 +208,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
    studioEditingFields(options, ['draftId', 'portable', 'revision'], ['draftId', 'portable']);
    return studioPortableExport(draft, options);
   }
-  return {format:'awiw-web-studio-v1',kind:draft.kind,title:draft.title,detail:draft.detail,content:draft.content,tags:draft.tags,rating:draft.rating,images:draft.images.map(({galleryId,name,positive,negative,hideMeta,meta,resources})=>({galleryId,name,positive,negative,hideMeta,meta,resources})),coverId:draft.coverId,category:draft.category,modelVersionId:draft.modelVersionId};
+  return {format:'awiw-web-studio-v1',kind:draft.kind,title:draft.title,detail:draft.detail,content:draft.content,tags:draft.tags,rating:draft.rating,images:draft.images.map(({galleryId,name,positive,negative,hideMeta,meta,resources})=>({galleryId,name,positive,negative,hideMeta,meta,resources})),coverId:draft.coverId,category:draft.category,modelVersionId:draft.modelVersionId,sendJpg:draft.sendJpg,sendWorkflow:draft.sendWorkflow};
  }
  // What the screen draws for a draft without opening it (the screen's list only; the summary view the AI reads stays without
  // body text): every picture with its shape and whether Civitai has it, an article's cover and the start of its body, the first tags.

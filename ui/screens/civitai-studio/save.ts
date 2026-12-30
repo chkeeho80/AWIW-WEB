@@ -18,14 +18,14 @@ function writeStored(key: string, value: unknown) {
 
 /** What a save sends: the parts the person can change, with the revision they were made on (old T:137). */
 const draftPatch = (d: Draft): DraftChange => ({ revision: d.revision, title: d.title, detail: d.detail, content: d.content, tags: d.tags, rating: d.rating,
-  category: d.category, coverId: d.coverId, modelVersionId: d.modelVersionId, images: d.images });
+  category: d.category, coverId: d.coverId, modelVersionId: d.modelVersionId, images: d.images, sendJpg: d.sendJpg, sendWorkflow: d.sendWorkflow });
 
 /** A recovery copy says the same as the server's draft (tags and model lists compared the way the server keeps them). */
 function sameSavedContent(server: Draft, record: Recovery) {
   try {
     const pending = clone(record.draft);
     for (const image of pending.images) { const raw = record.metadata?.[pending.id + ':' + image.galleryId]; if (raw !== undefined) image.meta = JSON.parse(raw); }
-    const comparable = (d: Draft) => ({ ...draftPatch(d), revision: 0, tags: [...new Set(d.tags.map(tag => tag.trim().toLowerCase()).filter(Boolean))],
+    const comparable = (d: Draft) => ({ ...draftPatch(d), revision: 0, sendJpg: d.sendJpg !== false, sendWorkflow: d.sendWorkflow === true, tags: [...new Set(d.tags.map(tag => tag.trim().toLowerCase()).filter(Boolean))],
       images: d.images.map(image => ({ galleryId: image.galleryId, positive: image.positive, negative: image.negative, hideMeta: image.hideMeta, meta: image.meta,
         resources: image.resources.map(r => ({ versionId: Number(r.versionId), type: r.type || '', weight: r.weight ?? null, included: r.included !== false, name: r.name || '', versionName: r.versionName || '' })) })) });
     const stable = (value: unknown): unknown => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object'

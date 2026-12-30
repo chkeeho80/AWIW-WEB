@@ -31,12 +31,14 @@ type DraftAttachment = { id: string; name: string; mime: string; size: number; d
 export type Draft = DraftRow & {
   detail: string; content: string; tags: string[]; rating: string; category: { id: number; name: string } | null; coverId: string;
   modelVersionId: number | null; images: DraftImage[]; attachments: DraftAttachment[]; previewHtml?: string; createdAt?: string;
+  /** How its pictures go up: as JPG, and with their ComfyUI workflow (absent only on a sheet the server has not named yet). */
+  sendJpg?: boolean; sendWorkflow?: boolean;
 };
 
 /** The changes the screen saves with POST drafts/:id (a part of the draft and the revision it was made on). */
-export type DraftChange = Partial<Pick<Draft, 'title' | 'detail' | 'content' | 'tags' | 'rating' | 'category' | 'coverId' | 'modelVersionId' | 'images'>> & { revision: number; [key: string]: unknown };
+export type DraftChange = Partial<Pick<Draft, 'title' | 'detail' | 'content' | 'tags' | 'rating' | 'category' | 'coverId' | 'modelVersionId' | 'images' | 'sendJpg' | 'sendWorkflow'>> & { revision: number; [key: string]: unknown };
 
-export type DraftReview = { nonce: string; revision: number; title: string; publish: boolean; images: DraftImage[]; attachments: DraftAttachment[]; tags: string[]; content?: string; [key: string]: unknown };
+export type DraftReview = { nonce: string; revision: number; title: string; publish: boolean; images: (DraftImage & { workflowNodes?: number; workflowGoes?: boolean })[]; attachments: DraftAttachment[]; tags: string[]; content?: string; [key: string]: unknown };
 export type StudioTemplate = { id: string; name: string; nameKo?: string; content: string; contentKo?: string };
 export type StudioCategory = { id: number; name: string };
 export type ModelVersion = { id: number; modelId: number; name: string; modelName?: string; creator?: string; type?: string; baseModel?: string; thumbnailUrl?: string; favorite?: boolean; [key: string]: unknown };

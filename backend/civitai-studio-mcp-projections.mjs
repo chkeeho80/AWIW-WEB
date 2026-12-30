@@ -32,7 +32,7 @@ export function studioDraftDetail(draft) {
   const tags = array(draft.tags), attachments = array(draft.attachments);
   return {...studioDraftHeader(draft), tags: tags.slice(0, 100).map(value => text(value, 768)), tagsTruncated: tags.length > 100 || tags.slice(0, 100).some(value => bounded(value, 768).truncated),
     rating: ['PG', 'PG13', 'R', 'X', 'XXX'].includes(draft.rating) ? draft.rating : null, category: positive(draft.category?.id) ? {id: draft.category.id, name: text(draft.category.name, 600)} : null,
-    coverId: galleryId(draft.coverId) ? draft.coverId : '', modelVersionId: positive(draft.modelVersionId), contentLength: typeof draft.content === 'string' ? draft.content.length : 0, detailLength: typeof draft.detail === 'string' ? draft.detail.length : 0,
+    coverId: galleryId(draft.coverId) ? draft.coverId : '', modelVersionId: positive(draft.modelVersionId), sendJpg: draft.sendJpg !== false, sendWorkflow: draft.sendWorkflow === true, contentLength: typeof draft.content === 'string' ? draft.content.length : 0, detailLength: typeof draft.detail === 'string' ? draft.detail.length : 0,
     attachments: attachments.slice(0, 10).map(attachmentHeader), attachmentsTruncated: attachments.length > 10};
 }
 export function studioDraftPage(result, {offset = 0, limit = 30, q = '', kind, state} = {}) {
