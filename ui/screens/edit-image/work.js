@@ -3,6 +3,7 @@ import {imageWorkSupportsWorkspace} from '../../../shared/image-workspace-kind.j
 import {workGestures} from '../../data/creation-context.ts';
 import {reportEngineError} from '../../../shared/comfy-engine.js';
 import {EditImages,emptyEdit,restoreEdit,editSnapshot,duplicateEdit,authoredEdit,pictureChoice} from '../../data/edit-image.js';
+import {enlargeWays} from '../../data/image-enlarge.ts';
 import {FixTools} from '../../data/image-fix.ts';
 import {Photo} from './photo.js';
 import {koEn} from '../../../shared/i18n.js';
@@ -11,7 +12,7 @@ export class ImageWork{
   constructor(ctx,view){
     this.ctx=ctx;this.view=view;this.life=new AbortController();
     this.busy=false;this.loading=false;this.error='';this.notice='';
-    this.recent=[];this.luts=[];this.stamps=[];this.environments=[];
+    this.recent=[];this.ways=[];this.enlarging='';this.luts=[];this.stamps=[];this.environments=[];
     this.work=emptyEdit();
     try{
       const saved=JSON.parse(ctx.storage?.getItem('awiw.composer.image.v1')||'null');
@@ -105,9 +106,9 @@ export class ImageWork{
   }
   change(){this.session.capture({userEdit:true});this.view.requestUpdate()}
   touch(){
-    const {lutId,signature,outputFormat}=this.basic;
+    const {lutId,signature,outputFormat,enlarge}=this.basic;
     // Put back by hand or by "Start over", there is nothing to save again.
-    this.basic.dirty=!this.photo||this.photo.touched||!!(lutId||signature?.id)||outputFormat!=='png';this.basic.savedResult=null;
+    this.basic.dirty=!this.photo||this.photo.touched||!!(lutId||signature?.id||enlarge)||outputFormat!=='png';this.basic.savedResult=null;
     this.notice='';this.change();
   }
   async checkHdr(refresh=false){
@@ -118,6 +119,11 @@ export class ImageWork{
       if(this.api===api&&this.env.environmentId===id)this.hdrStatus=status;
     }catch(e){if(this.api===api)this.hdrStatus={available:false,reason:e.message}}
     if(!api.signal.aborted)this.view.requestUpdate();
+  }
+  /** The ways of enlarging, read when the size is looked at. */
+  async readWays(){
+    const {api}=this,ways=await enlargeWays(api.signal,this.env.environmentId);
+    if(this.api===api){this.ways=ways;this.view.requestUpdate()}
   }
   async signatures(){this.stamps=(await this.api.signature()).items||[];this.view.requestUpdate()}
   async incoming(input,current=()=>true){
@@ -183,7 +189,8 @@ export class ImageWork{
   async save(){
     const b=this.basic,id=this.session.getActiveId(),ch=this.ctx.character;
     const binding=ch?.characterEditSaveBinding(this.character,id);
-    const result=await this.api.render(b,this.photo.capture(),this.env,true,this.view.placement(true));
+    const result=await this.api.render(b,this.photo.capture(),this.env,true,this.view.placement(true),id=>{this.enlarging=id;this.view.requestUpdate()}).finally(()=>{this.enlarging=''});
+    if(!result){this.notice=koEn('멈췄어요 · 저장하지 않았어요','Stopped · nothing was saved');return}
     b.savedResult={assetId:result.assetId,width:result.width,height:result.height,sourceId:b.source.id,url:'/api/gallery/images/'+encodeURIComponent(result.assetId)+'/file'};
     b.dirty=false;
     if(binding){

@@ -49,6 +49,7 @@ import { readAssistantPair } from './backend/reminique-assistant-pairs.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
 import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
 import { createImagePostprocessingService, POSTPROCESS_JSON_LIMIT } from './backend/image-postprocessing.mjs';
+import { createImageEnlarge } from './backend/image-enlarge.mjs';
 import { createImagePostprocessingHdr } from './backend/image-postprocessing-hdr.mjs';
 import {matchVideoColor} from './backend/video-color-match.mjs';
 import { managedComfyPaths } from './backend/comfy-managed-paths.mjs';
@@ -226,7 +227,7 @@ async function serveHandle(request,response,file){
 // while final job states are persisted; its polling stops before workers close.
 const appCloseOrder = ['httpStop','storageCleanup','requestProducersStop','appUpdates','nodeUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
-  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
+  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imageEnlarge','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'musicAi','promptAi','characterStudio','composerWorks','reminique','memoryHistory','library','activity'];
 
 export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
@@ -334,6 +335,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // the canvases say what is theirs.
   gallery.setProductionLinksProvider?.(async()=>{gallery.recordOrigins?.();return canvasAssets.links();});
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
+  const imageEnlarge=await start('imageEnlarge',createImageEnlarge,{postprocessing:imagePostprocessing,engine:comfy.imageEdits,listEnvironments:()=>comfy.listEnvironments(),
+    cancelPrompt:(environmentId,promptId)=>imageRequest('POST',`/api/comfy/environments/${encodeURIComponent(environmentId)}/cancel`,{promptId})});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
   await executionEnvironments.refresh();
@@ -762,7 +765,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     isBusy:()=>Boolean(comfy.hasActiveJobs?.())||(voice.loaded&&Boolean(voice.isBusy?.()))||(editVideo.loaded&&Boolean(editVideo.busy?.()))
       ||civitai.jobs().some(job=>['queued','running'].includes(job.status))||Boolean(library.isForegroundBusy?.()),
     cacheUse:{'civitai-media':()=>civitai.mediaUse()},cacheSaved:{'civitai-media':()=>civitai.savedMedia()},activityRows:activity.store});
-  const services=[storageCleanup,reminique,editVideo,appUpdates,nodeUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[storageCleanup,reminique,editVideo,appUpdates,nodeUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imageEnlarge,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,

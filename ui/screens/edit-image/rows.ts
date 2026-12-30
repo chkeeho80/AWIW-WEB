@@ -4,6 +4,9 @@ import {koEn as tr} from '../../../shared/i18n.js';
 import {imageAdjustmentFields} from '../../../shared/image-adjustment-fields.js';
 import {imagePostprocessingCropRatios} from '../../../shared/image-crop.js';
 import {presetLabels} from '../../../shared/image-resize.js';
+import {DEFAULT_WAY,enlargedSize} from '../../../shared/image-enlarge.js';
+import {wayOptions,type Way} from '../../data/image-enlarge.ts';
+import '../../parts/word-menu/word-menu.ts';
 import {colourWell,dragWord,gap,signatureWords,toneWord,word} from '../../parts/edit/words.ts';
 import {lookGroups} from './looks.ts';
 import type {EditImage} from './index.ts';
@@ -30,12 +33,26 @@ function crop(v:EditImage){
     ${crop.view==='crop'?nothing:word(tr('틀 다시 보기','Back to the frame'),false,()=>photo.cropMode(true))}`;
 }
 function resize(v:EditImage){
-  const {w}=v,photo=v.photo!,b=w.basic,size=photo.dimensions,set=(key:string|undefined,value?:unknown)=>{try{photo.resize(key,value)}catch(e){w.report(e)}};
-  const format=(id:string,label:string)=>word(label,b.outputFormat===id,()=>{b.outputFormat=id;w.touch();if(id==='hdr-avif')void w.checkHdr()});
+  const {w}=v,photo=v.photo!,b=w.basic,{enlarge}=b,{natural,...size}=photo.dimensions;
+  const own={width:Math.round(natural!.width*(photo.level?.width??1)),height:Math.round(natural!.height*(photo.level?.height??1))},large=enlarge&&enlargedSize(own,enlarge.target);
+  const put=(next?:{target:string;way:string})=>{b.enlarge=next;w.touch()};
+  const set=(key:string|undefined,value?:unknown)=>{try{photo.resize(key,value);if(enlarge)put()}catch(e){w.report(e)}};
+  // Enlarged from the picture's own size. HDR is written by the engine itself, so the two do not go together.
+  const ai=(target:string,label:string)=>word(label,enlarge?.target===target,()=>{
+    if(enlarge?.target===target)return put();
+    set('original');
+    if(enlargedSize(own,target))put({target,way:enlarge?.way||DEFAULT_WAY});
+    else w.report(Error(target==='4k'?tr('이미 4K이거나 더 큰 그림이에요','This picture is 4K or larger already'):tr('2배로 키우기에는 그림이 너무 커요','This picture is too large to double')));
+  });
+  const format=(id:string,label:string)=>word(label,b.outputFormat===id,()=>{b.outputFormat=id;if(id==='hdr-avif'){b.enlarge=undefined;void w.checkHdr()}w.touch()});
   const field=(key:'width'|'height',label:string)=>html`<input type="number" inputmode="numeric" name=${key} aria-label=${label} min="1" .value=${live(String(photo.size![key]))} @change=${(e:Event)=>set(key,(e.target as HTMLInputElement).valueAsNumber)}>`;
-  return html`${Object.entries(presetLabels as Record<string,string[]>).filter(([id])=>id!=='custom').map(([id,[en,ko]])=>word(tr(ko,en),size.selectedPreset===id,()=>set(id)))}
+  return html`${Object.entries(presetLabels as Record<string,string[]>).filter(([id])=>id!=='custom').map(([id,[en,ko]])=>word(tr(ko,en),!enlarge&&size.selectedPreset===id,()=>set(id)))}
+    ${b.outputFormat==='hdr-avif'?nothing:html`${gap}${ai('2x',tr('AI로 2배','AI 2×'))}${ai('4k',tr('AI로 4K','AI 4K'))}`}
+    ${enlarge?html`<awiw-word-menu quiet .value=${enlarge.way} .label=${(w.ways.find((way:Way)=>way.id===enlarge.way)?.name||'SeedVR2')+' ▾'} .options=${wayOptions(w.ways)}
+      @awiw-pick=${(e:CustomEvent<{value:string}>)=>put({...enlarge,way:e.detail.value})}></awiw-word-menu>
+      ${large?html`<span class="fine">→ ${large.width} × ${large.height}</span>`:nothing}`:html`
     <span class="size">${field('width',tr('폭','Width') as string)} × ${field('height',tr('높이','Height') as string)}</span>
-    ${word(tr('비율 유지','Keep the ratio'),size.linked,()=>set('locked',!size.linked))}${gap}
+    ${word(tr('비율 유지','Keep the ratio'),size.linked,()=>set('locked',!size.linked))}`}${gap}
     ${format('png','PNG')}${format('jpeg','JPEG')}${format('webp','WEBP')}${format('hdr-avif','HDR')}
     ${b.outputFormat!=='hdr-avif'?nothing:w.hdrStatus?.available?html`${dragWord({label:tr('밝기','Brightness') as string,value:b.targetNits,min:100,max:2000,step:50,rest:1000,show:value=>value+' nits',change:targetNits=>{b.targetNits=targetNits;w.touch()}})}
       ${colourWell(tr('배경','Background'),b.hdrBackground,value=>{b.hdrBackground=value;w.touch()})}`:

@@ -7,6 +7,7 @@ import {restoreImageEditorDraft as aiDraft} from '../../shared/image-edit-draft.
 import {restoredSignature} from '../../shared/signature-shape.js';
 import {koEn,t} from '../../shared/i18n.js';
 import {readFile} from './asset-picker.ts';
+import {finishEnlarge,startEnlarge} from './image-enlarge.ts';
 import {readEnvironments} from './comfy-environments.ts';
 import {recentPictures,selectedAsset} from './creation-context.ts';
 
@@ -108,15 +109,22 @@ export class EditImages{
     }
     return this.check;
   }
-  async render(basic,capture,environment,save,signature){
-    const {source,lutId,lutStrength,targetNits,hdrBackground,outputFormat}=basic;
+  /** `onEnlarge` hears of the enlarging a save begins with, so that it can be stopped; stopped, there is no result. */
+  async render(basic,capture,environment,save,signature,onEnlarge){
+    const {source,lutId,lutStrength,targetNits,hdrBackground,outputFormat,enlarge}=basic;
     const hdr=save&&outputFormat==='hdr-avif';
     if(hdr){
       const status=await this.hdr(environment.environmentId);
       if(!status.available)throw Error(status.reason||t('imagePostprocessing.hdrUnavailable'));
     }
-    const result=await this.request(route+(hdr?'/hdr':save?'/save':'/preview'),{sourceId:source.id,...capture,lutId,lutStrength,
-      ...(signature?{signature}:{}),...(save&&!hdr&&outputFormat!=='png'?{format:outputFormat}:{}),...(hdr?{...environment,targetNits,hdrBackground}:{})});
+    const body={sourceId:source.id,...capture,lutId,lutStrength,
+      ...(signature?{signature}:{}),...(save&&!hdr&&outputFormat!=='png'?{format:outputFormat}:{}),...(hdr?{...environment,targetNits,hdrBackground}:{})};
+    let result;
+    if(save&&enlarge){
+      const job=await startEnlarge({...body,enlarge,environmentId:environment.environmentId});onEnlarge?.(job.id);
+      result=await finishEnlarge(job,this.signal);
+      if(!result)return null;
+    }else result=await this.request(route+(hdr?'/hdr':save?'/save':'/preview'),body);
     if(save?!result.assetId:!imageDataUrl(result.dataUrl))throw Error(t('imagePostprocessing.error'));
     return result;
   }

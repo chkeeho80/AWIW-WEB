@@ -12,6 +12,9 @@ import type {Desk} from './desk.ts';
 import type {ImageActions} from './index.ts';
 import {Links} from '../../parts/library/links.ts';
 import {Notes,sizeNote} from './notes.ts';
+import {DEFAULT_WAY,enlargedSize} from '../../../shared/image-enlarge.js';
+import {enlargeWays,finishEnlarge,startEnlarge,stopEnlarge,wayOptions,type Way} from '../../data/image-enlarge.ts';
+import '../../parts/word-menu/word-menu.ts';
 
 const paths={
   "remix": "M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4",
@@ -21,7 +24,7 @@ const paths={
   "favorite": "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z",
   "more": "M6 12h.01M12 12h.01M18 12h.01"
 };
-type Action=keyof typeof paths|'reminique';
+type Action=keyof typeof paths|'reminique'|'enlarge';
 type Visit={unit:Picture; id:string; before:View; asked:boolean; arrived:boolean; settled:boolean;
   sameDay:Picture[]; sameModel:Picture[]; record?:ImageDetail; notes?:Notes; links:Links};
 
@@ -41,6 +44,10 @@ export class Detail {
   private observer:ResizeObserver;
   private anchor?:HTMLElement;
   private writing=false;
+
+  private ways:Way[]=[];
+  /** What is being made larger, by picture; the id of its job once it is known, and of the new picture once it is there. */
+  private larger=new Map<string,{job?:string;made?:string}>();
 
   constructor(desk:Desk,app:ImageActions,shelves:Shelves,pick:Selection,files:FileActions,signal:AbortSignal,update:()=>void,find:(q:string)=>void){
     this.shelves=shelves;this.pick=pick;this.files=files;
@@ -166,6 +173,7 @@ export class Detail {
         case 'say':await this.app.openFix?.(payload);break;
         case 'edit':await this.app.openImage?.(payload);break;
         case 'video':await this.app.openVideo?.(payload);break;
+        case 'enlarge':await this.enlarge(v);break;
         case 'favorite':{
           if(this.saving.has(id))return;
           const favorite=!c.favorites.has(v.unit.i);
@@ -179,16 +187,45 @@ export class Detail {
     }catch(e){if(!this.life.aborted)this.app.toast?.((e as Error).message,{kind:'error'});}
   }
 
+  /** A 4K copy beside the original. Pressed again it stops; once made, it opens the copy. */
+  private async enlarge(v:Visit,way=DEFAULT_WAY){
+    const {id}=v,known=this.larger.get(id),{data}=this.desk.camera,i=v.unit.i;
+    if(known?.made){this.app.show(known.made);return;}
+    if(known){if(known.job)await stopEnlarge(known.job);return;}
+    if(!enlargedSize({width:data.w[i],height:data.h[i]},'4k')){this.app.toast?.(L('이미 4K이거나 더 큰 그림이에요','This picture is 4K or larger already'));return;}
+    const mine:{job?:string;made?:string}={};
+    this.larger.set(id,mine);this.update();
+    try{
+      const job=await startEnlarge({assetId:id,enlarge:{target:'4k',way}});
+      mine.job=job.id;this.update();
+      const made=await finishEnlarge(job,this.life);
+      if(made){mine.made=made.assetId;this.app.toast?.(L('4K 그림을 만들었어요 · ','4K picture made · ')+made.width+' × '+made.height);}
+    }finally{if(!mine.made)this.larger.delete(id);if(!this.life.aborted)this.update();}
+  }
+  private async readWays(){
+    if(this.ways.length)return;
+    try{this.ways=await enlargeWays(this.life);this.update();}
+    catch(e){if(!this.life.aborted)this.app.toast?.((e as Error).message,{kind:'error'});}
+  }
+  /** Beside it, the other ways for those who want one. */
+  private otherWays(v:Visit){
+    return html`<span class="lt-ways" data-lt-act="ways" @pointerenter=${()=>this.readWays()} @focusin=${()=>this.readWays()}>
+      <awiw-word-menu quiet label="▾" .name=${L('다른 방법으로 키우기','Enlarge another way') as string} .options=${wayOptions(this.ways)}
+        @awiw-pick=${(e:CustomEvent<{value:string}>)=>this.enlarge(v,e.detail.value).catch((x:Error)=>{if(!this.life.aborted)this.app.toast?.(x.message,{kind:'error'});})}></awiw-word-menu></span>`;
+  }
+
   private actions(v:Visit){
+    const large=this.larger.get(v.id);
     const states:Record<Action,string>={
       remix:L('리믹스','Remix'),say:L('말로 고치기','Change by words'),edit:L('다듬기','Touch up'),video:L('영상으로','To video'),
+      enlarge:large?.made?L('4K 그림 보기','See the 4K picture'):large?L('키우는 중 · 멈추기','Enlarging · stop'):L('4K로 키우기','Make it 4K'),
       reminique:L('레미니크','Reminique'),favorite:L('즐겨찾기','Favourite'),more:L('더 보기','More')
     };
     const star=this.desk.camera.favorites.has(v.unit.i);
     return (Object.keys(states) as Action[]).map(k=>html`<button type="button" data-lt-act=${k}
-      class=${k==='remix'?'is-primary':(k==='favorite'&&star||k==='more'&&this.more)?'is-on':k==='more'&&!v.record?'is-wait':''}
-      aria-label=${states[k]} @click=${()=>this.act(v,k)}><svg viewBox="0 0 24 24" aria-hidden="true">${
-        k==='reminique'?this.app.memoryIcon?.():svg`<path d=${paths[k]}/>`}</svg><span>${states[k]}</span></button>`);
+      class=${k==='remix'?'is-primary':(k==='favorite'&&star||k==='more'&&this.more||k==='enlarge'&&large)?'is-on':k==='more'&&!v.record||k==='enlarge'&&large&&!large.job?'is-wait':''}
+      aria-label=${states[k]} @click=${()=>this.act(v,k)}>${k==='enlarge'?html`<b aria-hidden="true">4K</b>`:html`<svg viewBox="0 0 24 24" aria-hidden="true">${
+        k==='reminique'?this.app.memoryIcon?.():svg`<path d=${paths[k]}/>`}</svg>`}<span>${states[k]}</span></button>${k==='enlarge'&&!large?this.otherWays(v):nothing}`);
   }
 
   private settings(d:ImageDetail,negative:string){

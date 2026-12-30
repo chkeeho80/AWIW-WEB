@@ -1,5 +1,6 @@
 import {prepareFilterDesignState,normalizeFilterStrength} from './image-filter.js';
 import {preparePhotoDesignState,photoAdjustmentsFromState} from './image-postprocessing-photo.js';
+import {isEnlarge} from './image-enlarge.js';
 import {t} from './i18n.js';
 const tr=key=>t('imagePostprocessing.'+key);
 const VENDOR_URL = '/public/vendor/filerobot/filerobot-4.9.1.awiw-crop-zoom.min.js';
@@ -41,6 +42,7 @@ export function restoreImagePostprocessingDraft(value) {
     ...(source&&filterStrength!==1?{filterStrength}:{}),
     lutStrength: Number.isFinite(value?.lutStrength) && value.lutStrength >= 0 && value.lutStrength <= 1 ? value.lutStrength : 1,
     ...(source&&value?.signature&&typeof value.signature==='object'&&!Array.isArray(value.signature)?{signature:{...value.signature}}:{}),
+    ...(source&&isEnlarge(value?.enlarge)?{enlarge:{target:value.enlarge.target,way:value.enlarge.way}}:{}),
     outputFormat: ['jpeg', 'webp', 'hdr-avif'].includes(value?.outputFormat) ? value.outputFormat : 'png',
     targetNits: Number.isFinite(value?.targetNits) && value.targetNits >= 100 && value.targetNits <= 2000 ? Math.round(value.targetNits) : 650,
     hdrBackground: typeof value?.hdrBackground === 'string' && /^#[a-fA-F0-9]{6}$/.test(value.hdrBackground) ? value.hdrBackground.toLowerCase() : '#ffffff',

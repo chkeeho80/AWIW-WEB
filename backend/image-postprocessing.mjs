@@ -176,7 +176,8 @@ export async function createImagePostprocessingService({ directory, sharedDirect
     if (!info.isDirectory() || info.isSymbolicLink() || (await fs.realpath(absolute)).toLowerCase() !== absolute.toLowerCase()) throw fail(409, 'The temporary LUT folder changed.');
     await fs.rm(absolute, { recursive: true, force: true });
   }
-  async function render(body = {}) {
+  // The picture with its edits, before anything is done to it as a whole.
+  async function compose(body) {
     assertOpen(); if (active >= 2) throw fail(429, 'Image editing is busy. Try again in a moment.'); active++;
     let scratch;
     try {
@@ -195,19 +196,24 @@ export async function createImagePostprocessingService({ directory, sharedDirect
         for (let pixel = 0, rgb = 0; pixel < pixels.length; pixel += 4, rgb += 3) for (let channel = 0; channel < 3; channel++) pixels[pixel + channel] = Math.round(pixels[pixel + channel] * (1 - strength) + looked[rgb + channel] * strength);
         buffer = await sharp(pixels, { raw: { width: image.width, height: image.height, channels: 4 } }).png().toBuffer();
       }
-      const selectedLut = lut ? { ...lutDto(lut), strength } : null;
-      // The signature goes on last, over the finished picture, so crops and colour never touch it.
-      let signature = null;
-      if (body.signature !== undefined && body.signature !== null) { const stamped = await signatures.stamp(buffer, body.signature); buffer = stamped.buffer; signature = stamped.provenance; }
-      const postprocessing = { schemaVersion: 1, operation: transform ? 'image-transform' : 'basic-image-edit', engine: transform ? 'Sharp' : 'Filerobot', colorSpace: 'srgb', sourceId: source.id, sourceAssetId: source.sourceAssetId, originalAssetId: source.originalAssetId, sourceDigest: source.digest, width: image.width, height: image.height, designState, lut: selectedLut, ...(signature ? { signature } : {}), createdAt: new Date().toISOString() };
-      return { source, buffer, width: image.width, height: image.height, designState, lut: selectedLut, postprocessing };
+      return { source, designState, transform, lut: lut ? { ...lutDto(lut), strength } : null, buffer, width: image.width, height: image.height };
     } finally { if (scratch) await cleanupScratch(scratch).catch(() => {}); active--; if (!active) for (const done of idleResolvers.splice(0)) done(); }
   }
+  /** `enlarge` makes the edited picture larger (image-enlarge.mjs); it may take a while and holds no place in the queue. */
+  async function render(body = {}, { enlarge } = {}) {
+    const { source, designState, transform, ...made } = await compose(body), selectedLut = made.lut, enlarged = await enlarge?.(made);
+    let { buffer, width, height } = enlarged || made;
+    // The signature goes on last, over the finished picture, so crops, colour and size never touch it.
+    let signature = null;
+    if (body.signature !== undefined && body.signature !== null) { const stamped = await signatures.stamp(buffer, body.signature); buffer = stamped.buffer; signature = stamped.provenance; }
+    const postprocessing = { schemaVersion: 1, operation: transform ? 'image-transform' : 'basic-image-edit', engine: transform ? 'Sharp' : 'Filerobot', colorSpace: 'srgb', sourceId: source.id, sourceAssetId: source.sourceAssetId, originalAssetId: source.originalAssetId, sourceDigest: source.digest, width, height, designState, lut: selectedLut, ...(enlarged ? { enlarge: enlarged.enlarge } : {}), ...(signature ? { signature } : {}), createdAt: new Date().toISOString() };
+    return { source, buffer, width, height, designState, lut: selectedLut, postprocessing };
+  }
   async function preview(body) { const rendered = await render(body); return { dataUrl: 'data:image/png;base64,' + rendered.buffer.toString('base64'), width: rendered.width, height: rendered.height }; }
-  async function saveResult(body) {
+  async function saveResult(body, steps) {
     const format = body.format === undefined ? 'png' : body.format;
     if (!['png', 'jpeg', 'webp'].includes(format)) throw fail(400, 'Choose PNG, JPEG or WebP.');
-    const rendered = await render(body), { source } = rendered, id = randomUUID();
+    const rendered = await render(body, steps), { source } = rendered, id = randomUUID();
     const characterOutput = source.characterOutput ? verifiedCharacterOutput(source.characterOutput) : null;
     if (characterOutput && !managedOutputRoot) throw fail(503, 'The managed Character output root is unavailable.');
     const target = characterOutput ? await anchoredDirectory(await managedOutputDirectory(managedOutputRoot, characterOutput.folder)) : output;
@@ -217,14 +223,14 @@ export async function createImagePostprocessingService({ directory, sharedDirect
       : await sharp(rendered.buffer, options)[format]({ quality: 95, ...(format === 'jpeg' ? { chromaSubsampling: '4:4:4' } : {}) }).toBuffer();
     if (buffer.length > POSTPROCESS_MAX_BYTES) throw fail(413, 'The edited image and preserved metadata exceed 64 MiB. Reduce its dimensions before saving.');
     const stem = cleanName(body.name || source.name).replace(/\.[^.]*$/, '').replace(/[<>:"/\\|?*]/g, '-').slice(0, 100) || 'Image';
-    const filename = join(target.path, stem + '-edited-' + id + (format === 'jpeg' ? '.jpg' : '.' + format));
+    const filename = join(target.path, stem + `-${provenance.enlarge?.target || 'edited'}-` + id + (format === 'jpeg' ? '.jpg' : '.' + format));
     await target.check(); await fs.writeFile(filename, buffer, { flag: 'wx' }); await target.check();
     const indexed = await indexImageAsset?.(filename, { outputRoot: target.path, postprocessing: provenance });
     if (!indexed?.assetId) throw fail(503, 'The edited image was saved, but could not be added to Assets.');
     db.prepare('INSERT INTO results VALUES(?,?)').run(indexed.assetId, JSON.stringify(provenance));
     return { ...indexed, url: `/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`, width: rendered.width, height: rendered.height, postprocessing: provenance, source: sourceDto(source) };
   }
-  function save(body) { const job = saveResult(body); saving.add(job); return job.finally(() => saving.delete(job)); }
+  function save(body, steps) { const job = saveResult(body, steps); saving.add(job); return job.finally(() => saving.delete(job)); }
   // One library picture gets the signature as a new saved copy: the original and its metadata stay as they are,
   // and an automatic colour is decided from that picture's own spot. Used by "stamp on several pictures" and by AI tools.
   async function stampAsset(body = {}) {

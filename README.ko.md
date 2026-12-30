@@ -79,6 +79,7 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 | **동작 따라하기** | SCAIL-2 · MiniMax H3 캐릭터 교체 |
 | **음악과 효과음** | YuE2 · ACE-Step 1.5 Turbo · Stable Audio 3 |
 | **음성** | VoxCPM2, 받아쓰기는 Qwen3-ASR과 Whisper large-v3-turbo |
+| **그림 업스케일** | SeedVR2 · 설치한 업스케일 모델 |
 | **영상 업스케일** | RelayVSR · RTX VSR · SeedVR2 |
 
 모델은 앱에 들어 있지 않아요. 모델 허브가 모델마다 필요한 파일과 크기를 보여 주고 빠진 것을 받아 줘요. 라이선스는 모델마다 달라요.

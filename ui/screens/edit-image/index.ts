@@ -12,6 +12,7 @@ import {signaturePlacement,signatureBounds} from '../../../shared/signature-shap
 import {signatureStyles,signatureLayer,signatureFrame,signaturePanel} from '../../parts/edit/signature.js';
 import {type CreationContext} from '../../data/creation-context.ts';
 import {imageInput} from '../../data/edit-image.js';
+import {stopEnlarge} from '../../data/image-enlarge.ts';
 import {workSentence} from '../../../shared/composer-work-summary.js';
 import {koEn as tr} from '../../../shared/i18n.js';
 import {imageAdjustmentFields} from '../../../shared/image-adjustment-fields.js';
@@ -129,6 +130,7 @@ export class EditImage extends LitElement{
     if(tool==='filter'){this.photo?.viewport.fit();const id=filterIdFromState(this.w.basic.designState);this.group=id?groupOf(id):this.w.basic.lutId?LUTS:this.group;this.open=!!(id||this.w.basic.lutId)}
     this.painted='';this.requestUpdate();
     // Reading the list must not lock the screen: a press on the next tool would be lost.
+    if(tool==='resize')await this.w.readWays().catch((e:unknown)=>this.w.report(e));
     if(tool==='signature')await this.w.signatures().catch((e:unknown)=>this.w.report(e));
   }
   get tone(){return imageAdjustmentFields.find(field=>field.key===this.field)!}
@@ -141,7 +143,7 @@ export class EditImage extends LitElement{
   begin(){
     const {w,photo}=this;if(!photo)return;
     photo.setPhoto();photo.filter('',1);photo.resize();photo.transform({reset:true});
-    Object.assign(w.basic,{lutId:'',lutStrength:1,signature:null,outputFormat:'png'});this.open=false;this.over=-1;w.touch();photo.viewport.fit();
+    Object.assign(w.basic,{lutId:'',lutStrength:1,signature:null,outputFormat:'png',enlarge:undefined});this.open=false;this.over=-1;w.touch();photo.viewport.fit();
   }
 
   // ---------- filters over the picture ----------
@@ -317,7 +319,7 @@ export class EditImage extends LitElement{
       <div class="row" data-row=${tool}>${photo?rows(this):nothing}</div>
       <div class="ask"><nav class="kinds">${TOOLS.map(([key,ko,en])=>html`<button type="button" data-tool=${key} aria-current=${tool===key?'true':nothing} @click=${()=>this.show(key)}>${tr(ko,en)}</button>`)}</nav>
         ${mine?html`<button type="button" class="run" ?disabled=${!w.enabled} @click=${()=>w.run(()=>w.returnCharacter())}>${tr('캐릭터에 쓰기','Use for the character')}</button>`:
-          html`<button type="button" class="run" data-save ?disabled=${blocked} @click=${()=>w.run(()=>w.save())}>${w.busy?tr('저장하는 중','Saving'):savedResult&&!b.dirty?tr('저장했어요','Saved'):tr('새 그림으로 저장','Save as a new picture')}</button>`}</div>
+          html`<button type="button" class="run" data-save ?disabled=${blocked} @click=${()=>w.run(()=>w.save())}>${w.enlarging?tr('키우는 중','Enlarging'):w.busy?tr('저장하는 중','Saving'):savedResult&&!b.dirty?tr('저장했어요','Saved'):tr('새 그림으로 저장','Save as a new picture')}</button>`}</div>
       <div class="how"><nav class="chips">
         <button type="button" class="hold" aria-pressed=${!!this.original} @pointerdown=${this.hold.pointerdown} @pointerup=${()=>this.look(false)} @pointercancel=${()=>this.look(false)} @lostpointercapture=${()=>this.look(false)}
           @keydown=${this.hold.key} @keyup=${this.hold.key}>${tr('누르고 있으면 원본','Hold for the original')}</button>
@@ -341,6 +343,7 @@ export class EditImage extends LitElement{
         w.error||w.notice?html`<div role="status" class="message" ?data-error=${!!w.error}>${w.error||w.notice}
           ${w.error&&source&&!photo?html`<button @click=${()=>w.install(w.work)}>${tr('다시 열기','Retry')}</button>`:nothing}
           <button aria-label=${tr('닫기','Close')} @click=${()=>{w.error=w.notice='';this.requestUpdate()}}>×</button></div>`:nothing}
+      ${w.enlarging?html`<div role="status" class="message">${tr('AI로 키우는 중이에요','Making it larger with AI')}<button @click=${()=>stopEnlarge(w.enlarging).catch((e:unknown)=>w.report(e))}>${tr('멈추기','Stop')}</button></div>`:nothing}
       <awiw-question></awiw-question>
       <div class="assets"></div>
       <input hidden type="file" @change=${(e:Event)=>{const file=(e.target as HTMLInputElement).files?.[0];if(file)void this.receive(file,this.filePurpose)}}>

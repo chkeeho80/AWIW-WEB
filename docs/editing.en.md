@@ -18,7 +18,7 @@ Open a picture with **Choose from assets**, **Open file** or by dropping it on t
 | **Light and colour** | Eleven words such as exposure, contrast and saturation. Pick one and drag sideways on the picture. Double-click a word to set it back to 0. |
 | **Filters** | The filters of a group stand side by side as strips of your own picture. Press one to spread it, then drag for its strength. **Import a LUT** brings in a `.cube` file (up to 10 MiB). |
 | **Crop** | Drag the corners, choose a ratio, **Straighten**, **Turn** or flip. |
-| **Size** | Set the width and height and the file type: PNG, JPEG, WEBP, or HDR when it is available for that picture. |
+| **Size** | Set the width and height and the file type: PNG, JPEG, WEBP, or HDR when it is available for that picture. **AI 2×** and **AI 4K** make the picture larger with AI as it is saved. |
 | **Signature** | Drag your signature to its place. The **Signature box** makes one from text, a logo file or with AI, and can stamp many pictures at once. |
 
 **Hold for the original** shows the picture before your changes, and **Start over** clears them. **Save as a new picture** puts the result in the Library. **Change by words →** takes the picture, as it looks now, to Create → Image. A picture opened from a character can go back with **Use for the character**.

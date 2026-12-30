@@ -142,7 +142,7 @@ export class ImageLibrary extends LitElement {
       for(const id of ids){const i=index.get(id);if(i!==undefined)desk.tiles.selected.add(i);}
       desk.picking=old.picking;
     }
-    const app={...this.context,remember:this.remember};
+    const app={...this.context,remember:this.remember,show:(id:string)=>this.asked(id)};
     this.pick=new Selection(desk,app,this.files,this.refresh,this.shelves);
     this.detail=new Detail(desk,app,this.shelves,this.pick,this.files,this.generation.signal,this.refresh,q=>{
       this.detail?.back(false);

@@ -6,6 +6,7 @@ import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isPreparedReferenceRemoval
 import { spokenInstruction } from '../shared/spoken-edit.js';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
+import { processingAvailability } from './comfy-image-workflow.mjs';
 import { fail as appFail } from './app-error.mjs';
 
 const EDIT_RECIPE = 'qwen-image-2.1-edit';
@@ -364,20 +365,27 @@ export function compilePlacesWorkflow({ schemas, model, sourceFile } = {}) {
   return workflow.finish();
 }
 
-// A character's reference picture made twice as large by an upscale model, the same picture to the pixel: drawn again with a
-// picture model it came out warmer and older (a new face), only enlarged it keeps the face and still gains eyelash and pore detail.
-export const REFERENCE_UPSCALE_MODELS = ['4xPurePhoto-RealPLSKR.pth', '4x-UltraSharp.pth', '4xUltrasharp_4xUltrasharpV10.pt'];
-export function compileReferenceUpscaleWorkflow({ schemas, sourceFile, filenamePrefix } = {}) {
-  const installed = choices(schemas, 'UpscaleModelLoader', 'model_name'), model = REFERENCE_UPSCALE_MODELS.find(name => installed.some(row => String(row).replaceAll('\\', '/').split('/').at(-1) === name));
-  if (!model) throw Object.assign(fail('upscale_model_unavailable', `Install one of these upscale models: ${REFERENCE_UPSCALE_MODELS.join(', ')}.`), { statusCode: 409 });
-  const file = installed.find(row => String(row).replaceAll('\\', '/').split('/').at(-1) === model);
-  const settings = { model: file, sourceFile: relativePath(sourceFile, 'Source image'), scale: 2 };
-  const workflow = workflowBuilder(schemas, { name: 'Reference upscale', recipeId: 'reference-upscale', settings, kind: 'image-upscale' });
-  const image = workflow.add('LoadImage', { image: settings.sourceFile }, 'Reference picture');
-  const loader = workflow.add('UpscaleModelLoader', { model_name: file });
-  const large = workflow.add('ImageUpscaleWithModel', { upscale_model: loader(), image: image() });
-  const half = workflow.add('ImageScaleBy', { image: large(), upscale_method: 'lanczos', scale_by: 0.5 }, 'Twice the size');
-  workflow.add('SaveImage', { images: half(), filename_prefix: filenamePrefix }, 'Save upscaled reference');
+// A picture made larger by the pack's Upscale Image: SeedVR2, or one of the upscale models on this PC. Models that only
+// clean a picture (1x) are not offered.
+const UPSCALE = 'Anythingwhatiwant_UpscaleStudio', CLEANERS = /^(?:x1|1x)[-_]|scunet/i;
+export function enlargeWays(schemas) {
+  const { available } = processingAvailability(schemas).upscale;
+  const models = (choices(schemas, UPSCALE, 'engine').includes('upscale-model') ? choices(schemas, UPSCALE, 'upscale_model') : []).filter(name => /\.(safetensors|sft|pt|pth|bin)$/i.test(name));
+  return [{ id: 'seedvr2', name: 'SeedVR2', available, ...(available ? {} : { reason: 'SeedVR2 is not on this PC yet. Get its model and VAE in ComfyUI › Model Hub.' }) },
+    ...models.map(id => ({ id, name: id.replaceAll('\\', '/').split('/').at(-1).replace(/\.[a-z]+$/i, ''), available: true })).filter(({ name }) => !CLEANERS.test(name))];
+}
+/** Without `filenamePrefix` the picture is only handed back; with it the engine keeps the file. */
+export function compileEnlargeWorkflow({ schemas, sourceFile, way, scale, maxEdge = 0, filenamePrefix } = {}) {
+  const found = enlargeWays(schemas).find(item => item.id === way);
+  if (!found?.available) throw Object.assign(fail('enlarge_way_unavailable', found?.reason || 'This way of enlarging is not on this PC.'), { statusCode: 409 });
+  const settings = { sourceFile: relativePath(sourceFile, 'Source image'), way, scale, maxEdge };
+  const workflow = workflowBuilder(schemas, { name: 'Larger picture', recipeId: 'enlarge', settings, kind: 'image-upscale' });
+  const image = workflow.add('LoadImage', { image: settings.sourceFile }, 'Picture');
+  // A little more than asked, held at the edge: the picture comes out at the size to the pixel.
+  const large = workflow.add(UPSCALE, { image: image(), scale_mode: 'custom', custom_scale: Math.min(8, Math.ceil(scale * 100) / 100), max_edge: maxEdge,
+    ...(way === 'seedvr2' ? { engine: 'seedvr2' } : { engine: 'upscale-model', upscale_model: way }) });
+  if (filenamePrefix) workflow.add('SaveImage', { images: large(), filename_prefix: filenamePrefix }, 'Larger picture');
+  else workflow.add('PreviewImage', { images: large() }, 'Larger picture');
   return workflow.finish();
 }
 

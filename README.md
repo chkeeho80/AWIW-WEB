@@ -75,6 +75,7 @@ Pictures, videos, music, models and characters, each shown in its own way. Files
 | **Motion** | SCAIL-2 · MiniMax H3 character swap |
 | **Music and sounds** | YuE2 · ACE-Step 1.5 Turbo · Stable Audio 3 |
 | **Voice** | VoxCPM2, with Qwen3-ASR and Whisper large-v3-turbo for transcription |
+| **Upscaling pictures** | SeedVR2 · the upscale models you have installed |
 | **Upscaling video** | RelayVSR · RTX VSR · SeedVR2 |
 
 Models are not included. The Model Hub shows what each one needs, how big it is and downloads what is missing; each keeps its own licence.

@@ -1,6 +1,13 @@
 // Korean words for the server's English error messages, used by error-language.mjs. Generated 2026-12-17 from the
 // messages in backend/*.mjs and server.mjs; a message added later stays English until it is added here.
 export default {"messages":{
+"SeedVR2 is not on this PC yet. Get its model and VAE in ComfyUI › Model Hub.":"SeedVR2가 아직 이 PC에 없어요. ComfyUI › 모델 허브에서 모델과 VAE를 받아 주세요.",
+"This picture is already that large.":"이미 그 크기이거나 더 큰 그림이에요.",
+"This way of enlarging is not on this PC.":"이 방법은 아직 이 PC에 없어요. 다른 방법을 골라 주세요.",
+"The engine did not finish the larger picture.":"그림을 끝까지 키우지 못했어요. 다시 해 주세요.",
+"Choose 2x or 4k and one way of enlarging.":"2배나 4K, 그리고 키우는 방법 하나를 골라 주세요.",
+"Choose one picture to make larger.":"키울 그림을 하나 골라 주세요.",
+"This enlarging is no longer known.":"키우던 기록이 남아 있지 않아요. 다시 해 주세요.",
 "Choose VoxCPM2 or a model of your own made from it for speech.":"음성 모델은 VoxCPM2나 그걸로 만든 내 모델 중에서 골라 주세요.",
 "Choose a voice LoRA by its name in the list.":"목소리 LoRA는 목록에 있는 이름으로 골라 주세요.",
 "Choose a reference voice recording.":"참조할 목소리 녹음을 골라 주세요.",
@@ -4589,8 +4596,6 @@ export default {"messages":{
 "등록된 갤러리 ${mediaLabel}을(를) 쓸 수 없어요."],
 ["Execution adapter ${name} must be a function.",
 "실행 어댑터 ${name}은(는) 함수여야 해요."],
-["Install one of these upscale models: ${REFERENCE_UPSCALE_MODELS.join(', ')}.",
-"이 업스케일 모델 중 하나를 설치해 주세요: ${REFERENCE_UPSCALE_MODELS.join(', ')}."],
 ["Enter a valid ${label} (${limit} characters maximum).",
 "올바른 ${label}을(를) 입력해 주세요(최대 ${limit}자)."],
 ["Enter a valid ${label} (${max} characters maximum).",

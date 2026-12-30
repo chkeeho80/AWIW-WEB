@@ -3,9 +3,10 @@ import { fail } from './app-error.mjs';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { createImageEditAssets, decodeEditMaskData, decodeEditImageData, normalizeEditRegionOptions, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
-import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow, compileReferenceUpscaleWorkflow, compilePlacesWorkflow, MOSS_EDIT_ENGINE, IDEOGRAM_EDIT_ENGINE } from './comfy-image-edit-workflow.mjs';
+import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow, compileEnlargeWorkflow, enlargeWays, compilePlacesWorkflow, MOSS_EDIT_ENGINE, IDEOGRAM_EDIT_ENGINE } from './comfy-image-edit-workflow.mjs';
 import { normalizeStructureGuide, inspectStructureGuideModes } from './comfy-image-edit-engine.mjs';
 import { IMAGE_EDIT_OPERATIONS } from './comfy-image-edit-prompts.mjs';
+import { DEFAULT_WAY, enlargedSize } from '../shared/image-enlarge.js';
 import { SPOKEN_PLACE_NAMES, clothesReplaced, spokenInstruction } from '../shared/spoken-edit.js';
 import { createEnglish } from './in-english.mjs';
 import { PLACE_NAMES, PLACE_WORDS, coverParts, cutOutParts, readPlaces } from './comfy-image-edit-places.mjs';
@@ -153,14 +154,28 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
     const prepared = withComfyExecutionBinding(compilePlacesWorkflow({ schemas: inspected.schemas, model: inspected.capabilities.selection.model, sourceFile }), binding);
     return enqueue(inspected, prepared, 'places', { sourceId: original.id });
   }
-  // A reference picture made twice as large by an upscale model (see compileReferenceUpscaleWorkflow); the output is the picture.
+  // The ways of making a picture larger on this engine, and one picture made larger (image-enlarge.mjs waits for it and keeps it).
+  const enlargeWaysOf = async environmentId => ({ items: enlargeWays((await inspect(environmentId)).schemas) });
+  async function enlarge(environmentId, { buffer, way, scale, maxEdge }) {
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId), inspected = await inspect(environmentId);
+    const sourceFile = await upload(inspected.environment, buffer, binding);
+    return enqueue(inspected, withComfyExecutionBinding(compileEnlargeWorkflow({ schemas: inspected.schemas, sourceFile, way, scale, maxEdge }), binding), 'upscale', {});
+  }
+  // A canvas picture made twice as large, by SeedVR2 or by what there is; the engine keeps the file, which is the canvas's result.
   async function upscale(environmentId, body) {
-    if (!plain(body) || typeof body.sourceId !== 'string' || !body.sourceId) throw fail(400, 'Choose the picture to make larger.');
+    if (!plain(body) || typeof body.sourceId !== 'string' || !body.sourceId) throw fail(400, 'Choose one picture to make larger.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
-    const original = await assets.read(environmentId, body.sourceId, 'source'), inspected = await inspect(environmentId);
+    const original = await assets.read(environmentId, body.sourceId, 'source'), size = enlargedSize(original, '2x');
+    if (!size) throw fail(409, 'This picture is already that large.', 'large-enough');
+    const inspected = await inspect(environmentId), way = (enlargeWays(inspected.schemas).find(item => item.available) || {}).id || DEFAULT_WAY;
     const sourceFile = await upload(inspected.environment, original.buffer, binding);
-    const prepared = withComfyExecutionBinding(compileReferenceUpscaleWorkflow({ schemas: inspected.schemas, sourceFile, filenamePrefix: `${GENERATION_OUTPUT_FOLDERS.edit}/Upscale-${randomUUID()}` }), binding);
-    return enqueue(inspected, prepared, 'upscale', { sourceId: body.sourceId });
+    const prepared = compileEnlargeWorkflow({ schemas: inspected.schemas, sourceFile, way, scale: size.scale, filenamePrefix: `${GENERATION_OUTPUT_FOLDERS.edit}/Upscale-${randomUUID()}` });
+    return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'upscale', { sourceId: body.sourceId });
+  }
+  async function enlarged(environmentId, promptId) {
+    const job = await getJob(environmentId, promptId), index = (job.files || []).findIndex(file => /\.png$/i.test(file.filename || ''));
+    if (index < 0) throw fail(502, 'The engine did not finish the larger picture.');
+    return (await readJobFile(environmentId, promptId, index)).buffer;
   }
   function rememberSettings(prepared, extra) {
     Object.assign(prepared.settings, extra);
@@ -496,7 +511,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
       if (method === 'POST' && action === 'guide' && !id) { const data = await guide(environmentId, body); return { status: data.guide ? 201 : 202, data }; }
       if (method === 'POST' && action === 'region-preview' && !id) return { data: await regionPreview(environmentId, body) };
       if (method === 'POST' && action === 'places' && !id) { const data = await places(environmentId, body); return { status: data.places ? 200 : 202, data }; }
-      if (method === 'POST' && ['segment', 'generate', 'upscale'].includes(action) && !id) return { status: 202, data: await (action === 'segment' ? segment : action === 'upscale' ? upscale : generate)(environmentId, body) };
+      if (method === 'POST' && ['segment', 'generate'].includes(action) && !id) return { status: 202, data: await (action === 'segment' ? segment : generate)(environmentId, body) };
       if (method === 'GET' && action === 'jobs' && id && !file) return { data: await job(environmentId, decodeURIComponent(id)) };
       if (method === 'GET' && action === 'jobs' && id && file === 'preview') return { data: await preview(environmentId, decodeURIComponent(id)) };
       if (cachedRead) return { file: await assets.open(environmentId, id, action === 'masks' ? 'mask' : action === 'guides' ? 'guide' : 'source') };
@@ -508,7 +523,7 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
     readPromptContext: (id, body) => run(() => readPromptContext(id, body)),
     readSourceImage: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, width: original.width, height: original.height }; }),
     readCharacterOutputSource: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, characterOutput: verifiedCharacterOutput(original.metadata?.characterOutput), sourceAssetId: original.metadata?.sourceAssetId || '' }; }),
-    segment: (id, body) => run(() => segment(id, body)), places: (id, body) => run(() => places(id, body)), upscale: (id, body) => run(() => upscale(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
+    segment: (id, body) => run(() => segment(id, body)), places: (id, body) => run(() => places(id, body)), upscale: (id, body) => run(() => upscale(id, body)), enlargeWays: id => run(() => enlargeWaysOf(id)), enlarge: (id, body) => run(() => enlarge(id, body)), enlargeJob: (id, promptId) => run(() => getJob(id, promptId)), enlarged: (id, promptId) => run(() => enlarged(id, promptId)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
     getJob: (id, promptId) => run(() => job(id, promptId)), preview: (id, promptId) => run(() => preview(id, promptId)), readNativeOutput: (id, promptId) => run(() => readNativeOutput(id, promptId)), handle,
     async close() { closed = true; await Promise.allSettled([...pending]); assets.close(); } };
 }

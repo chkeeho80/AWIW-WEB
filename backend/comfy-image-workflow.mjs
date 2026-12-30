@@ -92,7 +92,7 @@ export function imageWorkflowSnapshot(snapshot, schemas) {
   } };
 }
 
-function processingAvailability(schemas, tileSize) {
+export function processingAvailability(schemas, tileSize) {
   const upscaleSchema = schemas[`${PREFIX}UpscaleStudio`];
   const definitions = definitionsOf(upscaleSchema);
   const selectedTileSize = tileSize ?? (definitions.tile_size && defaultValue(definitions.tile_size));

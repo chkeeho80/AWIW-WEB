@@ -7,7 +7,7 @@ const sized=(width,height)=>({width:Math.max(1,Math.round(width)),height:Math.ma
 const scaled=(value,factor)=>sized(value.width*factor,value.height*factor);
 export const validImageSize=value=>Boolean(value&&Number.isSafeInteger(value.width)&&Number.isSafeInteger(value.height)&&value.width>0&&value.height>0&&value.width*value.height<=maxPixels);
 const gcd=(left,right)=>right?gcd(right,left%right):left;
-export const presetLabels={original:['Original size','원본 크기'],half:['50%','50%'],long1080:['Long edge 1080','긴 변 1080'],long2048:['Long edge 2048','긴 변 2048'],double:['200%','200%'],custom:['Custom','직접 입력']};
+export const presetLabels={original:['Original size','원본 크기'],half:['50%','50%'],long1080:['Long edge 1080','긴 변 1080'],long2048:['Long edge 2048','긴 변 2048'],custom:['Custom','직접 입력']};
 
 /** `share` is the part of the output that is kept (levelShare); sizes are of the whole output, long edges of what is kept. */
 export function imagePostprocessingResizeView(state,source,share={width:1,height:1}){
@@ -15,7 +15,7 @@ export function imagePostprocessingResizeView(state,source,share={width:1,height
   const natural=original?imagePostprocessingOutputDimensions({source:original,designState:{...state,resize:{}}}):null;
   const output=natural?imagePostprocessingOutputDimensions({source:original,designState:state}):null;
   const long=natural?Math.max(natural.width*share.width,natural.height*share.height):1;
-  const presetSizes=natural?{original:natural,half:scaled(natural,.5),long1080:scaled(natural,1080/long),long2048:scaled(natural,2048/long),double:scaled(natural,2)}:{};
+  const presetSizes=natural?{original:natural,half:scaled(natural,.5),long1080:scaled(natural,1080/long),long2048:scaled(natural,2048/long)}:{};
   const selectedPreset=Object.keys(presetSizes).find(key=>same(output,presetSizes[key]))||'custom';
   const linked=state?.resize?.ratioUnlocked!==true;
   // Integer pixel rounding can turn 4:5 into 819:1024. Keep the natural ratio

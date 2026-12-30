@@ -2,7 +2,7 @@
 // The board is a native popover: the browser closes it on an outside click or Esc and keeps one open at a time;
 // CSS anchor positioning keeps it at the word whatever the page zoom. Picking a choice closes the board and tells
 // the screen; picking the current one only closes it.
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { base, emit } from '../base.ts';
 import { controls } from '../controls.ts';
 
@@ -10,11 +10,13 @@ export type MenuOption = { id: string; label: string; detail?: string; note?: st
 
 export class WordMenu extends LitElement {
   static properties = {
-    value: {}, label: {}, options: { attribute: false }, changed: { type: Boolean }, disabled: { type: Boolean }, quiet: { type: Boolean }, open: { state: true },
+    value: {}, label: {}, name: {}, options: { attribute: false }, changed: { type: Boolean }, disabled: { type: Boolean }, quiet: { type: Boolean }, open: { state: true },
   };
   declare value: string;
   /** The word shown in the sentence (the current choice in words). */
   declare label: string;
+  /** What the word is called when it does not say so itself (an arrow). */
+  declare name: string;
   declare options: readonly MenuOption[];
   /** The choice differs from what is saved or running: the word turns lime. */
   declare changed: boolean;
@@ -24,7 +26,7 @@ export class WordMenu extends LitElement {
   declare open: boolean;
   #focusWasInside = false;
 
-  constructor() { super(); this.value = ''; this.label = ''; this.options = []; this.changed = false; this.disabled = false; this.quiet = false; this.open = false; }
+  constructor() { super(); this.value = ''; this.label = ''; this.name = ''; this.options = []; this.changed = false; this.disabled = false; this.quiet = false; this.open = false; }
 
   static styles = [base, controls, css`
     /* The word takes the size of the sentence it stands in. */
@@ -61,7 +63,7 @@ export class WordMenu extends LitElement {
 
   render() {
     return html`<button type="button" class=${`${this.quiet ? 'quiet' : 'word'} trigger${this.changed ? ' changed' : ''}`} popovertarget="menu"
-        aria-haspopup="listbox" aria-expanded=${this.open ? 'true' : 'false'} ?disabled=${this.disabled}>${this.label}</button><div id="menu" class="menu" popover="auto" @beforetoggle=${this.#beforeToggle} @toggle=${this.#toggle} @keydown=${this.#keydown}>
+        aria-label=${this.name || nothing} title=${this.name || nothing} aria-haspopup="listbox" aria-expanded=${this.open ? 'true' : 'false'} ?disabled=${this.disabled}>${this.label}</button><div id="menu" class="menu" popover="auto" @beforetoggle=${this.#beforeToggle} @toggle=${this.#toggle} @keydown=${this.#keydown}>
         <div role="listbox" aria-label=${this.label}>${this.options.map(option => html`
           <button type="button" role="option" tabindex="-1" aria-selected=${option.id === this.value ? 'true' : 'false'}
             aria-disabled=${option.disabled ? 'true' : 'false'} @click=${() => this.#pick(option)}>

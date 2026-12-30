@@ -22,7 +22,7 @@ export interface ImageContext extends FolderContext {
   memoryIcon?():unknown;
 }
 
-export type ImageActions=ImageContext&{remember:()=>void};
+export type ImageActions=ImageContext&{remember:()=>void;show:(id:string)=>void};
 
 const {mount,unmount}=libraryScreen(ImageLibrary);
 export {mount,unmount};

@@ -165,6 +165,15 @@ export function createAppAssetTools(http) {
     { limit: z.number().int().min(1).max(100).optional().describe('How many, 30 when omitted') }, input => ({ path: '/api/remix/past', query: { limit: input.limit || 30 } }), read('assets', 'remix-past', 'Read the remixes made so far.'));
   add('remix_stop', 'Stop the running Remix, also the picture being drawn for it.',
     {}, () => ({ method: 'POST', path: '/api/remix/stop', body: {} }), write('assets', 'remix-stop', 'Stop the running remix.'), changed(false, true));
+  add('image_enlarge_ways', 'Read the ways a picture can be made larger on this PC: seedvr2 (the default, the most natural) and the upscale models installed in ComfyUI. available false carries the reason.',
+    {}, () => ({ path: '/api/image-postprocessing/enlarge' }), read('assets', 'image-enlarge-ways', 'Read the ways of enlarging a picture.'));
+  add('image_enlarge', 'Make a larger copy of one library picture on this PC: 4k makes the long edge 3840 pixels, 2x doubles both edges. The original stays; the prompt and the model information go along into the new picture, which is saved as an asset. Leave way out for seedvr2 unless the user named another. Returns a job: read image_enlarge_job until complete.',
+    { assetId: id, target: z.enum(['2x', '4k']).optional(), way: text(512).optional().describe('An id from image_enlarge_ways') },
+    input => ({ method: 'POST', path: '/api/image-postprocessing/enlarge', body: { assetId: input.assetId, enlarge: selectedFields(input, ['target', 'way']) } }), write('assets', 'image-enlarge', 'Make a larger copy of the selected picture.'), changed());
+  add('image_enlarge_job', 'Read one enlarging: status working, saving, complete, failed or stopped, and the new picture (result.assetId, width, height).',
+    { jobId: id }, input => ({ path: `/api/image-postprocessing/enlarge/${enc(input.jobId)}` }), read('assets', 'image-enlarge-job', 'Read the enlarging of a picture.'));
+  add('image_enlarge_stop', 'Stop one running enlarging. Nothing is saved.',
+    { jobId: id }, input => ({ method: 'POST', path: `/api/image-postprocessing/enlarge/${enc(input.jobId)}/stop`, body: {} }), write('assets', 'image-enlarge-stop', 'Stop enlarging a picture.'), changed(false, true));
   add('home_sky', 'Read the results made on Home, newest first: asset id, kind, the idea of the user, model and time. Home shows them as its sky of stars.',
     {}, () => ({ path: '/api/home/sky' }), read('assets', 'home-sky', 'Read the results made on Home.'));
   add('home_suggest', 'Turn one sentence of the user into a Home one-shot result plan: which kind (image, video, music, sfx sound effect or voice; auto lets the AI decide), which model, the prompt (English description; for music the style tags plus lyrics; for voice the exact words to say plus an English direction in instruction: who speaks and how), shape, seconds and a short reason. Uses the app AI picker; without any AI the sentence becomes the prompt of the first model of the kind (image when auto).',
