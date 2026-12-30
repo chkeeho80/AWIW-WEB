@@ -82,6 +82,7 @@ import { createMusicLyricTiming } from './backend/music-lyric-timing.mjs';
 import { createCivitaiStudioService } from './backend/civitai-studio.mjs';
 import { createModelActionsService } from './backend/model-actions.mjs';
 import { createAssetDeletionsService } from './backend/asset-deletions.mjs';
+import { createPictureUses } from './backend/picture-uses.mjs';
 import { createAssetReferenceGuard } from './backend/asset-reference-guard.mjs';
 import { createAssetMovesService } from './backend/asset-moves.mjs';
 import { createAssetProvenanceService } from './backend/asset-provenance.mjs';
@@ -587,6 +588,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readPicture:async path=>(await civitai.handle({method:'GET',path:path+'/thumbnail',query:new URLSearchParams()})).buffer,
     isHere:id=>{try{return gallery.getDeletionAsset(id).availability==='available';}catch{return false;}}});
   const assetDeletions=await start('assetDeletions',createAssetDeletionsService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,
+    usesOf:createPictureUses({canvases:async assetIds=>(await directorCanvas.ready()).pictureUses(assetIds),posts:async()=>studio.unsentPictures(),
+      characters:async()=>(await characterStudio.get()).state.items,works:async kind=>(await composerWorks.ready()).itemsOf(kind)}),
     onActivity:event=>{onActivity(event);remixRecords.forget(event.data.items.filter(item=>item.kind==='image'&&item.status==='completed').map(item=>item.assetId));}});
   const characterPermanentDelete=defer('characterPermanentDelete','character-deletion','/api/character-studio/characters',featureFactory('characterPermanentDelete','./backend/character-permanent-delete.mjs','createCharacterPermanentDelete',()=>({
     dataDir:resolve(dataDir),characterStudio,characterAssets,gallery,assetDeletions,purgeToken:characterPurgeToken,beginReferenceDeletion:assetReferenceGuard.beginDeletion,

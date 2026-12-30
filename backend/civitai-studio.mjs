@@ -129,6 +129,8 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
   }
   return {operations,handle,stop,close,
     referencedAssetIds:()=>new Set(db.prepare('SELECT payload FROM drafts').all().flatMap(row=>(json(row.payload).images||[]).map(image=>image.galleryId)).filter(Boolean)),
+    // Posts not sent yet, with the library files they will send.
+    unsentPictures:()=>db.prepare("SELECT id,title,payload FROM drafts WHERE state<>'submitted'").all().map(row=>({id:row.id,title:row.title,assetIds:(json(row.payload).images||[]).map(image=>image.galleryId).filter(Boolean)})),
     activityDrafts:()=>{if(closing)throw fail(503,'Studio is closed.');return library.activityDrafts();}};
  }catch(error){await resourceLibrary?.close();library.close();throw error;}
 }

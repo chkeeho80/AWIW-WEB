@@ -2,8 +2,10 @@ import {appRequest} from '../../shared/app-request.js';
 
 export type Item={kind:'image'|'model';assetId:string;name:string;file?:string;path?:string;thumbnailUrl?:string};
 export type Destination={sourceId:string;relativePath:string};
+// A place that loses the file when it is deleted.
+export type Use={assetId:string;kind:'canvas'|'post'|'character'|'video'|'music';id:string;name:string};
 export type Review={
-  id:string;nonce:string;warnings?:string[];
+  id:string;nonce:string;warnings?:string[];uses?:Use[];usesComplete?:boolean;
   items?:Array<{assetId:string;name?:string;file?:string;files?:Array<{from?:string;path?:string;to?:string;destination?:string}>}>;
 };
 type Report={assetId?:string;id?:string;name?:string;error?:string;status:string};

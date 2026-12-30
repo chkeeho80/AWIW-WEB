@@ -1,10 +1,27 @@
 import {html,nothing} from 'lit';
 import {koEn as L} from '../../../shared/i18n.js';
-import {destinations,distinct,reviewFiles,applyFiles,deleteRecords,type Item,type Review,type Outcome,type Destination,type Action} from '../../data/library-files.ts';
+import {destinations,distinct,reviewFiles,applyFiles,deleteRecords,type Item,type Review,type Outcome,type Destination,type Action,type Use} from '../../data/library-files.ts';
 import {thumbnail} from '../../data/library-media.ts';
 import {createRef,ref} from 'lit/directives/ref.js';
 import {motionReduced} from '../base.ts';
 import {show} from './modal.ts';
+
+const place=(use:Use)=>{
+  const name=use.name||L('이름 없음','Untitled');
+  return use.kind==='canvas'?L(`캔버스 ‘${name}’`,`canvas ‘${name}’`):use.kind==='post'?L(`스튜디오 초안 ‘${name}’`,`Studio draft ‘${name}’`):
+    use.kind==='character'?L(`캐릭터 ‘${name}’`,`character ‘${name}’`):use.kind==='video'?L(`영상 작품 ‘${name}’`,`video work ‘${name}’`):L(`음악 작품 ‘${name}’`,`music work ‘${name}’`);
+};
+const places=(uses:Use[])=>{
+  const all=[...new Map(uses.map(use=>[use.kind+use.id,use])).values()],rest=all.length-4;
+  return all.slice(0,4).map(place).join(', ')+(rest>0?L(` 외 ${rest}곳`,` and ${rest} more`):'');
+};
+/** What the delete window says before a file that is in use goes: nothing when nobody uses it. */
+function inUse({uses=[],usesComplete=true}:Review,chosen:number){
+  const files=new Set(uses.map(use=>use.assetId)).size;
+  return [...files?[chosen===1?L(`${places(uses)}에서 쓰고 있어요. 지우면 거기서도 사라져요.`,`Used in ${places(uses)}. It will be gone there too.`):
+      L(`${files}개는 ${places(uses)}에서 쓰고 있어요. 지우면 거기서도 사라져요.`,`${files} of these are used in ${places(uses)}. They will be gone there too.`)]:[],
+    ...usesComplete?[]:[L('쓰는 곳을 다 확인하지는 못했어요.','Not every place that may use it could be checked.')]];
+}
 
 type Location=Awaited<ReturnType<typeof destinations>>;
 type Session={
@@ -69,7 +86,7 @@ export class FileActions {
       s.mode=mode;
       if(!s.review){
         s.review=await reviewFiles(mode,s.items,s.place,s.records);
-        if(this.state!==s||s.move||s.review.warnings?.length)return;
+        if(this.state!==s||s.move||inUse(s.review,s.items.length).length)return;
       }
       const {outcome,ids}=await applyFiles(mode,s.review);
       if(this.state!==s)return;
@@ -126,7 +143,7 @@ export class FileActions {
   }
 
   private removing(s:Session){
-    const shown=s.items.slice(0,4),warnings=s.review?.warnings;
+    const shown=s.items.slice(0,4),warnings=s.review?inUse(s.review,s.items.length):[],uses=s.review?.uses||[];
     return html`<section>
       <div class="delete-preview" aria-hidden="true">${shown.map((i,k)=>html`
         <figure style=${'--offset:'+(k-(shown.length-1)/2)+';animation-delay:'+k*45+'ms'}>
@@ -135,16 +152,16 @@ export class FileActions {
 
         </figure>`)}</div>
       ${s.items.length===1?html`<small>${s.items[0].path}</small>`:
-        html`<ul>${s.items.map(i=>html`<li><strong>${i.name||i.file}</strong><small>${i.path}</small></li>`)}</ul>`}
+        html`<ul>${s.items.map(i=>{const used=uses.filter(use=>use.assetId===i.assetId);return html`<li><strong>${i.name||i.file}</strong><small>${i.path}</small>${used.length?html`<small class="file-used">${places(used)}</small>`:nothing}</li>`;})}</ul>`}
       <button role="switch" aria-checked=${s.records} ?disabled=${s.busy}
         @click=${()=>{s.records=deleteRecords(!s.records);s.review=undefined;s.error='';s.sure=false;this.update();}}>
         <i></i><span><b>${L('기록도 함께 지우기','Delete the library record too')}</b>
         <small>${s.records?L('메타데이터·즐겨찾기·컬렉션 연결까지 지워요. 기록은 휴지통에서 되살릴 수 없어요.','Metadata, favourite and collection links go too. Records cannot be restored from the Recycle Bin.'):L('라이브러리에 ‘파일 없음’ 기록이 남아요. 나중에 따로 지울 수 있어요.','A missing record stays in the library. You can remove it later.')}</small></span></button>
-      ${warnings?.length?html`<div class="file-warnings" role="alert">${warnings.map(w=>html`<p>${w}</p>`)}</div>`:nothing}</section>
+      ${warnings.length?html`<div class="file-warnings" role="alert">${warnings.map(w=>html`<p>${w}</p>`)}</div>`:nothing}</section>
       <footer><button class="risk" aria-pressed=${s.sure} ?disabled=${s.busy} @click=${()=>this.act('permanent')}>
         ${s.busy&&s.mode==='permanent'?L('지우는 중…','Deleting…'):s.sure?L('한 번 더 누르면 영구 삭제','Press again to delete for good'):L('영구 삭제','Delete permanently')}</button>
         <button class="cancel" ?disabled=${s.busy} @click=${this.close}>${L('취소','Cancel')}</button>
-        <button class="recycle" autofocus ?disabled=${s.busy} @click=${()=>this.act('recycle')}>${s.busy&&s.mode==='recycle'?L('보내는 중…','Sending…'):warnings?.length?L('그래도 휴지통으로','Send anyway'):L('휴지통으로 보내기','Move to Recycle Bin')}</button></footer>`;
+        <button class="recycle" autofocus ?disabled=${s.busy} @click=${()=>this.act('recycle')}>${s.busy&&s.mode==='recycle'?L('보내는 중…','Sending…'):warnings.length?L('그래도 휴지통으로','Send anyway'):L('휴지통으로 보내기','Move to Recycle Bin')}</button></footer>`;
   }
 
   private results(s:Session,r:Outcome){

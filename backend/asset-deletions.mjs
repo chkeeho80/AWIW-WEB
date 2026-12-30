@@ -34,7 +34,7 @@ async function deleteOriginal(file,options){
   if(options.mode!=='permanent')throw fail(400,'Choose a deletion method.');
   await options.validate();await fs.unlink(file);
 }
-export async function createAssetDeletionsService({dataDir,library,gallery,assertModelRemovable=()=>{},removeFile=deleteOriginal,clock=()=>Date.now(),onActivity=()=>{}}){
+export async function createAssetDeletionsService({dataDir,library,gallery,assertModelRemovable=()=>{},usesOf=async()=>({uses:[],complete:true}),removeFile=deleteOriginal,clock=()=>Date.now(),onActivity=()=>{}}){
   await fs.mkdir(dataDir,{recursive:true});
   const db=new DatabaseSync(path.join(dataDir,'asset-deletions.sqlite3'), { timeout: 1000 });
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS deletions(id TEXT PRIMARY KEY,payload TEXT NOT NULL);');
@@ -42,7 +42,7 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
   const provider=kind=>kind==='model'?library:gallery;
   const members=op=>op.items||[op];
   const receiptId=(op,index)=>op.items?op.id+':'+index:op.id;
-  const expose=(op,review=false)=>({id:op.id,kind:op.kind,assetId:op.assetId,name:op.name,mode:op.mode,deleteMetadata:op.deleteMetadata,status:op.status,files:op.files,warnings:op.warnings||[],error:op.error||'',createdAt:op.createdAt,updatedAt:op.updatedAt,asset:op.asset||null,items:members(op).map(i=>({kind:i.kind,assetId:i.assetId,name:i.name,status:i.status,files:i.files,error:i.error||'',asset:i.asset||null})),...(review?{nonce:op.nonce,expiresAt:op.expiresAt}:{})});
+  const expose=(op,review=false)=>({id:op.id,kind:op.kind,assetId:op.assetId,name:op.name,mode:op.mode,deleteMetadata:op.deleteMetadata,status:op.status,files:op.files,...(review&&op.uses?{uses:op.uses,usesComplete:op.usesComplete}:{}),error:op.error||'',createdAt:op.createdAt,updatedAt:op.updatedAt,asset:op.asset||null,items:members(op).map(i=>({kind:i.kind,assetId:i.assetId,name:i.name,status:i.status,files:i.files,error:i.error||'',asset:i.asset||null})),...(review?{nonce:op.nonce,expiresAt:op.expiresAt}:{})});
   const result=op=>({operation:expose(op),asset:op.asset||null,assets:members(op).map(i=>i.asset).filter(Boolean)});
   const save=op=>{op.updatedAt=new Date(clock()).toISOString();db.prepare('INSERT INTO deletions VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(op.id,JSON.stringify(op));if(op.status!=='review')try{onActivity({kind:'asset-deletion',data:expose(op)});}catch{}};
   const load=id=>{const row=db.prepare('SELECT payload FROM deletions WHERE id=?').get(id);if(!row)throw fail(404,'Deletion review not found.');return JSON.parse(row.payload);};
@@ -94,17 +94,19 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
     if(asset.sourceId!==item.snapshot.sourceId||!equal(asset.path,item.snapshot.path)||!equal(asset.root,item.snapshot.root)||asset.signature!==item.snapshot.signature||JSON.stringify(checked)!==JSON.stringify(item.checked))throw fail(409,'A reviewed file or folder changed. Prepare a new deletion review.');
     return asset;
   }
-  async function prepareReview(body){
+  async function prepareReview(body,tellUses){
     if(closed)throw fail(503,'The server is stopping.');const chosen=selection(body),release=await lease(chosen);
     try{
       const items=[];for(const selected of chosen){const{asset,checked}=await preparedAsset(selected);items.push({...selected,name:asset.name,status:'review',snapshot:asset,checked,files:[{path:asset.path,role:selected.kind,sizeBytes:checked.sizeBytes}]});}
       if(new Set(items.map(i=>fold(i.snapshot.path))).size!==items.length)throw fail(409,'The same file is registered more than once in this selection.');
-      const op={id:randomUUID(),kind:items.every(i=>i.kind===items[0].kind)?items[0].kind:'mixed',assetId:items.length===1?items[0].assetId:null,name:items.length===1?items[0].name:items.length+' assets',deleteMetadata:body.deleteMetadata,mode:body.items===undefined?body.mode:null,status:'review',nonce:randomBytes(32).toString('hex'),expiresAt:clock()+10*60*1000,createdAt:new Date(clock()).toISOString(),files:items.flatMap(i=>i.files),warnings:[]};
+      const op={id:randomUUID(),kind:items.every(i=>i.kind===items[0].kind)?items[0].kind:'mixed',assetId:items.length===1?items[0].assetId:null,name:items.length===1?items[0].name:items.length+' assets',deleteMetadata:body.deleteMetadata,mode:body.items===undefined?body.mode:null,status:'review',nonce:randomBytes(32).toString('hex'),expiresAt:clock()+10*60*1000,createdAt:new Date(clock()).toISOString(),files:items.flatMap(i=>i.files)};
+      // Only a person or an AI about to delete is told where the files are used; the app's own clean-up has settled that already.
+      if(tellUses){const images=items.filter(i=>i.kind==='image').map(i=>i.assetId),found=images.length?await usesOf(images):{uses:[],complete:true};op.uses=found.uses;op.usesComplete=found.complete;}
       if(body.items!==undefined)op.items=items;else Object.assign(op,{snapshot:items[0].snapshot,checked:items[0].checked});
       save(op);return{review:expose(op,true)};
     }finally{release();}
   }
-  async function review(body){const task=prepareReview(body);reviews.add(task);try{return await task;}finally{reviews.delete(task);}}
+  async function review(body,{tellUses=false}={}){const task=prepareReview(body,tellUses);reviews.add(task);try{return await task;}finally{reviews.delete(task);}}
   async function perform(op,{beforeRemove}={}){
     const items=members(op),release=await lease(items);
     try{
@@ -146,6 +148,6 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
     return{review:expose(op,true)};
   }
   return{review,readOperation:id=>result(load(id)),apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
-    async handle({method,path:route,body}){const selected=route.match(/^\/api\/asset-deletions\/reviews\/([A-Za-z0-9_-]{1,200})$/);if(selected&&method==='GET')return{data:readReview(selected[1])};if(route==='/api/asset-deletions/review'&&method==='POST')return{data:await review(body)};if(route==='/api/asset-deletions/apply'&&method==='POST')return{data:await apply(body)};return null;},
+    async handle({method,path:route,body}){const selected=route.match(/^\/api\/asset-deletions\/reviews\/([A-Za-z0-9_-]{1,200})$/);if(selected&&method==='GET')return{data:readReview(selected[1])};if(route==='/api/asset-deletions/review'&&method==='POST')return{data:await review(body,{tellUses:true})};if(route==='/api/asset-deletions/apply'&&method==='POST')return{data:await apply(body)};return null;},
     async close(){closed=true;await Promise.allSettled([...active.values(),...reviews]);db.close();}};
 }

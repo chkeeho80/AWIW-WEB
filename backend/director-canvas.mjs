@@ -261,7 +261,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (id && action === 'remove' && method === 'POST') return { data: await tidying.remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, assetUsage: library.assetUsage, reminiqueReferences(pending,observe) {
+  return { handle, assetUsage: library.assetUsage, pictureUses: library.pictureUses, reminiqueReferences(pending,observe) {
       if (observe) for (const board of boards.values()) observe(board);
       return filmImageReferences(boards.values(), canvasMedia, pending);
     },

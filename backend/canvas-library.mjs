@@ -57,7 +57,13 @@ export function createCanvasLibrary({ boards, owned, update, filePath, keepVideo
   let uses = null;
   async function useIndex() { const list = [...boards.values()], stamp = list.map(board => board.id + ':' + board.revision).join('|'); if (uses?.stamp === stamp) return uses.index;
     const rows = list.flatMap(board => libraryCards(board, 'used').map(({ item }) => ({ board, item, assetId: item.assetId || '' }))); await assetsFor(rows);
-    const index = canvasUseIndex(rows.map(row => ({ boardId: row.board.id, name: row.board.name, keys: canvasThingKeys(row.board, row.item, row.assetId) }))); uses = { stamp, index }; return index; }
+    const index = canvasUseIndex(rows.map(row => ({ boardId: row.board.id, name: row.board.name, keys: canvasThingKeys(row.board, row.item, row.assetId) })));
+    // (What a card reads straight from the library or a job's output: gone from the canvas when that file is deleted. A file of the canvas's own is not.)
+    const shown = canvasUseIndex([...rows.filter(row => !row.item.fileId && row.assetId).map(row => ({ boardId: row.board.id, name: row.board.name, keys: [row.assetId] })),
+      ...list.map(board => ({ boardId: board.id, name: board.name, keys: board.nodes.flatMap(node => [node.assetId, ...(node.pictures || []).map(picture => picture?.assetId)]).filter(Boolean) }))]);
+    uses = { stamp, index, shown }; return index; }
+  // Which open canvases lose a picture when these library files are deleted.
+  async function pictureUses(assetIds) { await useIndex(); return assetIds.flatMap(assetId => [...uses.shown.get(assetId) || []].map(([id, name]) => ({ assetId, id, name }))); }
   const alsoIn = (index, board, row) => index ? canvasAlsoIn(index, canvasThingKeys(board, row.item, row.assetId), board.id) : [];
   // What the open canvases use (a card's picture, a kept item, the library item a made card stands for), and which canvases use a
   // Character (a card of it) or any of the given library items. Asked before a picture or a Character is deleted.
@@ -133,5 +139,5 @@ export function createCanvasLibrary({ boards, owned, update, filePath, keepVideo
     const known = board.kept?.[item.key]; if (known) return { assetId: known, kind: item.kind, kept: true };
     const found = item.promptId && typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index) : null;
     return { assetId: ID.test(found?.assetId || '') ? found.assetId : null, kind: item.kind, kept: false }; }
-  return { keep, assetFor, assetUsage, libraryList, libraryOf, libraryFind, libraryThings };
+  return { keep, assetFor, assetUsage, pictureUses, libraryList, libraryOf, libraryFind, libraryThings };
 }

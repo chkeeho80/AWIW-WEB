@@ -299,6 +299,7 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
     reminiqueWorks: async collect => { await mutations; collect(collections); },
     reminiqueVideos: async collect => { await mutations; return collect((collections.video?.state.items||[]).map(videoProject).filter(Boolean),savedVideoFile); },
     videoRunFinished,
+    itemsOf:async kind=>{await mutations;return get(kind).state.items;},
     referenceUsage,
     referencingWorks,
     referencedAssetIds:async()=>(await referenceUsage()).assetIds,

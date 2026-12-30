@@ -27,6 +27,7 @@ export const fileStyle=css`
   .file-location + .file-empty { padding:0 10px; margin-bottom:24px; }
   .file-warnings { display:grid; }
   .file-warnings p { margin:0 0 4px; color:var(--color-table-candidate); font-size:var(--font-size-search-file); }
+  .file-action small.file-used { color:var(--color-table-candidate); }
   div.file-target { --file-stripe:var(--color-line-strong); display:grid; gap:5px; margin-bottom:12px; }
   .file-target strong { font-weight:700; }
   .file-target small { font-size:var(--font-size-file-caption); color:var(--color-library-muted); }
