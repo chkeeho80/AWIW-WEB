@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {recycleFile} from './recycle-file.mjs';
 import { fileSignature as signature, fileIdentity as identity, caseKey as fold } from './file-paths.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 
 const fail = (code,message) => appFail(code, message);
 const equal=(a,b)=>fold(path.resolve(a))===fold(path.resolve(b));
@@ -123,7 +124,7 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
           if(!await absent(asset.path))throw new Error('The file is still present. Its metadata record was not deleted.');
           item.asset=await service.commitDeletion({id:item.assetId,deleteMetadata:op.deleteMetadata,operationId:receiptId(op,index)});item.status='completed';
         }catch(error){
-          const gone=await absent(asset.path).catch(()=>false);item.status=gone?'partial':'failed';item.error=String(error.message||error);
+          const gone=await absent(asset.path).catch(()=>false);item.status=gone?'partial':'failed';item.error=troubleText(error);
           // An uncertain OS result never authorizes purging saved metadata.
           if(gone&&!item.asset){try{item.asset=await service.commitDeletion({id:item.assetId,deleteMetadata:false,operationId:receiptId(op,index)});}catch(e){item.error+=' '+e.message;}}
         }

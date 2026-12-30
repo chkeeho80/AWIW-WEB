@@ -108,6 +108,7 @@ import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-requ
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './shared/civitai-visit-links.js';
 import { errorLocale, localizedErrorMessage, localizedState } from './backend/error-language.mjs';
+import { fileTrouble } from './backend/file-trouble.mjs';
 import { fail as failure } from './backend/app-error.mjs';
 import { caseKey } from './backend/file-paths.mjs';
 
@@ -318,7 +319,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const executionAdmissionContext=new AsyncLocalStorage();
   const videoAssets=createComfyVideoAssetResolver({gallery});
   const audioAssets=createRegisteredGalleryMediaResolver({gallery,mediaTypes:AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024});
-  comfy=await start('comfy',createComfyService,{memoryHistory,onVideoRunFinished:promptId=>void Promise.resolve().then(()=>composerWorks.ready()).then(service=>service.videoRunFinished(promptId)).catch(()=>{}),dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await modelPresets.list(url.searchParams.get('kind')||undefined)).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),onActivity,onEnvironmentRegistered:async item=>{components?.requestFolders();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,askAi:input=>aiBrain.ask(input),imageEditGuidance:()=>imageEditGuidance});
+  comfy=await start('comfy',createComfyService,{memoryHistory,onVideoRunFinished:promptId=>void Promise.resolve().then(()=>composerWorks.ready()).then(service=>service.videoRunFinished(promptId)).catch(()=>{}),dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await modelPresets.list()).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),onActivity,onEnvironmentRegistered:async item=>{components?.requestFolders();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,askAi:input=>aiBrain.ask(input),imageEditGuidance:()=>imageEditGuidance});
   const outsideAssetUsage=async()=>{const composer=await composerWorks.referenceUsage(),characters=await characterStudio.referenceUsage(),edits=await editVideo.referenceUsage();return{
       assetIds:new Set([...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
       promptIds:new Set(composer.promptIds),complete:characters.complete!==false};};
@@ -912,26 +913,26 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(pathname==='/api/first-picture'||pathname.startsWith('/api/first-picture/')){
           const result=await firstPicture.handle(method,pathname,body,signal);
           if(result===undefined)throw failure(404,'Not found');
-          send(request,response,200,result);return;
+          send(request,response,200,await localizedState(result,errorLocale(request)));return;
         }
         if(pathname==='/api/remix'||pathname.startsWith('/api/remix/')){
           const result=await remix.handle(method,pathname,body,url.searchParams);
           if(result===undefined)throw failure(404,'Not found');
           if(result.picture){response.writeHead(200,{...securityHeaders,'Cache-Control':'private, max-age=31536000, immutable','Content-Type':'image/webp','Content-Length':result.picture.length});response.end(result.picture);return;}
-          send(request,response,200,result);return;
+          send(request,response,200,await localizedState(result,errorLocale(request)));return;
         }
         if(pathname==='/api/video/moves'||pathname.startsWith('/api/video/moves/')){
-          const result=await videoMoves.handle({method,path:pathname,body:body||{}});
-          send(request,response,200,result.data);return;
+          const result=await videoMoves.handle({method,path:pathname,body:body||{},signal});
+          send(request,response,200,await localizedState(result.data,errorLocale(request)));return;
         }
         if(pathname.startsWith('/api/home/')){
           const result=await homeCreate.handle(method,pathname,body);
-          if(result!==undefined){send(request,response,200,result);return;}
+          if(result!==undefined){send(request,response,200,await localizedState(result,errorLocale(request)));return;}
         }
         if(pathname==='/api/onboarding'||pathname.startsWith('/api/onboarding/')){
           const result=await onboarding.handle(method,pathname,body);
           if(result===undefined)throw failure(405,'Method not allowed');
-          send(request,response,200,result);return;
+          send(request,response,200,await localizedState(result,errorLocale(request)));return;
         }
         if(pathname==='/api/asset-folders/inspect'&&method==='GET'){
           const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
@@ -1075,9 +1076,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(signal.aborted||request.aborted||response.destroyed||response.writableEnded)return;
       if(response.headersSent){response.destroy();return;}
       const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
-      const code=error.statusCode||(shutdownAbort?503:['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)?404:500);
+      const file=error.statusCode||shutdownAbort?null:fileTrouble(error),code=error.statusCode||(shutdownAbort?503:file?.status||500);
+      if(file)console.error('AWIW file trouble:',new Date().toISOString(),request.method,pathname,error.message);
       if(code===500){if(pathname===GOOGLE_OAUTH_CALLBACK_PATH||pathname?.startsWith('/api/youtube/'))console.error('AWIW YouTube request failed.');else console.error('AWIW request failed:',new Date().toISOString(),request.method,pathname,error.message);}
-      const detail={message:await localizedErrorMessage(shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message,errorLocale(request))};
+      const detail={message:await localizedErrorMessage(shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':file?.message||error.message,errorLocale(request))};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
       if(pathname==='/api/character-studio/pack/import'&&error.code==='CHARACTER_PACK_IMPORT_PARTIAL'&&code===502&&error.details){
         const text=value=>typeof value==='string'?value.slice(0,4096):'';

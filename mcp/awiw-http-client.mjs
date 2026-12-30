@@ -129,15 +129,16 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
       if (target.href.length > 8192) throw fail(400, 'The API request URL is too long.');
     }
     if (target.href.length > 8192) throw fail(400, 'The API request URL is too long.');
-    const body = requestFields.body?.value === undefined ? undefined : jsonBody(requestFields.body.value);
+    // The app refuses every change that is not JSON, also one that has nothing to say.
+    const given = requestFields.body?.value, body = given === undefined ? method === 'GET' ? undefined : '{}' : jsonBody(given);
     if (body !== undefined && method === 'GET') throw fail(400, 'GET requests cannot contain a body.');
     const controller = new AbortController(); controllers.add(controller);
     const abort = (status, message) => { if (!controller.signal.aborted) controller.abort(fail(status, message)); };
     const callerAbort = () => abort(499, 'The AWIW request was cancelled.');
     signal?.addEventListener('abort', callerAbort, { once: true });
-    // A tool may wait longer for one known slow provider call, never beyond two minutes.
+    // A tool may wait longer for one known slow provider call, never beyond five minutes.
     const waitMs = requestFields.timeoutMs?.value;
-    if (waitMs !== undefined && (!Number.isSafeInteger(waitMs) || waitMs < 1 || waitMs > 120_000)) throw fail(400, 'Use supported API request fields.');
+    if (waitMs !== undefined && (!Number.isSafeInteger(waitMs) || waitMs < 1 || waitMs > 300_000)) throw fail(400, 'Use supported API request fields.');
     const timer = setTimeout(() => abort(504, 'The AWIW request timed out.'), waitMs ?? timeoutMs);
     let rejectAbort;
     const cancelled = new Promise((_, reject) => { rejectAbort = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', rejectAbort, { once: true }); });

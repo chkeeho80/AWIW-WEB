@@ -1,6 +1,12 @@
 // Korean words for the server's English error messages, used by error-language.mjs. Generated 2026-12-17 from the
 // messages in backend/*.mjs and server.mjs; a message added later stays English until it is added here.
 export default {"messages":{
+"The file or folder is no longer there, or its drive is not connected.":"파일이나 폴더가 더 이상 없거나, 드라이브가 연결되어 있지 않아요.",
+"Another program is using this file. Close it there and try again.":"다른 프로그램이 이 파일을 쓰고 있어요. 그 프로그램에서 닫은 뒤 다시 시도해 주세요.",
+"Windows did not allow this file to be read or written. Another program may be using it, or the folder may be protected.":"Windows가 이 파일을 읽거나 쓰지 못하게 했어요. 다른 프로그램이 쓰고 있거나 보호된 폴더일 수 있어요.",
+"The drive has no room left.":"드라이브에 남은 자리가 없어요.",
+"Something with this name is already there.":"같은 이름이 이미 있어요.",
+"The request failed. Check the local server.":"요청을 처리하지 못했어요. 잠시 뒤 다시 시도하고, 계속되면 AWIW를 다시 켜 주세요.",
 "ENOSPC: no space left on device, write":"드라이브에 남은 자리가 없어요.",
 "ENOSPC: no space left on device, open":"드라이브에 남은 자리가 없어요.",
 "The exact registered media could not be processed. Existing source files and retained request information were preserved.":"이 자산을 분석하지 못했어요. 원본 파일은 그대로 있어요.",

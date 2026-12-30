@@ -1,6 +1,8 @@
 // The server writes its errors in English: AI tools, logs and tests read them so. A screen shown in Korean asks for
 // its errors in Korean (X-AWIW-Locale: ko), and the one error handler answers with the same message in Korean words
 // from error-messages-ko.mjs. A message the table does not know stays in English rather than being guessed.
+import { fileTrouble } from './file-trouble.mjs';
+
 let table = null;
 function compile({ messages, patterns }) {
   const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -28,6 +30,9 @@ export async function localizedState(data, locale) {
     let next = null;
     for (const [key, item] of Object.entries(value)) {
       const other = ['error', 'trouble', 'watchError'].includes(key) && typeof item === 'string' ? inKorean(item, known)
+        // These may also hold a person's own words: only a sentence the table has word for word is one of ours.
+        : ['note', 'reason', 'message', 'warning'].includes(key) && typeof item === 'string' ? known.messages.get(item) || item
+        : key === 'warnings' && Array.isArray(item) ? item.map(line => typeof line === 'string' ? inKorean(line, known) : said(line, depth + 1))
         : key === 'error' && typeof item?.message === 'string' ? { ...item, message: inKorean(item.message, known) } : said(item, depth + 1);
       if (other !== item) (next ??= { ...value })[key] = other;
     }
@@ -41,6 +46,7 @@ export async function localizedErrorMessage(message, locale) {
   return locale !== 'ko' || typeof message !== 'string' || !message ? message : inKorean(message, await load());
 }
 function inKorean(message, known) {
+  const file = fileTrouble({ message }); if (file) return known.messages.get(file.message);
   const exact = known.messages.get(message);
   if (exact || !message) return exact || message;
   for (const { match, names, korean } of known.patterns) {

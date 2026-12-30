@@ -6,6 +6,7 @@ import {MODEL_EXTENSIONS} from './metadata.mjs';
 import {MODEL_COMPANION_SUFFIXES,inspectOperationPath,sampleOperationFile,digestOperationFile} from './model-actions.mjs';
 import { containsPath as inside, fileSignature as signature, fileIdentity as identity, fileContentSignature as facts } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { troubleText } from './file-trouble.mjs';
 
 const key=p=>path.resolve(p).toLowerCase();
 const exists=async file=>{try{return await fs.lstat(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return null;throw e;}};
@@ -102,7 +103,7 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
         original=await inspectOperationPath(file.from);
       }else if(facts(original)!==file.facts||await sampleOperationFile(file.from)!==file.fingerprint)throw fail(409,'The original changed; both copies were preserved.');
       const final=await inspectOperationPath(file.to);if(identity(final)!==file.createdIdentity)throw fail(409,'The destination was replaced; it was preserved.');await io.unlink(file.to);file.phase='rolled_back';save(op);
-    }catch(e){errors.push(path.basename(file.from)+': '+e.message);}}
+    }catch(e){errors.push(path.basename(file.from)+': '+troubleText(e));}}
     if(!errors.length){try{await commit(item,op,index,item.files[0].from,op.id+':rollback:'+index);}catch(e){errors.push('Files restored but the index could not be refreshed: '+e.message);}}
     return errors;
   }
@@ -112,14 +113,14 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
       op.status='applying';save(op);
       // Prepare all destinations while every original remains present.
       try{for(const item of op.items)for(const file of item.files)await transfer(file,op);}
-      catch(error){for(const [index,item] of op.items.entries()){const errors=await rollback(item,op,index);item.status=errors.length?'partial':'failed';item.error=error.message+(errors.length?' '+errors.join(' '):'');}op.status=op.items.some(i=>i.status==='partial')?'partial':'failed';op.error=error.message;save(op);return result(op);}
+      catch(error){for(const [index,item] of op.items.entries()){const errors=await rollback(item,op,index);item.status=errors.length?'partial':'failed';item.error=troubleText(error)+(errors.length?' '+errors.join(' '):'');}op.status=op.items.some(i=>i.status==='partial')?'partial':'failed';op.error=error.message;save(op);return result(op);}
       for(const [index,item] of op.items.entries()){
         try{
           item.status='applying';save(op);await validateAnchors(op);
           for(const file of item.files){const original=await inspectOperationPath(file.from),destination=await inspectOperationPath(file.to);if(signature(original)!==file.preparedSource||signature(destination)!==file.preparedDestination||await sampleOperationFile(file.to)!==file.fingerprint)throw fail(409,'A file changed before the move finished.');}
           for(const file of item.files){await validateAnchors(op);if(signature(await inspectOperationPath(file.from))!==file.preparedSource||signature(await inspectOperationPath(file.to))!==file.preparedDestination)throw fail(409,'A source or destination changed before removal.');await io.unlink(file.from);file.phase='moved';file.finalSignature=signature(await inspectOperationPath(file.to));save(op);}
           item.asset=await commit(item,op,index,item.files[0].to);item.status='completed';save(op);
-        }catch(error){const errors=await rollback(item,op,index);item.status=errors.length?'partial':'failed';item.error=error.message+(errors.length?' '+errors.join(' '):'');save(op);}
+        }catch(error){const errors=await rollback(item,op,index);item.status=errors.length?'partial':'failed';item.error=troubleText(error)+(errors.length?' '+errors.join(' '):'');save(op);}
       }
       op.status=op.items.every(i=>i.status==='completed')?'completed':op.items.some(i=>i.status==='completed'||i.status==='partial')?'partial':'failed';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');await follow(op);save(op);return result(op);
     }finally{release();}
