@@ -5,7 +5,7 @@ import {dropCarried,landPicture} from '../../parts/carried-picture.ts';
 import {motionReduced} from '../../parts/base.ts';
 import {signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
 import {videoEditAudioGain,videoEditColourTable,videoEditCutSize,videoEditPreviewGeometry,videoEditMediaUrl,videoEditShapeWindow,videoEditWindow,moveVideoEditCrop,videoEditCaptionCues,
-  COLORS,RATIOS,RATIO_NAMES,ratioOf} from '../../../shared/edit-video-state.js';
+  COLORS,RATIOS,ratioOf} from '../../../shared/edit-video-state.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {CAPTION_LOOKS,CAPTION_TINTS,captionLinger,captionLook,withCaptionLook} from '../../../shared/caption-looks.js';
 import {Film} from './film.js';
@@ -395,7 +395,7 @@ export class Stage {
     return html`<div class="shapes">${lit?rect(lit,'on'):nothing}
       ${w.crop?html`<div class="cut" style=${styleMap({left:pct(mine.x),top:pct(mine.y),width:pct(mine.width),height:pct(mine.height)})}>
         ${CORNERS.map(at=>html`<b data-drag=${at} style=${styleMap({left:at.includes('w')?'0':at.includes('e')?'100%':'50%',top:at.includes('n')?'0':at.includes('s')?'100%':'50%',cursor:at+'-resize'})}></b>`)}</div>`:
-      SHAPES.filter(([key])=>key!==(over||ratio)).map(([key,shape])=>rect(videoEditShapeWindow(source,shape),over||d.canvas.width?'far':'near'))}</div>`;
+      SHAPES.filter(([key])=>key!==(over||ratio)).map(([,shape])=>rect(videoEditShapeWindow(source,shape),over||d.canvas.width?'far':'near'))}</div>`;
   }
   picture(){
     const w=this.w,d=this.draft,source=w.work.source,after=!this.active,result=after?w.output.result:null,plain=this.original||after;

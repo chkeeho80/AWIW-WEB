@@ -145,7 +145,7 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
     const op=load(id);if(op.status!=='review'||clock()>op.expiresAt)throw fail(409,'This deletion review expired or was already consumed. Prepare a new review only for a new deletion decision.');
     return{review:expose(op,true)};
   }
-  return{review,readReview,readOperation:id=>result(load(id)),apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
+  return{review,readOperation:id=>result(load(id)),apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
     async handle({method,path:route,body}){const selected=route.match(/^\/api\/asset-deletions\/reviews\/([A-Za-z0-9_-]{1,200})$/);if(selected&&method==='GET')return{data:readReview(selected[1])};if(route==='/api/asset-deletions/review'&&method==='POST')return{data:await review(body)};if(route==='/api/asset-deletions/apply'&&method==='POST')return{data:await apply(body)};return null;},
     async close(){closed=true;await Promise.allSettled([...active.values(),...reviews]);db.close();}};
 }

@@ -3037,7 +3037,7 @@
     },
     {
       "path": "ui/screens/edit-video/film.js",
-      "sha256": "f4766b97c1a54bb2f0d6a59ec5ad82eeb89fcf13070d71886217473a76f25908"
+      "sha256": "4b13b0546c2f3d09eab5faa1e482e29816ae49ff8fb5a08394beaf747988c211"
     },
     {
       "path": "ui/screens/edit-video/frames.js",
@@ -3065,7 +3065,7 @@
     },
     {
       "path": "ui/screens/edit-video/stage.js",
-      "sha256": "8e13c68dde57cdf62a8fdc4323a6be2355a59228392633af67d27323cd489a4e"
+      "sha256": "49597c86da9886341fa745a6edd6775b8cc1232d1b146dbff19850867000cb44"
     },
     {
       "path": "ui/screens/edit-video/style.ts",
@@ -3640,7 +3640,7 @@
     {
       "path": "public/app/app.js",
       "size": 236075,
-      "sha256": "b8d335ba3c17fd4681cc4a81fe85d72e20d48f5f958ef365d127b5a6b843af35"
+      "sha256": "f23bab65997d9cc4933ace32218fd1fb8255cfd3b831a2700e797ceeb6c49556"
     },
     {
       "path": "public/app/chunks/asset-picker-MYMZ62OG.js",
@@ -4338,9 +4338,9 @@
       "sha256": "f959bcbb8801846068ec3f5d73d3e52ed8fb81f569fca170722ca4c10238c6e6"
     },
     {
-      "path": "public/app/chunks/edit-video-2NJZM6WC.js",
-      "size": 123479,
-      "sha256": "6732f8449ea6da84a4fcfec7b7638fd2e8e672ba6f0974c774af08fa881d43ae"
+      "path": "public/app/chunks/edit-video-VU2O46N4.js",
+      "size": 123461,
+      "sha256": "ca4c8e977e23f4e2e7b8144634d788676faa72676171f92a83903d007bf05479"
     },
     {
       "path": "public/app/chunks/folder-window-76OCNKPH.js",
@@ -4537,7 +4537,7 @@
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-GESB4F7F.js",
     "/ui/screens/director/index.ts": "/public/app/chunks/director-BB32IVZK.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-IXGLUNY3.js",
-    "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-2NJZM6WC.js",
+    "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-VU2O46N4.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-HXKJ2C3Q.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-3AKNYWZ7.js",
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-AWMRMRNL.js",

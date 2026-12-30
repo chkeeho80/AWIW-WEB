@@ -347,7 +347,6 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
     if(event.type==='source-removed'){stopWatch(event.sourceId);db.prepare('DELETE FROM model_watches WHERE source_id=?').run(event.sourceId);}
   });
   return {
-    readReview,
     async handle({method,path:route,body}) {
       if(route!=='/api/model-actions'&&!route.startsWith('/api/model-actions/'))return null;
       if(closed)throw fail(503,'Model actions are closing.');

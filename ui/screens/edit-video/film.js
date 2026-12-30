@@ -88,7 +88,7 @@ export class Film {
   grip(x,y,tall,color,wide){const {c}=this;c.fillStyle=color;c.beginPath();c.roundRect(x-wide/2,y,wide,tall,3);c.fill()}
   /** Returns whether pictures are still coming in. */
   pictures(start,end){
-    const {c,look,width,frames,length}=this,[y,tall]=this.rows[1],{width:sw,height:sh}=this.w.work.source,shape=sw/sh;
+    const {c,look,width,frames}=this,[y,tall]=this.rows[1],{width:sw,height:sh}=this.w.work.source,shape=sw/sh;
     const count=Math.max(4,Math.round(width/(tall*shape))),cell=width/count,now=performance.now(),still=motionReduced();
     let coming=false;
     c.save();c.beginPath();c.roundRect(0,y,width,tall,7);c.clip();c.fillStyle=look.panel;c.fillRect(0,y,width,tall);
@@ -129,7 +129,7 @@ export class Film {
   }
   /** Strokes as loud as they are heard; what is cut away stays as a faint trace. */
   wave(key,[y,tall],color){
-    const {c,width,length,sound,stage}=this,{draft}=stage,rec=key==='sound'&&sound.rec,added=draft.sound,span=this.span(key),step=5;
+    const {c,length,sound,stage}=this,{draft}=stage,rec=key==='sound'&&sound.rec,added=draft.sound,span=this.span(key),step=5;
     let from=0,to=length,read,gain;
     if(rec){
       from=Math.max(0,rec.at??stage.time);to=Math.max(from,Math.min(length,rec.to??from));
