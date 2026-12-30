@@ -42,8 +42,6 @@ export class HomeSky extends LitElement {
   context!:HomeContext;
   /** The welcome has just landed here: a few sentences to start from, until the first result. */
   welcomed=false;
-  /** The welcome's light, which goes along with the first thing made here. */
-  guide?:{making():void;back():void;done():void};
   declare private kind:HomeKind|'auto';
   declare private idea:string;
   /** The result opened from the sky. It stays while its window fades out. */
@@ -78,8 +76,6 @@ export class HomeSky extends LitElement {
   constructor(){super();this.kind='auto';this.idea='';this.viewing=false;this.leaving=false}
   /** Rare things in the sky; `events.show('comet')` starts one now while working on them. */
   get events(){return this.sky?.events}
-  /** What the welcome's light comes to rest over. */
-  get question(){return this.find('.front h1')}
   private find<T extends HTMLElement>(selector:string){return this.renderRoot.querySelector<T>(selector)!}
 
   protected override willUpdate(){
@@ -87,7 +83,7 @@ export class HomeSky extends LitElement {
       changed:()=>this.requestUpdate(),
       gather:(idea,kind)=>this.gather(idea,kind),
       recolour:kind=>this.galaxy?.recolour(kind),
-      dissolve:()=>{this.galaxy?.dissolve();this.guide?.back();},
+      dissolve:()=>this.galaxy?.dissolve(),
       land:job=>void this.land(job),
       returned:idea=>{this.idea=idea;if(idea)this.focusField();},
     },this.context,this.life.signal);
@@ -207,7 +203,6 @@ export class HomeSky extends LitElement {
       from=textPoints(idea,(at.left-stage.left+at.width/2)/zoom,(at.top-stage.top+at.height/2)/zoom,`${fontSize} ${fontFamily}`,width,height);
     }
     this.galaxy?.stop();
-    this.guide?.making();
     const galaxy=new Galaxy(sky.layer(this.find('.galaxy')),width,height,from,kind,this.lights,()=>{if(this.galaxy===galaxy)this.galaxy=undefined;});
     this.galaxy=galaxy;
   }
@@ -219,7 +214,7 @@ export class HomeSky extends LitElement {
       const show=async()=>{
         if(landing.heard)landing.heard.late=performance.now()/1000-landing.at!;
         this.leaving=false;this.result=landing;
-        this.welcomed=false;this.guide?.done();
+        this.welcomed=false;
         await this.updateComplete;
         const video=this.renderRoot.querySelector<HTMLVideoElement>('.result video');
         // The browser may refuse sound before the first touch.
@@ -230,7 +225,7 @@ export class HomeSky extends LitElement {
       else void show();
     }catch{
       if(this.life.signal.aborted)return;
-      this.galaxy?.dissolve();this.guide?.done();
+      this.galaxy?.dissolve();
       this.join(job);
     }
   }
@@ -268,7 +263,6 @@ export class HomeSky extends LitElement {
   private open(entry:Entry,heard?:Heard){
     this.heard=heard;this.sky!.heard=heard&&entry as Item;
     this.view=entry;this.viewing=true;this.opened++;
-    this.guide?.done();
   }
   /** A sound grows out of its place in the sky; its whole text or lyrics follow once they are read. */
   private async listen(item:Item){
@@ -379,7 +373,6 @@ export class HomeSky extends LitElement {
   private wheel(event:WheelEvent){
     if(this.making.busy||this.viewing)return;
     event.preventDefault();
-    this.guide?.done();
     this.sky!.travel(event.deltaY);
   }
   static override styles=[base,pairStyle,skyStyle];

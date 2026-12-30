@@ -980,7 +980,7 @@
   --layer-home-status: 7;
   --layer-home-view: 10;
   --layer-home-memory: 9000;
-  --layer-welcome: 9001;
+  --layer-welcome: 9001; --layer-welcome-shade: -1;
   /* Home › Adjust draft. */
   --color-home-adjust-start: #c0c5d0;
   --color-home-adjust-ink: #f6f8ff;
@@ -993,20 +993,18 @@
   --color-home-adjust-field-edge: #ffffff2a;
   --backdrop-home-adjust: linear-gradient(145deg, #151723ed, #090b14f0);
   --shadow-home-adjust: 0 15px 60px #0008;
-  /* Home › the first run: one orange light, and space moving around it. */
+  /* Home › the first run: every file is a light in a dark sky, the words lie low like a caption. */
   --color-welcome-ground: #030408;
-  --color-welcome-ink: #f3f1ec;
-  --color-welcome-about: rgb(243 241 236 / .82);
-  --color-welcome-soft: rgb(243 241 236 / .66);
-  --color-welcome-quiet: rgb(243 241 236 / .6);
-  --color-welcome-hint: rgb(243 241 236 / .5);
-  --color-welcome-hot: #ff9e5c;
-  --color-welcome-warm: #ffd3ae;
+  --color-welcome-ink: #eceae4;
+  --color-welcome-soft: rgb(236 234 228 / .66);
+  --color-welcome-quiet: rgb(236 234 228 / .54);
   --color-welcome-refused: #ff9c7c;
-  --color-welcome-field: rgb(255 255 255 / .07);
-  --color-welcome-field-on: rgb(255 255 255 / .1);
+  --color-welcome-field: rgb(236 234 228 / .085);
+  --color-welcome-field-on: rgb(236 234 228 / .13);
   --shadow-welcome-refused: 0 0 0 1.5px rgb(255 120 90 / .7);
-  --light-welcome-answer: linear-gradient(90deg, rgb(255 158 92 / .34), rgb(255 158 92 / .1) 70%, rgb(255 255 255 / .05));
+  --shadow-welcome-words: 0 0 5px #04060c, 0 0 16px #04060c;
+  --light-welcome-shade: linear-gradient(transparent, rgb(3 4 8 / .78) 60%);
+  --light-welcome-star: radial-gradient(circle, #fff 0 9%, rgb(255 226 200 / .55) 15%, rgb(255 200 160 / .16) 38%, transparent 70%);
 
   /* Director › Canvas and Film (ui/screens/director): a cool dark board; the picked thing is blue, the stage waiting for the person amber. */
   --canvas-accent: #7FB2FF; --canvas-accent-soft: rgb(127 178 255 / .28); --canvas-on-accent: #0B1220;
@@ -1172,15 +1170,14 @@ awiw-home-sky {
 }
 awiw-home-first-run {
   --unit: 1;
-  --font-size-welcome-count: max(72px, calc(168px * var(--unit)));
-  --font-size-welcome-title: max(36px, calc(78px * var(--unit)));
-  --font-size-welcome-many: max(21px, calc(34px * var(--unit)));
-  --font-size-welcome-field: max(16px, calc(20px * var(--unit)));
-  --font-size-welcome-act: max(15.5px, calc(19px * var(--unit)));
-  --font-size-welcome-sub: max(14.5px, calc(19px * var(--unit)));
-  --font-size-welcome-note: max(14px, calc(16px * var(--unit)));
-  --font-size-welcome-word: max(13.5px, calc(16px * var(--unit)));
-  --font-size-welcome-small: max(12px, calc(13.5px * var(--unit)));
+  --font-size-welcome-title: max(27px, calc(46px * var(--unit)));
+  --font-size-welcome-many: max(19px, calc(27px * var(--unit)));
+  --font-size-welcome-field: max(15px, calc(17px * var(--unit)));
+  --font-size-welcome-act: max(16px, calc(20px * var(--unit)));
+  --font-size-welcome-sub: max(14px, calc(17px * var(--unit)));
+  --font-size-welcome-note: max(13.5px, calc(15px * var(--unit)));
+  --font-size-welcome-word: max(13px, calc(15px * var(--unit)));
+  --font-size-welcome-small: max(12px, calc(13px * var(--unit)));
 }
 /* The star (ui/parts/star): asked, and speaking first. Its light, and what stands in it. */
 :root {
