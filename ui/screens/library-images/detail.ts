@@ -224,7 +224,7 @@ export class Detail {
     const star=this.desk.camera.favorites.has(v.unit.i);
     return (Object.keys(states) as Action[]).map(k=>html`<button type="button" data-lt-act=${k}
       class=${k==='remix'?'is-primary':(k==='favorite'&&star||k==='more'&&this.more||k==='enlarge'&&large)?'is-on':k==='more'&&!v.record||k==='enlarge'&&large&&!large.job?'is-wait':''}
-      aria-label=${states[k]} @click=${()=>this.act(v,k)}>${k==='enlarge'?html`<b aria-hidden="true">4K</b>`:html`<svg viewBox="0 0 24 24" aria-hidden="true">${
+      aria-label=${states[k]} @click=${()=>this.act(v,k)}>${k==='enlarge'?html`<b>${large?.made?L('4K 보기','See 4K'):large?L('멈추기','Stop'):'4K'}</b>`:html`<svg viewBox="0 0 24 24" aria-hidden="true">${
         k==='reminique'?this.app.memoryIcon?.():svg`<path d=${paths[k]}/>`}</svg>`}<span>${states[k]}</span></button>${k==='enlarge'&&!large?this.otherWays(v):nothing}`);
   }
 

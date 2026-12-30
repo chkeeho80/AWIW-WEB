@@ -73,10 +73,11 @@ export const detailStyle = css`
   .lt-mine-row input::placeholder,.lt-mine-row textarea::placeholder { color: var(--color-table-quiet); }
   .lt-acts > button.is-wait { opacity: .45; pointer-events: none; }
   .lt-acts.is-tight > button:not(.is-primary,[data-lt-act="enlarge"].is-on) { width: 36px; padding: 0; justify-content: center; }
-  .lt-acts.is-tight > button:not(.is-primary,[data-lt-act="enlarge"].is-on) span { display: none; }
-  /* 4K says itself where only signs fit; what it is doing is always said in words. */
+  .lt-acts.is-tight > button:not(.is-primary) span { display: none; }
+  /* Where only signs fit, 4K says itself and what it is doing in a short word. */
   .lt-acts [data-lt-act="enlarge"] b { display: none; font-weight: 650; }
-  .lt-acts.is-tight [data-lt-act="enlarge"]:not(.is-on) b { display: block; }
+  .lt-acts.is-tight [data-lt-act="enlarge"] b { display: block; }
+  .lt-acts.is-tight > [data-lt-act="enlarge"].is-on { padding: 0 10px; }
   .lt-ways { display: flex; align-items: center; margin: 0 2px 0 -6px; }
   .lt-ways awiw-word-menu { font-size: var(--font-size-18); line-height: 1; }
   .lt-acts [data-lt-act="more"] svg { stroke-width: 2.8; stroke-linecap: round; }
