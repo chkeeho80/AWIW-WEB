@@ -92,11 +92,6 @@ def _runtime_node_mappings() -> dict[str, Any]:
     return mappings if isinstance(mappings, dict) else {}
 
 
-def _runtime_nodes_available(*names: str) -> bool:
-    mappings = _runtime_node_mappings()
-    return all(name in mappings for name in names)
-
-
 def _missing_runtime_nodes(names: tuple[str, ...]) -> list[str]:
     """Return missing node ids after one runtime registry lookup.
 

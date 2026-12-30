@@ -1,19 +1,19 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.19",
+  "version": "0.1.20",
   "canonical_node_count": 13,
   "preserved_user_prompt_files": [],
   "files": [
     {
       "path": "README.md",
-      "bytes": 6066,
-      "sha256": "1f17fb7724685398241a8a0bbfb5dc3b2069c018db1f2127d447be821a66b776"
+      "bytes": 6171,
+      "sha256": "b183a5b2343960f4c844c7868ed331218c3e7418404e1026641b5ba96c4e124f"
     },
     {
       "path": "__init__.py",
       "bytes": 5592,
-      "sha256": "22c63aa7334b6326d7b1da9d84c9d95899bd063c0908acd0f5b2e20f63e23e19"
+      "sha256": "ca71a94e0d03c741e1deceae2b33d40db7f75f00b993b4cbf195988c69f91ad6"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -22,8 +22,8 @@
     },
     {
       "path": "_awiw_core/asset_names.py",
-      "bytes": 4917,
-      "sha256": "8b70d1892aa97bf49c636fc0a48f796470e99ca42e218b2e1bb3dd9e5114d9de"
+      "bytes": 4194,
+      "sha256": "c2f5f2d33bfed0f0d1c5232293d5858ee0d9518913f7c19831e9bf76d7db9b54"
     },
     {
       "path": "_awiw_core/atomic_io.py",
@@ -42,8 +42,8 @@
     },
     {
       "path": "_awiw_core/node_migrations.py",
-      "bytes": 31128,
-      "sha256": "ad3e4973d19c4233c6c69e6b1a113017b3f539baa1f26bfb879a4762b59156db"
+      "bytes": 31118,
+      "sha256": "c0f4f40f25fa5390191714be38913b4caa903070a5007b2f969e152325610044"
     },
     {
       "path": "_awiw_core/preset_shelf.py",
@@ -72,13 +72,13 @@
     },
     {
       "path": "_awiw_core/v3_registry.py",
-      "bytes": 5125,
-      "sha256": "7a453ed2a6f08eefae5b5de96136de36472b506ab88b0ba3b8fbfb96dc49c790"
+      "bytes": 4290,
+      "sha256": "b83f87f227bff1013350f469ded6d5ccf5fc0a27f45a6b1f25e46319cf560c15"
     },
     {
       "path": "contracts/awiw_contracts.json",
       "bytes": 45987,
-      "sha256": "62b87a12112371bd0b221a3f08c6e5b08af6d53e4be76bded5e58e9da9e26d18"
+      "sha256": "118cf31df3997c52b159ae6f96b8ea80f6c964f65d9ecd83913069c22cf0d8d0"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -167,8 +167,8 @@
     },
     {
       "path": "features/GenerationArchive/__init__.py",
-      "bytes": 110342,
-      "sha256": "d1fb8b84705eb1697608d423c2e98e7a5e64ee6b55c22eb5199737260a32c4e8"
+      "bytes": 110095,
+      "sha256": "ef38c9c1afaa254fbfecaece6e52eb3f17aa66348a004f5071d175ed01532e68"
     },
     {
       "path": "features/ImagePreview/__init__.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "features/LoRAStudio/__init__.py",
-      "bytes": 50469,
-      "sha256": "70fbc08e680b43b6c44ad7046c9a739d607d0ff43ff596b8b32b1aeafc6b9740"
+      "bytes": 50040,
+      "sha256": "b6cce6a860e95bdc3fb9abf978cbb1873de7ed1f6a630bdd3efabde030c941c4"
     },
     {
       "path": "features/ModelBlendCells/__init__.py",
@@ -187,8 +187,8 @@
     },
     {
       "path": "features/ModelStudio/__init__.py",
-      "bytes": 48651,
-      "sha256": "12f654aee193ac535201c3a6858e16c1dabbe0cfc77e92c1035b2ef8912defaa"
+      "bytes": 48255,
+      "sha256": "5a9a4ce9c447c738136301e8da88b3d72e31911f5b039eccc0ea1688d2fb1d50"
     },
     {
       "path": "features/PromptEncoder/__init__.py",
@@ -217,8 +217,8 @@
     },
     {
       "path": "features/UpscaleStudio/__init__.py",
-      "bytes": 39142,
-      "sha256": "d274920469b33a6f80e20adc085315ffdf7c1c91e0896202c6ed9a73016ec7e8"
+      "bytes": 38998,
+      "sha256": "2e17672ca0d9bf5d5cd0ebd95ce760b173e60d374092e6ddc713ce69c5b9babb"
     },
     {
       "path": "features/VAEDecodeStudio/__init__.py",

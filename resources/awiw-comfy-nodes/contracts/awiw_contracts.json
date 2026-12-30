@@ -2,7 +2,7 @@
   "contract_version": 20,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.19",
+    "version": "0.1.20",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {

@@ -8,10 +8,8 @@ import { settingText, knownSettings, setupEditUnits, combinationReader, conditio
 import { settingReview } from './reminique-setting-review.mjs';
 import { alignShot } from './reminique-picture.mjs';
 import { HOME_VOICES } from './home-media.mjs';
-import { peopleScenes, sceneFor } from './reminique-scene.mjs';
+import { peopleScenes } from './reminique-scene.mjs';
 import { contextOf, knownGenre, preferenceContext, projectOf, splitContext } from './reminique-preference-scope.mjs';
-
-export { sceneFor, sceneFor as composerScene };
 
 // Only a change made to a displayed control counts. A generated prompt,
 // provider, model download or measured file length is never an edit.

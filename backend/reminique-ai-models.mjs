@@ -4,7 +4,6 @@ import { receiptKey } from './reminique-keys.mjs';
 // The old key belongs to this exact set of verified weights, binaries,
 // preprocessing and output size. No other revision may read its vectors.
 const originalWemm='a1390f41f85125eb60fbeb982f09bb799caca542325c1225da40b72421d39468';
-const registered=new WeakSet();
 const roles=new Map([['embedding',['check','prepare','embed']],['decision',['decide']]]);
 const label=value=>typeof value==='string' && value.trim()===value && value.length>0 && value.length<=256;
 
@@ -37,21 +36,7 @@ export function connectModel({role,id,revision,protocol,dimension},implementatio
       return answer;
     };
   }
-  registered.add(model);
   return Object.freeze(model);
-}
-
-export function encoderRegistry(primary,alternatives) {
-  const registry=new Map();
-  for (const item of [primary,...alternatives]) {
-    // A single injected runtime can also provide only text comparisons.
-    if (item.descriptor || item!==primary) {
-      if (!registered.has(item) || item.descriptor.role!=='embedding') throw Error('Invalid encoder contract');
-    }
-    if ((alternatives.length && !label(item.key)) || registry.has(item.key)) throw Error('Invalid encoder keys');
-    registry.set(item.key,item);
-  }
-  return registry;
 }
 
 // Installed local files are pinned. Subscription names are only as precise

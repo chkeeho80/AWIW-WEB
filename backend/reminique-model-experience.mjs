@@ -730,5 +730,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {exportAudio,validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,review,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
+  return {exportAudio,validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,review,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }

@@ -126,11 +126,6 @@ function action(text,pattern){
 }
 export const peopleScenes=Object.freeze(['people','peopleDance','peopleDialogue']);
 
-export function sceneFor(kind,idea){
-  const scene=preferenceScene(kind,idea);
-  return peopleScenes.includes(scene)?'people':scene;
-}
-
 // General is a real preference pool. For a mixed scene without a clear
 // priority, abstain from both recall and learning instead of voting there.
 export function preferenceScene(kind,idea){

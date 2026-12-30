@@ -108,12 +108,6 @@ export function experienceRequest(message){
   if(topic||criteria)return {topic,accepts:request?.accepts,criteria};
 }
 
-// A caller that can only consume a topic must never drop its constraints.
-export function experienceTopic(message){
-  const request=experienceRequest(message);
-  if(!request?.accepts&&!request?.criteria)return request?.topic;
-}
-
 const add=/^(?:넣|추가)/,alter=/^(?:바|조정|맞)/,lower=/^(?:낮|줄)/;
 const colors=new Map([['노란색으로','노란색'],['흰색으로','흰색'],['검은색으로','검은색']]);
 const borders=new Map([['검은','검은'],['검은색','검은'],['검정','검은'],['검정색','검은'],['흰색','흰'],['하얀','흰'],['얇은','얇은'],['굵은','굵은']]);

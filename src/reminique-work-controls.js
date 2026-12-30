@@ -61,10 +61,5 @@ export function createWorkControls(surface){
     }
     return controlHeaders(tokens);
   }
-  // Only resolve the permanent video id. A control reply never delays a save.
-  async function settleInitial(){
-    if(!duringSave.size)return;
-    await Promise.race([Promise.all(duringSave),new Promise(resolve=>setTimeout(resolve,100))]);
-  }
-  return {mount,take,fresh:recall.fresh,ready:recall.ready,settleInitial,select:(event,field,value)=>select?.(event,field,value),invalidate:recall.invalidate};
+  return {mount,take,fresh:recall.fresh,ready:recall.ready,select:(event,field,value)=>select?.(event,field,value),invalidate:recall.invalidate};
 }

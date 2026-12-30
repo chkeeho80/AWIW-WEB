@@ -10,7 +10,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 import logging
-from typing import Any, Callable, Mapping
+from typing import Any, Mapping
 import unicodedata
 import uuid
 

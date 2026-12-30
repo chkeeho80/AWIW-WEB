@@ -27,7 +27,6 @@ except ImportError:  # Direct imports used by tests and standalone tooling.
 
 
 API_BASE = "/anythingwhatiwant/model-studio"
-PROFILE_SCHEMA_VERSION = 2
 CONTEXT_SCHEMA_VERSION = 2
 MODEL_STUDIO_MANUAL_PRESET_ID = "manual"
 
@@ -82,7 +81,6 @@ DUAL_CLIP_TYPES = (
     "newbie",
     "ace",
 )
-CLIP_TYPES = tuple(dict.fromkeys((*SINGLE_CLIP_TYPES, *DUAL_CLIP_TYPES)))
 
 NO_CHECKPOINT = "__awiw_no_checkpoints_found__"
 NO_DIFFUSION_MODEL = "__awiw_no_diffusion_models_found__"
@@ -1192,16 +1190,6 @@ def _prepare_bundle_settings(
             f"{clip_type} is not supported by ComfyUI's dual CLIP loader"
         )
     return settings
-
-
-def _validate_model_studio_inputs(raw: Mapping[str, Any]) -> bool | str:
-    """Return the ComfyUI validation contract for one Model Studio bundle."""
-
-    try:
-        _prepare_bundle_settings(raw, strict_assets=True)
-    except ValueError as error:
-        return str(error)
-    return True
 
 
 def _build_model_studio_context(

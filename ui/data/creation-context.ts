@@ -46,7 +46,6 @@ export type WorkControls<Work=unknown>={
   select:(event:Event,field:string,value:unknown)=>void;
   invalidate:()=>void;fresh:(key?:string,seeded?:boolean)=>void;ready:()=>void;
   take:(id?:string)=>Record<string,string>|undefined;
-  settleInitial:()=>Promise<void>;
 };
 
 export type CreationContext<Work>={

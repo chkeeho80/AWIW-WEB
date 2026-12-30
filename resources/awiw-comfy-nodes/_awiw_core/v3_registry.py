@@ -78,24 +78,6 @@ class V3NodeRegistry:
     def failed_node_ids(self) -> tuple[str, ...]:
         return tuple(self._failed)
 
-    def assert_expected_ids(self, expected_node_ids: Iterable[str]) -> None:
-        expected = tuple(expected_node_ids)
-        if len(expected) != len(set(expected)):
-            raise V3RegistryError("expected V3 node IDs must be unique")
-        missing = [node_id for node_id in expected if node_id not in self._classes]
-        unexpected = [node_id for node_id in self._classes if node_id not in expected]
-        if missing or unexpected:
-            details: list[str] = []
-            if missing:
-                details.append(f"missing: {', '.join(missing)}")
-            if unexpected:
-                details.append(f"unexpected: {', '.join(unexpected)}")
-            raise V3RegistryError(
-                "V3 registry does not match contract ("
-                + "; ".join(details)
-                + ")"
-            )
-
 
 def public_registration_api(namespace: Any) -> str:
     """Return the one registration API ComfyUI would load from a package."""

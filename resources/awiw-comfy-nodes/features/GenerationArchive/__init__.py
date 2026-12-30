@@ -2850,14 +2850,6 @@ def _output_filename(
     return f"{stem}{_IMAGE_FORMAT_EXTENSIONS[normalized]}"
 
 
-def _png_output_filename(
-    filename: str, batch_number: int, batch_count: int
-) -> str:
-    """Backward-compatible wrapper retained for existing workflows and tests."""
-
-    return _output_filename(filename, batch_number, batch_count, "png")
-
-
 def _validate_generation_archive_inputs(
     filename_prefix: Any,
     primary_sampler_id: Any,

@@ -159,13 +159,6 @@ function specified(control,text) {
   return explicit[control].test(text)||(control==='saturation' && vividColors.test(text));
 }
 
-// A group of visual features is scored together. If the user has constrained
-// even one of them, leave the order to the scene search.
-export function specifiesPictureLook(text) {
-  return reservesGrade(text)||[...gradeControls,'lighting','shot'].some(key=>specified(key,text))||
-    /(?:색상|[가-힣]색|\b(?:green|yellow|purple|violet|pink|cyan|magenta|teal|brown|black|white|grey|gray|gold|silver)\b|#[a-f\d]{6}\b|\d+\s*[x:×]\s*\d+)/i.test(text);
-}
-
 export function openStyleTopics(topics,words) {
   const domains=new Set();
   if (topics.includes('imageShape')) domains.add('image');

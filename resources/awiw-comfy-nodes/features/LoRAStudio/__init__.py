@@ -26,8 +26,6 @@ except ImportError:
 
 ASSET_API_ROUTE = "/anythingwhatiwant/lora-assets"
 ASSET_PREVIEW_ROUTE = f"{ASSET_API_ROUTE}/preview"
-ASSET_RESOLVE_ROUTE = f"{ASSET_API_ROUTE}/resolve"
-CIVITAI_API_ROUTE = f"{ASSET_API_ROUTE}/civitai"
 _RUNTIME_UNAVAILABLE_CHOICE = "__comfyui_runtime_unavailable__"
 _NO_LORA_SELECTED = "__awiw_no_lora_selected__"
 _STACK_VERSION = 1
@@ -757,16 +755,6 @@ def _asset_metadata(
             while len(_metadata_cache) > _METADATA_CACHE_LIMIT:
                 _metadata_cache.popitem(last=False)
     return metadata
-
-
-def _reset_asset_cache_for_tests() -> None:
-    global _catalog_snapshot_key, _catalog_snapshot_at, _catalog_snapshot
-    with _catalog_snapshot_lock:
-        _catalog_snapshot_key = None
-        _catalog_snapshot_at = 0.0
-        _catalog_snapshot = None
-        with _metadata_cache_lock:
-            _metadata_cache.clear()
 
 
 def _modified_at(stat: os.stat_result) -> str | None:

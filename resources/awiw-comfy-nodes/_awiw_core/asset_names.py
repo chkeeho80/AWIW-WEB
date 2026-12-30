@@ -91,29 +91,6 @@ def resolve_catalog_name(
     return AssetNameResolution(wanted, None, "missing")
 
 
-def require_catalog_name(
-    requested: object,
-    available: Iterable[object],
-    *,
-    label: str = "asset",
-) -> str:
-    """Return the current catalog name or raise a precise recovery error."""
-
-    resolution = resolve_catalog_name(requested, available)
-    if resolution.resolved is not None:
-        return resolution.resolved
-    if resolution.status == "ambiguous":
-        candidates = ", ".join(resolution.matches)
-        raise ValueError(
-            f"{label} moved, but its filename is ambiguous: "
-            f"{resolution.requested} -> [{candidates}]"
-        )
-    raise ValueError(
-        f"{label} is not available in the current ComfyUI model catalog: "
-        f"{resolution.requested}"
-    )
-
-
 def recover_catalog_name(
     requested: object,
     available: Iterable[object],
