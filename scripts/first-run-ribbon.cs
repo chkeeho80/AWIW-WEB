@@ -180,7 +180,7 @@ namespace Awiw.FirstRun {
     }
     void Perch(double dt) {
       // With legs it stands on the i; without, it floats over it.
-      double seat = DotY + Sag(DotX) - Math.Abs(Math.Sin(clock * 1.5)) * 4 * (1 - Math.Min(1, face)); if (limb > 0) seat = Mix(seat, Under(DotX) - DotSize - Leg, Math.Min(1, limb));
+      double seat = DotY + Sag(DotX) - Math.Abs(Math.Sin(clock * 1.5)) * 4 * (1 - Math.Min(1, face)); if (limb > 0) seat = Mix(seat, Under(DotX) - DotSize - Leg * (1 - sit * .82), Math.Min(1, limb));
       dotX = DotX + Math.Sin(clock * 62) * 3.4 * Math.Min(1, tremor); dotY += (seat - leap - dotY) * (1 - Math.Exp(-dt * (leap > 0 ? 60 : 20)));
       turn += (Math.Round(turn / (Math.PI / 2)) * Math.PI / 2 - turn) * (1 - Math.Exp(-dt * 10)); squash *= Math.Exp(-dt * 7); course = Math.PI / 2;
     }

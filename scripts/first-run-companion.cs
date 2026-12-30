@@ -160,47 +160,73 @@ namespace Awiw.FirstRun {
       yield return Days();
     }
 
-    // Poked on the i. It takes so many pokes to bring it to each mood, and left alone it calms down again.
-    static readonly int[] Pokes = { 0, 3, 6, 10, 15, 21, 28, 36 };
-    static readonly double[] Tempers = { 0, 0, .12, .45, .7, .95, 1, .3 };
-    const int Temper = 13;
-    int pokes, mood; bool met; double anger, tremor, puffing, leap, lastPoke;
+    // Poked on the i. Left alone it calms down, but remembers: the second time it is cross sooner, the third time it gives up,
+    // and whoever still goes on has made a friend. How many pokes bring the next mood, and the first mood, of each round.
+    static readonly int[][] Pokes = { new[] { 3, 6, 10, 15, 21, 28, 36 }, new[] { 3, 5, 8, 11, 15, 20, 26 }, new[] { 3, 14, 24 }, new[] { 1 } };
+    static readonly int[] Moods = { 1, 1, Tired, Friend };
+    static readonly double[] Tempers = { 0, 0, .12, .45, .7, .95, 1, .3, 0, 0, 0 };
+    static readonly int[] Answers = { 0, 20, 22, 23, 24, 25, 18, 26 };
+    const int Raging = 6, Sulking = 7, Tired = 8, Curious = 9, Friend = 10, Temper = 13, Left = 21, Bye = 30;
+    int pokes, mood, round; bool met; double anger, tremor, puffing, leap, lastPoke;
     bool Poke(double x, double y) {
       if (way != Way.Perch || (new Point(x, y) - new Point(dotX, dotY)).Length > DotSize + 12) return false;
       if (life.Count == 0 && clock - lastPoke > 1.2) pokes = 0;
-      pokes++; lastPoke = clock; squash = -.36; tremor = Math.Max(tremor, .25 + anger); if (face > .5) blink = .12; Push(DotX, 200 + 260 * anger, 4);
-      int now = mood; while (now < Pokes.Length - 1 && pokes >= Pokes[now + 1]) now++;
-      if (now != mood) { if (ridge == null) Survey(); mood = now; onFloor = false; facing = -1; life.Clear(); life.Push(Fuss()); }
-      return true;
+      pokes++; lastPoke = clock; squash = -.36; tremor = Math.Max(tremor, mood >= Tired ? 0 : .25 + anger); if (face > .5) blink = .12; Push(DotX, 200 + 260 * anger, 4);
+      int now = mood; for (int i = 0; i < Pokes[round].Length; i++) if (pokes >= Pokes[round][i]) now = Math.Max(now, Moods[round] + i);
+      if (now == mood && now != Friend) return true;
+      if (ridge == null) Survey(); onFloor = inAir = false; leap = 0; look = null; life.Clear();
+      if (now == Friend && (mood == Friend || round == 3)) life.Push(Laugh()); else if (now >= Tired) life.Push(Yield(now)); else life.Push(Fuss(now));
+      mood = now; return true;
     }
     IEnumerator Quiet(double seconds) { while (clock - lastPoke < seconds) yield return null; }
-    IEnumerator Fuss() {
-      int line = mood == 1 && met ? Temper + 7 : Temper + mood - 1; inAir = false; leap = 0; eyes = mood < 3 ? 1.2 : 1; look = null; arms = Arms.Swing;
-      mouth = mood == 1 ? Mouth.Round : mood == 2 ? Mouth.Frown : mood == 7 ? Mouth.Flat : Mouth.Shout; Say(line, mood == 7 ? 3.6 : 2.2);
-      if (face < 1) yield return Grow(delegate (double v) { face = v; }, face, 1, .24);
-      if (mood > 3) tremor = 1;
-      if (mood >= 6 && limb < 1) yield return Grow(delegate (double v) { limb = v; }, limb, 1, .3);
-      if (mood == 6) yield return Stamp();
-      if (mood == 7) { eyes = .1; look = new Vector(-1.2, -.9); arms = Arms.Point; facing = 1; }
-      yield return Hold(1); if (mood < 6 && mood > 1) mouth = Mouth.Frown;
-      yield return Quiet(mood == 7 ? 4 : 2.4); yield return Gone();
+    IEnumerator Face() { if (face < 1) yield return Grow(delegate (double v) { face = v; }, face, 1, .24); }
+    IEnumerator Legs() { if (limb < 1) yield return Grow(delegate (double v) { limb = v; }, limb, 1, .3); }
+    IEnumerator Fuss(int now) {
+      facing = -1; sit = 0; eyes = now < 3 ? 1.2 : 1; arms = Arms.Swing;
+      mouth = now == 1 ? Mouth.Round : now == 2 ? Mouth.Frown : now == Sulking ? Mouth.Flat : Mouth.Shout; Say(round > 0 || (now == 1 && met) ? Answers[now] : Temper + now - 1, now == Sulking ? 3.6 : 2.2);
+      yield return Face();
+      if (now > 3) tremor = 1;
+      if (now >= Raging) yield return Legs();
+      if (now == Raging) yield return Stamp();
+      if (now == Sulking) { eyes = .1; look = new Vector(-1.2, -.9); arms = Arms.Point; facing = 1; }
+      yield return Hold(1); if (now < Raging && now > 1) mouth = Mouth.Frown;
+      yield return Quiet(now == Sulking ? 4 : 2.4); yield return Gone();
     }
-    IEnumerator Stamp() {
-      arms = Arms.Up;
-      for (int i = 0; i < 6; i++) {
-        inAir = true; for (double t = 0; t < .24;) { yield return null; t += tick; double u = Math.Min(1, t / .24); leap = 4 * 46 * u * (1 - u); }
-        inAir = false; leap = 0; squash = -.3; Push(DotX, 760, 6); yield return Hold(.05);
-      }
-      arms = Arms.Swing;
+    IEnumerator Stamp() { arms = Arms.Up; for (int i = 0; i < 6; i++) { yield return Bounce(46, .24); squash = -.3; Push(DotX, 760, 6); yield return Hold(.05); } arms = Arms.Swing; }
+    IEnumerator Bounce(double high, double seconds) {
+      inAir = true; for (double t = 0; t < seconds;) { yield return null; t += tick; double u = Math.Min(1, t / seconds); leap = 4 * high * u * (1 - u); }
+      inAir = false; leap = 0;
+    }
+    // It has no strength left to be angry; poked on, it begins to wonder about the one who pokes.
+    IEnumerator Yield(int now) {
+      facing = 1; mouth = now == Tired ? Mouth.Flat : now == Curious ? Mouth.Round : Mouth.Grin; eyes = now == Tired ? .5 : now == Curious ? 1.2 : Happy;
+      look = now == Tired ? new Vector(.6, .3) : new Vector(0, 0); Say(Temper + 14 + now - Tired, 3.2);
+      yield return Face(); yield return Legs();
+      if (now == Friend) { if (sit > 0) yield return Grow(delegate (double v) { sit = v; }, sit, 0, .25); arms = Arms.Wave; yield return Bounce(30, .34); yield return Hold(2.2); yield return Stay(); }
+      else { arms = Arms.Rest; if (sit < 1) yield return Grow(delegate (double v) { sit = v; }, sit, 1, .5); yield return Quiet(5); yield return Gone(); }
+    }
+    const double Happy = .01;
+    IEnumerator Laugh() {
+      facing = 1; sit = 0; mouth = Mouth.Grin; eyes = Happy; arms = Arms.Up; if (words == null || wordsAge > .9) Say(10 + dice.Next(3), 1.4);
+      yield return Face(); yield return Legs(); yield return Bounce(28, .32); yield return Hold(.6); yield return Stay();
+    }
+    IEnumerator Stay() {
+      eyes = 1; look = null; mouth = Mouth.Smile; arms = Arms.Swing; yield return Quiet(3.4);
+      look = new Vector(0, 0); arms = Arms.Wave; Say(Bye, 2.4); yield return Hold(2.4); round = 3; yield return Fade();
     }
     // Nobody there? Only the eyes stay out and look about; then it is a dot again. Poked now, it is soon as cross as before.
     IEnumerator Gone() {
-      int was = mood; mood = 0; pokes = Pokes[was] - 2; met = true; arms = Arms.Swing; eyes = 1.45; mouth = Mouth.None; words = null;
+      int was = mood; mood = 0; pokes = Pokes[round][was - Moods[round]] - 2; met = true; arms = Arms.Swing; eyes = 1.45; mouth = Mouth.None; words = null;
       if (limb > 0) yield return Grow(delegate (double v) { limb = v; }, limb, 0, .3);
-      look = new Vector(0, 0); yield return Hold(.5); look = new Vector(-1.4, .1); yield return Hold(.75); look = new Vector(1.4, .1); yield return Hold(.75);
-      look = new Vector(-1.4, -.3); yield return Hold(.45); look = new Vector(0, 0); Say(Temper + 8, 1.5); yield return Hold(1.7);
-      eyes = .1; mouth = Mouth.Smile; yield return Hold(.7); for (double t = 0; t < .3; t += tick) { yield return null; face = Math.Max(0, 1 - t / .3); }
-      face = 0; eyes = 1; look = null; pokes = 0;
+      sit = 0; look = new Vector(0, 0); yield return Hold(.5); look = new Vector(-1.4, .1); yield return Hold(.75); look = new Vector(1.4, .1); yield return Hold(.75);
+      look = new Vector(-1.4, -.3); yield return Hold(.45); look = new Vector(0, 0); Say(Left, 1.5); yield return Hold(1.7);
+      if (was >= 3 && round < 2) round++;
+      yield return Fade();
+    }
+    IEnumerator Fade() {
+      eyes = .1; mouth = Mouth.Smile; arms = Arms.Swing; if (limb > 0) yield return Grow(delegate (double v) { limb = v; }, limb, 0, .3);
+      yield return Hold(.6); for (double t = 0; t < .3; t += tick) { yield return null; face = Math.Max(0, 1 - t / .3); }
+      face = 0; eyes = 1; look = null; pokes = mood = 0;
     }
 
     Point Hand(int side) {
@@ -244,7 +270,8 @@ namespace Awiw.FirstRun {
       for (int s = -1; s < 2; s += 2) {
         if (mouth != Mouth.None) g.DrawEllipse(Blush, null, new Point(x * .8 + s * 21, y + 11), 6.5, 4.2);
         double ex = x + s * 12.5;
-        if (open < .2) Bend(g, Thin, new Point(ex - 5, y), new Point(ex, y + (eyes < .2 ? 4 : 0)), new Point(ex + 5, y), 0);
+        if (open < .2) Bend(g, Thin, new Point(ex - 5, y), new Point(ex, y + (eyes == Happy ? -7 : eyes < .2 ? 4 : 0)), new Point(ex + 5, y), 0);
+        else if (open < .9) { g.DrawLine(Thin, new Point(ex - 6.5, y - 1), new Point(ex + 6.5, y - 1)); g.DrawEllipse(Dark, null, new Point(ex + lookX, y + 1.5), 3.8, 4.2); }
         else { g.DrawEllipse(Dark, null, new Point(ex, y), open > 1.3 ? 8 : 5 * Math.Min(1.1, open), (open > 1.3 ? 9.5 : 8 * open) * f); g.DrawEllipse(Gleam, null, new Point(ex + 1.8, y - 3.2), 1.9, 1.9); }
         if (cross > .05) g.DrawLine(Thin, new Point(ex + s * 7, y - 11 - 5 * cross), new Point(ex - s * 6, y - 11 + 4 * cross));
       }
