@@ -1,6 +1,5 @@
 // How the console looks: one line in the middle of a dark page; sessions as words along the top, what was said rising
-// above the line and fading into the dark at the top. Sizes and places are the old screen's computed values
-// (2026-12-19, .development/runs/rebuild-2026-12-19/comfy-shots/compare-round1.txt), colours the app's design values.
+// above the line and fading into the dark at the top. Colours are the app's design values.
 import { css } from 'lit';
 
 export const consoleStyles = css`

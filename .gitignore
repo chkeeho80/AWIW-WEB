@@ -81,7 +81,6 @@ AWIW.lnk
 !/scripts/app-server-worker.mjs
 !/scripts/build-app-browser.mjs
 !/scripts/build-update-source.mjs
-!/scripts/export-brand-assets.mjs
 !/scripts/first-run-preparation.ps1
 !/scripts/first-run-window.ps1
 !/scripts/managed-node-bootstrap.ps1
@@ -108,7 +107,6 @@ AWIW.lnk
 !/docs/app-updates.md
 !/docs/assets.en.md
 !/docs/assets.md
-!/docs/brand/easy-flow-selected.png
 !/docs/building.en.md
 !/docs/building.md
 !/docs/civitai.en.md

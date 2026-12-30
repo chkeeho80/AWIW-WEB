@@ -1,5 +1,4 @@
 import { registerMessages } from '../i18n.js';
-
 // Catalogs retain English diagnostics for API consumers. These messages are
 // presentation-only and must never translate model filenames or node names.
 export const composerHintMessages = {
@@ -38,9 +37,7 @@ export const composerHintMessages = {
     aceNodes: 'Update ComfyUI for compatible native ACE-Step 1.5 nodes: {nodes}.',
     aceCheckpoint: 'No supported ACE-Step 1.5 Turbo all-in-one checkpoint is available. Add {filename} and refresh.',
     aceChooseCheckpoint: 'Select an installed ACE-Step 1.5 Turbo all-in-one checkpoint from the connected environment.',
-    radioSpeech: 'Install the optional AWIW Radio speech nodes and restart ComfyUI.',
     radioSave: 'Update ComfyUI for compatible native audio save nodes.',
-    radioLanguages: 'Refresh the Radio speech language options.',
     videoUpscaleNodes: 'Update ComfyUI for compatible native video restoration nodes: {nodes}.',
     videoUpscaleAwiwNodes: 'Install or update the AWIW node pack for video upscaling: {nodes}.',
     videoUpscaleModel: 'Choose an installed native SeedVR2 3B or 7B model.',
@@ -50,11 +47,9 @@ export const composerHintMessages = {
     videoUpscaleRtxNode: 'Prepare the ComfyUI Nvidia VFX extension and NVIDIA nvidia-vfx runtime in this environment, then restart ComfyUI.',
     videoUpscaleRtxHardware: 'NVIDIA RTX VSR requires a supported NVIDIA RTX GPU and CUDA 13 or newer PyTorch in the selected environment.',
     videoUpscaleRtxHardwareUnknown: 'Check the selected environment’s NVIDIA GPU and CUDA runtime before using RTX VSR.',
-    videoUpscaleRtxSetup: 'Prepare NVIDIA RTX VSR in the selected environment. SeedVR2 model downloads do not install this runtime.',
     videoChooseModel: 'Select an installed {fields} file compatible with {model}.',
     videoChooseLora: 'Choose an installed LoRA file.',
     videoUpscaleSelectFiles: 'Choose installed SeedVR2 model and VAE files.',
-    radioChooseModel: 'Select an installed speech model and supported language.',
     audioUnavailable: 'Audio generation is unavailable.',
     videoUnavailable: 'This video profile is unavailable.',
     field_primary: 'diffusion model', field_secondary: 'low-noise diffusion model', field_textEncoders: 'text encoder',
@@ -96,9 +91,7 @@ export const composerHintMessages = {
     aceNodes: '호환되는 기본 ACE-Step 1.5 노드를 사용할 수 있도록 ComfyUI를 업데이트하세요: {nodes}.',
     aceCheckpoint: '지원되는 ACE-Step 1.5 Turbo 통합 체크포인트가 없어요. {filename} 파일을 추가하고 새로고침하세요.',
     aceChooseCheckpoint: '연결된 환경에 설치된 ACE-Step 1.5 Turbo 통합 체크포인트를 선택하세요.',
-    radioSpeech: '선택 기능인 AWIW Radio 음성 노드를 설치하고 ComfyUI를 다시 시작하세요.',
     radioSave: '호환되는 기본 오디오 저장 노드를 사용할 수 있도록 ComfyUI를 업데이트하세요.',
-    radioLanguages: '라디오 음성의 지원 언어 목록을 새로고침하세요.',
     videoUpscaleNodes: '호환되는 기본 영상 복원 노드를 사용할 수 있도록 ComfyUI를 업데이트하세요: {nodes}.',
     videoUpscaleAwiwNodes: '영상 업스케일을 지원하는 AWIW 노드 팩을 설치하거나 업데이트하세요: {nodes}.',
     videoUpscaleModel: '설치된 기본 SeedVR2 3B 또는 7B 모델을 선택하세요.',
@@ -108,11 +101,9 @@ export const composerHintMessages = {
     videoUpscaleRtxNode: '이 환경에 ComfyUI Nvidia VFX 확장과 NVIDIA nvidia-vfx 런타임을 준비하고 ComfyUI를 다시 시작하세요.',
     videoUpscaleRtxHardware: 'NVIDIA RTX VSR을 사용하려면 선택한 환경에 지원되는 NVIDIA RTX GPU와 CUDA 13 이상 PyTorch가 필요해요.',
     videoUpscaleRtxHardwareUnknown: 'RTX VSR을 사용하기 전에 선택한 환경의 NVIDIA GPU와 CUDA 런타임을 확인하세요.',
-    videoUpscaleRtxSetup: '선택한 환경에 NVIDIA RTX VSR을 준비하세요. SeedVR2 모델을 내려받아도 이 런타임은 설치되지 않아요.',
     videoChooseModel: '{model}과 호환되는 설치된 {fields} 파일을 선택하세요.',
     videoChooseLora: '설치된 LoRA 파일을 선택하세요.',
     videoUpscaleSelectFiles: '설치된 SeedVR2 모델과 VAE 파일을 선택하세요.',
-    radioChooseModel: '설치된 음성 모델과 지원되는 언어를 선택하세요.',
     audioUnavailable: '오디오 생성을 사용할 수 없어요.',
     videoUnavailable: '이 영상 프로필을 사용할 수 없어요.',
     field_primary: '확산 모델', field_secondary: '저노이즈 확산 모델', field_textEncoders: '텍스트 인코더',
@@ -120,5 +111,4 @@ export const composerHintMessages = {
     field_model: '모델', field_encoder: '텍스트 인코더', field_encoder2: '두 번째 텍스트 인코더', field_vae: 'VAE',
   },
 };
-
 registerMessages('composerHints', composerHintMessages);

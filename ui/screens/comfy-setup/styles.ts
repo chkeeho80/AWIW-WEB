@@ -1,4 +1,4 @@
-// The setup page: one sheet of plain text and words in the middle of the ComfyUI page (CHG-205: no cards, no boxes),
+// The setup page: one sheet of plain text and words in the middle of the ComfyUI page (no cards, no boxes),
 // big titles, a lime button for the one next step, folds for the details.
 import { css } from 'lit';
 

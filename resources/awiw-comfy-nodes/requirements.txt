@@ -1,3 +1,2 @@
 # Node-only pack: uses the Python dependencies supplied by ComfyUI.
-# Optional runtimes/models (Ollama, SeedVR2, SAM3) are selected by node features.
-# Legacy Asset Studio / Resource Pulse / launcher dependencies are not needed.
+# Optional runtimes/models (SeedVR2, RelayVSR, NVIDIA RTX VSR) are selected by node features.

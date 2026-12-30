@@ -3022,7 +3022,7 @@
               "translations": {
                 "ko": {
                   "label": "LightVAE Lite H3 디코더 · INT8 ConvRot",
-                  "note": "영상 컴포저에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
+                  "note": "만들기 › 영상에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
                 }
               },
               "filename": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
@@ -3141,7 +3141,7 @@
               "translations": {
                 "ko": {
                   "label": "v1.2 · 4스텝 · 최대 768p",
-                  "note": "영상 컴포저에서 LightX2V FL2VA v1.2 4스텝 설정을 선택하세요. model weight 1, text weight 0, Euler/simple, 영상·오디오 shift 6/3을 사용합니다. 최대 768p는 제작자 권장 범위이며 모든 사양에서 검증된 범위를 뜻하지 않습니다. Ref2VA에는 전용 어댑터를 사용하세요."
+                  "note": "만들기 › 영상에서 LightX2V FL2VA v1.2 4스텝 설정을 선택하세요. model weight 1, text weight 0, Euler/simple, 영상·오디오 shift 6/3을 사용합니다. 최대 768p는 제작자 권장 범위이며 모든 사양에서 검증된 범위를 뜻하지 않습니다. Ref2VA에는 전용 어댑터를 사용하세요."
                 }
               },
               "filename": "minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16.safetensors",
@@ -3256,7 +3256,7 @@
               "translations": {
                 "ko": {
                   "label": "INT8 ConvRot · 8스텝",
-                  "note": "Turbo LoRA가 아닌 Fast H3 Omni 전용 Ref2VA 체크포인트입니다. 영상 컴포저에서 Fast H3 Omni를 선택하면 Euler/simple 8스텝, guidance 1, VSA 유지 10%, 영상·오디오 shift 12/3이 적용됩니다. 파일 크기는 다운로드량이며 전체 VRAM 사용량이 아닙니다."
+                  "note": "Turbo LoRA가 아닌 Fast H3 Omni 전용 Ref2VA 체크포인트입니다. 만들기 › 영상에서 Fast H3 Omni를 선택하면 Euler/simple 8스텝, guidance 1, VSA 유지 10%, 영상·오디오 shift 12/3이 적용됩니다. 파일 크기는 다운로드량이며 전체 VRAM 사용량이 아닙니다."
                 }
               },
               "filename": "fasth3_omniref_8step_pruned_int8_convrot.safetensors",
@@ -3410,7 +3410,7 @@
               "translations": {
                 "ko": {
                   "label": "LightVAE Lite H3 디코더 · INT8 ConvRot",
-                  "note": "영상 컴포저에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
+                  "note": "만들기 › 영상에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
                 }
               },
               "filename": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
@@ -3707,7 +3707,7 @@
               "translations": {
                 "ko": {
                   "label": "FP8",
-                  "note": "원본 체크포인트에는 확산 모델 외의 구성요소도 포함됩니다. 영상 컴포저는 diffusion_models에서 확산 모델을 불러오고 아래의 개별 인코더, 프로젝션과 VAE를 사용합니다."
+                  "note": "원본 체크포인트에는 확산 모델 외의 구성요소도 포함됩니다. 만들기 › 영상는 diffusion_models에서 확산 모델을 불러오고 아래의 개별 인코더, 프로젝션과 VAE를 사용합니다."
                 }
               },
               "label": "FP8",
@@ -3721,7 +3721,7 @@
               "gated": false,
               "license": "ltx-2-community-license-agreement",
               "presetCompatible": true,
-              "note": "This upstream checkpoint contains more than diffusion weights. Video Composer loads its diffusion weights from diffusion_models and uses the separate encoder, projection and VAEs below."
+              "note": "This upstream checkpoint contains more than diffusion weights. Create › Video loads its diffusion weights from diffusion_models and uses the separate encoder, projection and VAEs below."
             }
           ],
           "modelRole": "creative",
@@ -5028,7 +5028,7 @@
       "summary": "Complete official 0.6B speech recognition snapshot for local transcription. Supports Korean and automatic language detection. Prepare the isolated runtime in Voice composer. Apache-2.0.",
       "translations": {
         "ko": {
-          "summary": "한국어와 언어 자동 감지를 지원하는 공식 0.6B 받아쓰기 모델 묶음입니다. 음성 컴포저에서 별도 실행 환경을 준비해 사용합니다. Apache-2.0."
+          "summary": "한국어와 언어 자동 감지를 지원하는 공식 0.6B 받아쓰기 모델 묶음입니다. 만들기 › 음성에서 별도 실행 환경을 준비해 사용합니다. Apache-2.0."
         }
       },
       "sources": [
@@ -5043,7 +5043,7 @@
           "label": "Voice composer uses an isolated Python runtime, without requiring ComfyUI to be running.",
           "translations": {
             "ko": {
-              "label": "음성 컴포저에서 별도의 Python 실행 환경을 사용합니다. ComfyUI 실행은 필요하지 않습니다."
+              "label": "만들기 › 음성에서 별도의 Python 실행 환경을 사용합니다. ComfyUI 실행은 필요하지 않습니다."
             }
           }
         }
@@ -5370,7 +5370,7 @@
           "label": "Voice composer uses an isolated Python runtime, without requiring ComfyUI to be running.",
           "translations": {
             "ko": {
-              "label": "음성 컴포저에서 별도의 Python 실행 환경을 사용합니다. ComfyUI 실행은 필요하지 않습니다."
+              "label": "만들기 › 음성에서 별도의 Python 실행 환경을 사용합니다. ComfyUI 실행은 필요하지 않습니다."
             }
           }
         }

@@ -1,6 +1,6 @@
 /**
- * Two profiles as dust: where the light catches a face turned to the right. Taken from two pictures made for this
- * (.development/runs/home-sound-mock-2026-12-25, faces.py and dust.mjs). Each is x and y from the lips in 1/16384 of
+ * Two profiles as dust: where the light catches a face turned to the right. Taken from two pictures made for this.
+ * Each is x and y from the lips in 1/16384 of
  * the picture's side as 16-bit numbers, then one byte of brightness for every point.
  */
 export const FACES={

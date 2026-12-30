@@ -1,6 +1,6 @@
 import { isObject as object } from './plain-values.mjs';
 import sharp from 'sharp';
-import { normalizeRadioSettings } from './comfy-radio-workflow.mjs';
+import { radioRecord } from './radio-record.mjs';
 
 // Only explicit native Music inputs are a generation recipe. A track title or
 // artist tag is descriptive metadata, never an instruction for generation.
@@ -53,22 +53,6 @@ export function normalizeCachedMusicSettings(metadata){
 }
 
 const audioSaveFormats={SaveAudio:'flac',SaveAudioWAV:'wav',SaveAudioMP3:'mp3'};
-function radioSettings(value){
-  if(!object(value)||typeof value.model!=='string'||!value.model||value.model.length>500||/[<>:"|?*\x00-\x1f]/.test(value.model)||value.model.startsWith('[')||value.model.replaceAll('\\','/').split('/').some(part=>!part||part==='.'||part==='..'))return null;
-  if(!['Korean','English'].includes(value.language)||!Number.isSafeInteger(value.seed)||value.seed<0||!['flac','wav','mp3'].includes(value.format))return null;
-  try{
-    // The archive is evidence of settings, never evidence of installed models.
-    // Reuse the generation contract without querying files or connected nodes.
-    const result=normalizeRadioSettings(value,{ready:true,models:[value.model],languages:['Korean','English'],formats:['flac','wav','mp3'],defaults:{folder:'',background:null},backgroundSupported:true});
-    if(value.background!=null){
-      const {revision,filename}=value.background;
-      if(revision!==undefined){if(typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision))return null;result.background.revision=revision;}
-      if(filename!==undefined){if(typeof filename!=='string'||!filename||filename.length>255||/[\\/:\x00-\x1f]/.test(filename)||['.','..'].includes(filename))return null;result.background.filename=filename;}
-    }
-    return result;
-  }catch{return null;}
-}
-
 // A Radio recipe is explicit archived dialogue, or an actual local speech node
 // connected to a native audio saver. Audio titles and arbitrary comments never
 // become a script; native LoadAudio paths cannot identify a registered asset.
@@ -76,7 +60,7 @@ export function radioSettingsFromGraph(graph,workflow){
   const archived=workflow?.extra?.awiw_composer;
   if(archived!==undefined&&archived!==null){
     if(!object(archived)||archived.version!==1||archived.kind!=='radio')return null;
-    return radioSettings(archived.settings);
+    return radioRecord(archived.settings);
   }
   if(!object(graph)||Object.keys(graph).length>4096)return null;
   const entries=Object.entries(graph),speech=entries.filter(([,node])=>node?.class_type==='AWIWRadioSpeech');
@@ -95,7 +79,7 @@ export function radioSettingsFromGraph(graph,workflow){
   let script;try{script=JSON.parse(inputs.script_json);}catch{return null;}
   if(!object(script)||Object.keys(script).some(name=>!['cast','lines'].includes(name)))return null;
   // Asset identity/provenance cannot be recovered safely from a loader path.
-  return radioSettings({model:inputs.model,language:inputs.language,seed:inputs.seed,cast:script.cast,lines:script.lines,format:formats[0],folder:'',background:null});
+  return radioRecord({model:inputs.model,language:inputs.language,seed:inputs.seed,cast:script.cast,lines:script.lines,format:formats[0],folder:'',background:null});
 }
 
 let artwork;

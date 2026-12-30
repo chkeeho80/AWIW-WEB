@@ -57,7 +57,7 @@ to the existing `SamplerCustomAdvanced`. Decode its output and send it, the
 original audio, interval and explicit target duration to the splice node before
 the existing audio writer.
 
-Install with the explicit `tools/install-ace-edit-nodes.mjs` helper, targeting an
-existing Comfy root. Installing the code and dependency requires a normal Comfy
+Install with `node backend/comfy-ace-edit-install.mjs --comfy-root <ComfyUI folder>`
+from the AWIW folder; the ComfyUI that AWIW sets up already has it. Installing the code and dependency requires a normal Comfy
 restart before these three nodes appear. Existing generation settings and models
 are not rewritten.

@@ -9,7 +9,7 @@ import { tr } from './text.ts';
 /** A post holds this many pictures and videos; a picture this many models. */
 export const POST_LIMIT = 20;
 export const MODEL_LIMIT = 20;
-/** The find field shows once there are more posts than this (CHG-194). */
+/** The find field shows once there are more posts than this. */
 export const FIND_FROM = 12;
 /** An imported post file larger than this is refused before it is read. */
 export const IMPORT_LIMIT = 8 * 1024 * 1024;
