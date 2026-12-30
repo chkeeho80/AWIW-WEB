@@ -303,6 +303,9 @@ export class Stage {
     if (this.onPosts(y)) this.along.posts = clamp(this.along.posts + by, 0, this.along.postsEnd); else this.toWall(this.along.wall + by);
     this.wake();
   }
+  /** The wall stands at its newest picture. */
+  get atNewest() { return this.along.wall < 1; }
+  toNewest() { this.along.wall = 0; }
   private toWall(to: number) { this.along.wall = clamp(to, 0, this.along.wallEnd); if (this.along.wall > this.along.wallEnd - this.scene!.W) this.host.more(); }
   private reveal(tile: Tile) {
     const name = tile.row === 1 ? 'posts' : 'wall', end = this.along[tile.row === 1 ? 'postsEnd' : 'wallEnd'], { W, left } = this.scene!, x = tile.tx - this.along[name];

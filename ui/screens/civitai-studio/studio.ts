@@ -9,7 +9,7 @@ import { addDraftAttachment, addDraftImages, askPublished, categoryList, createD
 import type { Draft, DraftImage, DraftKind, DraftList, DraftReview, DraftRow } from '../../data/civitai-studio-types.ts';
 import { forgetCovers, watchCovers } from './covers.ts';
 import { contentRatings, visitDomain } from '../../data/civitai-settings.ts';
-import { recentMedia, type RecentMedia } from '../../data/library-media.ts';
+import { newestMedia, recentMedia, type RecentMedia } from '../../data/library-media.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
@@ -135,8 +135,9 @@ export class CivitaiStudio extends LitElement {
     this.sizeWatch.observe(this);
     document.addEventListener('keydown', this.key);
     if (this.work.draft?.id) void this.comeBack(this.work.draft); else if (this.work.draft) this.follow(this.work.draft);
-    // What was made meanwhile is in the wall on the way back.
-    void this.readRecent(true);
+    // What was made meanwhile stands first in the wall on the way back.
+    this.stage.toNewest();
+    this.unwatch.push(newestMedia.subscribe(this.newest));
     addEventListener('beforeunload', this.unload); addEventListener('pagehide', this.hide); addEventListener('online', this.online);
     addEventListener('focus', this.backHere); document.addEventListener('visibilitychange', this.backHere);
   }
@@ -236,15 +237,21 @@ export class CivitaiStudio extends LitElement {
     return { id: d.id, shots: [cover ? { id: cover.galleryId, ratio: 1.5, label: untitled(d.title) } : { id: 'words', ratio: 1.5, label: untitled(d.title), words: untitled(d.title) }], sent: false, caption: html``, room: 0 };
   }
 
-  /** The recent pictures and videos: the first ones again (what was made since), or the next ones. */
-  private async readRecent(again = false) {
-    if (this.recentAsk || !again && this.recentNext === null) return;
+  /** What was made since goes in front, unless the wall is moved along: what is being looked at stays under the hand. */
+  private newest = ({ data, error }: ReturnType<typeof newestMedia.get>) => {
+    const had = new Set(this.recent.map(item => item.id)), made = data?.items.filter(item => !had.has(item.id)) || [], failed = !!error && !had.size;
+    if (data && this.recentNext === undefined) this.recentNext = data.next;
+    else if (failed === this.recentFailed && (!made.length || !this.stage.atNewest)) return;
+    this.recent = [...made, ...this.recent]; this.recentFailed = failed; this.tick++;
+  };
+  /** The next of the recent pictures and videos. */
+  private async readRecent() {
+    if (this.recentAsk || this.recentNext == null) return;
     const ask = this.recentAsk = new AbortController();
     try {
-      const page = await recentMedia(again ? 0 : this.recentNext || 0, ask.signal), had = new Set(this.recent.map(item => item.id));
+      const page = await recentMedia(this.recentNext, ask.signal), had = new Set(this.recent.map(item => item.id));
       if (ask !== this.recentAsk) return;
-      if (again && this.recent.length) this.recent = [...page.items.filter(item => !had.has(item.id)), ...this.recent];
-      else { this.recent = [...this.recent, ...page.items.filter(item => !had.has(item.id))]; this.recentNext = page.next; }
+      this.recent = [...this.recent, ...page.items.filter(item => !had.has(item.id))]; this.recentNext = page.next;
       this.recentFailed = false;
     } catch (error) { if (!isAbort(error)) this.recentFailed = true; } finally { if (ask === this.recentAsk) { this.recentAsk = null; this.tick++; } }
   }
@@ -426,7 +433,7 @@ export class CivitaiStudio extends LitElement {
       return true;
     } }).catch(error => this.failed(error));
   };
-  private startAdding() { if (this.work.locked()) return; this.adding = true; this.one = ''; this.picks = []; this.tick++; void this.readRecent(true); }
+  private startAdding() { if (this.work.locked()) return; this.adding = true; this.one = ''; this.picks = []; this.stage.toNewest(); this.tick++; newestMedia.nudge(); }
   /** The pressed pictures go into the open post, all at once. */
   private async addPicked() {
     const ids = this.picks.map(item => item.id);
