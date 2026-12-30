@@ -15,7 +15,7 @@ type Memory = {
   /** `surface` names the kind of work to Reminique. */
   workControls(surface: string): WorkControls<never>;
   picture: Pick<ImageContext, 'takeOnePicture' | 'recordReview' | 'review'>;
-  home: Omit<HomeContext, 'openMedia' | 'chooseFolder'>;
+  home: Omit<HomeContext, 'openMedia' | 'chooseFolder' | 'alone'>;
   library: Pick<LibraryContext, 'memoryIcon' | 'openReminique'>;
   talk: Pick<TalkContext, 'mountAssistantPairs'>;
   director: Pick<DirectorContext, 'recallFor'>;

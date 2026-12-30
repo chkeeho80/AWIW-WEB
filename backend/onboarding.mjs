@@ -9,7 +9,7 @@ import { replaceAtomicFile } from './atomic-file-replace.mjs';
 // skipped: bringing in folders must not end it before the later steps. The model
 // folders and the output folder of the built-in ComfyUI are registered by the app
 // itself and do not count: with them a fresh installation was never welcomed.
-const STEPS = ['assets', 'engine', 'civitai', 'ai', 'picture'];
+const STEPS = ['assets', 'engine', 'civitai', 'ai'];
 
 export function createOnboarding({ dataDir, appRoot, listModelSources, listImageSources }) {
   const file = path.join(dataDir, 'onboarding.json');

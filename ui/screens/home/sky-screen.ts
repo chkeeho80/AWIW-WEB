@@ -40,6 +40,10 @@ const dated=<T extends SkyEntry>(entry:T):T&{day:string}=>({...entry,day:dayLabe
 export class HomeSky extends LitElement {
   static override properties={kind:{state:true},idea:{state:true},view:{state:true},viewing:{state:true},heard:{state:true},result:{state:true},leaving:{state:true}};
   context!:HomeContext;
+  /** The welcome has just landed here: a few sentences to start from, until the first result. */
+  welcomed=false;
+  /** The welcome's light, which goes along with the first thing made here. */
+  guide?:{making():void;back():void;done():void};
   declare private kind:HomeKind|'auto';
   declare private idea:string;
   /** The result opened from the sky. It stays while its window fades out. */
@@ -74,6 +78,8 @@ export class HomeSky extends LitElement {
   constructor(){super();this.kind='auto';this.idea='';this.viewing=false;this.leaving=false}
   /** Rare things in the sky; `events.show('comet')` starts one now while working on them. */
   get events(){return this.sky?.events}
+  /** What the welcome's light comes to rest over. */
+  get question(){return this.find('.front h1')}
   private find<T extends HTMLElement>(selector:string){return this.renderRoot.querySelector<T>(selector)!}
 
   protected override willUpdate(){
@@ -81,7 +87,7 @@ export class HomeSky extends LitElement {
       changed:()=>this.requestUpdate(),
       gather:(idea,kind)=>this.gather(idea,kind),
       recolour:kind=>this.galaxy?.recolour(kind),
-      dissolve:()=>this.galaxy?.dissolve(),
+      dissolve:()=>{this.galaxy?.dissolve();this.guide?.back();},
       land:job=>void this.land(job),
       returned:idea=>{this.idea=idea;if(idea)this.focusField();},
     },this.context,this.life.signal);
@@ -104,6 +110,7 @@ export class HomeSky extends LitElement {
         ?{surface:this.kind==='image'?'home-image':'home',id:this.kind,revision:this.turn}:null});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!this.review?.open){this.closeView();this.sky!.whole!.back();}},{signal});
     void this.readAround(0);
+    if(this.welcomed)this.focusField();
     void this.making.resume().then(job=>{this.lastJob??=job?.review?job:null;});
   }
   override disconnectedCallback(){
@@ -200,6 +207,7 @@ export class HomeSky extends LitElement {
       from=textPoints(idea,(at.left-stage.left+at.width/2)/zoom,(at.top-stage.top+at.height/2)/zoom,`${fontSize} ${fontFamily}`,width,height);
     }
     this.galaxy?.stop();
+    this.guide?.making();
     const galaxy=new Galaxy(sky.layer(this.find('.galaxy')),width,height,from,kind,this.lights,()=>{if(this.galaxy===galaxy)this.galaxy=undefined;});
     this.galaxy=galaxy;
   }
@@ -211,6 +219,7 @@ export class HomeSky extends LitElement {
       const show=async()=>{
         if(landing.heard)landing.heard.late=performance.now()/1000-landing.at!;
         this.leaving=false;this.result=landing;
+        this.welcomed=false;this.guide?.done();
         await this.updateComplete;
         const video=this.renderRoot.querySelector<HTMLVideoElement>('.result video');
         // The browser may refuse sound before the first touch.
@@ -221,7 +230,7 @@ export class HomeSky extends LitElement {
       else void show();
     }catch{
       if(this.life.signal.aborted)return;
-      this.galaxy?.dissolve();
+      this.galaxy?.dissolve();this.guide?.done();
       this.join(job);
     }
   }
@@ -259,6 +268,7 @@ export class HomeSky extends LitElement {
   private open(entry:Entry,heard?:Heard){
     this.heard=heard;this.sky!.heard=heard&&entry as Item;
     this.view=entry;this.viewing=true;this.opened++;
+    this.guide?.done();
   }
   /** A sound grows out of its place in the sky; its whole text or lyrics follow once they are read. */
   private async listen(item:Item){
@@ -323,7 +333,8 @@ export class HomeSky extends LitElement {
     if(draft)return html`<awiw-home-adjust .idea=${this.making.said} .plan=${draft} .picker=${this.context.variationPicker}
       @adjusted=${({detail}:CustomEvent<Adjusted|null>)=>this.making.finishAdjusting(detail)}></awiw-home-adjust>`;
     if(!status)return nothing;
-    return html`<div class="status ${status.wide??''}">${status.text?html`<span>${status.text}</span>`:nothing}${status.options?.map(({id,label,main,focus})=>
+    return html`<div class="status ${status.wide??''}">${status.text?html`<span>${status.text}</span>`:nothing}${status.models?html`<div class="models" role="group">${status.models.map(({id,name,about,size,licence})=>
+      html`<button type="button" aria-pressed=${id===status.chosen} @click=${()=>this.making.press(id)}><b>${name}</b><span>${about}</span><span>${size}</span><small>${licence}</small></button>`)}</div>`:nothing}${status.options?.map(({id,label,main,focus})=>
       html`<button type="button" class=${main?'main':''} ?data-focus=${focus} @click=${()=>this.making.press(id)}>${label}</button>`)}</div>`;
   }
   /** A sound is told by what it says; a picture speaks for itself. */
@@ -347,11 +358,12 @@ export class HomeSky extends LitElement {
       <div class="when" aria-hidden="true"></div>
       <div class="star-day" aria-hidden="true"></div>
       <canvas class="galaxy"></canvas>
-      <form class="front ${making.said?'up':''}" autocomplete="off" @submit=${this.submit}>
+      <form class="front ${making.said?'up':''} ${this.welcomed?'welcomed':''}" autocomplete="off" @submit=${this.submit}>
         <h1>${tr('ask')}</h1>
         <input class="sentence" maxlength="600" placeholder=${tr('field')} aria-label=${tr('ask')} ?hidden=${!!making.said}
           .value=${live(this.idea)} @input=${({target}:{target:HTMLInputElement})=>{this.idea=target.value;this.sky!.whole!.back();}}>
         <div class="said" ?hidden=${!making.said}>${making.said}</div>
+        ${this.welcomed&&!making.said?html`<div class="ideas">${['idea1','idea2','idea3'].map(key=>html`<button type="button" @click=${()=>{this.idea=tr(key);this.focusField();}}>${tr(key)}</button>`)}</div>`:nothing}
         <div class="kinds">${(['auto',...KINDS] as const).map((kind,i)=>html`${i?html`<i>·</i>`:nothing}<button type="button" class=${kind===this.kind?'on':''}
           @click=${()=>{this.kind=kind;this.focusField();void this.updateComplete.then(()=>this.pairs?.sync());}}>${tr(kind)}</button>`)}</div>
         <button type="button" class="adjust" @click=${(event:Event)=>this.submit(event,true)}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
@@ -367,6 +379,7 @@ export class HomeSky extends LitElement {
   private wheel(event:WheelEvent){
     if(this.making.busy||this.viewing)return;
     event.preventDefault();
+    this.guide?.done();
     this.sky!.travel(event.deltaY);
   }
   static override styles=[base,pairStyle,skyStyle];

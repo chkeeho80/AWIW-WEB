@@ -52,7 +52,7 @@ dialog.rm-one-picture {
   position:fixed; inset:0; z-index:990; pointer-events:none; color:var(--moon);
   font-size:14px;line-height:1.55;contain:layout;
 }
-body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{display:none}
+body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,[data-alone] .rmc,html:fullscreen .rmc{display:none}
 .rmc *{box-sizing:border-box}
 .rmc button,.rms .rmc-call{
   font:inherit;background:none;appearance:none;border:none;

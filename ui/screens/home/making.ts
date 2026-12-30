@@ -1,11 +1,15 @@
-import {create,currentJob,stopMaking,suggest,type HomeJob,type HomeKind,type Plan} from '../../data/home.ts';
+import {readEnvironments} from '../../data/comfy-environments.ts';
+import {isPreparing} from '../../data/first-run.ts';
+import {create,currentJob,stopMaking,suggest,type HomeJob,type HomeKind,type HomeModel,type Plan} from '../../data/home.ts';
 import type {Adjusted} from './adjust.ts';
 import type {HomeContext} from './context.ts';
 import {getLocale} from '../../../shared/i18n.js';
 import {modelName,tr} from './text.ts';
 
 type Option={id:string;label:string;main?:boolean;focus?:boolean};
-export type Status={text:string;options?:Option[];wide?:'writer'|'model'};
+export type Status={text:string;options?:Option[];wide?:'writer'|'model'|'choice';
+  /** Models to pick one of, and the one picked now. */
+  models?:{id:string;name:string;about:string;size:string;licence:string}[];chosen?:string};
 type Stage={
   changed():void;
   /** A galaxy rises from the sentence, takes on a kind's colours, or fades away. */
@@ -18,6 +22,8 @@ type Stage={
 };
 type Made={id?:string;intent?:unknown;writer:string};
 const ACTIVE=['downloading','preparing','generating','saving','aligning'];
+const ABOUT:Record<string,string>={'z-image-turbo':'about_z',krea2:'about_krea','moss-image':'about_moss'};
+const gigabytes=(bytes:number)=>Math.max(.1,bytes/1e9).toFixed(1);
 class GivenUp extends Error {}
 
 /** One sentence on its way to one result: the draft, the choices it needs from the person, and the job on the server. */
@@ -45,7 +51,8 @@ export class Making {
   }
   press(id:string){
     if(id==='stop')void stopMaking().catch(()=>{});
-    else if(id==='close')this.settle();
+    // What could not be made stays written down, to be tried again.
+    else if(id==='close')this.settle(this.said);
     else this.answer?.(id);
   }
   finishAdjusting(result:Adjusted|null){this.adjusted?.(result)}
@@ -65,7 +72,10 @@ export class Making {
     this.stage.gather(idea,kind);
     this.say({text:tr('thinking')});
     try{
-      const plan=await this.plan({idea,kind,...(suggestPair?{suggestPair}:{}),language:getLocale()==='en'?'en':'ko'});
+      const request={idea,kind,...(suggestPair?{suggestPair}:{}),language:getLocale()==='en'?'en':'ko'};
+      let plan=await this.plan(request);
+      // The engine is still being prepared: the draft is made again once the models can be seen.
+      if(!plan.environment&&plan.kind!=='voice'&&await this.engineComes())plan=await this.plan(request);
       this.stage.recolour(plan.kind);
       if(plan.brain?.kind==='paid'&&plan.brain.name)this.say({text:tr('thinkingWith',{name:plan.brain.name})});
       if(!plan.environment&&plan.kind!=='voice'){this.fail(tr('noEngine'));return;}
@@ -107,11 +117,39 @@ export class Making {
     }
     const chosen=plan.models?.find(item=>item.id===plan.model);
     if(chosen?.owned!==false)return;
+    if(plan.kind==='image'){plan.model=await this.pickModel(plan.models!,plan.model);return;}
     const owned=plan.models!.find(item=>item.owned&&!(item.id==='minimax-h3'&&Number(plan.seconds)<5)),model=modelName(plan.model);
-    const text=chosen.missingBytes?tr('needs',{model,gb:Math.max(.1,chosen.missingBytes/1e9).toFixed(1)}):tr('needsNoSize',{model});
+    const text=chosen.missingBytes?tr('needs',{model,gb:gigabytes(chosen.missingBytes)}):tr('needsNoSize',{model});
     const id=await this.ask({text,options:[{id:'download',label:tr('downloadMake'),main:true},
       ...(owned?[{id:owned.id,label:tr('useOwned',{model:modelName(owned.id)})}]:[]),cancel]});
     if(id!=='download')plan.model=id;
+  }
+
+  /** The picture models side by side: what each is good at, its size and its licence. */
+  private async pickModel(models:HomeModel[],first:string){
+    const rows=models.map(({id,owned,missingBytes,license})=>({id,name:modelName(id),about:ABOUT[id]?tr(ABOUT[id]!):'',
+      size:owned?tr('here'):missingBytes?gigabytes(missingBytes)+' GB':'',licence:license==='apache-2.0'?tr('free'):license==='krea-community'?tr('krea'):''}));
+    for(let chosen=first;;){
+      const {owned,missingBytes}=models.find(({id})=>id===chosen)!;
+      const go=owned?tr('makeNow'):tr('downloadMake')+(missingBytes?` · ${gigabytes(missingBytes)} GB`:'');
+      const id=await new Promise<string>(done=>{this.answer=done;this.say({text:tr('pickModel'),wide:'choice',models:rows,chosen,options:[{id:'go',label:go,main:true,focus:chosen===first},{id:'cancel',label:tr('cancel')}]});});
+      if(id==='cancel')throw new GivenUp();
+      if(id==='go'){this.say({text:tr('thinking')});return chosen;}
+      chosen=id;
+    }
+  }
+  /** Waits while the built-in ComfyUI is being prepared; false when nothing prepares it. */
+  private async engineComes(){
+    let left=false;
+    for(;;){
+      const {items,builtin}=await readEnvironments(this.signal);
+      if(items.length){this.say({text:tr('thinking')});return true;}
+      if(!isPreparing(builtin?.status))return false;
+      this.answer=()=>{left=true;};
+      if(this.status?.text!==tr('engineSoon'))this.say({text:tr('engineSoon'),options:[{id:'cancel',label:tr('cancel')}]});
+      for(let i=0;i<10&&!left;i++)if(!await this.pause(300))this.signal.throwIfAborted();
+      if(left)throw new GivenUp();
+    }
   }
 
   /** A result still being made when Home opens picks up where it is. Gives back the last job when it is over. */

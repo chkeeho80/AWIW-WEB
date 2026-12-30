@@ -51,6 +51,11 @@ export const skyStyle=css`
   .sentence:focus-visible{outline:0}
   .sentence::placeholder{color:var(--color-home-hint)}
   .said{font-size:var(--font-size-home-said);color:var(--color-home-muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .welcomed>*{animation:welcomed .9s .1s cubic-bezier(.2,.7,.2,1) backwards}
+  @keyframes welcomed{from{opacity:0;filter:blur(8px)}}
+  .ideas{width:max-content;max-width:calc(100cqi - 140px);display:flex;flex-wrap:wrap;justify-content:center;gap:10px calc(28px*var(--unit));font-size:var(--font-size-home-word);color:var(--color-home-muted)}
+  .ideas button{padding:4px 0;transition:color .25s}
+  .ideas button:hover{color:var(--color-home-ink)}
   .kinds{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:var(--font-size-home-word);color:var(--color-home-word)}
   .kinds button{padding:2px 0;transition:color .4s,text-shadow .4s}
   .kinds button:hover{color:var(--color-home-word-hover)}
@@ -73,6 +78,15 @@ export const skyStyle=css`
   .model{width:min(580px,86%)}
   .writer span,.model span{flex-basis:100%;color:var(--color-home-asking)}
   .writer button,.model button{min-height:36px}
+  /* A picture model for this PC: names side by side under the galaxy, the chosen one bright. */
+  .choice{width:min(980px,88%);max-width:none;bottom:calc(40px*var(--unit));gap:0 26px;font-size:var(--font-size-home-said)}
+  .choice>span{flex-basis:100%;color:var(--color-home-asking);text-wrap:balance;word-break:keep-all}
+  .sky:has(.choice) .caption{opacity:0}
+  .models{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:24px calc(56px*var(--unit));margin:calc(18px*var(--unit)) 0 calc(22px*var(--unit))}
+  .status .models button{border:0;flex:0 1 220px;text-align:left;line-height:1.5;word-break:keep-all;color:var(--color-home-word);transition:color .3s}
+  .models b{display:block;color:inherit;font-size:var(--font-size-home-field);letter-spacing:-.03em;white-space:nowrap}
+  .models span,.models small{display:block;font-size:var(--font-size-home-word)}
+  .status .models [aria-pressed=true]{color:var(--color-home-ink)}
   awiw-home-adjust{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);z-index:var(--layer-home-status);width:min(460px,94%);max-height:76%}
   @container home (min-width:920px){
     .adjusting .galaxy{transform:translateX(-23%)}
@@ -111,4 +125,5 @@ export const skyStyle=css`
   .card img{box-shadow:var(--shadow-home-card)}
   .card .meta{font-size:var(--font-size-13)}
   :host-context([data-motion=reduced]) :is(.front,.result,.card,.galaxy){transition:none}
+  :host-context([data-motion=reduced]) .welcomed>*{animation:none}
 `;

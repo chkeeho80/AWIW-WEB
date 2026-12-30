@@ -376,7 +376,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         draft.focus({preventScroll:true});
     }
   }
-  function modal() {return document.fullscreenElement || document.body.hasAttribute('data-shadow-modal') || document.querySelector('dialog:modal');}
+  function modal() {return document.fullscreenElement || document.querySelector('[data-shadow-modal], [data-alone], dialog:modal');}
   // It leaves its corner, and comes back when it is told to.
   const taken=()=>({from:light.origin(),shape:light.shape(),back:()=>{asked=false;position();light.move(star);}});
   window.addEventListener('awiw:star-out',({detail})=>{if(!active&&!asked&&!drag&&!pref.hidden&&!modal()){detail.taken=taken();asked=true;position();}});

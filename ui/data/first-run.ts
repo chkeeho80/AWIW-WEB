@@ -1,6 +1,5 @@
 import {appRequest} from '../../shared/app-request.js';
 import {readEnvironments} from './comfy-environments.ts';
-import type {HomeModel,Plan} from './home.ts';
 
 type Folder={path:string;count:number;loras?:number;partial?:boolean;registered?:boolean};
 export type FoundFolder={app:string;root:string;models?:Folder;images?:Folder};
@@ -9,13 +8,12 @@ export type BringProgress={sourceId:string;kind:'models'|'gallery';status:string
 export type Engine={status:string;progress?:{mode?:string;receivedBytes?:number;totalBytes?:number}};
 export type LocalAi={ready?:boolean;status?:string;preparation?:{status?:string;downloadedBytes?:number;totalBytes?:number}};
 type Brain={kind?:string;connected?:string[];local?:{supported?:boolean;ready?:boolean;preparing?:boolean;missingBytes?:number}};
-export type PictureJob={id:string;model:string;status:string;error?:string;download?:{completedBytes?:number;totalBytes?:number};progress?:{percent?:number};
-  image?:{url?:string;assetId?:string;assetUrl?:string};review?:object;intent?:unknown};
-export type PictureState={environment?:object|null;items?:HomeModel[];job?:PictureJob|null};
-export type PicturePlan=Omit<Plan,'kind'>&{items?:HomeModel[];reason?:string};
-export type Step='assets'|'engine'|'civitai'|'ai'|'picture';
+export type Step='assets'|'engine'|'civitai'|'ai';
 
 const post=(url:string,body:object={})=>appRequest(url,{body,cache:'no-store'});
+/** What the built-in ComfyUI's preparation is doing. */
+export const isPreparing=(status='')=>status==='queued'||status==='running';
+export const hasStopped=(status='')=>['failed','canceled','interrupted'].includes(status);
 
 /** The welcome is shown once; without an answer Home opens as usual. */
 export const firstRun=async():Promise<{firstRun:boolean;step?:Step|null}>=>{
@@ -44,10 +42,6 @@ export const welcomeData=(signal:AbortSignal)=>{
     brain:(refresh=false):Promise<Brain>=>read('/api/ai/brain'+(refresh?'?refresh=1':'')),
     localAi:async():Promise<LocalAi|null>=>(await read('/api/prompts/ai/status')).runtime||null,
     prepareLocalAi:()=>post('/api/prompts/ai/runtime/prepare'),
-    picture:():Promise<PictureState>=>read('/api/first-picture'),
-    pictureJob:async():Promise<PictureJob|null>=>(await read('/api/first-picture/job')).job,
-    suggestPicture:(body:object):Promise<PicturePlan>=>appRequest('/api/first-picture/suggest',{body,signal,cache:'no-store'}),
-    createPicture:(body:object):Promise<PictureJob>=>post('/api/first-picture/create',body),
   };
 };
 export type WelcomeData=ReturnType<typeof welcomeData>;

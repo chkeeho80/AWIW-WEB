@@ -34,17 +34,18 @@ Closing the window does not cancel setup. Run `start.cmd` again to reconnect to 
 
 Later starts show a short start window, check the installed files, and offer **Open AWIW** when ready. Closing that window leaves the server running.
 
-## 3. The welcome conversation on Home
+## 3. The welcome on Home
 
-The first time you open the app, Home asks a few questions, one at a time. Every answer can be skipped and changed later.
+The first time you open the app, Home asks one thing at a time. It starts in Korean when Windows is in Korean, otherwise in English; at the top right you can change the language or press **Skip**. Every answer can be changed later. The menu on the left stays away until the end.
 
-1. **Bring in what you have?** Choose **Look in the usual places** (drives, Documents, Desktop and Downloads, two folders deep), **Choose a folder**, **I have nothing yet**, or **Look around on my own**. Keep the folders you want and press **Bring in the chosen ones**. Files stay where they are; the app only remembers the folder. Names and previews from Civitai are matched in the background.
-2. **Drawing engine.** If the built-in ComfyUI is still being prepared, it keeps going in the background. If it stopped, you can press **Prepare it now**.
-3. **Civitai key.** Paste a key from civitai.com › Account settings › API keys and press **Check and save**. Civitai is asked whether the key works; a refused key is not kept.
-4. **AI partner.** If you are signed in to a paid AI's CLI (Claude, Codex, Grok, Gemini), it answers first. Otherwise you can **Download the small AI** that runs on this PC, or **Go on without AI**. Everything else works without AI.
-5. **First picture.** Describe a scene in a sentence or two. With an AI, it writes the prompt and picks a model. If the model is not on this PC yet, **Download and draw** fetches it first. You can **Go Home without waiting**; the picture is saved to the Library when done.
+1. **Bring in what you already have.** Choose to look around (drives, Documents, Desktop and Downloads, two folders deep), to choose a folder, or to say you have nothing yet. Each place found appears as a star. Press one to leave it out, then bring in the rest. Files stay where they are; the app only remembers the folder. Names and previews from Civitai are matched in the background.
+2. **Drawing engine.** If the built-in ComfyUI is ready or being prepared, nothing is asked. If it is not prepared or has stopped, press **Prepare**.
+3. **Civitai key.** Paste a key made in your civitai.com account settings and press **Check**. Civitai is asked whether the key works; a refused key is not kept. If a key already works, nothing is asked.
+4. **AI partner.** If you are signed in to the CLI of Claude, Codex, Grok or Gemini, each appears as a star. They answer in the order the line joins them. Otherwise you can get the small AI that runs on this PC, or go on without AI. Everything else works without AI.
 
-Bringing in large folders takes time. It keeps going while AWIW runs, even if you change screens or close the tab. Follow it in **Records**. Stopping the AWIW server pauses it; starting again resumes.
+Then you are on Home. Write what comes to mind in one sentence, or press one of the example sentences. If no picture model is on this PC yet, Home shows three with what each is good at, its download size and its terms of use. If the engine is still being prepared, Home waits and goes on by itself.
+
+Work going on in the background is one quiet line at the top left of the welcome. Bringing in large folders takes time. It keeps going while AWIW runs, even if you change screens or close the tab. Follow it in **Records**. Stopping the AWIW server pauses it; starting again resumes.
 
 You can add or remove folders later in the Library: open **Folders** on Images, Videos, Music & voice or Models and use **Add a folder**. See [Library](assets.en.md).
 

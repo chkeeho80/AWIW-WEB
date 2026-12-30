@@ -14,6 +14,10 @@
 @media (min-width: 721px) and (min-height: 860px) { [data-ui-scale] { --sidebar-width: 0px; } }
 @media (max-width: 720px) { [data-ui-scale] { --sidebar-width: 0px; } }
 [data-ui-viewport=mobile] { --sidebar-width: 0px; }
+/* The first-run welcome has the window for itself; the menu slides in when it is over. */
+[data-ui-scale][data-alone] { --sidebar-width: 0px; }
+[data-alone] .side-menu { translate: -100px; }
+@container style(--motion: full) { .side-menu { transition: translate 1.4s cubic-bezier(.2, .8, .2, 1); } }
 
 .app {
   margin: 0; min-height: var(--awiw-viewport-height); overflow: hidden;
@@ -38,7 +42,7 @@
 .skip-link { position: fixed; top: -70px; left: 16px; z-index: var(--layer-skip-link); padding: 12px 20px; border-radius: var(--radius-8); background: var(--color-accent); color: var(--color-on-accent); text-decoration: none; }
 .skip-link:focus { top: 10px; }
 .menu-row { display: none; flex: none; align-items: center; height: 52px; padding: 0 12px; }
-[data-ui-viewport=mobile] .menu-row { display: flex; }
+[data-ui-viewport=mobile]:not([data-alone]) .menu-row { display: flex; }
 .menu-button { display: flex; align-items: center; justify-content: center; width: 33px; height: 33px; padding: 0; border: 0; border-radius: var(--radius-8); background: none; cursor: pointer; transition: background var(--duration-fast); }
 .menu-button:hover { background: var(--color-raised-2); }
 .menu-button img { width: 17px; height: 17px; opacity: .7; filter: invert(1); }

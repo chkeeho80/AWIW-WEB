@@ -22,7 +22,7 @@ const HERE = ['input', 'textarea', 'select', '[contenteditable]:not([contentedit
 
 /** The page is in front of the person and nothing else has it. */
 function open() {
-  return document.hasFocus() && !document.hidden && !document.fullscreenElement && !document.body.hasAttribute('data-shadow-modal') && !document.querySelector('dialog[open], :popover-open') && ![...document.querySelectorAll('video, audio')].some(media => !(media as HTMLMediaElement).paused && !(media as HTMLMediaElement).muted);
+  return document.hasFocus() && !document.hidden && !document.fullscreenElement && !document.querySelector('[data-shadow-modal], [data-alone], dialog[open], :popover-open') && ![...document.querySelectorAll('video, audio')].some(media => !(media as HTMLMediaElement).paused && !(media as HTMLMediaElement).muted);
 }
 /** A picture as it is looked at: made small. */
 async function pictured(src: string) { const image = new Image(); image.src = src; try { await image.decode(); return smallPicture(image); } catch { return undefined; } }

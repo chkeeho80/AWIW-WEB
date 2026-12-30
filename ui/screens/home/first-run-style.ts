@@ -1,112 +1,78 @@
 import {css} from 'lit';
 
+/** The welcome lies over the whole page. Sizes follow the window through --unit (1 at 1080px). */
 export const welcomeStyle=css`
-  :host{container:home / inline-size;flex:1;min-height:0;display:flex}
-  section{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--color-welcome-ground);color:var(--color-welcome-ink);line-height:1.5}
-  .ground{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-  .ground::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,color-mix(in srgb,var(--color-welcome-ink) 9%,transparent) 1px,transparent 1.4px) 0 0/30px 30px;
-    mask:radial-gradient(ellipse 60% 55% at 50% 48%,currentColor 0,transparent 75%);opacity:.55}
-  .ground i{position:absolute;width:900px;height:900px;border-radius:50%;filter:blur(30px)}
-  .ground i:first-child{background:radial-gradient(circle,color-mix(in srgb,var(--color-accent) 13%,transparent),transparent 65%);left:5%;top:-25%;animation:drift 26s ease-in-out infinite alternate}
-  .ground i:last-child{background:var(--light-welcome-blue);right:-10%;bottom:-35%;animation:drift-back 32s ease-in-out infinite alternate}
-  .busy .ground i:first-child{animation-duration:9s}
-  @keyframes drift{to{transform:translate(30%,25%) scale(1.15)}}
-  @keyframes drift-back{to{transform:translate(-35%,-20%) scale(1.2)}}
-  header{position:relative;display:flex;align-items:center;gap:8px;padding:22px 28px 0;min-height:52px}
-  .date{margin-right:auto;color:var(--color-welcome-subtle);font-size:var(--font-size-13)}
-  .pills{display:flex;gap:8px;flex-wrap:wrap}
-  .pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:var(--radius-pill);border:1px solid var(--color-welcome-line);background:color-mix(in srgb,var(--color-welcome-card) 85%,transparent);
-    font-size:var(--font-size-12);color:var(--color-welcome-muted);white-space:nowrap;animation:drop-in .5s var(--ease-home)}
-  b{color:var(--color-welcome-ink);font-weight:600;font-variant-numeric:tabular-nums}
-  .pill i{width:8px;height:8px;border-radius:50%;background:var(--color-welcome-subtle);flex:none}
-  .pill .done{background:var(--color-success)}
-  .pill .running{background:var(--color-accent);animation:pulse 1.4s infinite}
-  @keyframes pulse{50%{opacity:.35}}
-  @keyframes drop-in{from{opacity:0;transform:translateY(-6px)}}
-  button{font:inherit;color:inherit;cursor:pointer}
-  .skip{height:30px;padding:0 12px;border:0;border-radius:var(--radius-8);background:none;color:var(--color-welcome-subtle);font-size:var(--font-size-12)}
-  .skip:hover{color:var(--color-welcome-ink)}
+  :host{position:absolute;inset:0;z-index:var(--layer-welcome);pointer-events:none}
+  section{position:absolute;inset:0;overflow:hidden;color:var(--color-welcome-ink);user-select:none;pointer-events:auto}
+  .landed{pointer-events:none}
+  canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .space{background:var(--color-welcome-ground);transition:opacity 1.6s ease}
+  .landed .space{opacity:0}
+  button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+  header{position:absolute;inset:calc(20px + 6px*var(--unit)) calc(30px + 6px*var(--unit)) auto;display:flex;gap:28px;align-items:baseline;font-size:var(--font-size-welcome-word);color:var(--color-welcome-quiet);transition:opacity .8s}
+  .landed header{opacity:0}
+  header p{flex:1;min-width:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 24px;font-variant-numeric:tabular-nums}
+  header b{font-weight:560;color:var(--color-welcome-soft)}
+  header button{padding:6px 0;white-space:nowrap;transition:color .25s}
+  header button:is(:hover,:focus-visible){color:var(--color-welcome-ink)}
 
-  .flow{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:safe center;width:min(1064px,100% - 56px);margin:0 auto;padding:6px 12px 70px;overflow:auto}
-  .past{display:flex;flex-direction:column;gap:6px;margin-bottom:26px}
-  .past div{font-size:var(--font-size-13);color:var(--color-welcome-subtle);animation:drop-in .5s var(--ease-home);display:flex;gap:10px;align-items:baseline}
-  em{font-style:normal;color:color-mix(in srgb,var(--color-accent) 60%,var(--color-welcome-muted))}
-  .now{display:flex;flex-direction:column;transition:opacity .38s,transform .38s}
-  .leaving{opacity:0;transform:translateY(-14px)}
-  .say{margin:0;font-weight:700;line-height:1.25;font-size:var(--font-size-30);letter-spacing:-.8px}
-  .big{font-size:var(--font-size-44);letter-spacing:-1.2px}
-  .small{font-size:var(--font-size-18);font-weight:500;color:var(--color-welcome-muted);letter-spacing:-.3px;margin-bottom:10px}
-  .letter{display:inline-block;opacity:0;filter:blur(8px);transform:translateY(6px);animation:letter .65s var(--ease-home) forwards}
-  @keyframes letter{to{opacity:1;filter:none;transform:none}}
-  .sub{margin:14px 0 0;color:var(--color-welcome-muted);font-size:var(--font-size-15);line-height:1.6;max-width:640px;animation:rise .7s .1s var(--ease-home) backwards}
-  @keyframes rise{from{opacity:0;transform:translateY(8px)}}
-  .actions{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap}
-  .button{height:44px;padding:0 20px;border-radius:var(--radius-12);border:1px solid var(--color-welcome-line);background:color-mix(in srgb,var(--color-welcome-card) 85%,transparent);color:var(--color-welcome-ink);
-    font-size:var(--font-size-14);animation:rise .6s var(--ease-home) backwards;transition:border-color .2s,transform .2s}
-  .button:hover{border-color:var(--color-welcome-edge);transform:translateY(-1px)}
-  .main{background:var(--color-accent);color:var(--color-on-accent);border-color:var(--color-accent);font-weight:700}
-  .quiet{background:transparent;border-color:transparent;color:var(--color-welcome-muted)}
-  .quiet:hover{border-color:transparent;color:var(--color-welcome-ink)}
-  .scan{margin-top:26px;height:2px;background:var(--color-welcome-track);overflow:hidden}
-  .scan i{display:block;height:100%;width:30%;background:linear-gradient(90deg,transparent,var(--color-accent),transparent);animation:sweep 1.3s ease-in-out infinite}
-  @keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+  .front{position:absolute;left:50%;top:50%;width:min(1240px,82%);transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none}
+  .front :is(button,input){pointer-events:auto}
+  h1{margin:0;font-size:var(--font-size-welcome-title);font-weight:660;letter-spacing:-.045em;line-height:1.16;font-variant-numeric:tabular-nums;word-break:keep-all}
+  h1.count{font-size:var(--font-size-welcome-count);font-weight:600;letter-spacing:-.055em;line-height:1}
+  h1 span{display:inline-block;white-space:pre}
+  h1 i{display:inline-block;font-style:normal;animation:letter .9s cubic-bezier(.2,.7,.2,1) both}
+  h1 .unwritten{opacity:0;animation:none}
+  .sub{margin:calc(22px*var(--unit)) 0 0;max-width:36em;font-size:var(--font-size-welcome-sub);line-height:1.6;color:var(--color-welcome-soft);word-break:keep-all;text-wrap:balance;font-variant-numeric:tabular-nums;animation:come .7s .26s cubic-bezier(.2,.7,.2,1) backwards}
+  .low{margin-top:48vh}
+  .acts{display:flex;flex-wrap:wrap;justify-content:center;gap:calc(8px + 6px*var(--unit));margin-top:calc(40px*var(--unit));font-size:var(--font-size-welcome-act);font-weight:560;animation:come .7s .34s cubic-bezier(.2,.7,.2,1) backwards}
+  .acts button{height:max(46px,calc(54px*var(--unit)));padding:0 max(24px,calc(30px*var(--unit)));border-radius:var(--radius-pill);color:var(--color-welcome-soft);transition:color .35s,background .45s,padding .45s cubic-bezier(.2,.8,.2,1)}
+  .acts .lit{color:var(--color-welcome-ink);background:var(--light-welcome-answer);padding-left:max(44px,calc(54px*var(--unit)))}
+  .acts button:active{transform:scale(.98)}
+  /* The light itself shows which answer has the keyboard. */
+  .acts .lit:focus-visible{outline:none}
+  form{display:flex;flex-direction:column;align-items:center;width:100%}
+  .key{margin-top:calc(34px*var(--unit));width:max(420px,calc(520px*var(--unit)));max-width:100%;height:max(50px,calc(60px*var(--unit)));padding:0 30px;border:0;outline:0;border-radius:var(--radius-pill);
+    background:var(--color-welcome-field);color:inherit;text-align:center;font:inherit;font-size:var(--font-size-welcome-field);user-select:text;transition:background .3s,box-shadow .5s;animation:come .7s .3s cubic-bezier(.2,.7,.2,1) backwards}
+  .key:focus{outline:0;background:var(--color-welcome-field-on)}
+  .key.bad{box-shadow:var(--shadow-welcome-refused)}
+  .key::placeholder{color:var(--color-welcome-hint)}
+  .note{min-height:1.7em;margin:12px 0 0;font-size:var(--font-size-welcome-note);color:var(--color-welcome-soft)}
+  .note.bad{color:var(--color-welcome-refused)}
+  form .acts{margin-top:calc(10px*var(--unit))}
 
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:28px}
-  .card{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;border:0;border-radius:var(--radius-16);padding:18px 18px 16px;
-    background:color-mix(in srgb,var(--color-welcome-card) 90%,transparent);animation:rise .7s var(--wait,0s) var(--ease-home) backwards}
-  .still{cursor:default}
-  .card svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-  rect{x:.6px;y:.6px;width:calc(100% - 1.2px);height:calc(100% - 1.2px);rx:16px;fill:none;stroke:var(--color-welcome-edge);stroke-width:1.2;stroke-dasharray:1400;
-    animation:trace 1.1s var(--wait,0s) var(--ease-home) backwards;transition:stroke .3s}
-  .on rect{stroke:var(--color-accent)}
-  @keyframes trace{from{stroke-dashoffset:1400}}
-  .card-top{font-size:var(--font-size-11);color:var(--color-welcome-subtle);display:flex;justify-content:space-between;align-items:center;min-height:18px}
-  .check{margin-left:auto;width:18px;height:18px;border-radius:var(--radius-4);border:1px solid var(--color-welcome-edge);display:grid;place-items:center;font-size:var(--font-size-11);color:transparent;transition:.2s}
-  .on .check{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
-  strong{margin:10px 0 2px;font-size:var(--font-size-16);letter-spacing:-.3px}
-  .path{font-family:var(--font-family-mono);font-size:var(--font-size-12);color:var(--color-welcome-subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .about{font-size:var(--font-size-13);color:var(--color-welcome-muted);line-height:1.45}
-  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
-  .tag{font-size:var(--font-size-12);padding:4px 9px;border-radius:var(--radius-8);background:var(--color-welcome-soft);color:var(--color-welcome-muted)}
-  .have{color:var(--color-welcome-ink);background:color-mix(in srgb,var(--color-accent) 22%,var(--color-welcome-soft))}
+  /* What was said flies past the person. */
+  .gone{pointer-events:none;animation:past .62s cubic-bezier(.5,0,.9,.5) both}
+  .gone,.gone *{pointer-events:none}
+  .gone :is(i,.sub,.acts,.key){animation:none}
+  .gone i{opacity:1}
 
-  .pour{position:relative;margin-top:28px;height:220px;display:flex;align-items:center}
-  .counters{display:flex;gap:12px}
-  .counters div{width:160px;border-radius:var(--radius-14);border:1px solid var(--color-welcome-line);background:color-mix(in srgb,var(--color-welcome-card) 90%,transparent);padding:16px;font-size:var(--font-size-12);color:var(--color-welcome-muted)}
-  .counters b{display:block;font-size:var(--font-size-welcome-count);font-weight:800;letter-spacing:-1px}
-  .flying{position:absolute;height:22px;padding:0 8px;border-radius:var(--radius-8);font-size:var(--font-size-11);line-height:22px;white-space:nowrap;pointer-events:none;background:var(--color-welcome-chip);color:var(--color-accent)}
+  .signs{position:absolute;inset:0;pointer-events:none}
+  .sign{position:absolute;left:0;top:0;padding:14px 16px 14px max(34px,calc(40px*var(--unit)));text-align:left;white-space:nowrap;will-change:transform}
+  button.sign{pointer-events:auto}
+  .sign.right{text-align:right;padding:14px max(34px,calc(40px*var(--unit))) 14px 16px}
+  .sign.under{text-align:center;padding:14px 16px}
+  .sign>span{display:block;transition:opacity .4s;animation:rise .9s cubic-bezier(.2,.7,.2,1) backwards}
+  .sign b{display:block;font-size:var(--font-size-welcome-many);font-weight:640;letter-spacing:-.035em;line-height:1.1;font-variant-numeric:tabular-nums}
+  .sign em{display:block;margin-top:6px;font-style:normal;font-size:var(--font-size-welcome-word);color:var(--color-welcome-about)}
+  .sign small{display:block;margin-top:3px;max-width:24vw;overflow:hidden;text-overflow:ellipsis;font-size:var(--font-size-welcome-small);color:var(--color-welcome-hint)}
+  .sign.under{white-space:normal;max-width:24vw}
+  .sign.off>span{opacity:.32}
+  .sign.off:is(:hover,:focus-visible)>span{opacity:.6}
+  .signs .gone{pointer-events:none;animation:none}
+  .sign.gone>span{opacity:0}
 
-  .field{margin-top:26px;max-width:520px}
-  .field[inert]{opacity:.7}
-  .wide{max-width:760px}
-  label{display:flex;flex-direction:column;gap:8px;font-size:var(--font-size-12);color:var(--color-welcome-muted)}
-  input,textarea{border-radius:var(--radius-12);border:1px solid var(--color-welcome-edge);background:var(--color-welcome-card);color:var(--color-welcome-ink)}
-  input{height:46px;padding:0 14px;font-family:var(--font-family-mono);font-size:var(--font-size-14);letter-spacing:.5px}
-  textarea{padding:12px 14px;font-family:inherit;font-size:var(--font-size-15);line-height:1.5;resize:vertical;min-height:52px}
-  .field .actions{margin-top:16px}
-  .note{min-height:20px;max-width:760px;margin:12px 0 0;font-size:var(--font-size-13);color:var(--color-welcome-muted)}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-  .chip{border:1px solid var(--color-welcome-edge);background:transparent;color:var(--color-welcome-muted);border-radius:var(--radius-pill);padding:7px 13px;font-size:var(--font-size-13);transition:color .2s,border-color .2s,background .2s}
-  .chip:hover{color:var(--color-welcome-ink);border-color:var(--color-accent)}
-  .chip[aria-pressed=true]{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
-  .mine{margin-top:10px}
+  .flying{position:absolute;inset:0;pointer-events:none}
+  /* The person's own pictures, so far out of focus that only their light and colours are seen. */
+  .flying img{position:absolute;left:0;top:0;width:230px;opacity:0;filter:blur(20px);will-change:transform,opacity}
 
-  .making{margin-top:26px;max-width:560px;font-size:var(--font-size-13);color:var(--color-welcome-muted)}
-  .making i{display:block;height:6px;margin-top:10px;border-radius:var(--radius-pill);background:var(--color-welcome-soft);overflow:hidden}
-  .making b{display:block;height:100%;background:var(--color-accent);border-radius:var(--radius-pill);transition:width .8s var(--ease-home)}
-  .waiting b{min-width:28%;animation:slide 1.6s ease-in-out infinite}
-  @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(360%)}}
-  figure{margin:26px 0 6px;width:fit-content;max-width:100%;font-size:var(--font-size-13);animation:rise .9s var(--ease-home) backwards}
-  figure img{display:block;max-width:min(640px,100%);max-height:min(52vh,560px);border-radius:var(--radius-16);box-shadow:var(--shadow-welcome-picture)}
-  figcaption{margin-top:10px}
-  a{color:var(--color-accent);text-decoration:none}
-  .review{border:0;background:none;padding:4px 0;margin-top:10px;font-size:var(--font-size-14);color:var(--color-home-review)}
-  .review:hover{color:var(--color-home-review-hover)}
-  @container home (min-width:2200px){
-    .flow{width:min(1264px,100% - 96px)}
-    .big{font-size:var(--font-size-welcome-big-wide)}
-    .say:not(.big,.small){font-size:var(--font-size-36)}
-    .sub{font-size:var(--font-size-16);max-width:720px}
+  @keyframes letter{0%{opacity:0;filter:blur(12px);color:var(--color-welcome-hot);transform:translateX(-.12em)}45%{opacity:1;filter:blur(0);color:var(--color-welcome-warm)}}
+  @keyframes come{from{opacity:0;transform:scale(.96);filter:blur(8px)}}
+  @keyframes rise{from{opacity:0;filter:blur(10px)}}
+  @keyframes past{to{opacity:0;transform:translate(-50%,-50%) scale(1.9);filter:blur(14px)}}
+  @media (max-width:899.98px){.sign small{max-width:40vw}.sign.under{max-width:30vw}}
+  @container style(--motion:reduced){
+    h1 i,.sub,.acts,.key,.sign>span,.gone{animation-duration:1ms;animation-delay:0s}
+    .space,header,.acts button,.sign>span{transition:none}
   }
-  :host-context([data-motion=reduced]) *{animation-duration:.01ms;animation-iteration-count:1}
 `;

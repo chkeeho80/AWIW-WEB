@@ -30,6 +30,12 @@ export function chooseLanguage(locale: Locale) {
   return saveLanguage(locale);
 }
 
+/** A first start where nobody chose a language yet: on a Korean PC it is Korean. */
+export async function startInPcLanguage() {
+  const { data } = await appLanguage.fresh();
+  if (data?.locale === null && !hasChosenLocale() && navigator.language.startsWith('ko')) await chooseLanguage('ko').catch(() => { /* this browser keeps it */ });
+}
+
 /** The shell follows the server's language whenever it is read (opening, coming back to the window). When the server
  *  never had one, the language picked in this browser is sent once; a browser where nobody picked one sends nothing. Returns the stop. */
 export function followServerLanguage() {

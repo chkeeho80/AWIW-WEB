@@ -137,6 +137,8 @@ export function createPages({ slot, address, toast, guests }: Shell) {
   const openStudio = async (payload: StudioPayload) => { try { (await studioModule()).openStudio(payload); go('civitai', 'studio'); } catch (error) { await failed(error); } };
 
   // ---------- the pages that are drawn once and only send ----------
+  /** The first-run welcome has the window for itself: no menu, no star. */
+  const alone = (on: boolean) => { document.documentElement.toggleAttribute('data-alone', on); document.querySelector<HTMLElement>('#sidebar')!.inert = on; };
   type Plain<Context> = { mount(host: HTMLElement, context: Context): void; unmount(): void };
   const plain = <Context>(load: () => Promise<Plain<Context>>, contextOf: () => Context | Promise<Context>) => new Page(async () => {
     const [module, context] = await Promise.all([load(), contextOf()]);
@@ -182,7 +184,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
   }, 'synavique');
 
   const pages: Record<string, Page> = {
-    'home/overview': plain(() => import('../home/index.ts'), async () => ({ openMedia: showMedia, chooseFolder: folder, ...(await guests.memory()).home })),
+    'home/overview': plain(() => import('../home/index.ts'), async () => ({ openMedia: showMedia, chooseFolder: folder, alone, ...(await guests.memory()).home })),
     'composer/image': createImage, 'composer/video': createVideo, 'composer/music': createMusic, 'composer/voice': createVoice, 'composer/motion': createMotion,
     'composer/character-studio': createCharacter, 'edit/image': editImage, 'edit/video': editVideo,
     'assets/images': library('assets/images', () => import('../library-images/index.ts'), {

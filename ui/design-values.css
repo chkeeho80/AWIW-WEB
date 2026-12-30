@@ -980,6 +980,7 @@
   --layer-home-status: 7;
   --layer-home-view: 10;
   --layer-home-memory: 9000;
+  --layer-welcome: 9001;
   /* Home › Adjust draft. */
   --color-home-adjust-start: #c0c5d0;
   --color-home-adjust-ink: #f6f8ff;
@@ -992,21 +993,20 @@
   --color-home-adjust-field-edge: #ffffff2a;
   --backdrop-home-adjust: linear-gradient(145deg, #151723ed, #090b14f0);
   --shadow-home-adjust: 0 15px 60px #0008;
-  /* Home › the first run (the shell's old dark greys, kept). */
-  --color-welcome-ground: #0e0e10;
-  --color-welcome-card: #121215;
-  --color-welcome-soft: #16161a;
-  --color-welcome-ink: #f2f2f0;
-  --color-welcome-muted: #a6a6ad;
-  --color-welcome-subtle: #8a8a93;
-  --color-welcome-line: #2b2b31;
-  --color-welcome-track: #222227;
-  --color-welcome-edge: #44444e;
-  --color-welcome-chip: #2a3312;
-  --light-welcome-blue: radial-gradient(circle, rgb(120 150 255 / .10), transparent 65%);
-  --font-size-welcome-count: 32px;
-  --font-size-welcome-big-wide: 54px;
-  --shadow-welcome-picture: 0 18px 50px rgb(0 0 0 / .35);
+  /* Home › the first run: one orange light, and space moving around it. */
+  --color-welcome-ground: #030408;
+  --color-welcome-ink: #f3f1ec;
+  --color-welcome-about: rgb(243 241 236 / .82);
+  --color-welcome-soft: rgb(243 241 236 / .66);
+  --color-welcome-quiet: rgb(243 241 236 / .6);
+  --color-welcome-hint: rgb(243 241 236 / .5);
+  --color-welcome-hot: #ff9e5c;
+  --color-welcome-warm: #ffd3ae;
+  --color-welcome-refused: #ff9c7c;
+  --color-welcome-field: rgb(255 255 255 / .07);
+  --color-welcome-field-on: rgb(255 255 255 / .1);
+  --shadow-welcome-refused: 0 0 0 1.5px rgb(255 120 90 / .7);
+  --light-welcome-answer: linear-gradient(90deg, rgb(255 158 92 / .34), rgb(255 158 92 / .1) 70%, rgb(255 255 255 / .05));
 
   /* Director › Canvas and Film (ui/screens/director): a cool dark board; the picked thing is blue, the stage waiting for the person amber. */
   --canvas-accent: #7FB2FF; --canvas-accent-soft: rgb(127 178 255 / .28); --canvas-on-accent: #0B1220;
@@ -1169,6 +1169,18 @@ awiw-home-sky {
   --font-size-home-word: calc(14px * var(--small));
   --font-size-home-caption: calc(13px * var(--small));
   --font-size-home-section: calc(11px * var(--small));
+}
+awiw-home-first-run {
+  --unit: 1;
+  --font-size-welcome-count: max(72px, calc(168px * var(--unit)));
+  --font-size-welcome-title: max(36px, calc(78px * var(--unit)));
+  --font-size-welcome-many: max(21px, calc(34px * var(--unit)));
+  --font-size-welcome-field: max(16px, calc(20px * var(--unit)));
+  --font-size-welcome-act: max(15.5px, calc(19px * var(--unit)));
+  --font-size-welcome-sub: max(14.5px, calc(19px * var(--unit)));
+  --font-size-welcome-note: max(14px, calc(16px * var(--unit)));
+  --font-size-welcome-word: max(13.5px, calc(16px * var(--unit)));
+  --font-size-welcome-small: max(12px, calc(13.5px * var(--unit)));
 }
 /* The star (ui/parts/star): asked, and speaking first. Its light, and what stands in it. */
 :root {

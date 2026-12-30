@@ -1,13 +1,12 @@
 import {html,nothing} from 'lit';
-import type {BringProgress,Engine,LocalAi,WelcomeData} from '../../data/first-run.ts';
+import {hasStopped,isPreparing,type BringProgress,type Engine,type LocalAi,type WelcomeData} from '../../data/first-run.ts';
 import {count,tr} from './first-run-text.ts';
 
 const sum=<T>(rows:T[],of:(row:T)=>number|undefined)=>rows.reduce((total,row)=>total+(of(row)||0),0);
-const pill=(running:boolean,label:string,amount='',done=false)=>
-  html`<span class="pill"><i class=${running?'running':done?'done':''}></i>${label}${amount?html` <b>${amount}</b>`:nothing}</span>`;
+const line=(label:string,amount='')=>html`<span>${label}${amount?html` <b>${amount}</b>`:nothing}</span>`;
 const share=(done=0,total=0)=>total>0?Math.min(99,Math.floor(done/total*100))+'%':'';
 
-/** What goes on behind the conversation: folders coming in, the engine and the small AI being prepared. Seen in the top bar. */
+/** What goes on behind the conversation: folders coming in, the engine and the small AI being prepared. Told in one quiet line at the top. */
 export class Background {
   readonly sources=new Set<string>();
   engine:Engine|null=null;
@@ -38,31 +37,32 @@ export class Background {
     ]);
     this.changed();
   }
-  private bringing(){
-    const rows=this.mine.filter(row=>row.status==='running'||row.phase&&row.phase!=='complete'&&row.phase!=='idle');
+  /** The folders that are not all in yet. */
+  private get coming(){return this.mine.filter(row=>row.status==='running'||row.phase&&row.phase!=='complete'&&row.phase!=='idle')}
+  bringing(){return !this.mine.length||this.coming.length>0}
+  private bringingLine(){
+    const rows=this.coming;
     if(!rows.length)return nothing;
     const done=sum(rows,row=>row.indexed),total=sum(rows,row=>row.total||row.discovered),listed=total>0&&done>=total;
-    return listed?pill(true,tr('preparing')):pill(true,tr('indexing'),count(done)+(total?' / '+count(total):''));
+    return listed?line(tr('preparing')):line(tr('indexing'),count(done)+(total?' / '+count(total):''));
   }
   private matching(){
     const rows=this.mine.flatMap(row=>row.civitaiSync?.enabled?row.civitaiSync:[]);
     if(!rows.length)return nothing;
     const total=sum(rows,row=>row.total),done=sum(rows,row=>row.completed);
-    if(total&&done>=total)return pill(false,tr('synced'),'',true);
-    return pill(true,tr('syncing'),total?`${count(Math.max(done,sum(rows,row=>row.quickChecked)))} / ${count(total)}`:'');
+    if(total&&done>=total)return nothing;
+    return line(tr('syncing'),total?`${count(Math.max(done,sum(rows,row=>row.quickChecked)))} / ${count(total)}`:'');
   }
   private preparingEngine(){
     const {status='',progress}=this.watching.has('engine')&&this.engine||{};
-    if(status==='complete')return pill(false,tr('engineDone'),'',true);
-    if(isPreparing(status))return pill(true,tr('engineRun'),progress?.mode==='determinate'?share(progress.receivedBytes,progress.totalBytes):'');
-    return hasStopped(status)?pill(false,tr('engineStop')):nothing;
+    if(status==='complete')return line(tr('engineDone'));
+    if(isPreparing(status))return line(tr('engineRun'),progress?.mode==='determinate'?share(progress.receivedBytes,progress.totalBytes):'');
+    return hasStopped(status)?line(tr('engineStop')):nothing;
   }
   private preparingAi(){
     const {localAi:ai}=this,{status,downloadedBytes,totalBytes}=ai?.preparation||{};
-    if(ai?.ready)return pill(false,tr('aiDone'),'',true);
-    return ai?.status==='preparing'||status==='running'?pill(true,tr('aiRun'),share(downloadedBytes,totalBytes)):nothing;
+    if(ai?.ready)return line(tr('aiDone'));
+    return ai?.status==='preparing'||status==='running'?line(tr('aiRun'),share(downloadedBytes,totalBytes)):nothing;
   }
-  render(){return html`${this.bringing()}${this.matching()}${this.preparingEngine()}${this.preparingAi()}`}
+  render(){return html`${this.bringingLine()}${this.matching()}${this.preparingEngine()}${this.preparingAi()}`}
 }
-export const isPreparing=(status='')=>status==='queued'||status==='running';
-export const hasStopped=(status='')=>['failed','canceled','interrupted'].includes(status);
