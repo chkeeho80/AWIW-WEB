@@ -31,6 +31,8 @@ export const welcomeData=(signal:AbortSignal)=>{
     /** Registers the folders and gives back the ids of the new sources. */
     async bring(models:string[],images:string[]):Promise<string[]>{
       const replies=await Promise.all([models.length&&post('/api/model-sources/batch',{paths:models,autoSync:true}),images.length&&post('/api/gallery/sources/batch',{paths:images})]);
+      // The built-in ComfyUI may be installed already, and it draws only with folders it was told about.
+      if(models.length)await post('/api/comfy/setup/managed/link-models');
       return replies.flatMap(reply=>reply?reply.items||[]:[]).flatMap((row:{source?:{id?:string}})=>row.source?.id||[]);
     },
     bringing:async():Promise<BringProgress[]>=>(await read('/api/assets/progress')).items||[],

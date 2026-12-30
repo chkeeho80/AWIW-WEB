@@ -126,6 +126,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     }
     const list = kinds.map(name => KIND_RULES[name].replace('{language}', language==='ko'?'Korean, the language the person reads (it is put into English before it is used)':'English') + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
     let data, brain;
+    const unwritten = kind => ({ kind, model: (models[kind].find(item => item.owned) || models[kind][0]).id, prompt: text, reason: '' });
     const writer = modelExperience?.writer?.({
       source:'home',kind,text,language,choice:writerChoice,task:creativeTask,
     });
@@ -137,15 +138,11 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
         prompt: `Idea: ${text}`+(creativeTask.needsLyrics?'\nInclude the actual words to sing in the required lyrics field. Follow any requested language and line count.':''), schema });
       if (answer.writerOffer) return HOME_MEDIA_KINDS.includes(medium) ? {writerOffer:{...answer.writerOffer,medium}} : answer;
       ({ data, brain } = answer);
-      if (brain.writerReason==='original') {
-        const selected=medium==='auto'?'image':medium;
-        data={kind:selected,model:models[selected].find(item=>item.owned)?.id || models[selected][0].id,prompt:text,reason:''};
-      }
+      if (brain.writerReason==='original') data = unwritten(medium==='auto' ? 'image' : medium);
     } catch (error) {
       if (error.code !== 'no-ai') throw error;
       // Without an AI the sentence itself is the prompt for the chosen kind.
-      const fallback = medium === 'auto' ? 'image' : medium;
-      data = { kind: fallback, model: models[fallback][0].id, prompt: text, reason: '' }; brain = { kind: 'none' };
+      data = unwritten(medium === 'auto' ? 'image' : medium); brain = { kind: 'none' };
     }
     const {intentHints,...draft} = data;
     const intent = readCreativeIntent(text,draft.kind,intentHints);

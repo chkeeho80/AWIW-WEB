@@ -41,7 +41,7 @@ Models is a dial. One base model stands in the middle; the LoRAs of its family t
 - **Auxiliary models** (text encoders, VAEs, upscalers and similar files) are kept off the dial. Press **Auxiliary models** on the screen to open their list.
 - A model's details show its type, family and where it came from. You can change its classification or return it to automatic.
 
-Model files used by ComfyUI and model folders registered here are separate things: registering a folder does not make ComfyUI see it. See [ComfyUI](comfy.en.md).
+Model files used by ComfyUI and model folders registered here are separate things: registering a folder here does not make ComfyUI see it. Only the model folders you bring in during the first-run welcome are linked to the built-in ComfyUI for you. See [ComfyUI](comfy.en.md).
 
 <a name="characters"></a>
 

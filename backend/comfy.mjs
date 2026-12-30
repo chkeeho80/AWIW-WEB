@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile, open, realpath, stat, readdir, unlink } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
-import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
+import { managedComfyOutputDirectory, managedComfyPaths } from './comfy-managed-paths.mjs';
+import { containsPath } from './file-paths.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { moveCanvasOutputs, isCanvasWork, isTestOutput } from './canvas-output-folder.mjs';
@@ -1102,7 +1103,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     getManagedModelPaths: async () => discoverManagedComfyModelPaths({
       sources: typeof library?.listSources === 'function' ? [
         ...await library.listSources({ scope: 'models' }), ...await library.listSources({ scope: 'components' }),
-      ] : [],
+      ].filter(({ path }) => !containsPath(managedComfyPaths(appRoot).root, path)) : [], // ComfyUI finds its own folders itself.
       componentRoots: typeof library?.listComponentRoots === 'function' ? await library.listComponentRoots() : [],
     }),
       registerLocal: body => environments.registerLocal(body, {setup:body.setup}),

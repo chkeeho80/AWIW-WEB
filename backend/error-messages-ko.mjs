@@ -2250,6 +2250,7 @@ export default {"messages":{
 "The saved image collections could not be read. The file was kept unchanged, so collections cannot be changed until it is readable.":"저장된 이미지 컬렉션을 읽지 못했어요. 파일은 그대로 두었고, 다시 읽을 수 있을 때까지 컬렉션을 바꿀 수 없어요.",
 "Voice history is full. No new Voice run was added; the existing history was kept.":"Voice 기록이 가득 찼어요. 새 Voice 작업은 추가하지 않았고 기존 기록은 그대로 두었어요.",
 "The local AI install record (installed.json) could not be read. It was kept unchanged and nothing was downloaded again.":"로컬 AI 설치 기록(installed.json)을 읽지 못했어요. 파일은 그대로 두었고 아무것도 다시 내려받지 않았어요.",
+"The built-in ComfyUI is being prepared. Try again in a moment.":"내장 ComfyUI를 준비하는 중이에요. 잠시 후 다시 시도해 주세요.",
 "The built-in defaults cannot be deleted.":"내장 기본값은 삭제할 수 없어요.",
 "The built-in registration is missing. Restore its registration before reinstalling.":"내장 등록이 없어요. 다시 설치하기 전에 등록을 복원해 주세요.",
 "The bundled FFmpeg tools are unavailable. Restore AWIW application dependencies.":"내장 FFmpeg 도구를 사용할 수 없어요. AWIW 애플리케이션 의존성을 복원해 주세요.",

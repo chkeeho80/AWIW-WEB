@@ -77,7 +77,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   const selectRelease = resolveRelease || (provision.prepareFallback
     ? options => resolveManagedComfyRelease({ fallback: MANAGED_COMFY_PROFILE, now, ...options })
     : async () => ({ software: structuredClone(MANAGED_COMFY_PROFILE), release: { selection: 'bundled-fallback', policy: 'injected-provisioner', compatibility: 'pending-installation-check' } }));
-  let closed = false, closing, admitting = false;
+  let closed = false, closing, admitting = false, linkAfterInstall = false;
   const store = createStateStore({ path, initialState: { jobs }, records: value => value.jobs,
     onRecordCommitted: job => { try { onActivity({ kind: 'comfy-job', data: { ...publicJob(job), kind: 'managed-install', environmentName: job.name } }); } catch {} } });
   const persist = () => store.save({ jobs: snapshot(jobs) });
@@ -333,6 +333,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       job.failure = null;
       if (job.release) job.release.compatibility = job.compatibility?.status === 'ready' ? 'api-and-node-schemas-ready' : 'provisioner-check-complete';
       await writeReceipt(job); await persist();
+      if (linkAfterInstall) await linkModelFolders().catch(error => append(`Model folders: ${error.message}\n`));
     } catch (error) {
       if (job.stage === 'start' && job.environmentId) await stopRuntime(job.environmentId).catch(stopError => append(`Runtime cleanup: ${stopError.message}\n`));
       const step = job.steps.find(item => item.id === job.stage); if (step) step.status = 'failed';
@@ -467,6 +468,30 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     return publicJob(job);
     } finally { admitting = false; }
   }
+  // Model folders registered after the installation reach the built-in ComfyUI here. It reads them only while starting,
+  // so a running, idle one starts again; a busy one sees them the next time.
+  async function linkModelFolders() {
+    available();
+    const job = canonicalJob();
+    if (job?.status !== 'complete') { linkAfterInstall = Boolean(job && active(job)); return { status: 'with-installation' }; }
+    linkAfterInstall = false;
+    if (admitting || acceleratorActive(job)) throw fail(409, 'The built-in ComfyUI is being prepared. Try again in a moment.');
+    admitting = true;
+    try {
+      registeredEnvironment(job, await owned(job));
+      const paths = await getManagedModelPaths();
+      if (!paths.folders.length || paths.digest === job.modelPathsDigest) return { status: 'unchanged' };
+      await provision.modelPaths(job, { guard: () => owned(job), append: text => { job.output = (job.output + text).slice(-60_000); } }, paths);
+      await writeReceipt(job); await persist();
+      const { deferred, restoreRuntime, restoreLaunch } = await prepareAccelerators(job.environmentId);
+      if (deferred) return { status: 'next-start' };
+      if (restoreRuntime) {
+        await stopRuntime(job.environmentId);
+        await startRuntime(job.environmentId, job.profile, { accelerators: job.accelerators, restoreLaunch });
+      }
+      return { status: 'linked' };
+    } finally { admitting = false; }
+  }
   async function prepareDefault({ retryAccelerators = false } = {}) {
     available();
     let current, saved, resumeJobId;
@@ -520,6 +545,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     if (path === base && method === 'GET') return { data: await info() };
     if (path === base + '/review' && method === 'POST') return { data: await review(body, { signal }) };
     if (path === base + '/start' && method === 'POST') return { status: 202, data: await start(body) };
+    if (path === base + '/link-models' && method === 'POST') return { data: await linkModelFolders() };
     if (path === base + '/prepare-default' && method === 'POST') {
       if (body?.retryAccelerators !== undefined && typeof body.retryAccelerators !== 'boolean') throw fail(400, 'Choose a valid accelerator retry option.');
       return { status: 202, data: await prepareDefault({ retryAccelerators: body?.retryAccelerators === true }) };
@@ -542,7 +568,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     }
     return closing;
   }
-  return { handle, close, info, review, start, cancel, prepareDefault, preparationStatus, job: id => publicJob(find(id)),
+  return { handle, close, info, review, start, cancel, prepareDefault, linkModelFolders, preparationStatus, job: id => publicJob(find(id)),
     isEnvironmentBusy: id => jobs.some(job => (active(job) || acceleratorActive(job)) && job.environmentId === id),
     isAcceleratorBusy: id => jobs.some(job => acceleratorActive(job) && job.environmentId === id),
     activityJobs: () => jobs.map(job => ({ ...publicJob(job), kind: 'managed-install', action: 'managed-install',
