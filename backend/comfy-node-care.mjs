@@ -9,7 +9,7 @@ const ACTIONS = new Set(['update', 'version', 'parts', 'install', 'git', 'folder
 const later = ms => new Promise(done => setTimeout(done, ms));
 const quote = name => `"${name.replace(/"/g, '')}"`;
 
-export function createComfyNodeCare({ management, board, runtime, stopReadiness, request, log = () => {}, wait = later, readyWithin = 15 * 60_000 }) {
+export function createComfyNodeCare({ management, board, runtime, stopReadiness, request, log = () => {}, ownPack = null, wait = later, readyWithin = 15 * 60_000 }) {
   const states = new Map(), launching = new Set();
   const publicState = id => structuredClone(states.get(id) || null);
   const busy = id => Boolean(states.get(id) && !states.get(id).finishedAt);
@@ -47,7 +47,9 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
     if (action === 'version') return items.map(item => ({ name: pack(item).name, id: item.id, steps: [{ kind: 'node-version', name: item.id, version: item.version, revision: item.revision, ...script }] }));
     if (action === 'parts') return items.map(item => { const node = pack(item);
       return { name: node.name, id: item.id, steps: [node.git && node.capabilities.canChooseVersion ? { kind: 'node-version', name: item.id, revision: node.head } : node.registryId && !node.git ? { kind: 'node-version', name: item.id, version: node.version } : { kind: 'node-dependencies', name: item.id }] }; });
+    const own = action === 'update' && await ownPack?.offered(env);
     if (action === 'update') return items.map(item => { const node = pack(item), row = check?.rows?.find(row => row.id === item.id);
+      if (own && node.name === 'Anythingwhatiwant') return { name: node.name, id: item.id, own };
       return { name: node.name, id: item.id, steps: [node.git ? { kind: 'nodes-update', names: [item.id], ...script } : { kind: 'node-version', name: item.id, version: row?.latestVersion, ...script }] }; });
     if (action === 'install') return Promise.all(items.map(async item => {
       const { node, versions } = await management.getRegistryPackage(env.id, { packageId: item.nodeId }), version = item.version || versions.find(row => row.status === 'NodeVersionStatusActive' && !row.deprecated)?.version;
@@ -86,7 +88,8 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
         for (const [at, plan] of plans.entries()) {
           state.at = at; state.step = 'changing';
           try {
-            let done; for (const step of plan.steps) done = await carry(env, state, step);
+            if (plan.own) await ownPack.bring(env);
+            let done; for (const step of plan.steps || []) done = await carry(env, state, step);
             if (plan.parts) {
               // What came from Git or a folder says nothing of its parts beforehand: they are put in once it is there.
               const node = (await management.getInventory(env.id, { includeCompletedOutput: false })).nodes.find(node => node.name === done.name);

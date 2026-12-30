@@ -22,7 +22,7 @@ function removalsOf(jobs) {
   const restored = new Set(jobs.filter(job => job.kind === 'node-restore' && job.status === 'complete').map(job => job.target));
   return jobs.filter(job => job.kind === 'node-remove' && job.status === 'complete' && job.backup && !job.purgedAt && !restored.has(job.backup)).map(job => ({ jobId: job.id, name: packKey(job.name), at: job.finishedAt })).reverse();
 }
-export function createComfyNodeBoard({ dir, management, runtime, request, getWorkflows, getJobs, getChanges, unmet = unmetParts }) {
+export function createComfyNodeBoard({ dir, management, runtime, request, getWorkflows, getJobs, getChanges, unmet = unmetParts, ownUpdate = async () => '' }) {
   const folder = join(dir, 'node-board'), stores = new Map(), logs = new Map(), flowFiles = new Map(), screenFiles = new Map(), partsAsked = new Map(), writes = new Map();
   const file = id => join(folder, createHash('sha256').update(id).digest('hex').slice(0, 20) + '.json');
   async function store(id) {
@@ -157,6 +157,8 @@ export function createComfyNodeBoard({ dir, management, runtime, request, getWor
     // What AWIW makes with a pack is no workflow of the person; only when it stopped at a pack is it told, as a fault of that pack.
     const failing = [...told, ...Object.entries(kept.results).filter(([id, result]) => id.startsWith('awiw:') && !result.ok).map(([id, result]) => ({ id, failed: failedOf(result) }))], doubled = [];
 
+    // AWIW's own nodes come with AWIW, not from the Registry or a repository.
+    const ownVersion = await ownUpdate(env).catch(() => '');
     const packs = await Promise.all(mine.map(async node => {
       const pack = packKey(node.name), used = uses.get(pack) || new Map(), row = data.check?.rows?.find(row => row.id === node.id), failure = start?.failed[pack] || start?.failed[node.name];
       const jobs = changes.filter(job => job.status === 'complete' && (packKey(job.name || '') === pack || (job.nodeNames || []).some(name => packKey(name) === pack) || packKey(String(job.target || '').split(/[\\/]/).at(-1)) === pack));
@@ -170,6 +172,7 @@ export function createComfyNodeBoard({ dir, management, runtime, request, getWor
         ...(state === 'broken' ? { failure: { ...failure, parts: node.linked ? [] : await lacking(env, node).catch(() => null) } } : {}),
         ...(stop && state !== 'off' ? { stop: { flow: stop.id, type: stop.failed.type, text: stop.failed.text, retry: stop.failed.retry, since: back && back.at <= new Date(stop.failed.at).toISOString() && (!kept.results[stop.id].before || new Date(kept.results[stop.id].before).toISOString() <= back.at) ? back.at : null } } : {}),
         ...(row?.availability === 'available' && (row.via === 'registry' || row.canReview) ? { update: { version: row.latestVersion || row.latest || '', revision: row.commit || '', at: row.latestAt || null, notes: row.notes || '' } } : {}),
+        ...(ownVersion && node.name === 'Anythingwhatiwant' ? { update: { version: ownVersion, revision: '', at: null, notes: '' } } : {}),
         ...(back ? { back } : {}) };
     }));
     for (const group of overlapsOf(packs.filter(pack => ['on', 'new'].includes(pack.state)).flatMap(pack => (kept.packs[pack.key] || []).map(node => ({ ...node, pack: pack.key }))))) doubled.push(group);

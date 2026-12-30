@@ -9,6 +9,7 @@ import { getLocale } from '../../../shared/i18n.js';
 import { checkUpdates, nodeChanges, purgeNode, searchRegistry } from '../../data/comfy-management.ts';
 import { isCoreCare } from '../../data/comfy-core.ts';
 import { changeNodes, closeCare, inKorean, lookAtWorkflow, nodeBoardOf, nodeCareOf, packVersions, searchCause, stopSearch } from '../../data/comfy-node-board.ts';
+import { nodePackOf } from '../../data/comfy-node-pack.ts';
 import type { BoardPack, NodeBoard, NodeCare, NodeVersions, RegistryNode, SourceReceipt, WorkflowLook } from '../../data/comfy-types.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
 import { base, motionReduced } from '../../parts/base.ts';
@@ -192,6 +193,7 @@ export class ComfyNodes extends LitElement {
   /** A change came to its end: what went well is said where it was pressed, what did not is said before everything else. */
   private ended(care: NodeCare) {
     const well = care.started !== false && !care.error && care.results.every(row => row.ok), ids = care.ids ?? [];
+    if (care.action === 'update') nodePackOf(this.where).nudge(); // the workspace says it when AWIW's own nodes have a newer version
     if (!well || care.action === 'search') { this.plain(); return; }
     if (['install', 'git', 'folder'].includes(care.action)) { if (!this.dropped) this.coming = ids; return; }
     if (['parts', 'update', 'version'].includes(care.action) && ids.includes(this.at)) this.tell(this.at, care.action);

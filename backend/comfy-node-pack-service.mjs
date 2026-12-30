@@ -166,6 +166,13 @@ export function createComfyNodePackService({pack, getEnvironment, getEnvironment
   }
   return {
     busy,
+    /** The version AWIW brings for its own nodes when it is newer than the one in this ComfyUI, else ''. Reads only the folder. */
+    async offered(environment) {
+      const disk = local(environment) ? await pack.inspect(environment.root) : null;
+      return disk?.state === 'update-available' && disk.canUpdate ? disk.bundleVersion : '';
+    },
+    /** One press carried through (comfy-node-care.mjs), with ComfyUI already stopped by it. */
+    bring: environment => admitted(async () => update(environment, { reviewId: (await update(environment, {}, true)).reviewId }, false)),
     async handle({method, path, body = {}, query}) {
       const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/node-pack(\/mcp)?(\/install|\/update|\/update\/preview)?$/);
       if (!match) return null;

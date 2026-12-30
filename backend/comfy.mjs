@@ -777,8 +777,10 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     isEnvironmentBusy: id => catalog?.environmentBusy(id) ? 'model catalog' : maintenanceBusy(id, !nvidiaRuntimeActions.has(id)) ? 'maintenance'
       : sharedMutationBusy(id) ? 'environment change' : terminal?.isBusy(id) ? 'console' : '' }));
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
-  const nodeBoard = createComfyNodeBoard({ dir, management: management.operations, runtime, request, getWorkflows: () => state.workflows, getJobs: () => state.jobs, getChanges: management.changes });
-  nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log });
+  const nodeBoard = createComfyNodeBoard({ dir, management: management.operations, runtime, request, getWorkflows: () => state.workflows, getJobs: () => state.jobs, getChanges: management.changes,
+    ownUpdate: item => nodePackService.offered(item) });
+  nodeCare = createComfyNodeCare({ management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime, request, log,
+    ownPack: { offered: item => nodePackService.offered(item), bring: item => nodePackService.bring(item) } });
   const coreCare = createComfyCoreCare({ care: nodeCare, management: management.operations, board: nodeBoard, runtime, stopReadiness: inspectUpdateRuntime });
   const coreHandle = createComfyCoreHttpHandler({ getEnvironment: env, core: coreCare, care: nodeCare });
   const nodeBoardHandle = createComfyNodeBoardHttpHandler({ getEnvironment: env, board: nodeBoard, care: nodeCare, management: management.operations, inKorean: createComfyNodeWords({ dir, ask: askAi, log }) });
