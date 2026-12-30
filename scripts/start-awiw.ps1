@@ -10,6 +10,11 @@ function Send-AwiwLaunchProgress([string]$Stage, [string]$State = 'running', [st
 }
 
 function Show-LaunchError([string]$message) {
+    # In the language of Windows, as the setup window; whatever goes wrong with that, the message itself is still shown.
+    try {
+        . (Join-Path $launcherScriptRoot 'first-run-preparation.ps1')
+        $message = Get-AwiwFirstRunText $message (Get-AwiwFirstRunLanguage)
+    } catch { }
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show($message, 'AWIW', 'OK', 'Error') | Out-Null
 }
@@ -402,8 +407,8 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
         if ($DeferRepair) { throw }
         if ($PreparationWorker -and $script:AwiwPreparationState) {
             $script:AwiwPreparationState.status = 'failed'
-            $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
-            $script:AwiwPreparationState.message = Get-AwiwFirstRunText $launchMessage $script:AwiwFirstRunLanguage
+            $launchMessage = Get-AwiwFirstRunText $_.Exception.Message $script:AwiwFirstRunLanguage
+            $script:AwiwPreparationState.message = $launchMessage.Substring(0, [Math]::Min(700, $launchMessage.Length))
             $script:AwiwPreparationState.retryAllowed = $true
             Write-AwiwPreparationState
             exit 1
@@ -478,8 +483,8 @@ if ($MyInvocation.InvocationName -ne '.') {
             Invoke-AwiwInteractivePreparation $workspace -RetryPreparation:$RetryPreparation -Mode $PreparationMode
         } catch {
             $script:AwiwPreparationState.status = 'failed'
-            $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
-            $script:AwiwPreparationState.message = Get-AwiwFirstRunText $launchMessage $script:AwiwFirstRunLanguage
+            $launchMessage = Get-AwiwFirstRunText $_.Exception.Message $script:AwiwFirstRunLanguage
+            $script:AwiwPreparationState.message = $launchMessage.Substring(0, [Math]::Min(700, $launchMessage.Length))
             $script:AwiwPreparationState.retryAllowed = $false
             Write-AwiwPreparationState
             exit 1

@@ -31,7 +31,8 @@ function Get-AwiwFirstRunLanguage {
 
 function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
     if ($Language -ne 'ko') { return $Text }
-    # Deliberately exact lookups: unknown technical/tool messages remain intact.
+    # Deliberately exact lookups, of the whole text, then of each line and of a line that ends in a path, an address or a
+    # file name: unknown technical/tool messages remain intact.
     $korean = @{
         'AWIW Setup' = 'AWIW 시작 준비'
         'FIRST RUN' = '처음 실행'
@@ -122,10 +123,86 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
         'Application instance changed. Run AWIW again to recover its current state.' = '앱 실행 상태가 바뀌었어요. AWIW를 다시 실행해 현재 상태를 확인해 주세요.'
         'The application owner changed while checking readiness.' = '준비 상태를 확인하는 동안 앱 실행 주체가 바뀌었어요.'
         'The application instance changed while checking readiness.' = '준비 상태를 확인하는 동안 앱 실행 상태가 바뀌었어요.'
+        # Why a start stopped: every message the start scripts can show.
+        'AWIW could not prepare its app-owned Node runtime. Check your connection and available space, then run start.cmd again. Your system Node.js and settings were not changed.' = 'AWIW 전용 Node.js를 준비하지 못했어요. 인터넷 연결과 여유 공간을 확인한 뒤 start.cmd를 다시 실행해 주세요. PC에 설치된 Node.js와 설정은 바꾸지 않았어요.'
+        'Logs:' = '로그:'
+        'Help:' = '도움말:'
+        'An interrupted AWIW update needs recovery before the application can start. Existing files and recovery backups were preserved.' = '중간에 멈춘 AWIW 업데이트를 먼저 복구해야 앱을 켤 수 있어요. 기존 파일과 복구용 백업은 보존했어요.'
+        'AWIW could not use the runtime included in this application package.' = '이 앱 묶음에 든 실행 환경을 쓸 수 없어요.'
+        'Download the complete Windows application package again and extract it into a new folder. Keep your .awiw-data, runtimes and output folders; do not overwrite or delete them.' = 'Windows용 앱 묶음 전체를 다시 받아 새 폴더에 풀어 주세요. .awiw-data, runtimes, output 폴더는 덮어쓰거나 지우지 말고 그대로 두세요.'
+        'AWIW did not switch to or change your system Node.js, and did not install packages.' = 'PC에 설치된 Node.js는 쓰거나 바꾸지 않았고, 다른 것을 설치하지도 않았어요.'
+        'The application package is incomplete or its release manifest is damaged.' = '앱 묶음에 빠진 파일이 있거나 파일 목록이 손상됐어요.'
+        'This package includes an unsupported Node.js version. AWIW requires Node.js 24 or newer.' = '이 묶음에 든 Node.js 버전은 지원하지 않아요. Node.js 24 이상이 필요해요.'
+        'The included Node.js executable is missing (node/node.exe).' = '묶음에 들어 있어야 할 Node.js 실행 파일(node/node.exe)이 없어요.'
+        'The included Node.js executable could not be read. Windows may have blocked it or the package may be incomplete.' = '묶음에 든 Node.js 실행 파일을 읽지 못했어요. Windows가 막았거나 빠진 파일이 있을 수 있어요.'
+        'The included Node.js executable does not match this application package.' = '묶음에 든 Node.js 실행 파일이 이 앱과 맞지 않아요.'
+        'The included Node.js executable could not start. Windows may have blocked it or the package may be damaged.' = '묶음에 든 Node.js가 켜지지 않았어요. Windows가 막았거나 파일이 손상됐을 수 있어요.'
+        'The included Node.js version is older than 24.' = '묶음에 든 Node.js가 24보다 오래된 버전이에요.'
+        'The included Node.js version differs from the release manifest.' = '묶음에 든 Node.js 버전이 파일 목록에 적힌 버전과 달라요.'
+        'This package runtime does not match this Windows platform or architecture.' = '이 묶음은 이 PC의 Windows 종류와 맞지 않아요.'
+        'The image library''s Windows files are incomplete, so it would run in its slow fallback mode.' = '그림을 다루는 부품의 Windows용 파일이 빠져 있어서 아주 느리게 돌게 돼요.'
+        'The included application files or dependencies could not load.' = '묶음에 든 앱 파일이나 부품을 불러오지 못했어요.'
+        'The included runtime could not start the application.' = '묶음에 든 실행 환경으로 앱을 켜지 못했어요.'
+        'AWIW automatic startup requires Windows x64 or ARM64.' = 'AWIW는 x64 또는 ARM64 Windows에서만 켤 수 있어요.'
+        'Prepared application packages cannot reinstall source dependencies.' = '준비된 앱 묶음에서는 부품을 다시 설치할 수 없어요.'
+        'The app-owned Node package is incomplete: its npm entry point is missing. Run start.cmd again after checking the runtime folder.' = 'AWIW 전용 Node.js에 npm이 빠져 있어요. runtimes 폴더를 확인한 뒤 start.cmd를 다시 실행해 주세요.'
+        'This source folder links to shared dependencies. AWIW will not reinstall into that shared location. Use an independent application folder for first-run preparation.' = '이 폴더는 다른 곳과 부품을 함께 쓰고 있어서 다시 설치하지 않았어요. 따로 받은 AWIW 폴더에서 처음 준비를 해 주세요.'
+        'Another AWIW launch is still preparing dependencies. Wait for it to finish, then run start.cmd again.' = '먼저 켠 AWIW가 아직 부품을 준비하고 있어요. 끝난 뒤 start.cmd를 다시 실행해 주세요.'
+        'The app-owned Node runtime could not start. Check the runtime files and run start.cmd again.' = 'AWIW 전용 Node.js가 켜지지 않았어요. runtimes 폴더의 파일을 확인한 뒤 start.cmd를 다시 실행해 주세요.'
+        'The app-owned Node runtime does not match this application version or Windows architecture. Check the runtime files and run start.cmd again.' = 'AWIW 전용 Node.js가 이 앱 버전이나 Windows 종류와 맞지 않아요. runtimes 폴더의 파일을 확인한 뒤 start.cmd를 다시 실행해 주세요.'
+        'Application components need recovery. Existing files are preserved.' = '앱 부품을 복구해야 해요. 기존 파일은 보존돼요.'
+        'AWIW dependency preparation failed. Check your connection, then run start.cmd again. See:' = '앱 부품을 준비하지 못했어요. 인터넷 연결을 확인한 뒤 start.cmd를 다시 실행해 주세요. 자세한 기록:'
+        'The image library''s Windows files are still incomplete after npm ci. Close other programs using this folder, then run start.cmd again. See:' = '부품을 다시 설치했지만 그림을 다루는 부품의 Windows용 파일이 아직 빠져 있어요. 이 폴더를 쓰는 다른 프로그램을 닫고 start.cmd를 다시 실행해 주세요. 자세한 기록:'
+        'AWIW runtime dependencies are still unavailable after npm ci. See:' = '부품을 다시 설치했지만 아직 쓸 수 없어요. 자세한 기록:'
+        'AWIW could not start. See' = 'AWIW가 켜지지 않았어요. 자세한 기록:'
+        'AWIW is taking longer than expected to start. See the server logs in' = 'AWIW가 켜지는 데 예상보다 오래 걸리고 있어요. 자세한 기록이 있는 폴더:'
+        'The current managed registration needs recovery.' = '내장 환경의 연결 기록을 복구해야 해요.'
+        'AWIW supports dedicated Node.js on Windows x64 and arm64 only.' = 'AWIW 전용 Node.js는 x64와 ARM64 Windows에서만 쓸 수 있어요.'
+        'The dedicated Node.js path is outside the AWIW application folder.' = '전용 Node.js의 위치가 AWIW 폴더 밖이에요.'
+        'A dedicated Node.js path was redirected. Existing files were preserved.' = '전용 Node.js 폴더가 다른 위치로 연결돼 있어요. 기존 파일은 보존했어요.'
+        'A required dedicated Node.js path is missing.' = '전용 Node.js에 필요한 폴더가 없어요.'
+        'Dedicated Node.js downloads must use the fixed official HTTPS address.' = '전용 Node.js는 정해진 공식 주소에서만 받을 수 있어요.'
+        'The Node.js download timeout is invalid.' = 'Node.js를 받을 때 기다리는 시간의 값이 잘못됐어요.'
+        'The official Node.js server returned a redirect or unexpected response.' = 'Node.js 공식 서버가 예상과 다른 답을 보냈어요.'
+        'The Node.js archive exceeds the permitted download size.' = 'Node.js 파일이 허용한 크기보다 커요.'
+        'The dedicated Node.js download exceeded its elapsed time limit.' = '전용 Node.js를 받는 데 시간이 너무 오래 걸려 멈췄어요.'
+        'The Node.js archive download was incomplete.' = 'Node.js 파일을 끝까지 받지 못했어요.'
+        'The official Node.js download failed or timed out. Check access to https://nodejs.org and launch AWIW again. Existing runtimes and system settings were preserved.' = 'Node.js를 공식 사이트에서 받지 못했거나 시간이 너무 오래 걸렸어요. https://nodejs.org 에 접속되는지 확인한 뒤 AWIW를 다시 실행해 주세요. 기존 실행 환경과 PC 설정은 그대로예요.'
+        'The dedicated Node.js archive has an invalid size.' = '받은 Node.js 파일의 크기가 맞지 않아요.'
+        'The dedicated Node.js archive does not match its fixed official SHA-256.' = '받은 Node.js 파일이 공식 파일과 달라요(SHA-256 불일치).'
+        'The Node.js archive has an invalid entry count.' = 'Node.js 압축 파일 안의 파일 수가 맞지 않아요.'
+        'The Node.js archive contains an unexpected path.' = 'Node.js 압축 파일에 예상하지 못한 위치의 파일이 있어요.'
+        'The Node.js archive contains an unsafe path.' = 'Node.js 압축 파일에 안전하지 않은 위치의 파일이 있어요.'
+        'The Node.js archive contains duplicate Windows paths.' = 'Node.js 압축 파일에 위치가 겹치는 파일이 있어요.'
+        'The Node.js archive contains a linked or special entry.' = 'Node.js 압축 파일에 링크나 특수 파일이 들어 있어요.'
+        'The expanded Node.js archive exceeds its permitted size.' = 'Node.js 압축을 푼 크기가 허용한 크기보다 커요.'
+        'The official Node.js archive is missing a required file:' = 'Node.js 압축 파일에 꼭 필요한 파일이 없어요:'
+        'The dedicated Node.js runtime could not start.' = '전용 Node.js가 켜지지 않았어요.'
+        'The dedicated Node.js runtime check exceeded 15 seconds.' = '전용 Node.js가 15초 안에 답하지 않았어요.'
+        'The dedicated Node.js runtime check failed.' = '전용 Node.js 확인에 실패했어요.'
+        'The dedicated Node.js runtime returned an invalid response.' = '전용 Node.js가 예상과 다른 답을 보냈어요.'
+        'The dedicated Node.js runtime does not match the required version, platform or architecture.' = '전용 Node.js의 버전이나 Windows 종류가 필요한 것과 달라요.'
+        'The dedicated Node.js runtime receipt is too large. Existing files were preserved.' = '전용 Node.js의 설치 기록이 너무 커요. 기존 파일은 보존했어요.'
+        'The dedicated Node.js runtime receipt is invalid. Existing files were preserved.' = '전용 Node.js의 설치 기록이 맞지 않아요. 기존 파일은 보존했어요.'
+        'A dedicated Node.js runtime directory is missing.' = '전용 Node.js에 빠진 폴더가 있어요.'
+        'A dedicated Node.js runtime file is missing.' = '전용 Node.js에 빠진 파일이 있어요.'
+        'A dedicated Node.js runtime file differs from its official archive. Existing files were preserved.' = '전용 Node.js의 파일이 공식 파일과 달라요. 기존 파일은 보존했어요.'
+        'Unexpected files are present in the dedicated Node.js runtime. Existing files were preserved.' = '전용 Node.js 폴더에 원래 없던 파일이 있어요. 기존 파일은 보존했어요.'
+        'The dedicated Node.js runtime did not pass its exact version and architecture check.' = '전용 Node.js가 버전과 Windows 종류 확인을 통과하지 못했어요.'
+        'The Node.js staging directory name is invalid.' = 'Node.js 임시 폴더의 이름이 맞지 않아요.'
+        'The AWIW application folder is missing.' = 'AWIW 폴더를 찾을 수 없어요.'
+        'The dedicated Node.js distribution specification is invalid.' = '받을 Node.js의 버전 정보가 맞지 않아요.'
+        'Another AWIW launch is preparing dedicated Node.js. Wait for it to finish, then launch again.' = '먼저 켠 AWIW가 전용 Node.js를 준비하고 있어요. 끝난 뒤 다시 실행해 주세요.'
+        'Invalid preparation session.' = '준비 창의 기록 번호가 맞지 않아요.'
+        'Invalid application owner.' = '실행 중인 앱의 기록이 맞지 않아요.'
     }
     $key = $Text.Replace("`r`n", "`n")
     if ($korean.ContainsKey($key)) { return $korean[$key] }
-    return $Text
+    return @($key.Split("`n") | ForEach-Object {
+        if ($korean.ContainsKey($_)) { $korean[$_] }
+        elseif ($_ -match '^(.+?) ((?:[A-Za-z]:\\|\\\\|https://).*|\S+)$' -and $korean.ContainsKey($Matches[1])) { $korean[$Matches[1]] + ' ' + $Matches[2] }
+        else { $_ }
+    }) -join "`n"
 }
 
 function Get-AwiwPreparationDataRoot([string]$Workspace) {
