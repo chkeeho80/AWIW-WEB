@@ -11,7 +11,7 @@ const titles = {
   voice: ['Voice generation or transcription', '음성 생성 또는 받아쓰기'],
   'music-ai': ['Lyrics generation', '가사 생성'],
   'video-ai': ['Video concept generation', '영상 구상 생성'], 'prompt-assist': ['Edit prompt preparation', '편집 프롬프트 준비'],
-  'image-remix': ['Image remix suggestions', '이미지 리믹스 후보'],
+  'image-remix': ['Image variations', '그림 변주'],
   'image-edit-guidance': ['Editing image analysis', '편집 이미지 분석'],
   'studio-submit': ['Civitai draft submission', 'Civitai 초안 전송'],
 };

@@ -27,7 +27,7 @@ const WHO = {
   'take-inspection': ['Director take check', '감독 테이크 검사'], 'create-video': ['Create > Video', '영상 만들기'],
   'create-music': ['Create > Music', '음악 만들기'], 'image-editor': ['Image editor', '이미지 편집'], person: ['You', '사용자'],
   submitting: ['A job being sent to ComfyUI', 'ComfyUI로 보내는 작업'], 'video-upscale': ['Video upscale', '영상 업스케일'],
-  'video-ideas': ['Video ideas', '영상 아이디어'], 'image-remix': ['Image remix', '이미지 리믹스'], motion: ['Motion', '모션'],
+  'video-ideas': ['Video ideas', '영상 아이디어'], 'image-remix': ['Image variations', '그림 변주'], motion: ['Motion', '모션'],
   maintenance: ['ComfyUI maintenance', 'ComfyUI 정비'],
 };
 const who = (by, ko) => (WHO[by] || [by, by])[ko ? 1 : 0];

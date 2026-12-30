@@ -38,7 +38,7 @@ Models are not included; get them from the [Model Hub](comfy.en.md#model-hub) or
 
 When you stop writing for a moment, similar pictures you made before may come up; you can reuse their settings or start from one of them.
 
-To get a 2K or 4K result straight away, turn on **AI upscale** in the settings before you make it. On a result you can see it large, download it, use its settings again, **Touch up** (Edit → Image), send it to Video, **Remix** it or change it by words.
+To get a 2K or 4K result straight away, turn on **AI upscale** in the settings before you make it. On a result you can see it large, download it, use its settings again, **Touch up** (Edit → Image), send it to Video, make **Variations** of it or change it by words.
 
 <a name="change-by-words"></a>
 
@@ -53,13 +53,13 @@ While you look at a result, just write the change in the box below it. For other
 
 **Ideogram 4.6** does this by default. **Qwen Image 2.1** and **FLUX.3** can be chosen under the box. Faces or small details can still shift, so compare with the original.
 
-### Remix
+### Variations
 
-Six new pictures grow from one, each going another way: under the sea, into high summer, into a woodblock print, or down to the size of a hand. Press **Remix** on a result, or open a picture in the Library and press **Remix** there. If you started **From a picture** of your own, press **Spread**.
+Six new pictures grow from one, each going another way: under the sea, into high summer, into a woodblock print, or down to the size of a hand. Press **Variations** on a result, or open a picture in the Library and press **Variations** there. If you started **From a picture** of your own, press **Vary**.
 
 - Point at one of the six and the middle picture melts into it. Press it and it takes the middle, and six more grow from it.
 - The pictures you came through stay small at the top. Press one to go back to it and its six.
-- If you have a direction in mind, put a word in the field below: "to summer", "scary", "as a watercolour". **Spread again** makes six others.
+- If you have a direction in mind, put a word in the field below: "to summer", "scary", "as a watercolour". **Vary again** makes six others.
 - The middle picture can be seen large, changed by words, sent to video, made 4K or downloaded. **Fold** goes back to the plain result.
 
 The small AI on this computer reads the picture. A connected AI (Claude, Gemini or Codex) thinks of where it could go; it is sent the description only, never the picture. Without one, AWIW picks from a list of its own. **FLUX.3** paints, or **Qwen Image 2.1** when that is missing. For a remix that takes from many pictures at once, see [Civitai → Remix](civitai.en.md#remix).

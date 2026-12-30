@@ -43,7 +43,7 @@ registerMessages('settings', {
     runtime_restart_unavailable: 'Restart is available when AWIW is opened with the background launcher.',
     runtime_stop_unavailable: 'Server control is unavailable for this session. Open AWIW with its launcher to enable controls.',
     runtime_action_pending: 'A server action is already in progress. Refresh the status to check its progress.',
-    localAi: 'AI on this PC', localAiOpen: 'Choose and prepare', localAiNote: 'The models that read pictures for a remix and write for video and music.',
+    localAi: 'AI on this PC', localAiOpen: 'Choose and prepare', localAiNote: 'The models that read pictures for variations and write for video and music.',
 
     files: '{count} files', scaleAuto: 'Auto', scaleNow: 'Now {percent}% · {width} × {height}', scaleNotSaved: 'This browser could not save the size.',
     languageNotSaved: 'Changed on this screen only; AWIW could not save it.',
@@ -170,7 +170,7 @@ registerMessages('settings', {
     runtime_restart_unavailable: '백그라운드 실행 파일로 AWIW를 열면 재시작할 수 있습니다.',
     runtime_stop_unavailable: '현재 실행에서는 서버를 제어할 수 없습니다. AWIW 실행 바로가기로 시작해 주세요.',
     runtime_action_pending: '서버 작업이 이미 진행 중입니다. 상태를 새로고침해 진행 상황을 확인하세요.',
-    localAi: '이 PC의 AI', localAiOpen: '고르고 준비하기', localAiNote: '리믹스에서 그림을 읽고 영상·음악 글을 쓰는 모델',
+    localAi: '이 PC의 AI', localAiOpen: '고르고 준비하기', localAiNote: '변주할 그림을 읽고 영상·음악 글을 쓰는 모델',
 
     files: '{count}개', scaleAuto: '자동', scaleNow: '지금 {percent}% · {width} × {height}', scaleNotSaved: '이 브라우저에 크기를 저장하지 못했습니다.',
     languageNotSaved: '이 화면에서만 바뀌었습니다. AWIW에 저장하지 못했습니다.',

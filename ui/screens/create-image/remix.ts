@@ -267,7 +267,7 @@ export class ImageRemix extends LitElement{
             @input=${(e:Event)=>{this.idea=(e.target as HTMLInputElement).value;this.requestUpdate()}}
             @keydown=${(e:KeyboardEvent)=>{if(e.key==='Enter'&&!e.isComposing&&!growing){e.preventDefault();void this.spread()}}}>
           <span role="status">${this.idea?status:''}</span></div>
-        <button type="button" class="go" ?data-stop=${growing} ?disabled=${growing?this.s.canceling:!this.free} @click=${()=>void this.press().catch(this.host.report)}>${growing?k('멈추기','Stop'):this.sides.length?k('다시 펼치기','Spread again'):k('펼치기','Spread')}</button>
+        <button type="button" class="go" ?data-stop=${growing} ?disabled=${growing?this.s.canceling:!this.free} @click=${()=>void this.press().catch(this.host.report)}>${growing?k('멈추기','Stop'):this.sides.length?k('다시 변주','Vary again'):k('변주하기','Vary')}</button>
         <button type="button" class="fold" @click=${()=>this.host.fold()}>${k('접기','Fold')}</button></div>
       <awiw-large-picture @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape')e.stopPropagation()}}></awiw-large-picture>`;
   }

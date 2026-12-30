@@ -15,7 +15,7 @@ const english = value => { const prose = value.replace(quotation, ' '); return /
 const phrase = (value, limit) => typeof value === 'string' && value.trim() && value.length <= limit && !/[\u0000-\u001f]/.test(value);
 
 function baseInput(body, allowed) {
-  if (!plain(body) || Object.keys(body).some(key => !allowed.includes(key))) throw imageRemixError(400, 'image-remix-invalid-input', 'Use the supported image remix fields.');
+  if (!plain(body) || Object.keys(body).some(key => !allowed.includes(key))) throw imageRemixError(400, 'image-remix-invalid-input', 'Use the supported image variation fields.');
   for (const key of ['environmentId', 'sourceId']) if (!identifier(body[key])) throw imageRemixError(400, 'image-remix-invalid-source', 'Choose a registered image in the selected ComfyUI environment.');
   if (body.modelId !== undefined && !modelIdentifier(body.modelId)) throw imageRemixError(400, 'image-remix-invalid-model', 'Choose a catalog AI model identifier.');
   const locale = body.locale ?? 'en';

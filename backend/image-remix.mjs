@@ -19,14 +19,14 @@ async function sourceImage(readSourceImage, input) {
 }
 
 export async function createImageRemixService({ dataDir, runtime, textEncoderRuntime, readSourceImage, askBrain = null, chooseBrain = null, onActivity = () => {} } = {}) {
-  if (!path.isAbsolute(dataDir || '') || typeof runtime?.status !== 'function' || typeof runtime?.generate !== 'function' || typeof readSourceImage !== 'function') throw fail(500, 'image-remix-service-config', 'Image remix requires a data directory, shared Prompt AI runtime and verified image access.');
-  for (const place of [dataDir, path.join(dataDir, 'image-remix.sqlite3')]) if ((await lstat(place).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))?.isSymbolicLink()) throw fail(403, 'image-remix-unsafe-storage', 'Image remix storage must be a regular local directory.');
+  if (!path.isAbsolute(dataDir || '') || typeof runtime?.status !== 'function' || typeof runtime?.generate !== 'function' || typeof readSourceImage !== 'function') throw fail(500, 'image-remix-service-config', 'Image variations require a data directory, shared Prompt AI runtime and verified image access.');
+  for (const place of [dataDir, path.join(dataDir, 'image-remix.sqlite3')]) if ((await lstat(place).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))?.isSymbolicLink()) throw fail(403, 'image-remix-unsafe-storage', 'Image variation storage must be a regular local directory.');
   const summary = run => ({ id: run.id, kind: run.kind, status: run.status, phase: run.phase, input: clone(run.input), source: clone(run.source), createdAt: run.createdAt, updatedAt: run.updatedAt, finishedAt: run.finishedAt, completedStages: run.completedStages, totalStages: run.totalStages, candidateCount: run.candidates.length, writer: run.writer?.name || '', error: run.error, errorCode: run.errorCode, cancelRequested: run.cancelRequested, repairAttempts: run.repairAttempts });
   const runs = await createAiRuns({ dataDir, file: 'image-remix.sqlite3', table: 'image_remix_runs', shown: 60, maxBytes: 256 * 1024, idPrefix: 'image_remix_', kind: 'image-remix', summary, onActivity,
-    errors: { stopping: () => fail(503, 'image-remix-stopped', 'Image remix is stopping.'), missing: () => fail(404, 'image-remix-run-not-found', 'This image remix request could not be found.'), tooLarge: () => fail(413, 'image-remix-record-too-large', 'This image remix record exceeds the save limit.'),
-      busy: () => fail(409, 'image-remix-busy', 'Wait for the current image remix request to finish or cancel it.'), endpoint: () => fail(404, 'image-remix-endpoint-not-found', 'Image remix endpoint not found.') },
-    interrupted: ['AWIW stopped before this image remix request finished. Its source and original analysis were kept.', 'image-remix-interrupted'],
-    failure: (run, error) => [String(error.message || 'Image remix failed.').slice(0, 1200), String(error.code || 'image-remix-generation-failed').slice(0, 100)] });
+    errors: { stopping: () => fail(503, 'image-remix-stopped', 'Image variations are stopping.'), missing: () => fail(404, 'image-remix-run-not-found', 'This image variation request could not be found.'), tooLarge: () => fail(413, 'image-remix-record-too-large', 'This image variation record exceeds the save limit.'),
+      busy: () => fail(409, 'image-remix-busy', 'Wait for the current image variation request to finish or cancel it.'), endpoint: () => fail(404, 'image-remix-endpoint-not-found', 'Image variation endpoint not found.') },
+    interrupted: ['AWIW stopped before this image variation request finished. Its source and original analysis were kept.', 'image-remix-interrupted'],
+    failure: (run, error) => [String(error.message || 'The image variations failed.').slice(0, 1200), String(error.code || 'image-remix-generation-failed').slice(0, 100)] });
   const { assertOpen, check, save, finish } = runs;
 
   async function modelState(environmentId) {

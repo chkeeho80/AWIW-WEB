@@ -14,7 +14,7 @@ export const IMAGE_REMIX_COMFY_RECIPE_ID = 'awiw-image-remix-ai-v1';
 export const IMAGE_REMIX_COMFY_OUTPUT_ID = '4';
 const purposes = {
   'video-ideas': { label: 'video planning', name: 'Video · AI planning', metadata: 'videoIdeas', recipeId: VIDEO_IDEAS_COMFY_RECIPE_ID, outputNodeId: VIDEO_IDEAS_COMFY_OUTPUT_ID },
-  'image-remix': { label: 'image remix', name: 'Image · AI remix', metadata: 'imageRemix', recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
+  'image-remix': { label: 'image variations', name: 'Image · AI variations', metadata: 'imageRemix', recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
 };
 const fail = (code, message, statusCode = 400) => appFail(statusCode, message, code);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

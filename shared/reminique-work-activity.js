@@ -56,7 +56,7 @@ function cardLabel({now,card},L){
 }
 
 const fields={
-  draft:['초안','Draft'],editor:['이미지 편집 설정','Image edit settings'],materials:['재료','Materials'],remix:['리믹스','Remix'],
+  draft:['초안','Draft'],editor:['이미지 편집 설정','Image edit settings'],materials:['재료','Materials'],branch:['변주','Variations'],
   engineDrafts:['모델별 초안','Model drafts'],sound:['소리 설정','Sound settings'],
   base:['기본 소스','Base source'],ref:['참조 소스','Reference source'],look:['외형 설정','Appearance settings'],
   refLook:['참조 외형','Reference appearance'],textSource:['대본 입력','Script input'],referenceChoice:['참조 선택','Reference selection'],

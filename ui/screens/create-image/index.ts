@@ -403,7 +403,7 @@ class CreateImage extends LitElement {
           </dialog>`:nothing}
         ${job.settings&&!job.purpose?html`<button @click=${()=>this.reuse(job.settings!,job.promptId)} title=${tr('reuse')} aria-label=${tr('reuse')}>${stageIcon('rotate-ccw')}</button>`:nothing}
         ${file?html`<a href=${file.url} download=${file.filename} title=${tr('download')} aria-label=${tr('download')}>${stageIcon('download')}</a>
-          <button class="remix" @click=${()=>this.unfold()} ?disabled=${!this.usable()||s.submissionBlocked} title=${koEn('리믹스','Remix')} aria-label=${koEn('리믹스','Remix')}>${stageIcon('shuffle')}</button>
+          <button class="remix" @click=${()=>this.unfold()} ?disabled=${!this.usable()||s.submissionBlocked} title=${koEn('변주','Variations')} aria-label=${koEn('변주','Variations')}>${stageIcon('shuffle')}</button>
           <button @click=${()=>this.transfer(target,this.context.openVideo).catch(this.report)} title=${tr('createVideo')} aria-label=${tr('createVideo')}>${stageIcon('video')}</button>
           ${this.large(file.url,file.filename)}`:nothing}
         ${workflow&&this.context.workflow?html`<button @click=${()=>this.context.workflow?.({name:job.name||'Image',environmentId:env,workflow,format:job.graph?'comfy-ui':'comfy-api'})} title=${tr('workspace')} aria-label=${tr('workspace')}>${stageIcon('workflow')}</button>`:nothing}
@@ -420,7 +420,7 @@ class CreateImage extends LitElement {
     return html`<img class="wash" src=${url} alt=""><div class="result-frame">${keyed(url,html`<img class="result" src=${url} alt=${name} @error=${()=>this.report(tr('noFiles'))}>`)}${this.fix.over()}
       <div class="result-actions">
         <button @click=${()=>this.context.openImage(assetId?{assetId,name}:{sourceId,environmentId,name})} title=${polish} aria-label=${polish}>${stageIcon('sliders-horizontal')}</button>
-        <button class="remix" @click=${()=>this.unfold()} ?disabled=${!this.usable()||this.s.submissionBlocked} title=${koEn('리믹스','Remix')} aria-label=${koEn('리믹스','Remix')}>${stageIcon('shuffle')}</button>
+        <button class="remix" @click=${()=>this.unfold()} ?disabled=${!this.usable()||this.s.submissionBlocked} title=${koEn('변주','Variations')} aria-label=${koEn('변주','Variations')}>${stageIcon('shuffle')}</button>
         ${assetId?html`<button @click=${()=>this.context.openVideo({assetId,name})} title=${tr('createVideo')} aria-label=${tr('createVideo')}>${stageIcon('video')}</button>`:nothing}
         ${this.large(url,name)}
       </div></div>`;

@@ -228,7 +228,7 @@ export class Detail {
     // A picture that is 4K already has nothing to be enlarged to.
     const offered=large||enlargedSize({width:data.w[i],height:data.h[i]},'4k');
     const states:Record<Action,string>={
-      remix:L('리믹스','Remix'),say:L('말로 고치기','Change by words'),edit:L('다듬기','Touch up'),video:L('영상으로','To video'),
+      remix:L('변주','Variations'),say:L('말로 고치기','Change by words'),edit:L('다듬기','Touch up'),video:L('영상으로','To video'),
       enlarge:large?.made?L('4K 그림 보기','See the 4K picture'):large?L('키우는 중 · 멈추기','Enlarging · stop'):L('4K로 키우기','Make it 4K'),
       reminique:L('레미니크','Reminique'),favorite:L('즐겨찾기','Favourite'),more:L('더 보기','More')
     };

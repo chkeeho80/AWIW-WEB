@@ -69,7 +69,7 @@ export function createAppAuthoringTools(http) {
     const target = { owner: 'managed-local-ai', runtime: selectedFields(state.runtime, ['id', 'version', 'bytes', 'platform']), modelIds, models, vision, packageCodeExecution: true, existingModelsPreserved: true };
     return { ...target, reviewDigest: fingerprint(target) };
   };
-  const prepare = custom('prompt_ai_runtime_prepare', 'Prepare the existing managed local AI on this PC: the runtime, the two selected writing models and the picture-reading model with its projector that image remix uses. Can download and install them; approval displays actual model/runtime IDs, sizes and licenses. Read the review first and supply its digest. No caller package URL, command or executable is accepted.',
+  const prepare = custom('prompt_ai_runtime_prepare', 'Prepare the existing managed local AI on this PC: the runtime, the two selected writing models and the picture-reading model with its projector that image variations use. Can download and install them; approval displays actual model/runtime IDs, sizes and licenses. Read the review first and supply its digest. No caller package URL, command or executable is accepted.',
     { modelIds: aiPair, expectedReviewDigest: digest }, async (input, options) => {
       const review = await preparationTarget(input, options); if (review.reviewDigest !== input.expectedReviewDigest) throw fail(409, 'The local AI preparation target changed. Review it again.');
       return status(await http.request({ method: 'POST', path: '/api/prompts/ai/runtime/prepare', body: { modelIds: input.modelIds } }, options));

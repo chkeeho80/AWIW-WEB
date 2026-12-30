@@ -88,7 +88,7 @@ class LocalAiWindow extends AskWindow<void> {
     const step = runtime.preparation ?? runtime.progress ?? {}, done = step.downloadedBytes ?? step.completedBytes ?? 0, total = step.totalBytes ?? 0;
     const failed = typeof runtime.error === 'string' ? runtime.error : runtime.error?.message, place = [runtime.runtime?.platform, runtime.runtime?.backend].filter(Boolean).join(' · ');
     return html`${title}<p class="now">${ready && !blind ? koEn('이 PC에서 사용 가능', 'Ready on this PC') : busy ? koEn('로컬 AI 준비 중', 'Preparing local AI')
-        : ready ? koEn('글쓰기는 준비됐어요. 사진 읽기(이미지 리믹스)는 한 번 더 내려받아야 해요.', 'Writing is ready. Reading pictures (image remix) needs one more download.') : koEn('로컬 AI를 준비하면 시작할 수 있습니다', 'Prepare local AI to start')}</p>
+        : ready ? koEn('글쓰기는 준비됐어요. 사진 읽기(그림 변주)는 한 번 더 내려받아야 해요.', 'Writing is ready. Reading pictures (variations) needs one more download.') : koEn('로컬 AI를 준비하면 시작할 수 있습니다', 'Prepare local AI to start')}</p>
       ${place ? html`<p class="faint">${koEn('로컬 AI', 'Local AI')} · ${place}</p>` : nothing}
       <p>${koEn('AWIW가 실행기와 모델을 다운로드하고 이 PC에서 실행합니다. Ollama나 Comfy 연결 없이 사용할 수 있습니다.', 'AWIW downloads the runtime and models, then runs them on this PC. No Ollama or Comfy connection is needed.')}</p>
       <ul>${models.map(model => html`<li>${model.name || model.label || model.id}${weight(model) ? ' · ' + size(weight(model)) : nothing}${link(model.licenseUrl) ? html` · <a href=${link(model.licenseUrl)} target="_blank" rel="noopener noreferrer">${model.license || koEn('라이선스', 'License')}</a>` : nothing}</li>`)}</ul>

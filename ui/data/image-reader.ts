@@ -17,7 +17,7 @@ export function imageReader(fetcher:typeof fetch,signal:AbortSignal,remember:(id
       run=next;follow?.(run);
     }
     remember('');
-    if(run.status!=='complete')throw new Error(run.error||koEn('리믹스에 실패했어요','Remix failed'));
+    if(run.status!=='complete')throw new Error(run.error||koEn('그림을 다 읽지 못했어요. 다시 해 주세요.','The picture was not read. Please try again.'));
     return run;
   };
 
