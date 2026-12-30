@@ -4,6 +4,9 @@ export const ENLARGE_TARGETS=['2x','4k'];
 export const DEFAULT_WAY='seedvr2';
 export const isEnlarge=value=>ENLARGE_TARGETS.includes(value?.target)&&typeof value.way==='string'&&value.way.length>0&&value.way.length<=512;
 
+/** Whether a picture or video is 4K already. */
+export const is4k=({width=0,height=0})=>Math.max(width,height)>=LONG_4K;
+
 /** The size and how many times larger, or null when the picture is that large already or would become too large. */
 export function enlargedSize({width,height},target){
   const long=Math.max(width,height),scale=target==='4k'?Math.min(MAX_SCALE,LONG_4K/long):2;

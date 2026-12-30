@@ -9,6 +9,7 @@ import { addDraftAttachment, addDraftImages, askPublished, categoryList, createD
 import type { Draft, DraftImage, DraftKind, DraftList, DraftReview, DraftRow } from '../../data/civitai-studio-types.ts';
 import { forgetCovers, watchCovers } from './covers.ts';
 import { contentRatings, visitDomain } from '../../data/civitai-settings.ts';
+import { is4k } from '../../../shared/image-enlarge.js';
 import { newestMedia, recentMedia, type RecentMedia } from '../../data/library-media.ts';
 import { failureOf, isAbort, type Reading } from '../../data/live.ts';
 import { base, motionReduced } from '../../parts/base.ts';
@@ -219,7 +220,7 @@ export class CivitaiStudio extends LitElement {
     if (home_ && this.kind === 'images' && fresh.length) posts.unshift({ id: NEW, sent: false, shots: fresh.map(item => this.shot({ ...item, galleryId: item.id }, item.name || '')), caption: gathered(fresh, this.busy, () => { void this.gather(); }), room: 280 });
     const inside = new Set(d?.images.map(image => image.galleryId)), wall = d?.kind === 'images' ? this.recent.filter(item => !inside.has(item.id)) : this.recent;
     const local = !!d && standing(d) === 'local', sent = posts.filter(post => post.sent).length;
-    this.stage.show({ at, ...this.size, article: d ? d.kind === 'article' : this.kind === 'article', posts, wall: wall.map(item => this.shot({ ...item, galleryId: item.id }, item.name || tr('picture'))),
+    this.stage.show({ at, ...this.size, article: d ? d.kind === 'article' : this.kind === 'article', posts, wall: wall.map(item => this.shot({ ...item, galleryId: item.id }, item.name || tr('picture'), { large: is4k(item) })),
       open: d && (d.kind === 'images' || at === 'look') ? d.kind === 'images' ? this.openPost(d, this.adding ? fresh : []) : this.cover(d) : null, one: this.one,
       picks: new Map(fresh.map((item, i) => [item.id, i + 1])), adding: this.adding, movable: local && !this.work.locked() && !this.adding, pressable: (d?.images.length || 0) > 1 && !this.review,
       words: [html`${tr('writtenHere')}`, html`${tr('onCivitai')}<i>${sent}</i>`], wallShown: true });

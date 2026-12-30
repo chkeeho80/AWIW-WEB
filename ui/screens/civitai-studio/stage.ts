@@ -7,8 +7,8 @@ import { motionReduced } from '../../parts/base.ts';
 import { tr } from './text.ts';
 
 export type Where = 'home' | 'open' | 'one' | 'look' | 'write' | 'rest' | 'blank';
-/** A picture or video as a tile shows it: `ratio` width ÷ height, `video` its length, `words` in place of a picture. */
-export type Shot = { id: string; ratio: number; video?: string; label: string; dim?: boolean; note?: string; warn?: string; words?: string; wide?: boolean };
+/** A picture or video as a tile shows it: `ratio` width ÷ height, `video` its length, `large` when it is 4K, `words` in place of a picture. */
+export type Shot = { id: string; ratio: number; video?: string; large?: boolean; label: string; dim?: boolean; note?: string; warn?: string; words?: string; wide?: boolean };
 export type StagePost = { id: string; shots: Shot[]; sent: boolean; caption: TemplateResult; room: number };
 type Scene = {
   at: Where; W: number; H: number; left: number; article: boolean; posts: StagePost[]; open: StagePost | null; one: string;
@@ -178,7 +178,7 @@ export class Stage {
     const wallTop = this.wallTop(), shown = scene.adding || home && images && scene.wallShown, rows = scene.adding ? 116 : Math.max(70, (H - wallTop - 62 - 12) / 2), ends = [left, left];
     scene.wall.forEach((shot, i) => {
       const row = ends[0] <= ends[1] + 1 ? 0 : 1, tile = this.tiles.get('/' + shot.id)!, w = shot.ratio * rows;
-      if (shown) { aim(tile, ends[row], wallTop + row * (rows + 12), w, rows, 1, scene.adding ? 34 : 3, 2, i % 20); if (shot.video) tile.el.classList.add('is-timed'); } else aim(tile, ends[row], H + 40, w, rows, 0, 3, 2);
+      if (shown) { aim(tile, ends[row], wallTop + row * (rows + 12), w, rows, 1, scene.adding ? 34 : 3, 2, i % 20); if (shot.video || shot.large) tile.el.classList.add('is-timed'); } else aim(tile, ends[row], H + 40, w, rows, 0, 3, 2);
       const picked = scene.picks.get(shot.id);
       if (picked) { tile.el.classList.add('is-picked'); tile.el.querySelector('s')!.textContent = String(picked); }
       ends[row] += w + 12;
@@ -222,11 +222,11 @@ export class Stage {
   /** What a tile says: its length, its note, its number in the new post, its name for a screen reader. */
   private mark(tile: Tile) {
     const { el } = tile, scene = this.scene!, open = !!scene.open && tile.post === scene.open.id;
-    el.querySelector('i')!.textContent = tile.video ? '▶ ' + tile.video : '';
+    el.querySelector('i')!.textContent = [tile.large && '4K', tile.video && '▶ ' + tile.video].filter(Boolean).join(' · ');
     const em = el.querySelector('em')!, note = open && scene.at === 'open' ? tile.note || '' : '', warn = open && scene.at === 'open' ? tile.warn || '' : '';
     if (em.dataset.said !== note + '|' + warn) { em.dataset.said = note + '|' + warn; em.textContent = note; if (warn) { const u = document.createElement('u'); u.textContent = warn; em.append(note ? ' · ' : '', u); } }
     const picked = scene.picks.get(tile.id), first = tile.turn === 0, reach = tile.ta > 0 && (tile.row !== 1 || first) && !(open && (scene.at === 'look' || !scene.pressable));
-    el.setAttribute('aria-label', tile.label + (picked && !tile.post ? ' · ' + picked : ''));
+    el.setAttribute('aria-label', tile.label + (tile.large ? ' · 4K' : '') + (picked && !tile.post ? ' · ' + picked : ''));
     if (!tile.post) el.setAttribute('aria-pressed', String(!!picked));
     el.tabIndex = reach ? 0 : -1;
     // Large, a tile shows the original itself; a video on its own plays.
