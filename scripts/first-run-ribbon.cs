@@ -86,7 +86,7 @@ namespace Awiw.FirstRun {
     protected override void OnMouseLeave(MouseEventArgs e) { pointer = null; }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
       Point p = e.GetPosition(this); p = new Point((p.X - left) / scale, (p.Y - top) / scale);
-      if (Tickle(p.X, p.Y)) return;
+      if (Tickle(p.X, p.Y) || Poke(p.X, p.Y)) return;
       Push(p.X, 520, 5);
       Window window = Window.GetWindow(this);
       if (window != null) window.DragMove();
@@ -122,7 +122,7 @@ namespace Awiw.FirstRun {
       double dt = last == TimeSpan.MinValue ? 0 : Math.Min(.05, (now - last).TotalSeconds); last = now; Frames++;
       while (dt > 0) { Step(Math.Min(dt, 1 / 90.0)); dt -= 1 / 90.0; }
       // While the work only waits, sixty pictures a second are plenty and leave this PC to the installation.
-      bool lively = way == Way.Hop || way == Way.Out || way == Way.Home || (way == Way.Ride && Math.Abs(goal - head) > 1) || flood > 0 || clock < livelyTo;
+      bool lively = way == Way.Hop || way == Way.Out || way == Way.Home || life.Count > 0 || (way == Way.Ride && Math.Abs(goal - head) > 1) || flood > 0 || clock < livelyTo;
       if (lively || clock - drawnAt > .0155) { Draw(); drawnAt = clock; }
       if (flood >= 1) { flood = 2; if (Flooded != null) Flooded(this, EventArgs.Empty); }
     }
@@ -179,7 +179,9 @@ namespace Awiw.FirstRun {
       squash *= Math.Exp(-dt * 9); course = Math.PI / 2;
     }
     void Perch(double dt) {
-      dotX = DotX; dotY += (DotY + Sag(DotX) - Math.Abs(Math.Sin(clock * 1.5)) * 4 - dotY) * (1 - Math.Exp(-dt * 20));
+      // With legs it stands on the i; without, it floats over it.
+      double seat = DotY + Sag(DotX) - Math.Abs(Math.Sin(clock * 1.5)) * 4 * (1 - Math.Min(1, face)); if (limb > 0) seat = Mix(seat, Under(DotX) - DotSize - Leg, Math.Min(1, limb));
+      dotX = DotX + Math.Sin(clock * 62) * 3.4 * Math.Min(1, tremor); dotY += (seat - leap - dotY) * (1 - Math.Exp(-dt * (leap > 0 ? 60 : 20)));
       turn += (Math.Round(turn / (Math.PI / 2)) * Math.PI / 2 - turn) * (1 - Math.Exp(-dt * 10)); squash *= Math.Exp(-dt * 7); course = Math.PI / 2;
     }
 
@@ -202,10 +204,10 @@ namespace Awiw.FirstRun {
         double size = DotSize * scale * (1 - .45 * light) * (1 + (way == Way.Down ? -.3 * Math.Min(1, down) : 0));
         g.PushTransform(new TranslateTransform(x, y));
         g.DrawEllipse(Light(new Point(0, 0), size * 2.6, Glow(.5 * (1 - down * .5), 150, 86), Glow(.2 * (1 - down * .5), 140, 76), Glow(0, 140, 70), .55), null, new Point(0, 0), size * 2.6, size * 2.6);
-        g.PushTransform(tilt); g.PushTransform(self); DrawLimbs(g); g.Pop();
+        dotBrush.Color = Color.FromRgb(255, (byte)Mix(Mix(Mix(157, 138, down), 226, light), 86, anger * .9), (byte)Mix(Mix(Mix(92, 102, down), 196, light), 58, anger * .9));
+        g.PushTransform(tilt); g.PushTransform(self); DrawSteam(g); DrawLimbs(g); g.Pop();
         Matrix m = Matrix.Identity; m.Rotate((turn - course) * 180 / Math.PI); m.Scale(1 + squash, 1 - squash * .8); m.Rotate(course * 180 / Math.PI); m.Translate(0, Seat * scale);
         g.PushTransform(new MatrixTransform(m));
-        dotBrush.Color = Color.FromRgb(255, (byte)Mix(Mix(157, 138, down), 226, light), (byte)Mix(Mix(92, 102, down), 196, light));
         g.DrawRoundedRectangle(dotBrush, null, new Rect(-size, -size, 2 * size, 2 * size), size * Mix(.52, 1, light), size * Mix(.52, 1, light));
         g.Pop(); g.PushTransform(self); DrawFace(g); g.Pop(); g.Pop(); g.Pop();
         DrawWords(g, x, y - (DotSize + 8) * scale);

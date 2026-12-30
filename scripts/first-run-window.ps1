@@ -223,10 +223,12 @@ function Invoke-AwiwFirstRunWindowAction {
 }
 
 # What the dot says while a step takes long, in the order first-run-companion.cs asks for: the first word, the biggest step,
-# any other step, four greetings, gymnastics, the view, waking up, and three when it is touched. It promises nothing it cannot know.
+# any other step, four greetings, gymnastics, the view, waking up, three when it is touched; then its seven moods when it is poked on the i, being poked
+# again, and being left alone. It promises nothing it cannot know.
 $script:AwiwFirstRunChatter = @(
     'Hehe, this one takes a while', 'This is the big one. Hang on', 'Let me have a look', "I'm right here!", 'Coffee break?', 'You can close this. I keep going', 'What will you make first?',
-    'One, two! One, two!', 'Nice view up here', 'I was not asleep', 'Hey, that tickles!', 'Hee hee', 'Whoa!'
+    'One, two! One, two!', 'Nice view up here', 'I was not asleep', 'Hey, that tickles!', 'Hee hee', 'Whoa!',
+    'Hm? Did you call me?', 'Ow, stop poking me', 'Too loud! Stop it!', 'I said STOP!', 'Now I am really angry!', 'AAARGH!!', 'Hmph. Go and press that one', 'You again?', '... gone?'
 )
 
 function New-AwiwFirstRunRibbon([string]$Language, $Letters) {

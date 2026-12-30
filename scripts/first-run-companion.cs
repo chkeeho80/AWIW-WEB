@@ -1,5 +1,6 @@
 ﻿// While a step takes long, the dot of the start window grows a face, arms and legs, wanders about and talks.
-// When there is something to write again it flies back to its place as light. Same lengths as first-run-ribbon.cs.
+// When there is something to write again it flies back to its place as light. Once all is ready it sits on the i, and
+// whoever keeps poking it there finds out that it has a temper. Same lengths as first-run-ribbon.cs.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,11 +11,11 @@ using System.Windows.Media;
 
 namespace Awiw.FirstRun {
   public sealed partial class Ribbon {
-    enum Arms { Swing, Up, Wave, Chin, Rest }
-    enum Mouth { Smile, Round, Talk, Grin, Flat }
+    enum Arms { Swing, Up, Wave, Chin, Rest, Point }
+    enum Mouth { Smile, Round, Talk, Grin, Flat, Frown, Shout, None }
     const double Leg = 30, Floor = 404, Patience = 12, Again = 8;
     static readonly Brush Paper = Frozen(new SolidColorBrush(Color.FromRgb(248, 247, 243))), Dark = Frozen(new SolidColorBrush(Color.FromRgb(35, 19, 12))), Gleam = Frozen(new SolidColorBrush(Color.FromRgb(255, 244, 234))), Blush = Frozen(new SolidColorBrush(Color.FromArgb(77, 240, 84, 60)));
-    static readonly System.Windows.Media.Pen Limb = Stroke(Fill, 7.5), Thin = Stroke(Dark, 3.2);
+    static readonly System.Windows.Media.Pen Thin = Stroke(Dark, 3.2);
 
     // What it says, in the order of first-run-window.ps1, and the letters it says it in.
     public string[] Lines { get; set; }
@@ -34,7 +35,7 @@ namespace Awiw.FirstRun {
     // Which step is at work. A new one calls the dot back; the biggest is worth a word.
     public void Step(string name, bool biggest) { if (name != step) { steppedOn = way == Way.Out; wait = 0; patience = Patience; } step = name; big = biggest; }
 
-    void Calm() { life.Clear(); trail.Clear(); words = null; face = limb = walking = sit = lean = light = dozing = wait = 0; eyes = 1; arms = Arms.Swing; steppedOn = inAir = false; look = null; }
+    void Calm() { life.Clear(); trail.Clear(); words = null; face = limb = walking = sit = lean = light = dozing = wait = 0; eyes = 1; arms = Arms.Swing; steppedOn = inAir = false; look = null; anger = tremor = leap = pokes = mood = 0; }
     // The line of the tops of the letters, to walk and sit on.
     void Survey() {
       ridge = new double[301]; peaks = new List<double>();
@@ -67,6 +68,7 @@ namespace Awiw.FirstRun {
         if (!inAir && (limb > .02 || onFloor)) dotY = Near(dotY, Under(dotX) - Tall, 30, dt);
         if ((goal - head > 190 || steppedOn || landing) && limb >= 1 && !inAir) { life.Clear(); dozing = 0; wordsLife = 0; way = Way.Home; flight = 0; fromX = dotX; fromY = dotY; fromSit = sit; }
       } else if (way == Way.Home) Fly();
+      else if (way == Way.Perch) { Live(); double steam = tremor > .5 ? 1 : 0; anger = Near(anger, Tempers[mood], 5, dt); tremor = Near(tremor, 0, 5, dt); puffing = Near(puffing, Math.Max(steam, anger > .8 ? 1 : 0), 4, dt); }
     }
     void Live() {
       while (life.Count > 0) {
@@ -158,11 +160,55 @@ namespace Awiw.FirstRun {
       yield return Days();
     }
 
+    // Poked on the i. It takes so many pokes to bring it to each mood, and left alone it calms down again.
+    static readonly int[] Pokes = { 0, 3, 6, 10, 15, 21, 28, 36 };
+    static readonly double[] Tempers = { 0, 0, .12, .45, .7, .95, 1, .3 };
+    const int Temper = 13;
+    int pokes, mood; bool met; double anger, tremor, puffing, leap, lastPoke;
+    bool Poke(double x, double y) {
+      if (way != Way.Perch || (new Point(x, y) - new Point(dotX, dotY)).Length > DotSize + 12) return false;
+      if (life.Count == 0 && clock - lastPoke > 1.2) pokes = 0;
+      pokes++; lastPoke = clock; squash = -.36; tremor = Math.Max(tremor, .25 + anger); if (face > .5) blink = .12; Push(DotX, 200 + 260 * anger, 4);
+      int now = mood; while (now < Pokes.Length - 1 && pokes >= Pokes[now + 1]) now++;
+      if (now != mood) { if (ridge == null) Survey(); mood = now; onFloor = false; facing = -1; life.Clear(); life.Push(Fuss()); }
+      return true;
+    }
+    IEnumerator Quiet(double seconds) { while (clock - lastPoke < seconds) yield return null; }
+    IEnumerator Fuss() {
+      int line = mood == 1 && met ? Temper + 7 : Temper + mood - 1; inAir = false; leap = 0; eyes = mood < 3 ? 1.2 : 1; look = null; arms = Arms.Swing;
+      mouth = mood == 1 ? Mouth.Round : mood == 2 ? Mouth.Frown : mood == 7 ? Mouth.Flat : Mouth.Shout; Say(line, mood == 7 ? 3.6 : 2.2);
+      if (face < 1) yield return Grow(delegate (double v) { face = v; }, face, 1, .24);
+      if (mood > 3) tremor = 1;
+      if (mood >= 6 && limb < 1) yield return Grow(delegate (double v) { limb = v; }, limb, 1, .3);
+      if (mood == 6) yield return Stamp();
+      if (mood == 7) { eyes = .1; look = new Vector(-1.2, -.9); arms = Arms.Point; facing = 1; }
+      yield return Hold(1); if (mood < 6 && mood > 1) mouth = Mouth.Frown;
+      yield return Quiet(mood == 7 ? 4 : 2.4); yield return Gone();
+    }
+    IEnumerator Stamp() {
+      arms = Arms.Up;
+      for (int i = 0; i < 6; i++) {
+        inAir = true; for (double t = 0; t < .24;) { yield return null; t += tick; double u = Math.Min(1, t / .24); leap = 4 * 46 * u * (1 - u); }
+        inAir = false; leap = 0; squash = -.3; Push(DotX, 760, 6); yield return Hold(.05);
+      }
+      arms = Arms.Swing;
+    }
+    // Nobody there? Only the eyes stay out and look about; then it is a dot again. Poked now, it is soon as cross as before.
+    IEnumerator Gone() {
+      int was = mood; mood = 0; pokes = Pokes[was] - 2; met = true; arms = Arms.Swing; eyes = 1.45; mouth = Mouth.None; words = null;
+      if (limb > 0) yield return Grow(delegate (double v) { limb = v; }, limb, 0, .3);
+      look = new Vector(0, 0); yield return Hold(.5); look = new Vector(-1.4, .1); yield return Hold(.75); look = new Vector(1.4, .1); yield return Hold(.75);
+      look = new Vector(-1.4, -.3); yield return Hold(.45); look = new Vector(0, 0); Say(Temper + 8, 1.5); yield return Hold(1.7);
+      eyes = .1; mouth = Mouth.Smile; yield return Hold(.7); for (double t = 0; t < .3; t += tick) { yield return null; face = Math.Max(0, 1 - t / .3); }
+      face = 0; eyes = 1; look = null; pokes = 0;
+    }
+
     Point Hand(int side) {
       double swing = Math.Sin(phase + (side > 0 ? 0 : Math.PI));
       if (arms == Arms.Up) return new Point(side * (DotSize + 18), -32 + Math.Sin(clock * 14 + side) * 2);
       if (arms == Arms.Wave && side > 0) return new Point(DotSize + 20 + Math.Sin(clock * 13) * 14, -34);
       if (arms == Arms.Chin && side == facing) return new Point(side * (DotSize - 14), 19);
+      if (arms == Arms.Point && side == 1) return new Point(DotSize + 31 + Math.Sin(clock * 9) * 4, 40 + Math.Sin(clock * 9) * 4);
       if (arms == Arms.Rest) return new Point(side * (DotSize + 15), 30);
       return new Point(side * (DotSize + 17) + facing * swing * 8 * walking, 26 + swing * 11 * walking);
     }
@@ -175,7 +221,7 @@ namespace Awiw.FirstRun {
     }
     void DrawLimbs(DrawingContext g) {
       if (limb < .02) return;
-      double hip = DotSize - 4;
+      double hip = DotSize - 4; System.Windows.Media.Pen Limb = Stroke(new SolidColorBrush(dotBrush.Color), 7.5);
       if (onFloor && !inAir) g.DrawEllipse(new SolidColorBrush(Glow(.16 * limb, 150, 86)), null, new Point(0, Tall + 3), 54, 9.7);
       for (int side = -1; side < 2; side += 2) {
         double ph = phase + (side > 0 ? Math.PI : 0), x = side * 13, fx, fy;
@@ -183,22 +229,30 @@ namespace Awiw.FirstRun {
         else { fx = x + facing * Math.Sin(ph) * 17 * walking + (inAir ? side * 7 : 0); fy = Tall - (inAir ? -4 : Math.Max(0, Math.Cos(ph)) * 13 * walking); }
         Bend(g, Limb, new Point(x, hip), new Point((x + fx) / 2 + facing * (5 + 9 * sit + 7 * walking), (hip + Tall) / 2 - 5 * walking), new Point(fx, hip + (fy - hip) * limb), facing * 8 * limb);
         Point hand = hands[side < 0 ? 0 : 1]; double ax = side * (DotSize - 3); bool raised = arms == Arms.Up || (arms == Arms.Wave && side > 0), chin = arms == Arms.Chin && side == facing;
-        Point elbow = new Point(side * (DotSize + (raised || chin ? 22 : 17)), chin ? 30 : raised ? 1 : 10);
+        Point elbow = arms == Arms.Point && side == 1 ? new Point((ax + hand.X) / 2 + 3, (6 + hand.Y) / 2 - 2) : new Point(side * (DotSize + (raised || chin ? 22 : 17)), chin ? 30 : raised ? 1 : 10);
         Bend(g, Limb, new Point(ax, 6 + Seat), new Point(Mix(ax, elbow.X, limb), Mix(6, elbow.Y, limb) + Seat), new Point(Mix(ax, hand.X, limb), Mix(6, hand.Y, limb) + Seat), 0);
       }
     }
+    void DrawSteam(DrawingContext g) {
+      if (puffing < .03) return;
+      for (int i = 0; i < 6; i++) { int side = i % 2 == 0 ? -1 : 1; double u = (clock * 1.3 + i / 6.0) % 1, r = 4 + 9 * u; g.PushOpacity(Math.Sin(u * Math.PI) * .6 * puffing); g.DrawEllipse(Paper, null, new Point(side * (DotSize * .8 + 34 * u), -DotSize * .8 - 30 * u), r, r); g.Pop(); }
+    }
     void DrawFace(DrawingContext g) {
       if (face < .02) return;
-      double f = Math.Min(1, face), x = lookX * 9, y = lookY * 7 - 3, open = blink > 0 ? .1 : eyes;
+      double f = Math.Min(1, face), x = lookX * 9, y = lookY * 7 - 3, open = blink > 0 ? .1 : eyes, cross = Math.Max(0, anger - .3) / .7;
       g.PushOpacity(f); g.PushTransform(new MatrixTransform(1 - squash * .8, 0, 0, 1 + squash, 0, Seat));
       for (int s = -1; s < 2; s += 2) {
-        g.DrawEllipse(Blush, null, new Point(x * .8 + s * 21, y + 11), 6.5, 4.2);
+        if (mouth != Mouth.None) g.DrawEllipse(Blush, null, new Point(x * .8 + s * 21, y + 11), 6.5, 4.2);
         double ex = x + s * 12.5;
         if (open < .2) Bend(g, Thin, new Point(ex - 5, y), new Point(ex, y + (eyes < .2 ? 4 : 0)), new Point(ex + 5, y), 0);
-        else { g.DrawEllipse(Dark, null, new Point(ex, y), 5 * Math.Min(1.1, open), 8 * open * f); g.DrawEllipse(Gleam, null, new Point(ex + 1.8, y - 3.2), 1.9, 1.9); }
+        else { g.DrawEllipse(Dark, null, new Point(ex, y), open > 1.3 ? 8 : 5 * Math.Min(1.1, open), (open > 1.3 ? 9.5 : 8 * open) * f); g.DrawEllipse(Gleam, null, new Point(ex + 1.8, y - 3.2), 1.9, 1.9); }
+        if (cross > .05) g.DrawLine(Thin, new Point(ex + s * 7, y - 11 - 5 * cross), new Point(ex - s * 6, y - 11 + 4 * cross));
       }
       double m = y + 12;
-      if (mouth == Mouth.Round) g.DrawEllipse(Dark, null, new Point(x, m + 2), 3.6, 4.6);
+      if (mouth == Mouth.None) { }
+      else if (mouth == Mouth.Shout) g.DrawEllipse(Dark, null, new Point(x, m + 4), 7.5, 5.5 + 2.5 * Math.Abs(Math.Sin(clock * 16)));
+      else if (mouth == Mouth.Frown) Bend(g, Thin, new Point(x - 6, m + 5), new Point(x, m - 2), new Point(x + 6, m + 5), 0);
+      else if (mouth == Mouth.Round) g.DrawEllipse(Dark, null, new Point(x, m + 2), 3.6, 4.6);
       else if (mouth == Mouth.Flat) g.DrawLine(Thin, new Point(x - 4, m + 1), new Point(x + 4, m + 1));
       else if (mouth == Mouth.Smile) Bend(g, Thin, new Point(x - 6, m), new Point(x, m + 7), new Point(x + 6, m), 0);
       else {
