@@ -4,7 +4,7 @@
 
 Reviewed changes are grouped into versioned releases. Each GitHub release fixes its source and downloads to a specific version; later fixes receive a new version.
 
-## 0.3.0 · 2026-12-29
+## 0.3.0 · 2026-12-30
 
 Seven weeks of changes since 0.2.0 (2026-11-09). Almost every screen was rebuilt, Director became a single Canvas, and Reminique arrived: a companion that speaks up while you work.
 
@@ -49,7 +49,7 @@ Seven weeks of changes since 0.2.0 (2026-11-09). Almost every screen was rebuilt
 **ComfyUI and updates**
 
 - Update ComfyUI from the launcher and go straight back to the previous version if something breaks. A dot marks a new version.
-- The custom nodes screen says in one line what each pack does, finds and installs packs, and tracks down the one causing trouble.
+- The custom nodes screen says in one line what each pack does, finds and installs packs, and tracks down the one causing trouble. Packs with a newer version are shown on its first screen, and AWIW's own nodes (0.1.20) are updated there too.
 - AWIW nodes now look like ComfyUI's own, and the sampler supports Chroma, FLUX.2 Klein, Ideogram 4 and 4.6.
 - The Node.js used by the app can be updated by itself.
 
@@ -68,6 +68,7 @@ Seven weeks of changes since 0.2.0 (2026-11-09). Almost every screen was rebuilt
 - The same file is no longer stored several times, so less disk space is used.
 - App updates no longer stop at databases over 2 GB, and the previous app starts again after an early failure.
 - Motion follows only the app's "Reduce motion" setting. Server errors are shown in Korean on a Korean screen.
+- The README and guides were rewritten to match the current screens, and code and files no longer used were removed.
 
 ### Removed
 
@@ -86,6 +87,7 @@ Seven weeks of changes since 0.2.0 (2026-11-09). Almost every screen was rebuilt
 
 - AWIW is in development. Results of each model and every hardware combination are not guaranteed.
 - The full app update and ComfyUI version changes were checked only in test environments.
+- A first installation on a new PC with nothing installed has not been checked with this version.
 - Handing over when an AI truly stops was checked only with simulated stops.
 
 ## 0.2.0 · 2026-11-09
