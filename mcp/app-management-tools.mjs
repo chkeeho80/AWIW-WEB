@@ -222,7 +222,7 @@ export function createAppManagementTools(http) {
     effect('comfy', 'rtx-setup-read', 'none', 'Read RTX upscaler readiness.'), readonlyHints));
   tools.push(tool('comfy_rtx_upscale_prepare', 'Prepare RTX upscale', 'Install the NVIDIA RTX video upscaler runtime in one environment, as the Prepare button of Video › Upscale does. Downloads from NVIDIA\'s public package source; read comfy_rtx_upscale_setup for progress.',
     z.strictObject(env), input => ({ method: 'POST', path: `${environmentRoute(input)}/video/upscale/rtx-setup/prepare`, body: {} }), value => value,
-    effect('comfy', 'rtx-setup-prepare', 'none', 'Prepare the RTX upscaler runtime.'), { ...writes, openWorldHint: true }));
+    effect('comfy', 'rtx-setup-prepare', 'required', 'Prepare the RTX upscaler runtime.'), { ...writes, openWorldHint: true }));
   // Model Hub › Retry: start one failed or cancelled download again (Model Hub and Activity show the same button).
   tools.push(tool('model_hub_download_retry', 'Retry a failed Model Hub download', 'Start exactly one failed or cancelled Model Hub download job again, as the Retry button of Model Hub and Activity does. Keeps the reviewed file, folder and SHA256 check. Read model_hub_job_get for progress.',
     z.strictObject({ jobId: z.string().regex(/^job_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/) }),

@@ -13,6 +13,24 @@ const DAY_SECONDS = 24 * 60 * 60;
 const failure = () => Object.assign(new Error('Saved remote OAuth approval could not be protected or restored. Forget the saved approval before authorizing again.'), { code: 'REMOTE_OAUTH_STORAGE_UNAVAILABLE', statusCode: 503 });
 const hashIssuer = issuer => createHash('sha256').update(new URL(issuer).origin).digest('hex');
 const encoded = (value, min, max) => typeof value === 'string' && value.length >= min && value.length <= max && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+const UNAPPROVED_CLIENTS = 24;
+/**
+ * Anyone who knows the address can register, so what nobody approved must not use up the room: the newest registrations
+ * without an approval stay, and when it is full the oldest record without one goes. False when all of it is approved.
+ */
+export function makeOAuthRoom(records, model, limit = MAX_RECORDS) {
+  const approved = new Set([...records.values()].filter(item => item.model === 'Grant').map(item => item.payload.clientId));
+  const open = ([, item]) => item.model === 'Client' ? !approved.has(item.payload.client_id ?? item.id) : item.model !== 'Grant' && !item.payload.grantId;
+  if (model === 'Client') {
+    const clients = [...records].filter(row => row[1].model === 'Client' && open(row));
+    for (const [key] of clients.slice(0, Math.max(0, clients.length - UNAPPROVED_CLIENTS + 1))) records.delete(key);
+  }
+  while (records.size >= limit) {
+    const oldest = [...records].find(open); if (!oldest) return false;
+    records.delete(oldest[0]);
+  }
+  return true;
+}
 const unexpired = item => item.expiresAt === null || item.expiresAt > Date.now();
 
 function envelopeValid(value, issuerHash) {
@@ -129,7 +147,7 @@ export async function createDurableRemoteOAuthStore({ issuer, persistence, creat
     upsert(id, payload, expiresIn) {
       return edit(next => {
         const recordKey = `${this.model}:${id}`;
-        if (!next.has(recordKey) && next.size >= MAX_RECORDS) throw unavailable();
+        if (!next.has(recordKey) && !makeOAuthRoom(next, this.model)) throw unavailable();
         // Clients have no TTL in oidc-provider and must survive a restart. All
         // token/grant lifetimes remain bounded by their provider TTL and 30 days.
         const lifetime = Number.isFinite(expiresIn) ? Math.max(0, Math.min(expiresIn, 30 * DAY_SECONDS)) : 8 * 60 * 60;

@@ -1,6 +1,7 @@
 import {html,nothing,type LitElement,type TemplateResult} from 'lit';
 import {repeat} from 'lit/directives/repeat.js';
 import type {Scene} from './first-run-scene.ts';
+import {tr} from './first-run-text.ts';
 
 type Block=()=>TemplateResult|typeof nothing;
 type Option=[key:string,label:string|(()=>string),note?:string];
@@ -74,6 +75,16 @@ export class Words {
   async quiet<T>(read:Promise<T>){
     try{return await read}
     catch{this.signal.throwIfAborted();return null}
+  }
+  /** Something the next question rests on. Not knowing is not the same as there being nothing: the person is told, and may try again. */
+  async known<T>(read:()=>Promise<T>,missed:string){
+    for(;;){
+      try{return {answer:await read()}}
+      catch{this.signal.throwIfAborted()}
+      await this.move();
+      if(await this.ask(missed,tr('missedSub'),[['retry',tr('retry')],['next',tr('goOn')]])==='next')return null;
+      await this.move();
+    }
   }
   render(){
     const layer=(blocks:Block[],gone:boolean)=>html`<div class="front ${gone?'gone':''}" ?inert=${gone} aria-live=${gone?'off':'polite'}>${repeat(blocks,block=>block,block=>block())}</div>`;

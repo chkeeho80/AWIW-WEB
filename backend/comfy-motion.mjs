@@ -264,7 +264,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const ready = (async () => {
     await fs.mkdir(work, { recursive: true });
     try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) jobs = []; } catch { jobs = []; }
-    // A job the app was making when it closed did not finish.
+    // A job the app was making when it closed did not finish, and what it was working on is of no more use.
+    for (const entry of await fs.readdir(work, { withFileTypes: true })) if (entry.isDirectory() && /^(?:motion_|look-)[0-9a-f-]{36}$/.test(entry.name)) await fs.rm(path.join(work, entry.name), { recursive: true, force: true }).catch(() => {});
     for (const job of jobs) if (['queued', 'running'].includes(job.status)) Object.assign(job, { status: 'failed', error: 'The app closed while this was being made.' });
   })();
   const save = () => (saving = saving.then(() => fs.writeFile(jobsFile, JSON.stringify(jobs, null, 1))).catch(() => {}));
@@ -431,7 +432,6 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
         if (asset?.assetId) job.result.assetId = asset.assetId;
       }
     } catch { job.warnings.push('assetNotRegistered'); }
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 
   async function make(job, signal) {
@@ -518,7 +518,6 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       }
     } catch { job.warnings.push('assetNotRegistered'); }
     step(job, 'generate', { status: 'done', detail: { pieces } });
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 
   async function start(environmentId, body) {
@@ -556,6 +555,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       try { await make(job, controller.signal); job.status = 'done'; }
       catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
       finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
+        await fs.rm(path.join(work, job.id), { recursive: true, force: true }).catch(() => {});
         const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`, ...Array.from({ length: 4 }, (_, index) => `awiw_motion_ref_${tag}_p${index}.mp4`)]).catch(() => {}); }
     })();
     return view(job);

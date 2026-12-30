@@ -60,8 +60,10 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   if (!directory || typeof resolveJobFile !== 'function') throw fail(500, 'Video project media requires private storage and a job-file resolver.');
   await fs.mkdir(directory, { recursive: true });
   if ((await fs.lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project media storage must be a private directory.');
-  const root = await fs.realpath(directory), records = new Map(), loading = new Map(), reserved = new Set(), queue = [], pending = new Set();
-  let closed = false, running = null, closing;
+  const root = await fs.realpath(directory), records = new Map(), loading = new Map(), reserved = new Set(), pending = new Set();
+  // A conversion can take minutes: opening, measuring or looking at a video stands in a line of its own and does not wait for it.
+  const long = { queue: [], running: null }, short = { queue: [], running: null };
+  let closed = false, closing;
   const stopped = () => fail(503, 'Video project media is shutting down.');
   const canceled = () => fail(499, 'Video project media was canceled.');
   async function checkRoot() {
@@ -74,13 +76,13 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     return result;
   };
   const check = signal => { if (closed) throw stopped(); if (signal?.aborted) throw canceled(); };
-  function pump() {
-    if (running || closed || !queue.length) return;
-    const job = queue.shift(); running = job;
+  function pump(line) {
+    if (line.running || closed || !line.queue.length) return;
+    const job = line.queue.shift(); line.running = job;
     Promise.resolve().then(() => { check(job.controller.signal); return job.work(job.controller.signal); })
-      .then(job.resolve, job.reject).finally(() => { job.detach(); pending.delete(job); running = null; pump(); });
+      .then(job.resolve, job.reject).finally(() => { job.detach(); pending.delete(job); line.running = null; pump(line); });
   }
-  function enqueue(work, signal) {
+  function enqueue(work, signal, line = short) {
     if (closed) return Promise.reject(stopped());
     if (signal?.aborted) return Promise.reject(canceled());
     if (pending.size >= maxPending) return Promise.reject(fail(429, 'Video project media is busy. Try again shortly.'));
@@ -89,11 +91,11 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     const job = { work, controller, promise, resolve, reject, detach: () => signal?.removeEventListener('abort', abort) };
     const abort = () => {
       controller.abort();
-      const index = queue.indexOf(job);
-      if (index >= 0) { queue.splice(index, 1); pending.delete(job); job.detach(); reject(canceled()); }
+      const index = line.queue.indexOf(job);
+      if (index >= 0) { line.queue.splice(index, 1); pending.delete(job); job.detach(); reject(canceled()); }
     };
     signal?.addEventListener('abort', abort, { once: true });
-    pending.add(job); queue.push(job); pump(); return promise;
+    pending.add(job); line.queue.push(job); pump(line); return promise;
   }
   // seconds: the length of video an FFmpeg run writes (an export step); its time limit grows with it and a stall stops it (ffmpeg-watch.mjs).
   async function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false, seconds = 0) {
@@ -216,7 +218,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           await fs.unlink(owned(name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
         records.delete(id);
       }
-    });
+    }, undefined, long);
   }
   // Only complete export receipts live here; active work remains in the queue.
   // A missing/damaged receipt is not cached as a successful preparation.
@@ -434,7 +436,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     return Promise.resolve().then(async () => {
       await prepareRecord(id);
       if (records.has(id)) throw fail(409, 'This video conversion already exists.');
-      return enqueue(work, caller);
+      return enqueue(work, caller, long);
     }).finally(() => reserved.delete(id));
   }
   async function open(environmentId, id, kind = 'file') {
@@ -486,8 +488,9 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   function close() {
     if (closing) return closing; closed = true;
-    for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
-    running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
+    for (const job of [long, short].flatMap(line => line.queue.splice(0))) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
+    for (const line of [long, short]) line.running?.controller.abort();
+    closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
   return { probe, probeAudio, frame, audioSegment, convert, purgeExports,
     get, open, openSource, handle, close };

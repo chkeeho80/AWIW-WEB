@@ -68,7 +68,6 @@ export function validateMaintenanceJob(body) { fields(body, ['jobId']); return {
 export function createComfyMaintenanceOperations({ plans, jobs, review, apply, check, cancel, inventory, liveOperation }) {
   const admissions = new Map(), retainedJobs = () => jobs.slice(-100);
   function prune(maximum = 99) {
-    for (const [id, plan] of plans) if (plan.expiresAt < Date.now()) plans.delete(id);
     const bound = [...plans.values()].filter(plan => plan.maintenance);
     for (const plan of bound.slice(0, Math.max(0, bound.length - maximum))) plans.delete(plan.id);
   }

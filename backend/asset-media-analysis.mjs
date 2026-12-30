@@ -383,7 +383,11 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
       if (record.transcription && record.transcription.status !== 'complete') record.transcription.status = signal.aborted ? 'cancelled' : 'failed';
       await update(record, { status: signal.aborted ? 'cancelled' : 'failed', phase: signal.aborted ? 'cancelled' : 'failed', finishedAt: stamp(),
         error: { code: failure.code, message: failure.message } }).catch(() => {});
-    } finally { controllers.delete(record.requestId); }
+    } finally {
+      // What was said is written in the record; the copy listened to is of no more use.
+      if (record.voice) await Promise.resolve(voice.forgetSource?.(record.voice.sourceId)).catch(() => {});
+      controllers.delete(record.requestId);
+    }
   }
   // The history keeps at most maxRecords analyses. A new one removes the oldest finished analyses (record and its parts);
   // only a history made entirely of running analyses refuses new work.

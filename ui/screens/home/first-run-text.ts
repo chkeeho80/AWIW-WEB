@@ -2,6 +2,7 @@ import {getLocale,registerMessages,t} from '../../../shared/i18n.js';
 
 registerMessages('homeFirstRun',{
   en:{
+    missedEngine:'Could not check the drawing engine',missedKey:'Could not check for a Civitai key',missedAi:'Could not check which AIs can help',missedSub:'Try again, or go on. You can do this later in the app.',
     hello:'Welcome',skip:'Skip',error:'Something went wrong',retry:'Try again',goOn:'Continue',later:'Later',
     bringQ:'Start with what you already have?',bringSub:'Your models and pictures stay where they are. The app only remembers the place.',
     scan:'Find them',pick:'Choose a folder',none:'Nothing yet',
@@ -27,6 +28,7 @@ registerMessages('homeFirstRun',{
     aiPrepare:'Get the small AI',aiPrepareToo:'Also get an offline AI',size:'{gb} GB',aiWithout:'Go on without AI',aiRun:'Preparing small AI',aiDone:'Small AI ready',
   },
   ko:{
+    missedEngine:'그림 그릴 엔진 상태를 확인하지 못했어요',missedKey:'Civitai 키가 있는지 확인하지 못했어요',missedAi:'도와줄 AI가 있는지 확인하지 못했어요',missedSub:'다시 해 보거나 그냥 계속해도 돼요. 나중에 앱에서 할 수 있어요.',
     hello:'처음 안내',skip:'건너뛰기',error:'문제가 생겼어요',retry:'다시 하기',goOn:'계속',later:'나중에',
     bringQ:'이미 가진 것부터 불러올까요?',bringSub:'모델과 그림은 제자리에 그대로 둬요. 앱은 위치만 기억해요.',
     scan:'찾아보기',pick:'폴더 고르기',none:'아직 없어요',

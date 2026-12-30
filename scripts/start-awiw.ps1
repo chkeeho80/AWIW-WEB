@@ -363,6 +363,8 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
         Send-AwiwLaunchProgress 'dependencies' 'complete'
         Send-AwiwLaunchProgress 'app' 'running'
 
+        # The app runs as AWIW.exe, a copy with no npm beside it: an update needs the Node it was copied from.
+        $env:AWIW_NODE = $node
         $node = Get-AwiwBrandedNode $node $logPath $workspace
         $arguments = Quote-Argument (Join-Path $launcherScriptRoot 'run-awiw.mjs')
         if ($NoBrowser) { $arguments += ' --no-browser' }

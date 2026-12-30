@@ -44,7 +44,7 @@ function exactBody(body, fields) {
 }
 
 export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, prepare = prepareRelease, now = () => new Date().toISOString(),
-  nodeExecutable = process.execPath, probe = probeUpdateSource, supportedPlatform = process.platform === 'win32' && process.arch === 'x64' } = {}) {
+  nodeExecutable = process.env.AWIW_NODE || process.execPath, probe = probeUpdateSource, supportedPlatform = process.platform === 'win32' && process.arch === 'x64' } = {}) {
   const projectRoot = resolve(appRoot), directory = join(resolve(dataDir), 'updates');
   let packageInfo, installationAvailable = true;
   try { packageInfo = JSON.parse(await readFile(join(projectRoot, 'package.json'), 'utf8')); }

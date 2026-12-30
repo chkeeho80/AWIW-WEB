@@ -17,7 +17,7 @@ const list = value => value instanceof Set ? [...value] : Array.isArray(value) ?
 const text = (value, max = 4096) => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').slice(0, max) : '';
 const assetsOf = character => [...new Set([character.canonicalId,
   ...(character.candidates || []).map(row => row.assetId), ...Object.values(character.references || {}).map(row => row?.assetId),
-  ...Object.values(character.referenceHistory || {}).flat().map(row => row.assetId), ...(character.jobs || []).map(row => row.assetId)].filter(id => ID.test(id || '')))];
+  ...Object.values(character.referenceHistory || {}).flat().map(row => row.assetId), ...(character.jobs || []).map(row => row.assetId), ...(character.covers || []).map(row => row.assetId)].filter(id => ID.test(id || '')))];
 const publicAsset = value => ({ assetId: value.assetId, name: value.name, role: value.role || 'generated-reference', ...(value.path ? { path: value.path } : {}),
   ...(Number.isSafeInteger(value.sizeBytes) ? { sizeBytes: value.sizeBytes } : {}), ...(value.reason ? { reason: value.reason } : {}) });
 

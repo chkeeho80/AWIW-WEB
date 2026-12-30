@@ -42,7 +42,7 @@ export function createAppCanvasTools(http) {
   const request = (spec, options) => { options?.signal?.throwIfAborted(); return http.request(spec, options); };
   const add = (name, title, description, shape, readOnly, execute) => { const inputSchema = z.strictObject(shape);
     tools.push({ name: `awiw_canvas_${name}`, title, description: description + (readOnly ? '' : recover), inputSchema, annotations: { ...(readOnly ? readonlyHints : writeHints) },
-      appEffect: { domain: 'video', action: readOnly ? 'read' : name, confirmation: ['trash_purge', 'sweep'].includes(name) ? 'required' : 'none', summary: title },
+      appEffect: { domain: 'video', action: readOnly ? 'read' : name, confirmation: ['trash_purge', 'sweep', 'lipsync_prepare'].includes(name) ? 'required' : 'none', summary: title },
       async execute(input, options = {}) { const parsed = inputSchema.parse(input); options.signal?.throwIfAborted(); const value = await execute(parsed, options);
         if (Buffer.byteLength(JSON.stringify(value)) > 390000) throw fail(413, 'The canvas response is too large.'); return value; } });
   };

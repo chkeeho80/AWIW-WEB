@@ -167,7 +167,7 @@ function groups(rows) {
   return [...out.values()];
 }
 
-export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association,showProposal}) {
+export function mountContinuity({shell,L,getLocale,enabled,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association,showProposal}) {
   const panel=shell.querySelector('.rmc-memories');
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const reactionType=row=>row.outcome?L('다시 시도한 결과','Retry result'):L('방법에 대한 반응','Method feedback');
@@ -569,7 +569,10 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       timer=setTimeout(()=>void offer(work.kind,id,true),12000);
     }
   }
-  setInterval(entered,1600);
+  // Watched only while someone can see it: not in a page behind others, nor once the star was sent away.
+  let watching;
+  function watch(){clearInterval(watching);watching=!document.hidden&&enabled()?setInterval(entered,1600):undefined;}
+  watch();document.addEventListener('visibilitychange',watch);
   window.addEventListener('focus',()=>{if(!checked){visit='';entered();}});
   for(const type of ['pointerdown','keyup','focusout','wheel','input'])document.addEventListener(type,activity,{capture:true,passive:true});
   document.addEventListener('visibilitychange',dismiss);
@@ -577,5 +580,5 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   document.addEventListener('keydown',()=>{
     if(writing)dismiss();
   },true);
-  return {show,hide,local,recall,failure,dismiss,greeting};
+  return {show,hide,local,recall,failure,dismiss,greeting,watch};
 }

@@ -128,7 +128,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const store = createAtomicStateStore({ path: statePath, initialState: state });
   let closed = false, draining = null, setupTask = null, setupController = null, setupState = { status: 'idle' };
-  const controllers = new Map(), saves = new Map(), pending = new Set(), admittedSubmissions = new Map();
+  const controllers = new Map(), saves = new Map(), heard = new Set(), pending = new Set(), admittedSubmissions = new Map();
   const inEnglish = createVoiceDirection({ ask: askAi });
   const waveformScratch = await directoryAnchor(path.join(storage.root, 'waveforms'));
   const waveforms = createGalleryWaveforms({ ...waveformOptions, scratchDir: waveformScratch.root, validateScratch: waveformScratch.guard });
@@ -287,6 +287,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       run.status = controller.signal.aborted ? 'cancelled' : 'failed'; run.phase = run.status; run.error = controller.signal.aborted ? '' : String(error.message || 'Voice generation failed.').slice(0, 4000);
     } finally {
       controllers.delete(run.id); run.updatedAt = stamp(); run.finishedAt = stamp(); await persist(); observe(run);
+      if (heard.has(run.sourceId)) await forgetSource(run.sourceId).catch(() => {});
     }
   }
   function drain() {
@@ -449,6 +450,14 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     state.sources = state.sources.filter(source => !samples.includes(source)); await persist();
     for (const source of samples) await uploads.discard('voice', source.uploadId).catch(error => { if (error.statusCode !== 404) console.error('AWIW could not remove a voice sample of a deleted work:', error.message); });
   }
+  /** A sound put in only to be listened to: once heard, its runs and its copy are of no more use. */
+  async function forgetSource(id) {
+    // One stopped midway lets go of the file a moment later; it goes then.
+    if (state.runs.some(run => run.sourceId === id && active(run))) { heard.add(id); return; }
+    heard.delete(id);
+    await forgetRuns(state.runs.filter(run => run.sourceId === id).map(run => run.id));
+    await dropUnused(state.sources.filter(source => source.id === id));
+  }
   works?.followDeletedWorkRuns('voice', ids => track(() => forgetRuns(ids)));
   function saveOnce(id, body) {
     if (saves.has(id)) return saves.get(id);
@@ -582,6 +591,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     throw fail(404, 'Voice action was not found.');
   }
   await persist();
-  return { handle, savedDirections, keptDirections, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), isBusy: () => Boolean(setupTask) || state.runs.some(active),
+  return { handle, savedDirections, keptDirections, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), forgetSource: id => track(() => forgetSource(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), isBusy: () => Boolean(setupTask) || state.runs.some(active),
     close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([runtime.close?.(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
 }

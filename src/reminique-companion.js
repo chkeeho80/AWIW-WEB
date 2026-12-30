@@ -110,7 +110,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,association,insert,taste,
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!shell.classList.contains('rmc-dreaming'),
     dream:id=>{impressions.hide();dreams.fromImpression(id);}});
-  const continuity=mountContinuity({shell,L,getLocale,association,
+  const continuity=mountContinuity({shell,L,getLocale,association,enabled:()=>!pref.hidden,
     showProposal:proposal=>{open();if(active)association.open(proposal);},
     connections:()=>{continuity.hide();impressions.connections({},memories);},
     dreams,impressions,hear:visit=>{open();if(active)dreams.hear(visit);},
@@ -432,7 +432,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   }
   function summon() {
     if (modal()) return;
-    if (pref.hidden) {pref.hidden=false;save();}
+    if (pref.hidden) {pref.hidden=false;save();continuity.watch();}
     void press();
   }
   // Only the position and visibility persist in this browser.
@@ -475,7 +475,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-side]').onclick=()=>{
     pref.left=!pref.left;save();position();menu(false);draft.focus();
   };
-  $('[data-vanish]').onclick=()=>{pref.hidden=true;save();invalidateSuggestions();close();};
+  $('[data-vanish]').onclick=()=>{pref.hidden=true;save();continuity.watch();invalidateSuggestions();close();};
   $('[data-recheck]').onclick=()=>void checkBrain(true);
   $('[data-flow]').onclick=about;$('[data-patterns]').onclick=taste;$('[data-looks]').onclick=looks;
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
@@ -514,6 +514,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if(event.key!==storageKey&&event.key!==null)return;
     Object.assign(pref,locationPreference());
     if(pref.hidden)continuity.dismiss();
+    continuity.watch();
     position();association.sync();
   });
   window.addEventListener('awiw:call-companion',summon);

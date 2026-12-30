@@ -7,7 +7,9 @@ import {gigabytes,tr} from './first-run-text.ts';
 
 /** Step 2: the built-in ComfyUI. The setup window prepares it, so there is only something to ask when that did not happen. */
 export async function prepareEngine({words,scene,data,background}:Welcome){
-  const engine=background.engine=await words.quiet(data.engine()),status=engine?.status||'';
+  const known=await words.known(data.engine,tr('missedEngine'));
+  if(!known)return;
+  const engine=background.engine=known.answer,status=engine?.status||'';
   if(status==='complete')return;
   if(isPreparing(status)){background.watch('engine');return;}
   scene.round({pitch:.3,yaw:.55,distance:30,y:-1.4});
@@ -31,7 +33,9 @@ export async function askKey({words,scene,data}:Welcome){
   };
   const told=({state,name}:Checked)=>state==='unreached'?tr('keyUnreached'):name?tr('keyOkUser',{name}):tr('keyOk');
   scene.round({pitch:.13,yaw:.75,distance:24,y:-1.6});
-  const saved=await words.quiet(data.civitaiKey());
+  const known=await words.known(data.civitaiKey,tr('missedKey'));
+  if(!known)return;
+  const saved=known.answer;
   let title=tr('keyQ'),sub=tr('keySub'),note='',bad=false;
   if(saved?.configured){
     const result=await check();
@@ -77,8 +81,12 @@ const ORDER=[[9,3.6],[7.5,4.75],[9.5,5.75]] as const,APART=[9,2.1] as const;
 /** Step 4: who helps. A signed-in paid AI answers first, else the small AI on this PC. */
 export async function meetHelper({words,scene,data,background,helpers,name}:Welcome){
   scene.round({pitch:1.02,yaw:1.35,distance:27,y:-2.6});
-  const [brain]=await Promise.all([helpers,words.move()]),connected=(brain?.connected||[]).slice(0,4);
-  const {supported=true,ready=false,preparing=false,missingBytes=0}=brain?.local||{},size=tr('size',{gb:gigabytes(missingBytes)});
+  await words.move();
+  let asked:typeof helpers|undefined=helpers;
+  const known=await words.known(()=>{const early=asked;asked=undefined;return early??data.brain(true);},tr('missedAi'));
+  if(!known)return;
+  const brain=known.answer,connected=(brain.connected||[]).slice(0,4);
+  const {supported=true,ready=false,preparing=false,missingBytes=0}=brain.local||{},size=tr('size',{gb:gigabytes(missingBytes)});
   if(preparing)background.watch('ai');
   const n=connected.length,missing=supported&&!ready&&!preparing&&missingBytes>0,order=connected.filter(id=>id!=='grok');
   await scene.wait(1700);

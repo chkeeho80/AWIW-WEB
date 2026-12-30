@@ -1,7 +1,7 @@
 import { generateKeyPair, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Provider, errors } from 'oidc-provider';
-import { createDurableRemoteOAuthStore } from './remote-mcp-oauth-storage.mjs';
+import { makeOAuthRoom, createDurableRemoteOAuthStore } from './remote-mcp-oauth-storage.mjs';
 import { IMAGE_CREATE_PROFILE, PLANNING_READONLY_PROFILE } from '../mcp/profiles.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
 
@@ -11,7 +11,6 @@ export { forgetRemoteMcpOAuthPersistence, remoteMcpOAuthPersistenceStatus } from
 
 export const REMOTE_MCP_SCOPE = 'awiw:planning:read';
 export const REMOTE_MCP_IMAGE_SCOPE = 'awiw:image:create';
-const MAX_RECORDS = 768;
 const MAX_PENDING = 24;
 const INTERACTION_SECONDS = 600;
 const CALLBACKS = new Set([
@@ -135,7 +134,7 @@ function ephemeralAdapter() {
       if (closed) throw new errors.TemporarilyUnavailable('Connection stopped');
       prune();
       const key = `${this.model}:${id}`;
-      if (!records.has(key) && records.size >= MAX_RECORDS) throw new errors.TemporarilyUnavailable('Connection capacity reached');
+      if (!records.has(key) && !makeOAuthRoom(records, this.model)) throw new errors.TemporarilyUnavailable('Connection capacity reached');
       const lifetime = Number.isFinite(expiresIn) ? expiresIn : 8 * 60 * 60;
       records.set(key, { model: this.model, id, payload: structuredClone(payload), expiresAt: Date.now() + lifetime * 1000 });
     }

@@ -59,7 +59,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
   const key='awiw.composer.works.'+kind+'.v1';
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
-  try{cached=JSON.parse(storage?.getItem(key)||'null');}catch(error){cacheError=error.message;}
+  try{cached=JSON.parse(storage?.getItem(key)||'null');}catch{cacheError=workText('unavailable');}
   const hadCache=validState(cached?.state);
   if(legacyWorkId!==undefined&&!/^[A-Za-z0-9_-]{1,100}$/.test(legacyWorkId))throw new TypeError('Use an exact legacy work identity.');
   const initial={id:legacyWorkId||id(),title:legacyTitle||workText('untitled'),snapshot:copy(getSnapshot()),updatedAt:now(),saveKind:'auto'};
@@ -90,7 +90,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
   const error=()=>serverError || cacheError;
   function writeCache(){
     try{if(!storage?.setItem)throw new Error(workText('unavailable'));storage.setItem(key,JSON.stringify({state,revision,pending:dirty,committed,recoveredIds,...(draftNeedsRecovery&&draftWork?{pendingDraft:draftWork}:{})}));cacheError='';return true;}
-    catch(cause){cacheError=cause.message;return false;}
+    catch(cause){cacheError=workText(cause?.name==='QuotaExceededError'?'tooLarge':'unavailable');return false;}
   }
   function notify(){paint();onChange();}
   function schedule(){clearTimeout(timer);if(store&&loaded&&!savePromise&&!applying)timer=setTimeout(()=>void flush().catch(()=>{}),450);}

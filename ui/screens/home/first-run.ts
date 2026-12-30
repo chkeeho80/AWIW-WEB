@@ -19,7 +19,7 @@ type Named=Sign&{name:string;about:string};
 /** What every step of the welcome works with. */
 export type Welcome={words:Words;scene:Scene;data:WelcomeData;background:Background;context:HomeContext;
   /** Which AIs are signed in here. Asking them takes a few seconds, so it starts with the welcome. */
-  helpers:Promise<Awaited<ReturnType<WelcomeData['brain']>>|null>;
+  helpers:ReturnType<WelcomeData['brain']>;
   /** Lets the found places come out, each with its words. */
   place(places:Place[]):void;
   /** Takes the words under the places away; their lights stay. */
@@ -71,7 +71,7 @@ export class FirstRun extends LitElement {
 
   private async run():Promise<void>{
     const {words,scene,data,background,context}=this;
-    const helpers=words.quiet(data.brain(true));
+    const helpers=data.brain(true);
     helpers.catch(()=>{});
     const welcome:Welcome={words,scene,data,background,context,helpers,
       place:places=>{this.unnamed=false;scene.hold(places);this.requestUpdate();},

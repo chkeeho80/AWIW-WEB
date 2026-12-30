@@ -170,7 +170,7 @@ export function characterCurrentView(character) {
 
 const characterAssetIds = character => new Set([character?.canonicalId, ...(character?.sourceAssetIds || []), ...(character?.candidates || []).map(row => row.assetId),
   ...Object.values(character?.references || {}).filter(Boolean).map(row => row.assetId),
-  ...Object.values(character?.referenceHistory || {}).flat().map(row => row.assetId), ...(character?.jobs || []).map(row => row.assetId)].filter(identifier));
+  ...Object.values(character?.referenceHistory || {}).flat().map(row => row.assetId), ...(character?.jobs || []).map(row => row.assetId), ...(character?.covers || []).map(row => row.assetId)].filter(identifier));
 
 /** Keep only the identity fence needed to reject an old browser/import resurrecting a purged record. */
 export function createPurgedCharacter(source, purgedAt = now(), lifecycleVersion = (source?.lifecycleVersion || 0) + 1) {

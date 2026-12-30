@@ -200,7 +200,7 @@ export async function executeUpdate(transaction, options = {}) {
 
 // The saved copies hold every database and can take gigabytes. Records and logs of the operation stay.
 async function removeCopies(operationDir) {
-  for (const name of ['backup', 'stage', 'failed-node_modules']) {
+  for (const name of ['backup', 'stage', 'failed-node_modules', 'source.zip', 'probe-data']) {
     try { await rm(join(operationDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
     catch { /* A file still in use is removed after the next update. */ }
   }

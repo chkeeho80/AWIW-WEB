@@ -90,10 +90,13 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
   }
   // What is sung in a stretch of a song, written down by the app's transcriber — null when it cannot be listened to.
   async function songHear({ inputPath, text, signal, late }) {
+    let id;
     try { const source = await voice.putSource({ name: 'canvas-song-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
-      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: text ? lineLanguage(text) : 'Auto' }, sourceId: source?.id || source?.source?.id }), signal, late);
+      id = source?.id || source?.source?.id;
+      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: text ? lineLanguage(text) : 'Auto' }, sourceId: id }), signal, late);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }
     catch (error) { if (signal?.aborted) throw error; return null; }
+    finally { if (id) await Promise.resolve(voice.forgetSource?.(id)).catch(() => {}); }
   }
   /** What can be told of a sound without ears, in words for an AI: how loud it is along its length, where it is still or stops all at
    *  once, and — `spoken` — the words heard in its first two minutes. '' when it has no sound or cannot be read. */

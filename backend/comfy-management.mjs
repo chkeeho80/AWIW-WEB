@@ -24,6 +24,7 @@ import { readComfyNodeChanges } from './comfy-node-changes.mjs';
 import { createComfyRecoveryBackups } from './comfy-recovery-backups.mjs';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { gitExecutable } from './git-executable.mjs';
 import { terminate as terminateOwned } from './comfy-runtime.mjs';
 
 const exec = promisify(execFile);
@@ -45,7 +46,7 @@ const exists = path => lstat(path).then(() => true).catch(error => { if (error.c
 // Windows keeps no executable bit, so a folder that came another way than a clone must not look edited because of it.
 const FILE_MODE = process.platform === 'win32' ? ['-c', 'core.fileMode=false'] : [];
 const git = async (cwd, args, timeout = 30_000) => {
-  try { const result = await exec('git', ['-c', 'core.hooksPath=' + join(cwd, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.file.allow=never', ...FILE_MODE, ...args], { cwd, windowsHide: true, timeout, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }); return args.includes('-z') ? result.stdout : result.stdout.trim(); }
+  try { const result = await exec(await gitExecutable(), ['-c', 'core.hooksPath=' + join(cwd, '.git', 'awiw-disabled-hooks'), '-c', 'protocol.file.allow=never', ...FILE_MODE, ...args], { cwd, windowsHide: true, timeout, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }); return args.includes('-z') ? result.stdout : result.stdout.trim(); }
   catch (error) { throw Object.assign(fail(409, comfyGitDiagnosticDetail(error.stderr || error.message)), {
     code: 'comfy_git_command_failed', gitErrorCode: typeof error.code === 'string' ? error.code : '',
     gitExitCode: Number.isInteger(error.code) ? error.code : null, gitStderr: comfyGitDiagnosticDetail(error.stderr) }); }
@@ -181,6 +182,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, l
     try { if (validate) await validate(); return await prepareReview(env, body); } finally { inspections.delete(env.id); }
   }
   async function prepareReview(env, body) {
+    // A review closed without being applied is of no use after its ten minutes.
+    for (const [id, plan] of plans) if (plan.expiresAt < Date.now()) plans.delete(id);
     const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'core-restore', 'nodes-update', 'node-registry-install', 'node-version'];
     if (kind === 'install') throw fail(410, 'Use the official installation guide in Launcher, then register the existing installation.');
     if (!allowed.includes(kind)) throw fail(400, 'Unknown management action.');
