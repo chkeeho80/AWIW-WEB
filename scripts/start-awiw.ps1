@@ -50,7 +50,7 @@ function Get-AwiwReleaseRepairMessage([string]$reason, [string]$logPath) {
     $message = "AWIW could not use the runtime included in this application package.`r`n`r`n" + $reason +
         "`r`n`r`nDownload the complete Windows application package again and extract it into a new folder. Keep your .awiw-data, runtimes and output folders; do not overwrite or delete them." +
         "`r`n`r`nAWIW did not switch to or change your system Node.js, and did not install packages." +
-        "`r`nHelp: https://github.com/chkeeho80/AWIW-WEB#get-started"
+        "`r`nHelp: https://github.com/chkeeho80/AWIW-WEB#install-and-first-run"
     if ($logPath) { $message += "`r`nLogs: " + $logPath }
     return $message
 }

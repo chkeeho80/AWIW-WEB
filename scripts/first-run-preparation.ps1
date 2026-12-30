@@ -54,7 +54,7 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
         'Continue recovery' = '이어서 복구하기'
         'Recovery has paused. Existing files are preserved.' = '복구가 잠시 멈췄어요. 기존 파일은 보존돼요.'
         'Recovery logs' = '복구 로그'
-        'Existing preparation records or required files need attention. Check the recovery logs and Comfy Launcher. Existing files are preserved.' = '기존 준비 기록이나 필수 파일을 확인해야 해요. 복구 로그와 Comfy 런처를 확인해 주세요. 기존 파일은 보존돼요.'
+        'Existing preparation records or required files need attention. Check the recovery logs and ComfyUI › Launcher in AWIW. Existing files are preserved.' = '기존 준비 기록이나 필수 파일을 확인해야 해요. 복구 로그와 AWIW의 ComfyUI › 실행 환경을 확인해 주세요. 기존 파일은 보존돼요.'
         "Recovery continues if you close this window.`nRun AWIW again to check its progress." = "창을 닫아도 복구는 계속 진행돼요.`n다시 실행하면 진행 상태를 확인할 수 있어요."
         'Preparing your workspace' = '작업실을 준비하고 있어요'
         'Setting up what AWIW needs on this PC.' = '이 PC에서 AWIW를 시작할 준비를 하고 있어요.'
@@ -385,7 +385,7 @@ function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation, [
                 $publicationChecks++
                 if ($publicationChecks -lt 4) { Start-Sleep -Milliseconds 800; continue }
                 $script:AwiwPreparationState.status = 'failed'; $script:AwiwPreparationState.retryAllowed = $false
-                $script:AwiwPreparationState.message = Get-AwiwFirstRunText 'Existing preparation records or required files need attention. Check the recovery logs and Comfy Launcher. Existing files are preserved.' $script:AwiwFirstRunLanguage
+                $script:AwiwPreparationState.message = Get-AwiwFirstRunText 'Existing preparation records or required files need attention. Check the recovery logs and ComfyUI › Launcher in AWIW. Existing files are preserved.' $script:AwiwFirstRunLanguage
                 Write-AwiwPreparationState
                 return
             }
