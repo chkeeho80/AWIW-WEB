@@ -89,18 +89,22 @@ function spawnManaged(job, file, args, cwd, { systemInstaller = false } = {}) {
   child.stdin?.on('error', () => {});
   return child;
 }
-function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture = false, logOutput = true, failureCode = 'managed-install-command', systemInstaller = false } = {}) {
+function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture = false, logOutput = true, failureCode = 'managed-install-command', systemInstaller = false, onLine } = {}) {
   canceled(control);
   control.append(`$ ${[file, ...args].map(value => /\s/.test(value) ? JSON.stringify(value) : value).join(' ')}\n`);
   return new Promise((resolve, reject) => {
     const child = spawnManaged(job, file, args, cwd, { systemInstaller });
     control.setPid(child.pid);
-    let output = '', spawnError, timedOut = false, overflow = false;
+    let output = '', line = '', spawnError, timedOut = false, overflow = false;
     const abort = () => { if (systemInstaller) child.kill(); else void terminate(child); };
     control.signal.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(() => { timedOut = true; abort(); }, timeout);
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8'); stream.on('data', text => {
+        if (onLine && stream === child.stdout) {
+          const lines = (line + text).split('\n'); line = lines.pop();
+          text = lines.filter(value => !onLine(value.trim())).map(value => value + '\n').join('');
+        }
         if (logOutput) control.append(text);
         if (capture) {
           if (output.length + text.length > 4 * 1024 ** 2) { overflow = true; abort(); }
@@ -119,6 +123,35 @@ function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture
       else resolve(output.trim());
     });
   });
+}
+
+// How much of the packages has arrived. pip tells the bytes of one file at a time, so the whole is what the resolved plan
+// says will come, asked of the same servers. Unknown sizes mean no number at all, never a guessed one.
+export async function managedPackageProgress(planPath, control, fetchImpl = fetch) {
+  const key = name => name.toLowerCase().replace(/[-_.]+/g, '-'), sizes = new Map();
+  try {
+    const { install } = JSON.parse(await readFile(planPath, 'utf8'));
+    await Promise.all(install.map(async item => {
+      const response = await fetchImpl(item.download_info.url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.any([control.signal, AbortSignal.timeout(15000)]) });
+      const size = Number(response.headers.get('content-length'));
+      if (!response.ok || !Number.isSafeInteger(size) || size <= 0) throw new Error('unknown size');
+      sizes.set(key(item.metadata.name), size);
+    }));
+  } catch { sizes.clear(); }
+  const totalBytes = [...sizes.values()].reduce((sum, size) => sum + size, 0) || null, counted = new Set();
+  let done = 0, current = '', part = 0, size = 0;
+  const show = phase => { try { control.setProgress?.({ component: 'torch', phase, receivedBytes: totalBytes ? Math.min(totalBytes, done + part) : 0, totalBytes }); } catch { /* Rendering is optional. */ } };
+  const finish = () => { if (current && !counted.has(current)) { counted.add(current); done += sizes.get(current) ?? size; } current = ''; part = size = 0; };
+  // Returns true for the lines that are only progress and do not belong in the log.
+  return line => {
+    const bytes = /^Progress (\d+) of (\d+)$/.exec(line);
+    if (bytes) { if (!counted.has(current)) part = Number(bytes[1]); size = Number(bytes[2]); show('downloading'); return true; }
+    const file = /^(?:Downloading|Resuming download|Using cached) (\S+)/.exec(line)?.[1], ready = /^Requirement already satisfied: ([\w.-]+)/.exec(line)?.[1];
+    if (file && !file.endsWith('.metadata')) { finish(); current = key(file.split('/').at(-1).split('-')[0]); show('downloading'); }
+    else if (ready) { finish(); current = sizes.has(key(ready)) ? key(ready) : ''; finish(); }
+    else if (line.startsWith('Installing collected packages')) { finish(); show('installing'); }
+    return false;
+  };
 }
 
 // A partial transfer is retained for a range retry. Only verified archives are
@@ -303,7 +336,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       // or a reason to silently switch the selected CPU/CUDA profile.
       await prepareVcRuntime(job, control);
       await control.guard();
-      try { control.setProgress?.({ phase: 'installing', component: 'torch' }); } catch { /* Rendering is optional. */ }
+      try { control.setProgress?.({ phase: 'checking', component: 'torch' }); } catch { /* Rendering is optional. */ }
       const { torchVersion, torchvisionVersion, torchaudioVersion } = MANAGED_COMFY_PROFILE;
       const constraints = join(job.target, 'torch-constraints.txt');
       await writeFile(constraints, `torch==${torchVersion}\ntorchvision==${torchvisionVersion}\ntorchaudio==${torchaudioVersion}\n`);
@@ -320,10 +353,11 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
           error.compatibilityFailure = true;
         throw error;
       }
-      await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'install', '--index-url', index,
-        `torch==${torchVersion}`, `torchvision==${torchvisionVersion}`, `torchaudio==${torchaudioVersion}`], job.root);
+      const onLine = await managedPackageProgress(join(job.target, 'dependency-plan.json'), control, fetchImpl);
+      await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'install', '--progress-bar', 'raw', '--index-url', index,
+        `torch==${torchVersion}`, `torchvision==${torchvisionVersion}`, `torchaudio==${torchaudioVersion}`], job.root, { onLine });
       await control.guard();
-      await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'install', '-r', join(job.root, 'requirements.txt'), '-c', constraints], job.root);
+      await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'install', '--progress-bar', 'raw', '-r', join(job.root, 'requirements.txt'), '-c', constraints], job.root, { onLine });
       await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'check'], job.root);
       const test = job.profile === 'cpu' ? 'import torch; print(torch.__version__); assert torch.version.cuda is None' :
         'import torch; print(torch.__version__,torch.version.cuda); assert torch.cuda.is_available(), "NVIDIA runtime or driver unavailable"; print((torch.ones(1,device="cuda")+1).item())';

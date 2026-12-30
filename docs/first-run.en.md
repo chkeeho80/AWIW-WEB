@@ -25,7 +25,8 @@ While the repository is private, you need to be signed in to a GitHub account wi
 The first `start.cmd` opens a small setup window. It prepares these in turn and shows the step it is working on: Node.js, app dependencies, the Visual C++ runtime check, and the built-in ComfyUI (Git tools, ComfyUI source, its own Python, PyTorch and AWIW's bundled nodes). An orange dot writes the AWIW logo as it goes: what is written is how far it has come. When everything is ready, the dot lands on the i.
 
 - The window is in Korean when Windows is in Korean, otherwise English.
-- Downloads with a known size show real bytes. Steps without a reliable percentage show no made-up number: the dot rocks in place until they finish.
+- Downloads with a known size show real bytes. Steps without a reliable percentage show no made-up number.
+- When a step takes long, the bored dot goes for a walk around the window and talks to you. You can poke it. Once more is done, it turns into light, flies back and goes on with the logo.
 - If the Visual C++ runtime is missing, AWIW downloads Microsoft's official installer, checks its signature and runs it. Windows may ask for administrator permission. AWIW never restarts Windows by itself; the window tells you if a restart is needed.
 - When everything answers, press **Open AWIW**. Your browser opens at `http://127.0.0.1:4173`. The browser does not open before you press it.
 

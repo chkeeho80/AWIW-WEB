@@ -1,6 +1,6 @@
 ﻿# Windows inbox WPF only. The installation worker is the ordinary launcher in
 # another process, so downloads and OS installation never block this UI thread.
-# The moving picture is first-run-ribbon.cs; this file is the words, the button and what they follow.
+# The moving picture is first-run-ribbon.cs, with first-run-companion.cs for the long waits; this file is the words, the button and what they follow.
 function Get-AwiwFirstRunWindowText([string]$Text) {
     return Get-AwiwFirstRunText $Text $script:AwiwFirstRunView.Language
 }
@@ -184,7 +184,12 @@ function Update-AwiwFirstRunWindow {
     $view.Sequence = $state.sequence; $view.LastState = $state; $view.Status = $state.status
     if ($state.mode -and $state.mode -ne $view.Mode) { Set-AwiwFirstRunWindowMode $state.mode }
     if ($state.status -eq 'ready') { Show-AwiwFirstRunReady $state; return }
-    if ($view.Ribbon) { $view.Ribbon.Go((Get-AwiwFirstRunShare $state.rows $view.Mode)) }
+    if ($view.Ribbon) {
+        $step = [string]@($state.rows | Where-Object { $_.state -eq 'running' } | ForEach-Object { $_.id })[-1]
+        # The Visual C++ step may need the person's own answer: nothing plays in front of that.
+        if ($step -eq 'visual-cpp') { $step = '' }
+        $view.Ribbon.Step($step, $step -eq 'dependencies'); $view.Ribbon.Go((Get-AwiwFirstRunShare $state.rows $view.Mode))
+    }
     if ($state.status -eq 'failed') {
         $row = @($state.rows | Where-Object { $_.state -eq 'failed' -and $_.detail }) | Select-Object -Last 1
         $message = Get-AwiwFirstRunWindowText ([string]$state.message)
@@ -217,13 +222,22 @@ function Invoke-AwiwFirstRunWindowAction {
     }
 }
 
-function New-AwiwFirstRunRibbon([string]$Workspace) {
+# What the dot says while a step takes long, in the order first-run-companion.cs asks for: the first word, the biggest step,
+# any other step, four greetings, gymnastics, the view, waking up, and three when it is touched. It promises nothing it cannot know.
+$script:AwiwFirstRunChatter = @(
+    'Hehe, this one takes a while', 'This is the big one. Hang on', 'Let me have a look', "I'm right here!", 'Coffee break?', 'You can close this. I keep going', 'What will you make first?',
+    'One, two! One, two!', 'Nice view up here', 'I was not asleep', 'Hey, that tickles!', 'Hee hee', 'Whoa!'
+)
+
+function New-AwiwFirstRunRibbon([string]$Language, $Letters) {
     # A PC that forbids compiling, or an older Windows without a part of it, gets the still logo: a picture must never stop the setup.
     try {
         if (-not ('Awiw.FirstRun.Ribbon' -as [type])) {
-            Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'first-run-ribbon.cs'))) -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml -ErrorAction Stop | Out-Null
+            Add-Type -LiteralPath (Join-Path $PSScriptRoot 'first-run-ribbon.cs'), (Join-Path $PSScriptRoot 'first-run-companion.cs') -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml, System.Core -ErrorAction Stop | Out-Null
         }
-        return [Awiw.FirstRun.Ribbon]::new()
+        $ribbon = [Awiw.FirstRun.Ribbon]::new()
+        $ribbon.Lines = @($script:AwiwFirstRunChatter | ForEach-Object { Get-AwiwFirstRunText $_ $Language }); $ribbon.Letters = $Letters
+        return $ribbon
     } catch { return $null }
 }
 
@@ -281,7 +295,7 @@ function Show-AwiwFirstRunWindow([string]$Workspace, [string]$LauncherPath, [Val
         $view.TitleFont = try { [Windows.Media.FontFamily]::new([Uri]((Join-Path $Workspace 'resources\fonts\mv-subtitles\faces') + '\'), ('./#Pretendard, ' + $body)) } catch { $window.FontFamily }
         $view.StopTitle.FontFamily = $view.TitleFont; $view.Action.FontFamily = $view.TitleFont
         foreach ($name in @('MinimizeButton', 'CloseButton')) { [Windows.Automation.AutomationProperties]::SetName($window.FindName($name), (Get-AwiwFirstRunWindowText $(if ($name -eq 'CloseButton') { 'Close' } else { 'Minimize' }))) }
-        $view.Ribbon = New-AwiwFirstRunRibbon $Workspace
+        $view.Ribbon = New-AwiwFirstRunRibbon $view.Language $view.TitleFont
         if ($view.Ribbon) { $window.FindName('Scene').Children.Insert(0, $view.Ribbon); $view.Ribbon.Add_Flooded({ $script:AwiwFirstRunView.Window.Close() }) }
         else {
             $still = New-AwiwFirstRunStillLogo $Workspace

@@ -31,7 +31,7 @@ export function managedPreparationProgress(job) {
     || !Number.isFinite(Date.parse(value.updatedAt))) return null;
   const totalBytes = progressBytes(value.totalBytes) && value.totalBytes > 0 && value.receivedBytes <= value.totalBytes ? value.totalBytes : null;
   return { stage: value.stage, phase: value.phase, component: value.component,
-    mode: value.phase === 'downloading' && totalBytes !== null ? 'determinate' : 'indeterminate',
+    mode: ['downloading', 'installing'].includes(value.phase) && totalBytes !== null ? 'determinate' : 'indeterminate',
     receivedBytes: value.receivedBytes, totalBytes, updatedAt: value.updatedAt };
 }
 
