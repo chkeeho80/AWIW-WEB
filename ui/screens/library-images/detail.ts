@@ -15,6 +15,8 @@ import {Notes,sizeNote} from './notes.ts';
 import {DEFAULT_WAY,enlargedSize} from '../../../shared/image-enlarge.js';
 import {enlargeWays,finishEnlarge,startEnlarge,stopEnlarge,wayOptions,type Way} from '../../data/image-enlarge.ts';
 import '../../parts/word-menu/word-menu.ts';
+import '../../parts/large-picture.ts';
+import type {LargePicture} from '../../parts/large-picture.ts';
 
 const paths={
   "remix": "M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4",
@@ -54,6 +56,7 @@ export class Detail {
     this.desk=desk;this.app=app;this.life=signal;this.update=update;this.find=find;
     this.observer=new ResizeObserver(()=>this.place());
     desk.onBack=fly=>this.back(fly);
+    desk.onLarge=()=>this.large();
     desk.onResize=()=>{
       const v=this.visit;
       if(!v)return;
@@ -123,6 +126,13 @@ export class Detail {
     if(instant){c.view=target;this.desk.schedule();arrive();return;}
     const far=Math.abs(Math.log(target.k/cam.k))+Math.hypot(target.x-cam.x,target.y-cam.y)/900;
     this.desk.fly(target,clamp(520+far*170,620,1250),true,arrive);
+  }
+
+  private large(){
+    const v=this.visit,root=this.desk.canvas.getRootNode() as ShadowRoot,hero=root.querySelector<HTMLImageElement>('.lt-hero');
+    if(!v?.settled||!hero)return;
+    const {data}=this.desk.camera,i=v.unit.i;
+    root.querySelector<LargePicture>('awiw-large-picture')!.show({src:original(v.id),name:data.files[i],width:hero.naturalWidth||data.w[i],height:hero.naturalHeight||data.h[i],from:hero.getBoundingClientRect()});
   }
 
   back(fly=true,notify=true){

@@ -5,7 +5,7 @@ import type {ImageTable} from '../../data/library-table.ts';
 export class Desk {
   readonly camera:Camera;
   readonly tiles:Tiles;
-  private readonly canvas:HTMLCanvasElement;
+  readonly canvas:HTMLCanvasElement;
   private readonly observer:ResizeObserver;
   private readonly life=new AbortController();
   private frame=0;
@@ -19,6 +19,8 @@ export class Desk {
   picking=false;
   onResize?:()=>void;
   onBack?:(fly:boolean)=>void;
+  /** The opened picture is pressed. */
+  onLarge?:()=>void;
 
   constructor(canvas:HTMLCanvasElement, data:ImageTable, open:(unit:Picture)=>void, wall:()=>void){
     this.open=open;
@@ -136,7 +138,7 @@ export class Desk {
     const {x,y}=this.point(e),d=this.drag;
     if(!d){
       const u=this.flight||this.shifting!==undefined?undefined:this.camera.at(x,y);
-      if(u!==this.tiles.hover){this.tiles.hover=u;this.canvas.style.cursor=u?'pointer':'';this.schedule();}
+      if(u!==this.tiles.hover){this.tiles.hover=u;this.canvas.style.cursor=u?u===this.tiles.focus?'zoom-in':'pointer':'';this.schedule();}
       return;
     }
     if(this.tiles.focus)return;
@@ -170,6 +172,7 @@ export class Desk {
     const {x,y}=this.point(e),u=this.camera.at(x,y);
     if(!this.tiles.focus&&(e.ctrlKey||e.metaKey||e.shiftKey||this.picking)){if(u?.hit)this.onPick?.([u],true);return;}
     if(!u&&this.tiles.focus)this.onBack?.(true);
-    else if(u?.hit&&u!==this.tiles.focus)this.open(u);
+    else if(u&&u===this.tiles.focus)this.onLarge?.();
+    else if(u?.hit)this.open(u);
   };
 }

@@ -411,6 +411,7 @@ export class ImageLibrary extends LitElement {
       ${this.folders?.view()}
       ${this.pick?.view(this.query?this.count:0)}
       ${this.files.view()}
+      <awiw-large-picture></awiw-large-picture>
     </section>`;
   }
 }
