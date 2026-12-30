@@ -27,7 +27,7 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
   async function startAs(env, run, only = null) {
     const config = structuredClone(run?.config || null);
     if (only) { if (!config) throw fail(409, 'Start ComfyUI once from the Launcher first.'); config.advancedArguments = [config.advancedArguments, '--disable-all-custom-nodes', ...(only.length ? ['--whitelist-custom-nodes', ...only.map(quote)] : [])].filter(Boolean).join(' '); }
-    await launch(env.id, () => runtime.operations.startRuntime({ environmentId: env.id, ...(run?.presetId ? { presetId: run.presetId } : {}), ...(config ? { config } : {}), view: 'summary' }));
+    await launch(env.id, () => runtime.operations.startRuntime({ environmentId: env.id, ...(run?.presetId ? { presetId: run.presetId } : {}), ...(config ? { config } : {}) }));
     for (const until = Date.now() + readyWithin; Date.now() < until; await wait(500)) {
       const { state, owned } = runtime.activity(env.id);
       if (state === 'running') return true;
@@ -99,7 +99,7 @@ export function createComfyNodeCare({ management, board, runtime, stopReadiness,
           } catch (error) { state.results.push({ name: plan.name, id: plan.id || '', ok: false, error: error.message, jobId: error.jobId || null }); }
         }
       } finally {
-        if (stopped) { state.step = 'starting'; state.started = await startAs(env, run); }
+        if (stopped) { state.step = 'starting'; state.started = await startAs(env, run).catch(error => { log(env.id, 'error', `ComfyUI did not start again: ${error.message}`); return false; }); }
       }
     });
   }
