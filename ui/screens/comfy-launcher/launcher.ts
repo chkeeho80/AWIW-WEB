@@ -258,7 +258,7 @@ export class ComfyLauncher extends LitElement {
     const facts = view.versions && !version.running ? [view.versions.python && `Python ${view.versions.python}`,
       view.versions.torch && `PyTorch ${view.versions.torch}`, view.versions.pid && `PID ${view.versions.pid}`, view.versions.port].filter(Boolean).join(' · ') : '';
     const errors = [...view.notices, ...(this.error && !this.panel ? [{ tone: 'error' as const, phrase: { key: 'runError', values: { message: this.error } } }] : [])];
-    return html`<h1 role="status" title=${tr(view.power === 'loading' ? 'status_loading' : this.runtime.runtime.state || 'stopped')}>${tr(headline.key)}${seconds !== undefined
+    return html`<h1 role="status">${tr(headline.key)}${seconds !== undefined
         ? html`<span class="sec">${tr('seconds', { seconds })}</span>` : ''}</h1>
       <p class="since">${version.sub ? say(version.sub) : phrases(view.subline)}</p>
       ${versionLine(version, { open: this.pastOpen, busy: this.busy, checking: this.checking }, {
