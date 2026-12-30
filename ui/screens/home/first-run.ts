@@ -30,6 +30,8 @@ export type Welcome={words:Words;scene:Scene;data:WelcomeData;background:Backgro
   flyPictures():Promise<void>};
 const STEPS:[Step,(welcome:Welcome)=>Promise<void>][]=[['assets',bringAssets],['engine',prepareEngine],['civitai',askKey],['ai',meetHelper]];
 const FLYING=14;
+/** How long the light stays over Home's sentence before it fades. */
+const LIGHT_STAYS=6000;
 
 /**
  * The welcome on a first visit: one orange light, and the space that moves around it. Each step asks one thing, and the
@@ -116,12 +118,16 @@ export class FirstRun extends LitElement {
     /** Where the light is, in the pixels of the window, whatever Home is showing. */
     const over=():Spot=>{const {x,y,width}=scene.box(home.question);return {x:x+width/2,y:Math.max(44,y-54*scene.unit)};};
     void scene.lead(over,1200);
-    // It waits over the question, becomes the middle of the galaxy, and goes out in what was made.
+    // It shows where to write and fades by itself. If something is made before that, it becomes the middle of the galaxy and goes out in what was made.
+    let resting=0;
+    const leave=(size:number,pace:number)=>{home.guide=undefined;light.pace=pace;light.toLit=0;light.toSize=size;void scene.wait(5000/pace).then(()=>this.remove(),()=>{});};
+    const rest=()=>{const mine=++resting;void scene.wait(LIGHT_STAYS).then(()=>{if(home.guide&&mine===resting)leave(.5,.7);},()=>{});};
     home.guide={
-      making:()=>{light.toSize=.9;void scene.lead(()=>({x:scene.width/2,y:scene.height*.52}),1300);},
-      back:()=>{light.toSize=.8;void scene.lead(over,1300);},
-      done:()=>{home.guide=undefined;light.pace=1.6;light.toLit=0;light.toSize=1.6;void scene.wait(2600).then(()=>this.remove(),()=>{});},
+      making:()=>{resting++;light.toSize=.9;void scene.lead(()=>({x:scene.width/2,y:scene.height*.52}),1300);},
+      back:()=>{light.toSize=.8;void scene.lead(over,1300);rest();},
+      done:()=>leave(1.6,1.6),
     };
+    rest();
   }
   private async flyPictures(){
     const {signal}=this.steps,newest=skyPages(signal).read(0).then(async({entries})=>{
