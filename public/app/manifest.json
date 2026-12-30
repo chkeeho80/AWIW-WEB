@@ -2293,7 +2293,7 @@
     },
     {
       "path": "ui/screens/civitai-studio/post.ts",
-      "sha256": "668100fd82025ad732a46f947bacb0d17d7a2485bb716704b888a44509d71738"
+      "sha256": "9a5101130aa837a1b5335a7c06fcdb0052d18c5d32439c3d1cc39605e25234ea"
     },
     {
       "path": "ui/screens/civitai-studio/save.ts",
@@ -2313,7 +2313,7 @@
     },
     {
       "path": "ui/screens/civitai-studio/text.ts",
-      "sha256": "d22bb00feb1ee196a3766ef6bea70a3374c936809c87b0b7976410e3ea7f6489"
+      "sha256": "9dd64c5ebc98998828f5014b86650baa58852bf21e6f46d10843e5910a4524a0"
     },
     {
       "path": "ui/screens/civitai-studio/titles.ts",
@@ -2325,7 +2325,7 @@
     },
     {
       "path": "ui/screens/civitai-studio/windows/details.ts",
-      "sha256": "6af185ed7d068ea99063e42872d1694cd9741e3ff42750761bb0164a9bf38ec7"
+      "sha256": "5c716b2ad0bcb228cf728c85ec352ee6ccde1f49de9c621d959e19b0567a0cba"
     },
     {
       "path": "ui/screens/civitai-studio/windows/finder.ts",
@@ -3652,7 +3652,7 @@
     {
       "path": "public/app/app.js",
       "size": 236075,
-      "sha256": "7974ff1b14dd9fca73c00e3cb5676c69fe3b1aa6b123d84b91a650f3b4406a98"
+      "sha256": "5e23959b1216e631775384b2a32c3fb1a1e4091ca7706588bf384995ca824c39"
     },
     {
       "path": "public/app/chunks/asset-picker-BVUV5NIO.js",
@@ -4275,9 +4275,9 @@
       "sha256": "d7d629c53797db783fa361a89551ab593ac1835bc262fe784946769bcb380508"
     },
     {
-      "path": "public/app/chunks/civitai-studio-H3FQJTC5.js",
-      "size": 539859,
-      "sha256": "96f9be4ab77a955569ba6912cd2ff21900bafb8f7ac645d77a9207a81aa2f5af"
+      "path": "public/app/chunks/civitai-studio-JM2JCLIQ.js",
+      "size": 539984,
+      "sha256": "52841806cbb938e78dfa53e257fe159cc36887d0b6e9f11bacf4b50fe5dfa7b7"
     },
     {
       "path": "public/app/chunks/civitai-updates-OZEST3PK.js",
@@ -4542,7 +4542,7 @@
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-EVYSTJUR.js",
     "/ui/screens/civitai-remix/index.ts": "/public/app/chunks/civitai-remix-56TJKFXK.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-QL3YJO5M.js",
-    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-H3FQJTC5.js",
+    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-JM2JCLIQ.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-OZEST3PK.js",
     "/ui/screens/comfy-console/index.ts": "/public/app/chunks/comfy-console-LHZN43U2.js",
     "/ui/screens/comfy-launcher/index.ts": "/public/app/chunks/comfy-launcher-QG4HIWBL.js",

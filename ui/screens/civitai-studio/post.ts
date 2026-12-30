@@ -76,6 +76,9 @@ function whole(view: PostView, on: PostActions) {
     <div class="sd-with is-apart"><div><b>${tr('promptAndSettings')}</b><span>${!hidden ? tr('allShown') : hidden === n ? tr('allHidden') : tr('someHidden', { n: n - hidden, hidden })}</span></div><div class="sd-acts">${toggle(hidden < n, tr('showPrompts'), locked, () => on.hideAll(hidden < n))}</div></div>`;
 }
 
+/** The size of the file itself, which is what goes to Civitai. */
+const fileSize = (image: DraftImage) => image.width ? `${image.width} × ${image.height}` : '';
+
 /** What one picture carries. `solo`: the post holds only this one. */
 function picture(view: PostView, image: DraftImage, solo: boolean, on: PostActions) {
   const d = view.work.draft!, locked = view.work.locked(), read = standing(d) !== 'local' && standing(d) !== 'changed', index = d.images.indexOf(image), unknown = unknownModels(image), rows = image.resources || [], meta = image.meta || {};
@@ -110,7 +113,7 @@ export function beside(view: PostView, on: PostActions) {
   const { work, busy, image, domain } = view, d = work.draft!, n = d.images.length, at = standing(d), locked = work.locked();
   if (view.at === 'one' && image && n > 1) {
     const index = d.images.indexOf(image);
-    return html`<div class="sd-nth"><b>${index + 1}<i> / ${n}</i></b><span>${[index ? '' : tr('cover'), image.mediaType === 'video' ? tr('video') + ' ' + clock(image.duration) + (image.audio ? ' · ' + tr('withSound') : '') : '', image.width ? `${image.width} × ${image.height}` : ''].filter(Boolean).join(' · ')}</span></div>${picture(view, image, false, on)}`;
+    return html`<div class="sd-nth"><b>${index + 1}<i> / ${n}</i></b><span>${[index ? '' : tr('cover'), image.mediaType === 'video' ? tr('video') + ' ' + clock(image.duration) + (image.audio ? ' · ' + tr('withSound') : '') : '', fileSize(image)].filter(Boolean).join(' · ')}</span></div>${picture(view, image, false, on)}`;
   }
   const head = html`<h2>${untitled(d.title)}</h2>`, words = d.detail ? html`<p class="sd-said">${d.detail}</p>` : nothing, tags = d.tags.length ? html`<div class="sd-tags">${d.tags.map(tag => html`<span>#${tag}</span>`)}</div>` : nothing;
   const problem = d.error ? html`<p class="sd-reason">${d.error}</p>` : nothing, with_ = modelsOf(d.images).length ? html`<h5>${tr(at === 'sent' ? 'modelsWent' : 'modelsWith')}</h5>${models(d.images)}` : nothing;
@@ -134,7 +137,7 @@ export function beside(view: PostView, on: PostActions) {
 
 /** Under the pictures of an open post: adding more, and what can be done with them. */
 export function under(d: Draft, locked: boolean, on: PostActions) {
-  const n = d.images.length, at = standing(d);
-  if (at !== 'local') return n > 1 && at !== 'unsure' && at !== 'going' ? html`<span>${tr('pressToSee')}</span>` : nothing;
-  return html`<button type="button" class="sd-word" ?disabled=${locked || n >= POST_LIMIT} @click=${on.add}>+ ${tr('addMore')}</button><span>${n} / ${POST_LIMIT}</span>${n > 1 ? html`<span>${tr('dragAndPress')}</span>` : nothing}`;
+  const n = d.images.length, at = standing(d), own = n === 1 ? html`<span>${fileSize(d.images[0])}</span>` : nothing;
+  if (at !== 'local') return n > 1 && at !== 'unsure' && at !== 'going' ? html`<span>${tr('pressToSee')}</span>` : own;
+  return html`<button type="button" class="sd-word" ?disabled=${locked || n >= POST_LIMIT} @click=${on.add}>+ ${tr('addMore')}</button><span>${n} / ${POST_LIMIT}</span>${own}${n > 1 ? html`<span>${tr('dragAndPress')}</span>` : nothing}`;
 }

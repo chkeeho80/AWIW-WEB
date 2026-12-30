@@ -45,7 +45,7 @@ export class StudioDetails extends LitElement {
       ${raw ? html`<p>${raw.name} · ${tr('rawNote')}</p><textarea spellcheck="false" aria-label=${tr('rawData')} .value=${raw.text} ?readonly=${raw.locked} @input=${(event: Event) => raw.write((event.target as HTMLTextAreaElement).value)}></textarea>` : nothing}
       ${r && d ? html`<p>${untitled(r.title)} · ${tr('everythingNote')}</p>
         ${r.images.map(image => { const own = d.images.find(row => row.galleryId === image.galleryId), models = own && d.kind === 'images' ? carried(own) : [];
-          return html`<section><img src=${thumbUrl(image.galleryId)} alt=""><div><b>${image.name}</b><span>${bytes(Number(image.size) || 0)}${d.kind === 'images' ? ' · ' + tr(image.hideMeta ? 'promptHiddenRow' : 'promptShownRow') : ''}</span>
+          return html`<section><img src=${thumbUrl(image.galleryId)} alt=""><div><b>${image.name}</b><span>${own?.width ? `${own.width} × ${own.height} · ` : ''}${bytes(Number(image.size) || 0)}${d.kind === 'images' ? ' · ' + tr(image.hideMeta ? 'promptHiddenRow' : 'promptShownRow') : ''}</span>
             ${d.kind === 'images' ? html`<span class=${models.length ? '' : 'is-warn'}>${models.map(modelName).join(' · ') || tr('noModel')}</span>` : nothing}
             ${image.meta && Object.keys(image.meta).length ? html`<details><summary>${tr('dataSent')}</summary><pre>${JSON.stringify(image.meta, null, 2)}</pre></details>` : nothing}</div></section>`; })}
         ${r.attachments.map(file => html`<section><span></span><div><b>${file.name}</b><span>${bytes(file.size)}</span></div></section>`)}
