@@ -44,8 +44,10 @@ class StarFriend {
     await wait(1800, new AbortController().signal); await this.#hello();
   }
   get speaking() { return Boolean(this.#voice); }
+  /** Pictures stand where it would speak. */
+  crowded = false;
   /** Something it wants to bring up would be heard now. */
-  get heard() { return !this.mind.quiet && !this.speaking && Date.now() >= this.#wait; }
+  get heard() { return !this.crowded && !this.mind.quiet && !this.speaking && Date.now() >= this.#wait; }
   /** It steps aside for something else the star is wanted for. */
   aside() { return this.#leave(true); }
   /** Whether it speaks first, set somewhere else. */

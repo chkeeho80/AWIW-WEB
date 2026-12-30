@@ -7,6 +7,7 @@ import {styleMap} from 'lit/directives/style-map.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {stepName} from '../../../shared/spoken-edit.js';
 import {base,motionReduced} from '../../parts/base.ts';
+import {starFriend} from '../../parts/star/friend.ts';
 import '../../parts/large-picture.ts';
 import type {LargePicture} from '../../parts/large-picture.ts';
 import {localAiLabel,openLocalAi} from '../../parts/local-ai/window.ts';
@@ -59,13 +60,13 @@ export class ImageRemix extends LitElement{
   private air={x:0,y:0};
 
   connectedCallback(){
-    super.connectedCallback();
+    super.connectedCallback();starFriend.crowded=true;
     this.watcher=new ResizeObserver(()=>this.requestUpdate());this.watcher.observe(this);
     this.addEventListener('pointermove',this.move);
     this.frame=requestAnimationFrame(this.drift);
   }
   disconnectedCallback(){
-    super.disconnectedCallback();this.watcher?.disconnect();this.removeEventListener('pointermove',this.move);
+    super.disconnectedCallback();starFriend.crowded=false;this.watcher?.disconnect();this.removeEventListener('pointermove',this.move);
     cancelAnimationFrame(this.frame);clearTimeout(this.sweeper);
   }
   private get s(){return this.host.session()}
