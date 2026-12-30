@@ -199,10 +199,9 @@ export class Detail {
 
   /** A 4K copy beside the original. Pressed again it stops; once made, it opens the copy. */
   private async enlarge(v:Visit,way=DEFAULT_WAY){
-    const {id}=v,known=this.larger.get(id),{data}=this.desk.camera,i=v.unit.i;
+    const {id}=v,known=this.larger.get(id);
     if(known?.made){this.app.show(known.made);return;}
     if(known){if(known.job)await stopEnlarge(known.job);return;}
-    if(!enlargedSize({width:data.w[i],height:data.h[i]},'4k')){this.app.toast?.(L('이미 4K이거나 더 큰 그림이에요','This picture is 4K or larger already'));return;}
     const mine:{job?:string;made?:string}={};
     this.larger.set(id,mine);this.update();
     try{
@@ -225,14 +224,16 @@ export class Detail {
   }
 
   private actions(v:Visit){
-    const large=this.larger.get(v.id);
+    const large=this.larger.get(v.id),{data}=this.desk.camera,i=v.unit.i;
+    // A picture that is 4K already has nothing to be enlarged to.
+    const offered=large||enlargedSize({width:data.w[i],height:data.h[i]},'4k');
     const states:Record<Action,string>={
       remix:L('리믹스','Remix'),say:L('말로 고치기','Change by words'),edit:L('다듬기','Touch up'),video:L('영상으로','To video'),
       enlarge:large?.made?L('4K 그림 보기','See the 4K picture'):large?L('키우는 중 · 멈추기','Enlarging · stop'):L('4K로 키우기','Make it 4K'),
       reminique:L('레미니크','Reminique'),favorite:L('즐겨찾기','Favourite'),more:L('더 보기','More')
     };
     const star=this.desk.camera.favorites.has(v.unit.i);
-    return (Object.keys(states) as Action[]).map(k=>html`<button type="button" data-lt-act=${k}
+    return (Object.keys(states) as Action[]).filter(k=>k!=='enlarge'||offered).map(k=>html`<button type="button" data-lt-act=${k}
       class=${k==='remix'?'is-primary':(k==='favorite'&&star||k==='more'&&this.more||k==='enlarge'&&large)?'is-on':k==='more'&&!v.record||k==='enlarge'&&large&&!large.job?'is-wait':''}
       aria-label=${states[k]} @click=${()=>this.act(v,k)}>${k==='enlarge'?html`<b>${large?.made?L('4K 보기','See 4K'):large?L('멈추기','Stop'):'4K'}</b>`:html`<svg viewBox="0 0 24 24" aria-hidden="true">${
         k==='reminique'?this.app.memoryIcon?.():svg`<path d=${paths[k]}/>`}</svg>`}<span>${states[k]}</span></button>${k==='enlarge'&&!large?this.otherWays(v):nothing}`);
@@ -316,7 +317,7 @@ export class Detail {
     const buttons=[...key.querySelectorAll<HTMLElement>('[data-lt-act]')];
     const tight=buttons.reduce((sum,b)=>sum+b.offsetWidth+8,-8)>this.box(v.unit).w+84;
     key.classList.toggle('is-tight',tight);
-    for(const b of buttons)b.title=tight?b.textContent||'':'';
+    for(const b of buttons)b.title=tight?b.getAttribute('aria-label')||'':'';
     if(this.more){
       const b=buttons[buttons.length-1];
       key.querySelector<HTMLElement>('.lt-more')!.style.left=Math.max(0,Math.min(b.offsetLeft+b.offsetWidth,this.box(v.unit).w+60)-400)+'px';
