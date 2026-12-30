@@ -76,7 +76,8 @@ class WorkWall extends LitElement{
   private seats=new Map<string,Seat>();
   private frame=0;
   private last=0;
-  private chosen='';
+  /** The work that was pressed: it grows into the open one. A new work has nothing to grow into. */
+  private chosen?:string;
   private quietUntil=0;
   private leave?:number;
   private flip?:number;
@@ -90,7 +91,7 @@ class WorkWall extends LitElement{
     clearTimeout(this.closing);this.settle();this.shown=on;this.quietUntil=performance.now()+(on?450:0);
     if(on){
       this.from=(this.getRootNode() as ShadowRoot).activeElement as HTMLElement|null;
-      this.query='';this.at=this.aim=0;this.chosen='';this.seats.clear();this.setAttribute('data-open','');
+      this.query='';this.at=this.aim=0;this.chosen=undefined;this.seats.clear();this.setAttribute('data-open','');
     }else{
       this.removeAttribute('data-open');
       // The pictures are on their way back; the wall is taken down once they have arrived.
@@ -194,10 +195,10 @@ class WorkWall extends LitElement{
   private cool=()=>{clearTimeout(this.leave);this.leave=window.setTimeout(()=>{if(!this.renderRoot.querySelector('.cwb-rename'))this.settle()},160)};
   private async choose(id:string){
     if(performance.now()<this.quietUntil||this.host.blocked()||this.host.trash?.open&&id!==NEW)return;
-    if(id===NEW){this.chosen=id;this.show(false);this.host.fresh();return}
+    if(id===NEW){this.show(false);this.host.fresh();return}
     this.settle();this.chosen=id;
     if(id===this.host.current()||await this.host.open(id)){this.show(false);return}
-    this.chosen='';
+    this.chosen=undefined;
   }
   private wheel=(event:WheelEvent)=>{
     const line=(event.target as Element).closest<HTMLElement>('.left');
