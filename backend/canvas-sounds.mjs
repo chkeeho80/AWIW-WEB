@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fail } from './app-error.mjs';
 import { chosenTake } from './canvas-direct.mjs';
 import { binding, fileIndex, mark, sourceId, stopped } from './canvas-jobs.mjs';
-import { canvasMedia, canvasPlaceLine, ID, words } from './canvas-layout.mjs';
+import { canvasMedia, canvasPlaceLine, ID, songOn, words } from './canvas-layout.mjs';
 import { probeClip, runFfmpeg, soundSamples } from './director-canvas-join.mjs';
 import { measureSong } from './director-canvas-song.mjs';
 import { SOUND_MUSIC_BELOW, soundCourse, soundFlatness } from './director-canvas-sound-measure.mjs';
@@ -45,7 +45,7 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
   // A line of a song is put where it is sung — by hand (dragged along the song) or by an AI: the same step either way.
   // The lines beside it give way: none begins before the one before it, and none runs into the next.
   async function line(id, body) { const board = owned(id); if (!plain(body) || !board.songs?.[body.nodeId]) throw fail(400, 'Choose a line of a song on this canvas.');
-    await update(id, next => { const problem = canvasPlaceLine(next.songs?.[body.nodeId], body.index, Number(body.from), Number(body.to)); if (problem) throw fail(400, problem); }); return { song: owned(id).songs[body.nodeId] }; }
+    await update(id, next => { const song = songOn(next, next.nodes.find(node => node.id === body.nodeId) || {}); if (song) next.songs[body.nodeId] = song; const problem = canvasPlaceLine(song, body.index, Number(body.from), Number(body.to)); if (problem) throw fail(400, problem); }); return { song: owned(id).songs[body.nodeId] }; }
   /** A stretch of a sound, handed to the video engine. */
   const stretchFor = (board, item, from, to) => once(`sung:${board.environmentId}:${item.key}:${from}:${to}`, async () => sourceId(await videoSource(board.environmentId, { ...(item.assetId ? { assetId: item.assetId } : await songUpload(board, item)), mediaType: 'audio', trimStart: from, trimEnd: to })));
   /** A character's own voice, handed to the video engine. */
@@ -59,7 +59,7 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
     // So is one measured before songs were drawn: it has no shape to draw yet; and one timed on a voice not known to be its own.)
     if (!item) return Promise.resolve(null);
-    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = songOn(board, node), again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
@@ -67,18 +67,19 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
     const board = owned(id), nodeId = node.id;
     return inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const input = await put(item, bytes => 'song.' + AUDIO_EXT(bytes));
       // The words of a song from the library are the ones it was made with.
-      const lyrics = songText(board, node) || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
+      // (What a person wrote on the card of a song brought in is all that is written of it: nothing heard besides is added.)
+      const own = node.fileId || node.assetId ? songText(board, node) : '', lyrics = songText(board, node) || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
       // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
       let sung = null, apart = ''; const listen = !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = filePath(owned(id), fileId); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
       let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
       // (Six in a bar is counted by some songs in two and by others in six: it is left as heard.)
       const made = chosenTake(board, nodeId)?.settings || node.settings || {}, beatsPerBar = ['2', '3'].includes(String(made.timesignature)) ? Number(made.timesignature) : undefined;
-      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, bpm: made.bpm, beatsPerBar, voice: sung, listen: listen && Boolean(sung), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
+      const song = await measureSong({ ffmpegPath: ffmpeg, input, folder, lyrics, bpm: made.bpm, beatsPerBar, voice: sung, listen: listen && Boolean(sung), whole: Boolean(own), align: typeof songLines === 'function' ? songLines : undefined, hear, hearAll: songHeard, signal });
       if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
-      await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
-      return owned(id).songs?.[nodeId] || null; });
+      await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song, ...(own ? { words: own } : {}) } }; });
+      const now = owned(id); return songOn(now, now.nodes.find(row => row.id === nodeId) || {}) || now.songs?.[nodeId] || null; });
   }
   // A transcription run, waited on until it is over; null when, once started, it stood still (no change in its phase or progress) for
   // five minutes — it is then cancelled and late() is called, so the card can say what was not listened to.

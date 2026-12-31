@@ -159,7 +159,7 @@ async function unwrittenLines({ ffmpegPath, voice, lines, seconds, hearAll, sign
   return stretches.flatMap(([from, to], index) => { const text = String(heard[index]?.text || '').replace(/\s+/g, ' ').trim();
     return /\p{L}/u.test(text) ? [{ from, to: round(Math.min(seconds, to)), text: text.slice(0, 200), heard: true }] : []; });
 }
-export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, hearAll, voice = null, listen = false, bpm, beatsPerBar, signal }) {
+export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, hearAll, voice = null, listen = false, whole = false, bpm, beatsPerBar, signal }) {
   const { seconds } = await probeClip(ffmpegPath, input, { signal }); if (!(seconds > 0)) throw fail(422, 'This sound could not be read as a song.');
   const song = { seconds: round(seconds) };
   try {
@@ -179,7 +179,8 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   // on a mix where drums and brass cover the words.
   else try { Object.assign(song, await timeLines({ ffmpegPath, input: voice || input, folder, text, seconds, align, hear, hearAll, signal })); if (voice) song.onVoice = true; }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').trim().slice(-240); }
-  if (text && voice && typeof hearAll === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, lines: song.lines, seconds, hearAll, signal });
+  // (whole: the words given are all that is to be written, whatever else is heard.)
+  if (text && voice && !whole && typeof hearAll === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, lines: song.lines, seconds, hearAll, signal });
     if (extra.length) { song.lines = [...song.lines, ...extra].sort((one, two) => one.from - two.from); song.unwritten = extra.length;
       song.note = [song.note, `${extra.length} stretch${extra.length > 1 ? 'es' : ''} of singing not in the written lyrics ${extra.length > 1 ? 'were' : 'was'} heard and written down as lines marked "heard".`].filter(Boolean).join(' '); } }
   catch (error) { if (signal?.aborted) throw error; }

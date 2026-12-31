@@ -13,5 +13,29 @@ export const METERS = Object.freeze({ 4: '4/4', 3: '3/4', 6: '6/8', 2: '2/4' });
 export const KEYS = Object.freeze(['C', 'D', 'E', 'F', 'G', 'A', 'B'].flatMap(note => [note + ' major', note + ' minor']));
 /** The language lyrics are written in, as the song model names it. */
 export const songLanguage = lyrics => /[가-힣]/.test(lyrics || '') ? 'ko' : /[぀-ヿ]/.test(lyrics || '') ? 'ja' : /[一-鿿]/.test(lyrics || '') ? 'zh' : 'en';
+/** Which of a song's measured lines each written one is; null for one that is not sung. */
+export function linesIn(lines, texts) { let at = 0; return texts.map(text => lines[at]?.text === text.slice(0, 200) ? lines[at++] : null); }
+/** A song brought in from outside, measured, with its lines as they are written on its card now. A line that was only put right keeps
+ *  its time, one taken out goes, and lines written in the place of others share the time of those. null: so much is written
+ *  otherwise that the words have to be placed in the song anew. (`words`: what stood on the card when it was measured.) */
+export function songAs(song, lyrics) {
+  const now = linesSaid(lyrics).map(line => line.slice(0, 200)), had = song.lines || []; if (!now.length) return song.words ? null : song;
+  const were = song.words ? linesSaid(song.words).map(line => line.slice(0, 200)) : had.map(row => row.text); if (were.join('\n') === now.join('\n')) return song;
+  const most = Array.from({ length: were.length + 1 }, () => new Uint16Array(now.length + 1));
+  for (let i = were.length - 1; i >= 0; i -= 1) for (let j = now.length - 1; j >= 0; j -= 1) most[i][j] = were[i] === now[j] ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
+  if (most[0][0] * 2 < Math.max(were.length, now.length)) return null;
+  // Which measured line each written one was: those of the words that are not sung have none.
+  const rows = linesIn(had, were), lines = [];
+  for (let i = 0, j = 0; i < were.length || j < now.length;) {
+    if (i < were.length && j < now.length && were[i] === now[j]) { if (rows[i]) lines.push(rows[i]); i += 1; j += 1; continue; }
+    const i0 = i, j0 = j; while ((i < were.length || j < now.length) && !(i < were.length && j < now.length && were[i] === now[j])) if (j >= now.length || i < were.length && most[i + 1][j] >= most[i][j + 1]) i += 1; else j += 1;
+    const old = rows.slice(i0, i), texts = now.slice(j0, j); if (!texts.length) continue;
+    if (old.length === texts.length) { old.forEach((row, n) => { if (row) lines.push({ ...row, text: texts[n] }); }); continue; }
+    const sung = old.filter(Boolean); if (!sung.length) return null;
+    const { from } = sung[0], long = sung.at(-1).to - from, all = texts.join('').length; let before = 0;
+    for (const text of texts) { const start = from + long * before / all; before += text.length; lines.push({ from: Math.round(start * 100) / 100, to: Math.round((from + long * before / all) * 100) / 100, text, about: true }); }
+  }
+  return { ...song, words: lyrics, lines };
+}
 /** What is sung or said, line by line: a song's headings ("[Chorus]") and empty lines are not. */
 export const linesSaid = (text, song = true) => song ? String(text || '').split('\n').map(line => line.trim()).filter(line => line && !/^\[[^\]]*\]$/.test(line)) : String(text || '').split(/(?<=[.!?。！？…])\s+|\n+/).map(line => line.trim()).filter(Boolean);

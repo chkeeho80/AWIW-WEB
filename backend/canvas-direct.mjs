@@ -11,6 +11,7 @@ import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
 import { FACES } from '../shared/canvas-direct-person.js';
 import { samplingProfileLoras } from '../shared/composer-video-sampling.js';
 import { linesSaid } from '../shared/canvas-direct-sound.js';
+import { filmLyrics } from '../shared/canvas-direct-join.js';
 import { needsEnglish, spoken } from '../shared/spoken-lines.js';
 
 /** The pictures of a card in the order they are sent: the one to change first, a person as a face and, when there is one, a build. */
@@ -230,9 +231,9 @@ export function createDirectMaking(on) {
     },
     async join(board, plan, job) {
       // (The words of a song laid under the film are written where they are sung: it is measured for that, once.)
-      const { captions } = plan.settings, song = captions && captions !== 'none' && plan.sounds.find(row => row.role === 'song'); if (song && on.songTimes) song.sung = (await on.songTimes(board.id, song.from, job.controller.signal))?.lines;
+      const { captions } = plan.settings, song = captions && captions !== 'none' && plan.sounds.find(row => row.role === 'song'); if (song && on.songTimes) song.sung = (await on.songTimes(board.id, song.from, job.controller.signal))?.lines; const lyrics = filmLyrics(board, job.nodeId);
       const { fileId, size, seconds, cuts } = await on.film(board, job, tools => makeJoin(plan, tools)), fps = plan.cuts[0].fps;
-      return { kind: 'video', fileId, size, seconds, fps, frames: Math.round(seconds * fps), cuts, wires: board.wires.filter(wire => wire.to === job.nodeId).map(({ id: _id, to: _to, ...wire }) => wire) };
+      return { kind: 'video', fileId, size, seconds, fps, frames: Math.round(seconds * fps), cuts, ...(lyrics ? { lyrics } : {}), wires: board.wires.filter(wire => wire.to === job.nodeId).map(({ id: _id, to: _to, ...wire }) => wire) };
     },
     sound: async (board, plan, job) => ({ kind: 'audio', ...await on.music(board, plan.body, job), sent: plan.words }),
     speech: async (board, plan, job) => ({ kind: 'audio', ...await on.speech(board, plan, job), sent: plan.words }),
@@ -265,7 +266,7 @@ export function createDirectMaking(on) {
   const choose = (board, body) => on.update(board.id, next => chooseTake(next, body, on.making));
   /** When each line of a finished song, or of what is said, is heard: measured once for a take, and kept with it. */
   async function times(board, id, signal) {
-    const take = chosenTake(board, id), card = board.nodes.find(node => node.id === id); if (take?.kind !== 'audio' || take.lines) return;
+    const take = chosenTake(board, id), card = board.nodes.find(node => node.id === id); if (card && !take && kindOf(card) === 'song') { await on.songTimes(board.id, id, signal); return; } if (take?.kind !== 'audio' || take.lines) return;
     const song = kindOf(card) === 'song', lines = linesSaid(song ? take.settings.lyrics : take.settings.prompt, song); if (!lines.length) return;
     const found = await on.linesHeard(board, on.media(board, card), lines, song, signal);
     await on.update(board.id, next => { const row = next.takes?.[id]?.find(one => one.id === take.id); if (row) row.lines = found; });
@@ -273,7 +274,7 @@ export function createDirectMaking(on) {
   /** The words of a film before it is joined: nothing is measured for them that takes the engine, so a song's lines stand once it was listened to. */
   async function filmWords(board, id, signal) {
     let plan; try { ({ plan } = await planned(board, id, 0)); } catch (error) { if (['canvas_few_clips', 'canvas_input_empty'].includes(error.code)) return null; throw error; }
-    if (plan.way !== 'join') return null; for (const sound of plan.sounds) { const known = board.songs?.[sound.from]; if (sound.role === 'song' && known?.key === sound.item.key) sound.sung = known.lines; }
+    if (plan.way !== 'join') return null; for (const sound of plan.sounds) { if (sound.role === 'song') sound.sung = on.song(board, board.nodes.find(node => node.id === sound.from))?.lines; }
     return on.workIn(board, ({ ffmpegPath, put }) => joinWords(plan, { ffmpegPath, write: put, signal }));
   }
   return { check, make, choose, times, filmWords };

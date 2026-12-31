@@ -29,6 +29,8 @@ export type Use = [number, number];
 export type Take = {
   id: string; kind: Kind; promptId: string; index: number; fileId?: string; size?: Size; frames?: number; fps?: number; seconds?: number; use?: Use; settings: Settings; care?: string[]; ownCare?: string[]; sent?: string; did?: string; of?: string;
   inputs?: { role: Role; from: string; key: string }[]; at?: string; took?: number;
+  /** The words written on the brought-in songs of a joined film whose captions say them. */
+  lyrics?: string;
   /** What made a video, what was noticed of a sound, and when each of its lines is heard (null: not found). */
   /** The direction as it was put into English for the model. */
   english?: string;
@@ -58,8 +60,8 @@ export type Result = {
   status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'again'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
 };
 type SongLine = { from: number; to: number; text: string; about?: boolean };
-type Song = {
-  seconds: number; bpm?: number; bars?: number[]; wave?: number[]; parts?: { from: number; to: number; name: string }[];
+export type Song = {
+  key?: string; words?: string; seconds: number; bpm?: number; bars?: number[]; wave?: number[]; parts?: { from: number; to: number; name: string }[];
   lines?: SongLine[]; timing?: string; unheard?: boolean;
 };
 export type BoardFile = { mime: string; name?: string; size?: Size };

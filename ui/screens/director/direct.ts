@@ -1,11 +1,11 @@
 // Cards made by hand: what they are made with now, what stops them, and what they are made of. (What is sent: shared/canvas-direct.js.)
-import type { Board, Card, Kind, Role, Settings, Size, Take, Wire } from '../../data/director-types.ts';
+import type { Board, Card, Kind, Role, Settings, Size, Song, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
 import type { ModelChoice } from '../../data/model-choices.ts';
 import { careFor, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
-import { SONG_MODELS, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
+import { SONG_MODELS, songAs, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import { choiceKind, choiceOf } from '../../../shared/model-choice.js';
 import * as start from '../../../shared/canvas-direct-start.js';
@@ -132,6 +132,10 @@ export function stopping(desk: Desk, card: Card) {
 /** A voice is wired in and nothing is written for it to say: the model would make words up. */
 export const unsaid = (desk: Desk, card: Card) => kindOf(card) === 'video' && rolesIn(desk.board!, card).includes('speech') && Boolean(card.settings?.prompt?.trim()) && !spoken(card.settings!.prompt!).lines.length;
 export const nameOf = (desk: Desk, card: Card) => card.title || (kindOf(card) in DIRECT_KINDS ? say('kind.' + kindOf(card)) : desk.view.titleOf(card));
+/** What is known of the song a card brought in, its lines as they are written on the card; null before it was listened to. */
+export function heardSong(desk: Desk, card: Card): Song | null {
+  const song = desk.board!.songs?.[card.id]; return song && desk.view.holds(card) && song.key === desk.media(card)?.key ? songAs(song, card.settings?.lyrics) as Song | null : null;
+}
 /** What it shows was made from something that is no longer what is wired in. */
 export function outOfDate(desk: Desk, card: Card) {
   const take = shownTake(desk.board!, card.id); if (!take?.inputs) return false;

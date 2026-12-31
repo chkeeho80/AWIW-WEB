@@ -274,7 +274,7 @@ export class DirectorBoards {
   }
   #absorb(data: Partial<Board>) {
     if (!this.board || data.id && data.id !== this.board.id) return;
-    for (const key of ['results', 'state', 'files', 'revision', 'takes', 'shown'] as const) if (data[key] !== undefined) Object.assign(this.board, { [key]: data[key] });
+    for (const key of ['results', 'state', 'files', 'revision', 'takes', 'shown', 'songs'] as const) if (data[key] !== undefined) Object.assign(this.board, { [key]: data[key] });
   }
   #agree({ name, nodes, wires, groups }: Board) { this.#agreed = JSON.stringify({ name, nodes, wires, groups }); }
   /** The server's layout, with what was changed here and not saved yet (or is on its way) put on it. */

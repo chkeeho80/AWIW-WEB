@@ -14,7 +14,7 @@ import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
 import { createCanvasFiles } from './canvas-files.mjs';
 import { convertOldCanvases } from './canvas-from-old.mjs';
 import { binding, createCanvasJobs, fileIndex, mark, noted, stopped } from './canvas-jobs.mjs';
-import { canvasMedia, cleanCanvasLayout, ID, LIMITS, words } from './canvas-layout.mjs';
+import { canvasMedia, cleanCanvasLayout, ID, LIMITS, songOn, words } from './canvas-layout.mjs';
 import { createCanvasLibrary } from './canvas-library.mjs';
 import { canvasFolderName } from './canvas-output-folder.mjs';
 import { canvasImageSize, canvasWhitePng, createCanvasPictures } from './canvas-pictures.mjs';
@@ -153,7 +153,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   }
 
   // --- making ---------------------------------------------------------------
-  const direct = createDirectMaking({ workIn: files.inFolder, assertNotice, doing: jobs.doing, startAgain: restartComfy, inEnglish: createCardEnglish({ ask: ai?.ask }), film: files.filmByHand, ownVoice: async card => { const file = card.characterId && await sounds.ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: sounds.musicByHand, songTimes: sounds.measure, speech: sounds.speechByHand, linesHeard: sounds.linesHeard, owned, update, media: canvasMedia, mark, wait: jobs.wait, fileIndex, seed: () => Math.floor(random() * 2147483647), binding, now: stamp, newId: randomUUID, enlarged: pictures.upscaled, making: (id, nodeId) => making(id, nodeId),
+  const direct = createDirectMaking({ workIn: files.inFolder, assertNotice, doing: jobs.doing, startAgain: restartComfy, inEnglish: createCardEnglish({ ask: ai?.ask }), film: files.filmByHand, ownVoice: async card => { const file = card.characterId && await sounds.ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: sounds.musicByHand, song: songOn, songTimes: sounds.measure, speech: sounds.speechByHand, linesHeard: sounds.linesHeard, owned, update, media: canvasMedia, mark, wait: jobs.wait, fileIndex, seed: () => Math.floor(random() * 2147483647), binding, now: stamp, newId: randomUUID, enlarged: pictures.upscaled, making: (id, nodeId) => making(id, nodeId),
     facts: async (board, item) => item.kind === 'image' ? { size: await sizeOf(board, item) || canvasImageSize(await readAsset(item.assetId)) } : await factsOf(board, item) || {},
     videoRecipes: async env => (await videoCatalog(env)).recipes || [], videoPreset: async id => typeof videoModelPreset === 'function' ? videoModelPreset(id) : null, videoSource: videos.handToVideo, video: videos.videoByHand, motion: videos.motionByHand,
     source: pictures.forEdit, sizeOf: (board, item) => sizeOf(board, item).catch(() => null), whole: async (board, item) => 'data:image/png;base64,' + canvasWhitePng(...await sizeOf(board, item.assetId ? { ...item, assetId: undefined, size: canvasImageSize(await readAsset(item.assetId)) } : item)).toString('base64'),

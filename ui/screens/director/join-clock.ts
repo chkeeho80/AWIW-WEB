@@ -2,7 +2,7 @@
 // place and its loudness. The film made on the server follows the same rules (shared/canvas-direct-join.js).
 import type { Board, Card, Facts, JoinWords, Shown, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
-import { CAPTIONS, cutsOf, darkAt, decibels, FADE, heardSeconds, heardUse, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
+import { CAPTIONS, cutsOf, darkAt, decibels, FADE, filmLyrics, heardSeconds, heardUse, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import type { Desk } from './desk.ts';
 import { materials, useOf } from './direct.ts';
@@ -23,9 +23,9 @@ function showPart(video: HTMLVideoElement, box?: [number, number, number, number
   style.clipPath = `inset(${per(y + h * top)} ${per(1 - x - w * (left + wide))} ${per(1 - y - h * (top + high))} ${per(x + w * left)})`;
 }
 /** Everything a film is made of, as one line of text: the same line is the same film. */
-const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = []) => JSON.stringify([wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], settings.captionLook || 'plain', Boolean(settings.titled), Boolean(settings.fade), [...care].sort()]);
-export const joinLook = (board: Board, card: Card) => lookOf(board.wires.filter(wire => wire.to === card.id), card.settings, card.care);
-export const takeLook = (take: Take) => lookOf(take.wires || [], take.settings, take.care);
+const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = [], lyrics = '') => JSON.stringify([lyrics, wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], settings.captionLook || 'plain', Boolean(settings.titled), Boolean(settings.fade), [...care].sort()]);
+export const joinLook = (board: Board, card: Card) => lookOf(board.wires.filter(wire => wire.to === card.id), card.settings, card.care, filmLyrics(board, card.id));
+export const takeLook = (take: Take) => lookOf(take.wires || [], take.settings, take.care, take.lyrics);
 
 export class JoinClock {
   /** Seconds into the film, and whether it is running. */
@@ -57,7 +57,7 @@ export class JoinClock {
   follow?: () => void;
   /** The words are asked for again a moment after what they stand on changed; where and how they are written changes nothing of them. */
   readWords() {
-    const card = this.#card(), { board } = this.desk; if (!card || this.film) return; const rows = materials(board!, card), media = rows.map(row => this.desk.media(row.card)?.key || ''), { captions = 'none', titled } = card.settings || {}, none = captions === 'none' && !titled, key = none ? '' : JSON.stringify([media, captions === 'none', titled, rows.map(({ wire, card: from }) => [wire.role, from.title, wire.use || useOf(board!, from), wire.mute, wire.put, board!.songs?.[from.id]?.lines?.length])]); if (key === this.#worded) return;
+    const card = this.#card(), { board } = this.desk; if (!card || this.film) return; const rows = materials(board!, card), media = rows.map(row => this.desk.media(row.card)?.key || ''), { captions = 'none', titled } = card.settings || {}, none = captions === 'none' && !titled, key = none ? '' : JSON.stringify([media, captions === 'none', titled, rows.map(({ wire, card: from }) => [wire.role, from.title, wire.use || useOf(board!, from), wire.mute, wire.put, board!.songs?.[from.id]?.lines?.length, wire.role === 'song' && from.settings?.lyrics])]); if (key === this.#worded) return;
     this.#worded = key; clearTimeout(this.#soon); if (none) { this.words = null; return; }
     this.#soon = setTimeout(() => { void this.desk.boards.filmWords(card.id).then(words => { if (this.#worded === key) { this.words = words; this.told(); } }, this.desk.report); }, 400);
   }

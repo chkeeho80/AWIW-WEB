@@ -16,6 +16,12 @@ export const titleSize = (title, { width, height }) => Math.round(Math.min(Math.
 export const plainCaption = (text, size) => captionBreak(text.trim(), captionRoom({ look: 'plain', fontSize: plainCaptionSize(size) }, size.width));
 /** How dark the picture is (0 to 1) at a moment of a film that comes out of the dark and goes back into it, as its sounds do. */
 export const darkAt = (t, seconds) => Math.min(1, Math.max(0, 1 - t / FADE.in, 1 - (seconds - t) / FADE.out));
+/** The words written on the cards of songs that were brought in, by card, for a film whose captions say them: with other words it is another film. '' = none. */
+export function filmLyrics(board, id) {
+  const { captions = CAPTIONS[0] } = board.nodes.find(node => node.id === id)?.settings || {}; if (captions === CAPTIONS[0]) return '';
+  const said = board.wires.filter(wire => wire.to === id && wire.role === 'song').flatMap(wire => { const from = board.nodes.find(node => node.id === wire.from), text = from?.fileId || from?.assetId ? from.settings?.lyrics?.trim() : ''; return text ? [[wire.from, text]] : []; });
+  return said.length ? JSON.stringify(said) : '';
+}
 export const levelOf = (settings, wire) => settings?.levels?.[wire.from] ?? LEVELS[wire.role];
 /** Percent as decibels; nothing at all is silence. */
 export const decibels = (percent, loud) => percent > 0 ? 20 * Math.log10(percent / 100) + (Number.isFinite(loud) ? HEARD_AT - loud : 0) : -90;

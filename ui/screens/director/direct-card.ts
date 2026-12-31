@@ -6,7 +6,7 @@ import type { Card, Shown } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
 import { DIRECT_ROLES, kindOf } from '../../../shared/canvas-direct.js';
-import { isSound, materials, modelIn, nameOf, onwards, outOfDate, say, weavesWords } from './direct.ts';
+import { heardSong, isSound, materials, modelIn, nameOf, onwards, outOfDate, say, weavesWords } from './direct.ts';
 import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { picturesOf } from './person-view.ts';
@@ -97,7 +97,7 @@ export class DirectCard extends DeskPart {
   };
   /** What it shows: a picture, a video that plays under the pointer, a sound with its words, or the cuts still to be joined. */
   #shows(shown: Shown | null, busy: boolean) {
-    const { desk, card } = this, { prompt = '', lyrics = '' } = card.settings || {}, kind = kindOf(card), hint = kind === 'song' ? lyrics || prompt : prompt;
+    const { desk, card } = this, { prompt = '', lyrics = '' } = card.settings || {}, kind = kindOf(card), hint = kind === 'song' ? lyrics || heardSong(desk, card)?.lines?.map(line => line.text).join('\n') || prompt : prompt;
     if (isSound(card) && shown) return html`<div class="heard" style="--tone:var(--canvas-${kind})"><p>${hint}</p><div><button type="button" aria-label=${say(this.sounding ? 'pause' : 'play')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${this.#listen}>${this.sounding ? ICON.pause : ICON.play}</button><awiw-canvas-wave .shown=${shown} .count=${64}></awiw-canvas-wave></div></div>`;
     if (shown) return html`<img src=${(this.small || shown.kind === 'video') && shown.thumb || shown.url} alt=${nameOf(desk, card)} decoding="async" draggable="false" @load=${this.#seen}>${shown.kind === 'video' && this.hovered && !busy && !this.unfolding ? html`<video src=${shown.url} muted autoplay loop playsinline .muted=${true}></video>` : ''}${kind === 'person' && picturesOf(desk, card).body ? html`<img class="also" src=${picturesOf(desk, card).body!} alt="" draggable="false">` : ''}`;
     if (busy) return '';

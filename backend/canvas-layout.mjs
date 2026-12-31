@@ -3,6 +3,7 @@ import { fail } from './app-error.mjs';
 import { chosenTake, cleanDirectNode, cleanDirectWire } from './canvas-direct.mjs';
 import { isObject as plain } from './plain-values.mjs';
 import { wireRole } from '../shared/canvas-direct.js';
+import { songAs } from '../shared/canvas-direct-sound.js';
 
 export const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -64,6 +65,12 @@ export function canvasPlaceLine(song, index, from, to) { const line = Number.isI
   line.from = Math.round(from * 100) / 100; line.to = Math.round(Math.min(song.seconds, to) * 100) / 100; delete line.about; line.byHand = true;
   if (before && before.to > line.from) before.to = line.from; if (after && after.from < line.to) after.from = line.to;
   song.timing = song.lines.some(row => row.about) || song.untimed?.length ? 'partly measured' : 'measured'; return null; }
+
+// What is known of the song a card holds now, its lines as they are written on the card. null: not measured yet, or not with these words.
+export function songOn(board, card) {
+  const song = board.songs?.[card.id]; if (!song || song.key !== canvasMedia(board, card)?.key) return null;
+  return card.fileId || card.assetId ? songAs(song, card.settings?.lyrics) : song;
+}
 
 // What a card holds: what it made, a file put on the canvas, or something from the library.
 export function canvasMedia(board, row) {
