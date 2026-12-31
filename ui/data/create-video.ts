@@ -7,7 +7,7 @@ import {creationJobs,requestRefused} from './creation-jobs.ts';
 import {readEnvironments} from './comfy-environments.ts';
 import {reportEngineError} from '../../shared/comfy-engine.js';
 import {videoComposerCatalog,videoModelChoices,selectVideoModelChoice} from '../../shared/composer-video-models.js';
-import {resetVideoSources,restoreVideoDraft,videoRecipeDraft} from '../../shared/composer-video-settings.js';
+import {resetVideoSources,restoreVideoDraft,sizeLikePicture,videoRecipeDraft} from '../../shared/composer-video-settings.js';
 import {videoSetupReason} from '../../shared/video-setup.js';
 import {isH3VideoRecipe} from '../../shared/composer-video-recipe-family.js';
 import {matchingVideoPreset,videoPresetDraft,videoPresetRecipe,fetchVideoPresets,sendVideoPreset} from '../../shared/video-presets.js';
@@ -70,6 +70,13 @@ function byPicture(d:Draft,r?:Recipe){
   const mode=d.sourceId||d.lastSourceId?'image':'text';
   if(d.mode!=='reference'&&r?.modes?.includes(mode))d.mode=mode;
   return d;
+}
+/** A size nobody chose takes the shape of the first picture; one the person set stays. */
+function followPicture(d:Draft,r:Recipe|undefined,before?:Material,now?:Material){
+  const {width,height}=r?.defaults||{};
+  if(!r||!width||!height)return;
+  const of=(x?:Material)=>sizeLikePicture(r,{width,height},x),was=of(before);
+  if(d.width===was.width&&d.height===was.height)Object.assign(d,of(now));
 }
 const validId=(id:unknown)=>typeof id==='string'&&/^[\w-]{1,200}$/.test(id);
 const active=(j:Take)=>['queued','running','canceling','preparing'].includes(j.status);
@@ -134,7 +141,11 @@ export class VideoSession {
     try{return await task()}finally{if(!signal.aborted){this.transition=false;this.repaint()}}
   }
   // A new work starts from the settings used last, also on the next visit. Settings alone are not kept as a work.
-  private get settings(){return {draft:{...resetVideoSources(this.draft),prompt:'',negativePrompt:''},random:this.work.random}}
+  private get settings(){
+    const draft={...resetVideoSources(this.draft),prompt:'',negativePrompt:''} as Draft;
+    followPicture(draft,this.recipe,this.sources.get(this.draft.sourceId));
+    return {draft,random:this.work.random};
+  }
   remember(){
     if(this.draft.recipeId)try{this.ctx.storage?.setItem(settingsKey,JSON.stringify(this.settings))}catch{this.storageError=true}
   }
@@ -149,17 +160,20 @@ export class VideoSession {
     this.clipInfo=this.clipJob=undefined;this.approved=this.restored=this.settled=this.consulted=undefined;
     this.asked=this.transition=this.submitting=this.canceling=false;this.loading=true;this.error='';
   }
-  dispose(){this.consent(false);this.cancel();clearTimeout(this.timer);clearTimeout(this.fitting);this.query++;this.history++;this.lifetime.abort()}
+  dispose(){this.decide?.(false);this.cancel();clearTimeout(this.timer);clearTimeout(this.fitting);this.query++;this.history++;this.lifetime.abort()}
   private approved?:VideoWork;
   notice?:Receipt;
   private decide?:(consent:boolean)=>void;
   approvalNeeded(){return isH3VideoRecipe({id:this.draft.recipeId})&&this.approved!==this.work}
-  consent(answer:boolean){this.decide?.(answer)}
-  private async authorize(draft:Draft){
+  /** The person turned H3 down: it is not asked again by itself, only when they choose H3 or press to read the notice. */
+  private declined=false;
+  consent(answer:boolean){this.declined=!answer;this.decide?.(answer)}
+  private async authorize(draft:Draft,unasked=false){
     if(!isH3VideoRecipe({id:draft.recipeId}))return true;
     const license:Receipt=await this.request(path);
     if(!valid(license))throw Error(tr('connectionError'));
     if(license.acknowledged)return true;
+    if(unasked&&this.declined)return false;
     this.notice=license;this.repaint();
     const approved=await new Promise<boolean>(resolve=>this.decide=resolve);
     this.notice=undefined;this.decide=undefined;this.repaint();
@@ -229,7 +243,7 @@ export class VideoSession {
     }
     if(w.draft.recipeId&&this.consulted!==w){
       this.consulted=w;
-      if(this.approvalNeeded()&&await this.authorize(w.draft))this.approved=w;
+      if(this.approvalNeeded()&&await this.authorize(w.draft,true))this.approved=w;
     }
   }
   private schedule(){
@@ -279,6 +293,7 @@ export class VideoSession {
         }
       }
       if(!mode)byPicture(next,r);
+      if(r!==this.recipe)followPicture(next,r,undefined,this.sources.get(next.sourceId));
       if(!await this.authorize(next))return false;
       if(d.recipeId&&r!==this.recipe){
         const {models,decodingProfileId,mode,sourceId,lastSourceId,referenceSourceIds,referenceVideoSourceIds,referenceAudioSourceIds,guideSourceId,refImageSize}=d;
@@ -336,14 +351,17 @@ export class VideoSession {
       if(role==='sourceId'&&source.id!==this.pictureId||role==='image'&&!this.pictureId)this.resetMoves();
       this.sources.set(source.id,source);
       if(ref){const key=VIDEO_REFERENCE_FIELDS[kind];this.draft[key]=[...new Set([...((this.draft[key]||[]) as string[]),source.id])]}
-      else this.draft[role]=source.id;
+      else{
+        if(role==='sourceId')followPicture(this.draft,this.recipe,this.sources.get(this.draft.sourceId),source);
+        this.draft[role]=source.id;
+      }
       if(body.assetId&&source.id===this.pictureId)await this.describePicture(body.assetId);
       this.changed();
     });
   }
   detach(key:'sourceId'|'lastSourceId'|'guideSourceId'){
     if(!this.canEdit())return;
-    if(key==='sourceId')this.resetMoves();
+    if(key==='sourceId'){this.resetMoves();followPicture(this.draft,this.recipe,this.sources.get(this.draft.sourceId))}
     this.draft[key]='';byPicture(this.draft,this.recipe);this.changed();
   }
   /** Something sent here from another screen, or the settings of a take used again, begins a new work. */
@@ -366,14 +384,16 @@ export class VideoSession {
         const r=rows.find(r=>r.id===work.draft.recipeId)||rows.find(ready)||rows.find(r=>r.available)||rows[0];
         if(!r)throw Error(tr('unavailable'));
         title=(x.name||value.name||tr('untitledVideo')).replace(/\.[^./\\]+$/,'');picture=assetId||'';
-        work.draft={...(r.id===work.draft.recipeId?work.draft:fresh(r)),mode:'image',sourceId:x.id};
+        const draft=r.id===work.draft.recipeId?work.draft:fresh(r);
+        work.draft={...draft,...sizeLikePicture(r,draft,x),mode:'image',sourceId:x.id};
       }else{
         if(!value.settings||typeof value.settings.recipeId!=='string')return;
         work.draft=restoreVideoDraft(value.settings,this.recipes.find(r=>r.id===value.settings?.recipeId));work.random=false;
         Object.assign(work.draft,{prompt:splitCamera(work.draft.prompt).prompt});work.camera=splitCamera(value.settings.prompt).camera;
         await this.restoreSources(work.draft,env,new Map());
       }
-      if(await this.authorize(work.draft))return {work,title:title?.slice(0,160),picture};
+      // (What was sent is kept whatever the person says to the notice of H3, which the opened work asks for itself.)
+      return {work,title:title?.slice(0,160),picture};
     });
     if(!next||!await this.host.open(next.work,next.title))return false;
     if(next.picture)await this.describePicture(next.picture);

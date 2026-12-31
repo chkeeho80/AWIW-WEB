@@ -339,7 +339,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // the canvases say what is theirs.
   gallery.setProductionLinksProvider?.(async()=>{gallery.recordOrigins?.();return canvasAssets.links();});
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
-  const imageEnlarge=await start('imageEnlarge',createImageEnlarge,{postprocessing:imagePostprocessing,engine:comfy.imageEdits,listEnvironments:()=>comfy.listEnvironments(),
+  // The ComfyUI for work that names none: the app's own, else the person's.
+  const workEnvironment=()=>{const items=comfy?.listEnvironments?.()||[];return (items.find(item=>item.setup?.managed===true&&item.setup.origin==='awiw')||items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id||'';};
+  const imageEnlarge=await start('imageEnlarge',createImageEnlarge,{postprocessing:imagePostprocessing,engine:comfy.imageEdits,workEnvironment,
     cancelPrompt:(environmentId,promptId)=>imageRequest('POST',`/api/comfy/environments/${encodeURIComponent(environmentId)}/cancel`,{promptId})});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   await comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
@@ -414,7 +416,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     usedAssets:async()=>{const [outside,canvases]=await Promise.all([outsideAssetUsage(),canvasUsage()]);if(outside.complete===false||canvases.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so no file was removed.'),{statusCode:409});return new Set([...outside.assetIds,...canvases.assetIds]);},
     recycle:async assetIds=>{const done=[];for(const assetId of assetIds){try{const {review}=await assetDeletions.review({items:[{kind:'image',assetId}],deleteMetadata:true}),result=await assetDeletions.apply({reviewId:review.id,nonce:review.nonce,mode:'recycle'});for(const item of result.operation.items)if(item.status==='completed')done.push(item.assetId);}catch{/* reported as not removed */}}return done;},
     app:async request=>{for(const owner of [mcpComposers,comfy,characterAssets]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{}});if(result)return result;}throw new Error('The app could not answer the walk request.');},
-    environmentId:async()=>{const items=comfy?.listEnvironments?.()||[];return (items.find(item=>item.setup?.managed===true&&item.setup.origin==='awiw')||items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id||'';}})),{workspace:false});
+    environmentId:async()=>workEnvironment()})),{workspace:false});
   const characterFaceSimilarity=defer('characterFaceSimilarity','character-face-similarity','/api/character-studio/face-similarity',async()=>{
     const [{createCharacterFaceRuntime},{createCharacterFaceSimilarityService}]=await Promise.all([
       import('./backend/character-face-runtime.mjs'),import('./backend/character-face-similarity.mjs')]);
@@ -439,7 +441,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     }
     return [...roots.values()];
   };
-  const workFaces=createWorkFaces({gallery,outputRoots,jobFiles:(environmentId,ids)=>comfy.finishedOutputs(environmentId,ids),motionAssets:ids=>comfy.motion.resultAssets(ids),
+  const workFaces=createWorkFaces({gallery,outputRoots,jobFiles:(environmentId,ids)=>comfy.finishedOutputs(environmentId,ids),ownComfy:id=>comfy.listEnvironments().some(item=>item.id===id&&item.setup?.managed!==true),motionAssets:ids=>comfy.motion.resultAssets(ids),
     voiceRun:id=>{try{return voice.get(id);}catch{return null;}}});
   const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({memoryHistory,dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,onCopiesReleased:releaseCopies,
     faces:workFaces,videoProject:item=>comfy.videos.workProject(item),onWorkDeleted:(kind,id)=>kind==='video'?comfy.videos.purgeExports(id):undefined})));

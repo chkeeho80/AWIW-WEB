@@ -95,6 +95,17 @@ export function videoSamplingInfo(settings, selected, tr, hint) {
   return info;
 }
 
+/** The size of a video that starts from this picture: its shape, with about as many pixels as `size` has, within what the model takes.
+    A start picture is cut to the video's shape, so a square or upright one would lose its top and bottom in a wide video.
+ * @param {{ limits?: Record<string, any> | null }} recipe @param {{ width: number, height: number }} size @param {{ width?: number, height?: number }} [picture] */
+export function sizeLikePicture(recipe, size, picture) {
+  if (!picture?.width || !picture.height) return { width: size.width, height: size.height };
+  const { width: across, height: down, maxPixels = Infinity } = recipe.limits || {}, ratio = picture.width / picture.height;
+  /** @param {number} n @param {{ min?: number, max?: number, step?: number }} [side] */
+  const near = (n, { min = 64, max = 4096, step = 8 } = {}, round = Math.round) => Math.min(max, Math.max(min, min + round((n - min) / step) * step));
+  const width = Math.sqrt(size.width * size.height * ratio), full = { width: near(width, across), height: near(width / ratio, down) };
+  return full.width * full.height <= maxPixels ? full : { width: near(width, across, Math.floor), height: near(width / ratio, down, Math.floor) };
+}
 /**
  * Transform an editable draft only after the composer has approved the model
  * transition. Source loading, notice approval, persistence and painting remain

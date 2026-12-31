@@ -310,15 +310,18 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     for (const name of new Set(names)) if (/^awiw_motion_[\w.-]+$/.test(name)) await fs.rm(path.join(folder, name), { force: true }).catch(() => {});
   }
   async function run(environment, prompt, name, job, signal, expectedSeconds) {
-    const sent = Date.now(), submitted = await submit(environment, { prompt, name, ...(expectedSeconds ? { expectedSeconds } : {}) });
+    const before = job.waited || 0, sent = Date.now(), leaveLine = () => { if (job.inLineSince) { job.waited = Math.round(before + (Date.now() - sent) / 1000); delete job.inLineSince; } };
+    const submitted = await submit(environment, { prompt, name, ...(expectedSeconds ? { expectedSeconds } : {}) });
     const promptId = submitted?.prompt_id || submitted?.job?.promptId; if (typeof promptId !== 'string') throw fail(502, 'ComfyUI did not start the work.');
     job.promptIds = [...(job.promptIds || []), promptId]; save();
     // Stopping cancels this prompt only (it used to interrupt whatever ComfyUI was running). Motion has no time limit,
     // but lost contact is not waited on forever.
     const history = await waitForComfyPrompt({ request, item: environment, promptId, signal, cancel, intervalMs: pollMs, sleepFirst: true,
-      readErrorsMs: LOST_CONTACT_MS, stopped: () => fail(499, 'Stopped.', 'motion_stopped') });
+      readErrorsMs: LOST_CONTACT_MS, stopped: () => fail(499, 'Stopped.', 'motion_stopped'),
+      // Behind other work: said as such, and the time it takes counts from its own turn.
+      inLine: waiting => { if (waiting !== Boolean(job.inLineSince)) { if (waiting) job.inLineSince = new Date(sent).toISOString(); else leaveLine(); save(); } } }).finally(leaveLine);
     const begun = history.status?.messages?.find(row => row[0] === 'execution_start')?.[1]?.timestamp;
-    if (begun > sent) job.waited = Math.round((job.waited || 0) + (begun - sent) / 1000);
+    if (begun > sent) job.waited = Math.round(before + (begun - sent) / 1000);
     const error = comfyHistoryError(history);
     if (error !== null) throw fail(409, error || 'The engine could not make this.');
     return { promptId, outputs: history.outputs || {} };

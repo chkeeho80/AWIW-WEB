@@ -124,8 +124,8 @@ export function startApp(guests: Guests) {
   menuButton.onclick = () => { menu.open = !menu.open; };
   skip.onclick = event => { event.preventDefault(); main.focus(); };
   search.shell = { go: route => address.go(route), openMedia: pages.showMedia, places };
-  // A Create page's composer floats above the window's bottom edge: notices stand clear of it.
-  notices.floor = () => document.querySelector('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
+  // A Create page's composer floats above the window's bottom edge: notices stand clear of it, while it is on show.
+  notices.floor = () => document.querySelector('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock:not([data-away])');
 
   addEventListener('awiw:languagechange', () => {
     notices.clear();

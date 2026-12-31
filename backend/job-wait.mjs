@@ -79,7 +79,7 @@ export const jobListingFiles = job => job?.status === 'complete' && job.outputsF
 // ComfyUI no longer has (started again meanwhile, or taken out of its queue) never comes into its record: every few reads the
 // queue is asked too, and in neither twice, the wait ends.
 export const JOB_GONE = 'ComfyUI no longer has this job: it left the queue without finishing.';
-export function waitForComfyPrompt({ request, item, promptId, signal, cancel, lostContact = () => true, ...options }) {
+export function waitForComfyPrompt({ request, item, promptId, signal, cancel, lostContact = () => true, inLine, ...options }) {
   let empty = 0, missing = 0;
   const record = async () => (await request(item, 'history/' + encodeURIComponent(promptId), { signal }))?.[promptId];
   return waitForJob({
@@ -87,6 +87,7 @@ export function waitForComfyPrompt({ request, item, promptId, signal, cancel, lo
     read: async () => {
       const found = await record(); if (found || ++empty % 4) return found;
       const queue = await request(item, 'queue', { signal }), rows = [queue?.queue_running, queue?.queue_pending];
+      if (rows.every(Array.isArray)) inLine?.(rows[1].some(row => row?.[1] === promptId));
       if (!rows.every(Array.isArray) || rows.flat().some(row => row?.[1] === promptId)) { missing = 0; return; }
       const late = await record(); if (!late && ++missing > 1) throw problem(502, JOB_GONE, 'comfy_job_gone');
       return late;

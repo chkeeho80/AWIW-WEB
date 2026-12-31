@@ -36,7 +36,8 @@ function when(value:string){
 export function workFace(face?:Face,shown=true){
   if(!face)return html`<i class="no-face" aria-hidden="true"></i>`;
   return face.media==='audio'?html`<awiw-sound-shape .url=${face.wave||''}></awiw-sound-shape>`:
-    html`<img src=${face.thumb||face.url} alt="" loading="lazy" decoding="async" ?data-on=${shown}>`;
+    face.media==='video'&&!face.thumb?html`<video class="still" src=${face.url} muted playsinline preload="metadata" ?data-on=${shown}></video>`:
+    html`<img class="still" src=${face.thumb||face.url} alt="" loading="lazy" decoding="async" ?data-on=${shown}>`;
 }
 class SoundShape extends LitElement{
   static properties={url:{attribute:false},at:{attribute:false}};
@@ -265,8 +266,8 @@ class WorkWall extends LitElement{
     .tile {position:absolute;left:0;top:0;z-index:var(--depth)}
     .pic,.behind {position:absolute;inset:0;border-radius:var(--radius-10);overflow:hidden;background:var(--create-panel);filter:brightness(var(--dim,1))}
     .pic {box-shadow:var(--shadow-create-dock)}
-    .pic :is(img,video),.behind img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-    .pic img:not([data-on]) {opacity:0}
+    :is(.pic,.behind) :is(img,video) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .pic .still:not([data-on]) {opacity:0}
     .sheet {background:var(--wall-sheet)}
     .bare {position:absolute;inset:0;display:grid;place-content:center;font-size:var(--font-size-create-body);font-weight:var(--weight-medium);color:var(--create-dim);opacity:var(--said,0)}
     .behind {opacity:0;filter:brightness(calc(var(--dim,1) * .5))}

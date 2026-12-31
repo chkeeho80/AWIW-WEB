@@ -33,8 +33,8 @@ export function notice(s:MotionSession){
 /** One thing it is doing now, how long it still takes, and how far along it is. */
 function making(s:MotionSession,job:Take){
   const rows=motionSteps(s.state),busy=rows.filter(row=>row.status==='running'),row=busy.find(row=>row.main)||busy[0],at=row?rows.indexOf(row):-1;
-  const gone=job.startedAt?(Date.now()-Date.parse(job.startedAt))/1000:0,left=(job.expectedSeconds||0)-gone,say=row?.doing||tr('inLine');
-  return html`<i class="sweep"></i><div class="now" aria-live="polite"><b>${say}</b><span>${left>5?tr('timeLeft',{t:clock(left)}):left>-10?tr('almostDone'):tr('longer',{t:clock(gone)})}</span>
+  const gone=job.startedAt?(Date.now()-Date.parse(job.startedAt))/1000-(job.waited||0):0,left=(job.expectedSeconds||0)-gone,say=!job.inLineSince&&row?.doing||tr('inLine');
+  return html`<i class="sweep"></i><div class="now" aria-live="polite"><b>${say}</b><span>${job.inLineSince?nothing:left>5?tr('timeLeft',{t:clock(left)}):left>-10?tr('almostDone'):tr('longer',{t:clock(gone)})}</span>
     <div class="beads" role="progressbar" aria-label=${say} aria-valuemin="0" aria-valuemax=${rows.length} aria-valuenow=${Math.max(0,at)}>
       ${rows.map((one,i)=>html`<i ?data-main=${one.main} ?data-past=${i<at||['done','skip','skipped'].includes(one.status)} ?data-now=${i===at}></i>`)}</div></div>`;
 }

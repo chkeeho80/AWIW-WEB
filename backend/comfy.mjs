@@ -1368,7 +1368,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return promptIds.map(id=>found.get(id)||null);},
     // The same for the list of saved works: jobs that ended, with their saved files and when, or that they failed.
     finishedOutputs:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
-      for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&(job.status==='complete'||COME_TO_NOTHING.has(job.status)))found.set(job.promptId,{failed:job.status!=='complete',finishedAt:job.finishedAt,files:(job.files||[]).filter(file=>file?.type==='output'&&typeof file.filename==='string')});
+      for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&(job.status==='complete'||COME_TO_NOTHING.has(job.status)))found.set(job.promptId,{failed:job.status!=='complete',finishedAt:job.finishedAt,files:(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{...file,index}]:[])});
       return promptIds.map(id=>found.get(id)||null);},
     attachExecutionManager: async (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
       for (const item of endedWithAwiw) await manager.engineStopped({adapterId:'comfy',environmentId:item.id},{anyInstallation:true}); },

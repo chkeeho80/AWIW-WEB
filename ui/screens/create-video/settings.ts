@@ -82,7 +82,7 @@ export class VideoSettings {
   chips(s:VideoSession):LineChip[]{
     const d=s.draft,turn=(change:(e:Event)=>void)=>(_:number,e:Event)=>{if(s.canEdit())change(e)},wide=d.width>=d.height;
     return [{section:'models',body:modelChip(this.modelName(s),this.ready(s),s.execution)},
-      {section:'size',body:(wide?k('가로 ','Wide '):k('세로 ','Tall '))+d.width+' × '+d.height,wheel:turn(e=>this.rotate(s,wide?'portrait':'landscape',e))},
+      {section:'size',body:(d.width===d.height?k('정사각 ','Square '):wide?k('가로 ','Wide '):k('세로 ','Tall '))+d.width+' × '+d.height,wheel:turn(e=>this.rotate(s,wide?'portrait':'landscape',e))},
       {section:'lora',body:d.loras.length?html`LoRA <strong>${d.loras.length}</strong>`:k('LoRA 없음','No LoRA')},
       {section:'size',body:s.work.random?st('randomSeed'):st('seed',{seed:d.seed}),wheel:turn(()=>{s.work.random=!s.work.random;s.changed()})}];
   }
@@ -174,8 +174,10 @@ export class VideoSettings {
   }
   private rotate(s:VideoSession,value:string,event?:Event){
     const d=s.draft;
-    if(d.width===d.height||direction(d)===value)return false;
-    [d.width,d.height]=[d.height,d.width];
+    const from=d.width===d.height?s.recipe?.defaults||{}:d,{width=d.width,height=d.height}=from;
+    if(d.width!==d.height&&direction(d)===value||width===height)return false;
+    const [long,short]=width>height?[width,height]:[height,width];
+    [d.width,d.height]=value==='portrait'?[short,long]:[long,short];
     if(event)s.ctx.workControls?.select(event,'shape',direction(d));
     s.changed();return true;
   }
@@ -244,7 +246,7 @@ export class VideoSettings {
     const memory=(mode:string)=>mode==='conservative'?k('아껴 쓰기','Sparing'):k('균형','Balanced');
     return html`<fieldset ?disabled=${s.locked}>
       <section class="parameters" data-section="size">
-        <div><small>${k('모양','Shape')}</small><div class="shapes">${[true,false].map(wide=>html`<button data-cv-action="shape" data-value=${wide?'landscape':'portrait'} aria-pressed=${(d.width>=d.height)===wide}
+        <div><small>${k('모양','Shape')}</small><div class="shapes">${[true,false].map(wide=>html`<button data-cv-action="shape" data-value=${wide?'landscape':'portrait'} aria-pressed=${d.width!==d.height&&(d.width>d.height)===wide}
           @click=${(e:Event)=>this.rotate(s,wide?'landscape':'portrait',e)}><i></i>${wide?k('가로','Wide'):k('세로','Tall')}</button>`)}</div></div>
         <div><small>${k('크기','Size')}</small>${this.manual?html`<div class="pair">${side('width',k('가로','Width'))}${side('height',k('세로','Height'))}</div>`:html`<strong>${d.width} × ${d.height}</strong>`}
           <button class="word" @click=${()=>{this.manual=!this.manual;this.update()}}>${this.manual?k('완료','Done'):k('직접 정하기','Custom size')}</button></div>

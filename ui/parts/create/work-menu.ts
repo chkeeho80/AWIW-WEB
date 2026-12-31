@@ -255,7 +255,7 @@ export const workStyles=css`
   [data-wall] .work-title svg {rotate:180deg}
   [data-wall]>:not(.work-title,.work-alert) {display:none}
   .work-face {flex:none;width:30px;height:30px;border-radius:var(--radius-8);overflow:hidden}
-  :is(.work-face,.strip-work)>:is(img,.no-face,awiw-sound-shape) {display:block;width:100%;height:100%;object-fit:cover}
+  :is(.work-face,.strip-work)>:is(img,video,.no-face,awiw-sound-shape) {display:block;width:100%;height:100%;object-fit:cover}
   .work-face .no-face,.strip-new {background:var(--wall-sheet)}
   .strip-work {background:var(--create-surface)}
   .work-undo {position:absolute;z-index:var(--layer-work-undo);top:24px;left:50%;translate:-50% 0;display:flex;gap:18px;max-width:46%;font-size:var(--font-size-15);font-weight:var(--weight-medium)}

@@ -10,10 +10,10 @@ const over = job => job.status === 'complete' ? job.outputsFinalized : jobOver(j
 
 // A larger copy of a picture, drawn by the engine: of a library picture as it is, or of a picture being edited with its edits
 // (what image-postprocessing.mjs saves). The original stays, and the prompt and the models go along into the copy.
-export function createImageEnlarge({ postprocessing, engine, listEnvironments, cancelPrompt, intervalMs = 700 }) {
+export function createImageEnlarge({ postprocessing, engine, workEnvironment, cancelPrompt, intervalMs = 700 }) {
   const jobs = new Map(), controllers = new Map(), working = new Set(); let closed = false;
   const environment = id => {
-    const found = id || (listEnvironments() || []).find(item => item.setup?.managed && item.setup.origin === 'awiw')?.id;
+    const found = id || workEnvironment();
     if (!found) throw fail(409, 'The drawing engine is not ready yet.', 'no-engine');
     return found;
   };

@@ -17,7 +17,7 @@ export type Hit={id:string;site:string;duration:number;height:number;width:numbe
 export type Stock={sites?:Site[];move:string;own:string;error:string;selected:string[];loading?:boolean;searched?:boolean;importing?:boolean;
   chosen:string;solo:boolean;orientation:string;length:string;keyBusy?:string;results:Hit[]};
 export type Take={id:string;status:string;quality:string;start?:number;seconds:number;createdAt:string;engine:string;error?:string;
-  startedAt?:string;expectedSeconds?:number;finishedAt?:string;baseSourceId:string;referenceSourceId:string;prepared?:boolean;warnings?:string[];
+  startedAt?:string;inLineSince?:string;waited?:number;expectedSeconds?:number;finishedAt?:string;baseSourceId:string;referenceSourceId:string;prepared?:boolean;warnings?:string[];
   result?:{assetId:string;name?:string;seconds:number};options?:{tune?:{windowFrames?:number}};
   crop?:{x:number;y:number;w:number;h:number}};
 type State=Omit<ReturnType<typeof createMotionProject>['state'],'draft'|'takes'|'job'|'ref'|'base'|'look'|'refLook'|'picker'|'measured'>&{
