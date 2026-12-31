@@ -76,6 +76,28 @@ def transcription_timing(model_id):
     return {"status": "unavailable", "unit": "seconds", "scope": "whole-input-duration-only", "durationBasis": "decoded-samples/sample-rate", "segmentTimestamps": False, "wordTimestamps": False, "accuracy": "not-measured", "reason": "forced-aligner-not-configured" if model_id == ASR_ID else "timestamp-output-not-enabled"}
 
 
+def listen_by_stretch(stretches, seconds, language, hear, emit):
+    """A song's words, stretch by stretch, so that they come with about when they are sung.
+    hear(pair, language or None) -> {"from", "text", "language"}. Returns the pieces and the language of the whole."""
+    if not isinstance(stretches, list) or not 1 <= len(stretches) <= 400 or not all(isinstance(pair, list) and len(pair) == 2 and all(type(at) in (int, float) for at in pair) and 0 <= pair[0] < pair[1] <= pair[0] + 60 and pair[0] < seconds for pair in stretches):
+        raise ValueError("Choose up to 400 stretches of the recording, each up to 60 seconds long.")
+    pieces = []
+    for index, pair in enumerate(stretches):
+        pieces.append(hear(pair, None if language == "Auto" else language))
+        emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3 + 0.65 * (index + 1) / len(stretches)})
+    # A few words alone are easily taken for another language: such a stretch is heard once more in the language of the
+    # whole. English stays, for songs of other languages have lines of it, unless it is only a moment.
+    if language == "Auto":
+        sung = Counter()
+        for piece, pair in zip(pieces, stretches):
+            sung[piece["language"]] += pair[1] - pair[0] if piece["text"] else 0
+        whole = sung.most_common(1)[0][0]
+        if whole in ASR_LANGUAGES:
+            pieces = [piece if piece["language"] == whole or not piece["text"] or piece["language"] == "English" and pair[1] - pair[0] >= 2 else hear(pair, whole) for piece, pair in zip(pieces, stretches)]
+            language = whole
+    return pieces, language
+
+
 def transcribe(payload, emit):
     if not model_complete(payload["model_path"], "asr"):
         raise ValueError("A complete local Qwen3-ASR 0.6B model is required.")
@@ -102,36 +124,20 @@ def transcribe(payload, emit):
     emit({"phase": "loading", "message": "Loading local transcription model", "progress": 0.1})
     model = Qwen3ASRModel.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa", max_inference_batch_size=1, max_new_tokens=4096)
     emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3})
-    # Asked for in stretches (given ones, or `every` so many seconds), it is written down stretch by stretch: a song's words
-    # then come with about when they are sung.
+    # Asked for in stretches: given ones, or `every` so many seconds.
     every, stretches = payload.get("every"), payload.get("stretches")
     if every is not None or stretches is not None:
         if stretches is None:
             if type(every) not in (int, float) or not 5 <= every <= 60:
                 raise ValueError("Choose stretches of 5 to 60 seconds.")
             stretches = [[start * every, (start + 1) * every] for start in range(max(1, math.ceil((seconds - 0.5) / every)))]
-        elif not isinstance(stretches, list) or not 1 <= len(stretches) <= 400 or not all(isinstance(pair, list) and len(pair) == 2 and all(type(at) in (int, float) for at in pair) and 0 <= pair[0] < pair[1] <= pair[0] + 60 and pair[0] < seconds for pair in stretches):
-            raise ValueError("Choose up to 400 stretches of the recording, each up to 60 seconds long.")
 
         def hear(pair, spoken):
             with torch.inference_mode():
                 heard = model.transcribe(audio=(waveform[int(pair[0] * rate):int(pair[1] * rate)], rate), language=spoken)[0]
             return {"from": round(pair[0], 2), "text": heard.text.strip(), "language": str(heard.language or "")}
 
-        pieces = []
-        for index, pair in enumerate(stretches):
-            pieces.append(hear(pair, None if language == "Auto" else language))
-            emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3 + 0.65 * (index + 1) / len(stretches)})
-        # A few words alone are easily taken for another language: such a stretch is heard once more in the language of the
-        # whole. English stays, for songs of other languages have lines of it.
-        if language == "Auto":
-            letters = Counter()
-            for piece in pieces:
-                letters[piece["language"]] += len(piece["text"])
-            whole = letters.most_common(1)[0][0]
-            if whole in ASR_LANGUAGES:
-                pieces = [piece if piece["language"] in (whole, "English") or not piece["text"] else hear(pair, whole) for piece, pair in zip(pieces, stretches)]
-                language = whole
+        pieces, language = listen_by_stretch(stretches, seconds, language, hear, emit)
         return {"text": " ".join(piece["text"] for piece in pieces).strip(), "pieces": pieces, "language": language, "duration": seconds, "modelId": ASR_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(ASR_ID)}
     with torch.inference_mode():
         results = model.transcribe(audio=(waveform, rate), language=None if language == "Auto" else language)
@@ -167,6 +173,24 @@ def transcribe_whisper(payload, emit):
     emit({"phase": "loading", "message": "Loading local Whisper transcription model", "progress": 0.1})
     model = AutoModelForSpeechSeq2Seq.from_pretrained(payload["model_path"], local_files_only=True, torch_dtype=dtype, low_cpu_mem_usage=True, attn_implementation="sdpa").to(device)
     processor = AutoProcessor.from_pretrained(payload["model_path"], local_files_only=True)
+    if payload.get("stretches") is not None:
+        from transformers.models.whisper.tokenization_whisper import LANGUAGES
+
+        def hear(pair, spoken):
+            features = processor.feature_extractor(waveform[int(pair[0] * rate):int(pair[1] * rate)], sampling_rate=rate, return_tensors="pt").input_features.to(device, dtype=dtype)
+            with torch.inference_mode():
+                if spoken is None:
+                    identifier = int(model.detect_language(input_features=features)[0])
+                    code = next(key for key, value in model.generation_config.lang_to_id.items() if value == identifier).removeprefix("<|").removesuffix("|>")
+                    name = LANGUAGES[code]
+                else:
+                    name = "tagalog" if spoken == "Filipino" else spoken.lower()
+                tokens = model.generate(input_features=features, task="transcribe", language=name, max_new_tokens=120)
+            return {"from": round(pair[0], 2), "text": processor.batch_decode(tokens, skip_special_tokens=True)[0].strip(), "language": "Filipino" if name == "tagalog" else name.capitalize()}
+
+        emit({"phase": "transcribing", "message": "Transcribing audio with Whisper", "progress": 0.3})
+        pieces, language = listen_by_stretch(payload["stretches"], seconds, language, hear, emit)
+        return {"text": " ".join(piece["text"] for piece in pieces).strip(), "pieces": pieces, "language": language, "duration": seconds, "modelId": WHISPER_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(WHISPER_ID)}
     recognizer = pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer, feature_extractor=processor.feature_extractor, torch_dtype=dtype, device=device, chunk_length_s=30, batch_size=1)
     arguments = {"task": "transcribe"}
     if language != "Auto":
