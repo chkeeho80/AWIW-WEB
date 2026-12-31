@@ -1,8 +1,8 @@
-import {LitElement,html,nothing} from 'lit';
+import {LitElement,html,nothing,type PropertyValues} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {live} from 'lit/directives/live.js';
 import {repeat} from 'lit/directives/repeat.js';
-import {forgottenPicture,risenIn,rose,skyDays,skyPages,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
+import {forgottenPicture,keepWriting,risenIn,rose,skyDays,skyPages,writing,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
 import {original,thumbnail} from '../../data/library-media.ts';
 import {getTrack,lyricTiming,soundWords} from '../../data/library-tracks.ts';
 import {base} from '../../parts/base.ts';
@@ -73,7 +73,11 @@ export class HomeSky extends LitElement {
   private opened=0;
   private asked:Status|null=null;
 
-  constructor(){super();this.kind='auto';this.idea='';this.viewing=false;this.leaving=false}
+  constructor(){
+    super();
+    const {idea,kind}=writing();
+    this.kind=KINDS.find(one=>one===kind)??'auto';this.idea=idea;this.viewing=false;this.leaving=false;
+  }
   /** Rare things in the sky; `events.show('comet')` starts one now while working on them. */
   get events(){return this.sky?.events}
   private find<T extends HTMLElement>(selector:string){return this.renderRoot.querySelector<T>(selector)!}
@@ -83,9 +87,9 @@ export class HomeSky extends LitElement {
       changed:()=>this.requestUpdate(),
       gather:(idea,kind)=>this.gather(idea,kind),
       recolour:kind=>this.galaxy?.recolour(kind),
-      dissolve:()=>this.galaxy?.dissolve(),
+      dissolve:()=>{this.galaxy?.dissolve();keepWriting(this.making.said,this.kind);},
       land:job=>void this.land(job),
-      returned:idea=>{this.idea=idea;if(idea)this.focusField();},
+      returned:idea=>{this.idea=idea;keepWriting(idea,this.kind);if(idea)this.focusField();},
     },this.context,this.life.signal);
   }
   protected override firstUpdated(){
@@ -115,7 +119,8 @@ export class HomeSky extends LitElement {
     this.hold();
     this.pairs?.dispose();this.review?.close();this.galaxy?.stop();this.sky?.stop();
   }
-  protected override updated(){
+  protected override updated(changed:PropertyValues){
+    if(changed.has('idea')||changed.has('kind'))keepWriting(this.idea,this.kind);
     const {sky,making}=this;
     if(!sky)return;
     const items=this.find('.items').children;
@@ -193,6 +198,7 @@ export class HomeSky extends LitElement {
     this.turn++;
     this.pairs?.clear();
     this.sky!.home();
+    keepWriting('',this.kind); // It is being made now; stopped or refused, it is kept again.
     void this.making.submit(idea,this.kind,{adjust,suggestPair});
   }
   private gather(idea:string,kind:HomeKind|'auto'){

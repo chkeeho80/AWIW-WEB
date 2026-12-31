@@ -10,9 +10,9 @@ import {hubBundleSummary,hubCatalogContextSummary} from './comfy-model-hub-proje
 import {describeHubVariant,describeHubBundle} from './comfy-model-hub-status.mjs';
 import {inspectHubSource,openHubDownload} from './comfy-model-hub-hf.mjs';
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,createDownloadDirectory,pathKey,safeDownloadFilename,validateDownloadPath} from './download-routing.mjs';
-import {writeAll,fileIdentity,recoverDownloadStage,discardEarlierStages,syncDirectory} from './civitai-download.mjs';
+import {recoverDownloadStage,discardEarlierStages,syncDirectory} from './civitai-download.mjs';
 import {troubleText} from './file-trouble.mjs';
-import {assertDownloadRoom,continuedReader,selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from './download-transfer.mjs';
+import {selectDownloadTransfer,downloadVerifiedAria2,downloadVerifiedBuiltin,recoverAria2Resume} from './download-transfer.mjs';
 import {publishDownload} from './download-publication.mjs';
 import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
 import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
@@ -162,6 +162,8 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     }catch(error){signal.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;job.warning=[job.warning,'The file was verified and saved, but asset indexing needs another scan: '+error.message].filter(Boolean).join('\n');}
     save(job);
   }
+  // Canceled by the person, a built-in download leaves nothing behind (aria2 keeps its ranges); cut off or closed with AWIW, it goes on later.
+  const givenUp=(job,signal)=>job.staging?.engine==='builtin'&&signal.aborted&&!closed;
   async function transfer(job,file,index,signal){
     await unchanged(job,signal);const planned=job.fileSnapshots[index];await assertDownloadDirectory(planned.directory);signal?.throwIfAborted();
     if(file.status==='existing'){
@@ -173,13 +175,13 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     if(file.status==='complete')return;
     const snapshot=await createDownloadDirectory(planned.directory);await assertDownloadDirectory(planned.directory);const root=await fs.realpath(snapshot.directory),target=path.join(root,file.filename);let temporary=path.join(root,'.awiw-'+job.id+'.part');
     if(await fs.lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;}))throw fail(409,'A file appeared at the destination. It was not overwritten.','destination-conflict');
-    let handle,reader,response,idle;const timeout=new AbortController(),combined=AbortSignal.any([signal,timeout.signal]);
+    let idle;const timeout=new AbortController(),combined=AbortSignal.any([signal,timeout.signal]);
     const reset=()=>{clearTimeout(idle);idle=setTimeout(()=>timeout.abort(new Error('The official model download stopped responding.')),idleTimeoutMs);};
-    const aborted=()=>{void reader?.cancel().catch(()=>{});};combined.addEventListener('abort',aborted,{once:true});
+    
     try{
       const selected=await selectDownloadTransfer(getDownloadTransfer(),file.sizeBytes,aria2Options);
       file.status='running';file.completedBytes=0;job.currentFile=file.filename;job.transfer={engine:selected.engine};if(selected.warning)job.warning=[job.warning,selected.warning].filter(Boolean).join('\n');save(job);
-      let verifiedStat;
+      let verifiedStat,last=0;
       if(selected.engine==='aria2'){
         reset();const result=await downloadVerifiedAria2({job,root,target,sizeBytes:file.sizeBytes,sha256:file.sha256,transfer:selected,signal:combined,aria2Options,save,onTransferComplete:()=>clearTimeout(idle),
           assertDirectory:async()=>{await assertDownloadDirectory(snapshot);await unchanged(job,combined);},
@@ -187,14 +189,12 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
           onProgress:progress=>{if(progress.receivedBytes>file.completedBytes)reset();file.completedBytes=progress.receivedBytes;job.completedBytes=job.files.reduce((n,f)=>n+f.completedBytes,0);save(job);}});
         temporary=result.temporary;verifiedStat=result.verifiedStat;clearTimeout(idle);
       }else{
-      if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;job.resumeAvailable=false;}
-      job.staging={root,path:temporary,rootIdentity:fileIdentity(await fs.stat(root,{bigint:true}))};save(job);
-      await assertDownloadRoom(root,file.sizeBytes);reset();response=await openHubDownload(file,{fetchImpl,signal:combined});await assertDownloadDirectory(snapshot);await unchanged(job,combined);combined.throwIfAborted();
-      handle=await fs.open(temporary,'wx',0o600);job.staging.fileIdentity=fileIdentity(await handle.stat({bigint:true}));save(job);await assertDownloadDirectory(snapshot);
-      const hash=createHash('sha256');reader=continuedReader(response,{open:range=>openHubDownload(file,{fetchImpl,signal:combined,range}),sizeBytes:file.sizeBytes,signal:combined});let last=0;
-      while(true){combined.throwIfAborted();const{done,value}=await reader.read();combined.throwIfAborted();if(done)break;reset();if(file.completedBytes+value.byteLength>file.sizeBytes)throw fail(409,'The download exceeded its verified file size.','hf-size-mismatch');await writeAll(handle,value,combined);hash.update(value);file.completedBytes+=value.byteLength;job.completedBytes=job.files.reduce((n,f)=>n+f.completedBytes,0);if(clock()-last>250){save(job);last=clock();}}
-      if(file.completedBytes!==file.sizeBytes||hash.digest('hex')!==file.sha256)throw fail(409,'The model download did not match its verified size and SHA256.','hf-integrity');
-      clearTimeout(idle);await handle.sync();verifiedStat=await handle.stat({bigint:true});job.staging.verifiedIdentity=fileIdentity(await handle.stat({bigint:true}));await handle.close();handle=null;
+        reset();const result=await downloadVerifiedBuiltin({job,root,target,sizeBytes:file.sizeBytes,sha256:file.sha256,signal:combined,save,onTransferComplete:()=>clearTimeout(idle),
+          assertDirectory:async()=>{await assertDownloadDirectory(snapshot);await unchanged(job,combined);},
+          openResponse:({range}={})=>openHubDownload(file,{fetchImpl,signal:combined,range}),
+          onProgress:(received,total)=>{if(received>file.completedBytes)reset();file.completedBytes=received;job.completedBytes=job.files.reduce((n,f)=>n+f.completedBytes,0);if(total===undefined&&clock()-last>250){save(job);last=clock();}},
+          refusal:kind=>kind==='hash'?fail(409,'The model download did not match its verified size and SHA256.','hf-integrity'):fail(409,'The download exceeded its verified file size.','hf-size-mismatch')});
+        temporary=result.temporary;verifiedStat=result.verifiedStat;
       }
       await assertDownloadDirectory(snapshot);await unchanged(job,combined);combined.throwIfAborted();
       const staged=await fs.lstat(temporary,{bigint:true});if(staged.isSymbolicLink()||statSignature(staged)!==statSignature(verifiedStat))throw fail(409,'The verified download stage changed before publication.','stage-changed');
@@ -204,7 +204,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       // Atomic publication changes ctime. The inode, content size and exact
       // nanosecond mtime must still match the verified staging bytes.
       await indexVerifiedFile(job,file,target,root,combined,info=>['dev','ino','size','mtimeNs'].every(key=>info[key]===verifiedStat[key]));
-    }finally{clearTimeout(idle);combined.removeEventListener('abort',aborted);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=job.staging?await recoverDownloadStage(job):null;if(!recovery?.retained)job.staging=null;job.resumeAvailable=!!recovery?.retained;job.destination=null;job.verifiedDigest=null;}
+    }finally{clearTimeout(idle);const recovery=job.staging?await recoverDownloadStage(job,{discard:givenUp(job,signal)}):null;if(!recovery?.retained)job.staging=null;job.resumeAvailable=!!recovery?.retained;job.destination=null;job.verifiedDigest=null;}
   }
   async function finishPublication(job,signal){
     // Attaching an external loader root changes the saved Launcher context.
@@ -236,7 +236,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     }
     save(job);
   }
-  async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}await finishPublication(job,controller.signal);if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes saved aria2 ranges.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes saved aria2 ranges.':'Canceled. Retry restarts incomplete files.'):troubleText(error);const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
+  async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}await finishPublication(job,controller.signal);if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes what was already saved.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes what was already saved.':'Canceled. Retry restarts incomplete files.'):troubleText(error);const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
   async function pump(){if(working||closed)return;working=true;try{while(!closed){const job=list().reverse().find(job=>job.status==='queued');if(!job)break;await execute(job);}}finally{working=false;}}
   function wake(){const task=Promise.resolve().then(pump);pending.add(task);void task.finally(()=>pending.delete(task));}
   async function start(body,signal,{environmentId,replayAccepted=false,resumeFrom}={}){
@@ -262,7 +262,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
   for(const job of list())if(!terminal.has(job.status)){
     await recoverAria2Resume(job);
     const recovered=await recoverDownloadStage(job);if(recovered.recovered){const file=job.files.find(f=>f.destination===job.destination);if(file){file.status='complete';file.completedBytes=file.sizeBytes;}}
-    if(!recovered.retained)job.staging=null;job.resumeAvailable=!!recovered.retained;job.status='interrupted';job.finishedAt=now();job.error=job.resumeAvailable?'AWIW restarted. Retry rechecks official files and resumes saved aria2 ranges.':'AWIW restarted. Retry rechecks official files and restarts incomplete downloads.';save(job);
+    if(!recovered.retained)job.staging=null;job.resumeAvailable=!!recovered.retained;job.status='interrupted';job.finishedAt=now();job.error=job.resumeAvailable?'AWIW restarted. Retry rechecks official files and resumes what was already saved.':'AWIW restarted. Retry rechecks official files and restarts incomplete downloads.';save(job);
   }
   async function tracked(fn,requestSignal){if(closed)throw fail(503,'AWIW is shutting down.');requestSignal?.throwIfAborted();const controller=new AbortController(),id=randomUUID(),signal=requestSignal?AbortSignal.any([controller.signal,requestSignal]):controller.signal;controllers.set(id,controller);const task=Promise.resolve().then(()=>{signal.throwIfAborted();return fn(signal);});pending.add(task);try{return await task;}finally{controllers.delete(id);pending.delete(task);}}
   function stop(){if(closed)return;closed=true;for(const controller of controllers.values())controller.abort();}

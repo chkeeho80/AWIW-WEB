@@ -14,6 +14,8 @@ export function startMotion() {
   let saved = false;
   try { saved = localStorage.getItem(MOTION) === 'true'; } catch { /* This browser keeps nothing: AWIW moves. */ }
   apply(saved);
+  // Chosen in another window: this one follows, and the settings page shows it.
+  addEventListener('storage', event => { if (event.key === MOTION) { apply(event.newValue === 'true'); dispatchEvent(new Event('awiw:motionchange')); } });
 }
 
 export const screenPreferences: SettingsContext['screen'] = {

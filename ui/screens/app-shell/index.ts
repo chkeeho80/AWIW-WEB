@@ -22,6 +22,7 @@ import { startMotion } from './preferences.ts';
 import { openAiRequests } from './requests-window.ts';
 import { askH3Notice } from '../../parts/h3-notice.ts';
 import { h3NoticeRead } from '../../data/h3-notice.ts';
+import { tellSetAside } from './set-aside-window.ts';
 import { onNoticeNeeded } from '../../../shared/app-request.js';
 import { menuItems, nameOf, pageAt, places, remember, titleOf, type PageName } from './routes.ts';
 import { Slot } from './slot.ts';
@@ -149,5 +150,6 @@ export function startApp(guests: Guests) {
   address.follow({ again: true });
   mountCivitaiVisitLinks();
   followServerLanguage();
+  void tellSetAside();
   guests.companion();
 }

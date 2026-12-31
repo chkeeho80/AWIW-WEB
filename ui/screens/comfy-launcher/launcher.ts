@@ -153,8 +153,11 @@ export class ComfyLauncher extends LitElement {
   }
 
   #optionsChanged(value: LaunchOptionsValue) {
+    const before = this.launch.options, { options } = value;
     this.launch = value;
-    if (value.options && !this.#draftLoaded) { this.#draftLoaded = true; this.draft = draftFrom(value.options.config); }
+    if (options && !this.#draftLoaded) { this.#draftLoaded = true; this.draft = draftFrom(options.config); }
+    // Another window saved or chose a preset: settings nobody touched here go along, unsaved ones stay.
+    else if (options && before && options !== before && !unsaved(this.draft, before)) this.draft = draftFrom(selectedPreset(options)?.config ?? options.config);
   }
 
   #coreChanged(value: CoreVersion | null) {

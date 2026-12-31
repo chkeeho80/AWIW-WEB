@@ -137,16 +137,14 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     memoryHistory?.saved(record.id, Boolean(provenance),postprocessing);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
-  async function indexSavedOutput(filename,{film,musicVideo,voiceVideo,audioTrack,videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
-    const music=mediaType==='audio',generation=music?musicGeneration:voiceVideo?{...structuredClone(voiceVideo),kind:'voice-video',...(audioTrack?{audioTrack:structuredClone(audioTrack)}:{})}:videoGeneration,generationTable=music?'gallery_music_generations':'gallery_video_generations';
+  async function indexSavedOutput(filename,{videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
+    const music=mediaType==='audio',generation=music?musicGeneration:videoGeneration,generationTable=music?'gallery_music_generations':'gallery_video_generations';
     if(live.closed)throw failure(503,'Gallery is closed.');
     if(typeof filename!=='string'||!path.isAbsolute(filename)||!(music?isAudio:isVideo)(path.extname(filename).slice(1)))throw failure(400,`Choose a saved ${music?'music':'video'} file.`);
     const full=path.resolve(filename),info=await fs.lstat(full,{bigint:true});
     if(!info.isFile()||info.isSymbolicLink()||key(await fs.realpath(full))!==key(full))throw failure(403,'Only an unchanged regular film can be indexed.');
     if(expectedSignature!==undefined&&signature(info)!==expectedSignature)throw failure(409,'The saved video changed before it could be indexed.');
     const generationText=generation?JSON.stringify(generation):null;
-    const musicVideoText=musicVideo?JSON.stringify(musicVideo):null;
-    if(musicVideoText&&musicVideoText.length>2*1024*1024)throw failure(413,'The music video production record is too large.');
     if(generationText&&generationText.length>256*1024)throw failure(413,'The video generation record is too large.');
     let registered=listSources().find(s=>inside(s.path,full));
     if(!registered){
@@ -168,11 +166,9 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     }
     if(record)record=refreshFileRow(db,record,info,signature(info));
     else record=insertFileRow(db,s.id,relative,info,signature(info));
-    if(film){const provenance=JSON.stringify(film);if(provenance.length>256*1024)throw failure(413,'The saved film provenance is too large.');db.prepare('INSERT INTO gallery_director_films VALUES(?,?) ON CONFLICT(image_id) DO UPDATE SET provenance=excluded.provenance').run(record.id,provenance);}
     if(generationText)db.prepare(`INSERT INTO ${generationTable} VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,generation=excluded.generation`).run(record.id,signature(info),generationText);
-    if(musicVideoText)db.prepare('INSERT INTO gallery_music_videos VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,provenance=excluded.provenance').run(record.id,signature(info),musicVideoText);
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
-    memoryHistory?.saved(record.id,true,film||musicVideo||generation);
+    memoryHistory?.saved(record.id,true,generation);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   const indexSavedFilm=(filename,options)=>indexSavedOutput(filename,options,'video');

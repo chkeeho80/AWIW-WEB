@@ -69,6 +69,12 @@ export function skyPages(signal:AbortSignal){
 /** Every day with results and how many it has, newest first. */
 export const skyDays=async(signal:AbortSignal):Promise<[day:string,count:number][]>=>(await appRequest('/api/gallery/days',{signal,cache:'no-store'})).days;
 
+/** What was being written on Home and the kind chosen for it: there again after leaving the page, for as long as the window is open. */
+const WRITING='awiw.home.writing';
+export function writing():{idea:string;kind:string}{
+  try{const {idea,kind}=JSON.parse(sessionStorage.getItem(WRITING)||'{}');return {idea:typeof idea==='string'?idea.slice(0,600):'',kind:typeof kind==='string'?kind:'auto'};}catch{return {idea:'',kind:'auto'};}
+}
+export function keepWriting(idea:string,kind:string){try{sessionStorage.setItem(WRITING,JSON.stringify({idea,kind}));}catch{ /* This browser keeps nothing. */ }}
 // The year the galaxy of every work last rose by itself.
 const RISEN='awiw.home.risen';
 export const risenIn=()=>{try{return Number(localStorage.getItem(RISEN));}catch{return 0;}};

@@ -10,6 +10,8 @@ import { fail } from './app-error.mjs';
 // four of them, imagines the new picture they become, an image model draws it, and the AI looks at the result once.
 const HAND = 40, WALL = 90, REMEMBERED = 12, SEEN = 200, FETCHED_AT_ONCE = 10;
 const KINDS = ['subject', 'composition', 'light', 'colour', 'mood', 'treatment'];
+/** After AWIW was opened again: how long the drawing engine may take to be there. */
+const ENGINE_WAIT = 10 * 60 * 1000;
 const RUNNING = ['gathering', 'choosing', 'drawing', 'checking', 'redrawing', 'saving'];
 /** Which image model draws, the best at one odd idea first. */
 const PAINTERS = ['krea2', 'z-image-turbo', 'moss-image'].map(id => FIRST_PICTURE_MODELS.find(item => item.id === id));
@@ -58,8 +60,8 @@ function drawLots(items, count) {
 const shown = ({ prompt, ...picture }) => picture;
 
 /** `fetchPicture` brings a preview from Civitai onto this PC; `records` keeps what was made (remix-records.mjs). */
-export function createRemix({ materials, records = null, fetchPicture = async () => {}, ask, chooseBrain, pictureModels, comfyRequest, stateFile = null, sleep }) {
-  let job = null, ideas = [], controller = null;
+export function createRemix({ materials, records = null, fetchPicture = async () => {}, ask, chooseBrain, pictureModels, comfyRequest, stateFile = null, sleep, engineWaitMs = 3000 }) {
+  let job = null, ideas = [], controller = null, going = null, left = null;
   /** The hand of the next remix, drawn ahead so that its pictures are here when they are dealt; and pictures already here. */
   let next = null, seen = [];
   if (stateFile) try {
@@ -67,10 +69,12 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
     if (Array.isArray(saved?.ideas)) ideas = saved.ideas.slice(0, REMEMBERED);
     if (Array.isArray(saved?.seen)) seen = saved.seen;
     if (saved?.job?.status === 'complete') job = saved.job;
+    // One was being made when AWIW closed.
+    if (saved?.going && RUNNING.includes(saved.going.job?.status)) left = saved.going;
   } catch { /* Nothing was remixed yet. */ }
   const keep = () => {
     if (!stateFile) return;
-    try { mkdirSync(path.dirname(stateFile), { recursive: true }); writeFileSync(stateFile + '.tmp', JSON.stringify({ ideas, seen, job: job?.status === 'complete' ? job : null })); renameSync(stateFile + '.tmp', stateFile); } catch { /* The picture itself is an asset. */ }
+    try { mkdirSync(path.dirname(stateFile), { recursive: true }); writeFileSync(stateFile + '.tmp', JSON.stringify({ ideas, seen, job: job?.status === 'complete' ? job : null, ...(going ? { going: { ...going, job } } : left ? { going: left } : {}) })); renameSync(stateFile + '.tmp', stateFile); } catch { /* The picture itself is an asset. */ }
   };
   const view = () => job && structuredClone(job);
   const running = () => RUNNING.includes(job?.status);
@@ -108,7 +112,10 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
     if (Object.hasOwn(SHAPES, answer.shape || '')) current.shape = answer.shape;
   }
 
-  async function run(current, painter, environmentId, language, signal) {
+  /** What is needed to go on with it in an AWIW opened again, kept at every step. */
+  const goingOn = change => { going = { ...going, ...change }; keep(); };
+
+  async function choose(current, language, signal) {
     const pool = await materials.read(HAND);
     signal.throwIfAborted();
     if (pool.length < 4) throw fail(409, 'There are too few pictures to remix.', 'no-materials');
@@ -129,24 +136,31 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
     take(current, data, hand);
     if (current.picks.length < 2) throw fail(422, 'The AI did not choose its materials.', 'invalid-ai-output');
     current.shape ||= 'landscape';
-    ideas = [current.idea, ...ideas].slice(0, REMEMBERED); keep();
-
+    ideas = [current.idea, ...ideas].slice(0, REMEMBERED); goingOn({ prompt: data.prompt.trim() });
+  }
+  async function run(current, painter, environmentId, language, signal) {
+    if (!going.prompt) await choose(current, language, signal);
     const [width, height] = SHAPES[current.shape];
-    const draw = async prompt => {
-      const requestId = randomUUID(), picture = { comfyRequest, environmentId, requestId, ...(sleep ? { sleep } : {}) };
+    const draw = async () => {
+      const { prompt } = going, before = going.drawn;
+      if (!before) goingOn({ drawn: { requestId: randomUUID(), seed: Math.floor(Math.random() * 2 ** 32) } });
+      const { requestId, seed } = going.drawn, picture = { comfyRequest, environmentId, requestId, ...(sleep ? { sleep } : {}) };
       const drawn = await drawPicture({ ...picture, name: 'Remix', signal, stopped: () => fail(409, 'The remix was stopped.', 'stopped'), onProgress: progress => { current.progress = progress; },
-        settings: { recipeId: painter.recipeId, prompt, width, height, generation: { seed: Math.floor(Math.random() * 2 ** 32) } } });
+        settings: { recipeId: painter.recipeId, prompt, width, height, generation: { seed } } })
+        .catch(error => { if (signal.aborted || !before) throw error; return null; });
+      // The engine that was drawing it is gone too: it is drawn again.
+      if (!drawn) { goingOn({ drawn: null }); return draw(); }
       Object.assign(current, { prompt, progress: null, image: { url: drawn.url, width, height } });
       return { ...picture, index: drawn.index };
     };
-    current.status = 'drawing';
-    let made = await draw(data.prompt.trim());
-    if (!small) {
+    current.status = going.looked ? 'redrawing' : 'drawing'; keep();
+    let made = await draw();
+    if (current.brain.kind === 'paid' && !going.looked) {
       current.status = 'checking';
       // The picture is there already: when it cannot be looked at, it stays as it is.
       const look = await lookAt(made, current, signal).catch(error => { if (signal.aborted) throw error; current.notLookedAt = error.message; return null; });
       signal.throwIfAborted();
-      if (look && !look.seen && look.prompt.trim()) { Object.assign(current, { status: 'redrawing', missing: look.missing }); made = await draw(look.prompt.trim()); }
+      if (look && !look.seen && look.prompt.trim()) { Object.assign(current, { status: 'redrawing', missing: look.missing }); goingOn({ prompt: look.prompt.trim(), looked: true, drawn: null }); made = await draw(); }
     }
     current.status = 'saving';
     Object.assign(current.image, await savePicture(made));
@@ -156,6 +170,30 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
     const { dataUrl } = await readAiPicture({ buffer: await viewPicture(made) }), bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
     return (await ask({ system: LOOK, schema: LOOK_SCHEMA, signal, prompt: `The idea: ${current.idea}\n\nThe prompt: ${current.prompt}`,
       attachments: [{ id: 'picture-1', kind: 'image', mime: 'image/jpeg', name: 'remix.jpg', size: bytes.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') }] })).data;
+  }
+
+  function finish(current, work, signal) {
+    work.then(() => { current.status = 'complete'; }, error => Object.assign(current, signal.aborted ? { status: 'stopped' } : { status: 'failed', error: { code: error.code || null, message: error.message } }))
+      .finally(() => { current.finishedAt = new Date().toISOString(); going = null; keep(); });
+  }
+  /** Goes on with the one that was being made when AWIW closed: what was chosen stays, and the picture is drawn. */
+  function resume() {
+    if (!left || running()) return;
+    const { job: current, ...rest } = left, painter = PAINTERS.find(({ id }) => id === rest.painter), { signal } = controller = new AbortController();
+    left = null;
+    if (!painter) return;
+    going = rest; job = current;
+    if (!going.prompt) Object.assign(current, { status: 'gathering', hand: [], picks: [], idea: undefined, shape: undefined });
+    const ready = async () => {
+      for (const until = Date.now() + ENGINE_WAIT; ;) {
+        const { engineState } = await comfyRequest('GET', `/api/comfy/environments/${encodeURIComponent(going.environmentId)}/health`).catch(() => ({}));
+        signal.throwIfAborted();
+        if (engineState === 'ready') return;
+        if (Date.now() > until) throw fail(409, 'The drawing engine is not running.', 'engine-off');
+        await new Promise(done => setTimeout(done, engineWaitMs));
+      }
+    };
+    finish(current, ready().then(() => run(current, painter, going.environmentId, going.language, signal)), signal);
   }
 
   /** Starts one. What it cannot do without is asked before anything is spread out: an AI, a drawing engine, an image model. */
@@ -173,9 +211,8 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
       const painter = PAINTERS.find(({ id }) => items.find(item => item.id === id)?.owned);
       if (!painter) throw fail(409, 'No image model that can draw a remix is on this PC yet.', 'no-model');
       Object.assign(current, { brain: { kind: brain.kind, name: brain.name, provider: brain.provider }, model: painter.name });
-      run(current, painter, environment.id, language, signal)
-        .then(() => { current.status = 'complete'; }, error => Object.assign(current, signal.aborted ? { status: 'stopped' } : { status: 'failed', error: { code: error.code || null, message: error.message } }))
-        .finally(() => { current.finishedAt = new Date().toISOString(); if (current.status === 'complete') keep(); });
+      left = null; going = { painter: painter.id, environmentId: environment.id, language }; keep();
+      finish(current, run(current, painter, environment.id, language, signal), signal);
     } catch (error) { job = previous; throw error; }
     return view();
   }
@@ -197,5 +234,5 @@ export function createRemix({ materials, records = null, fetchPicture = async ()
     if (method !== (pathname === '/api/remix' ? 'GET' : 'POST')) throw fail(405, 'Read a remix with GET; start or stop one with POST.', 'method');
     return { job: pathname.endsWith('/start') ? await start(body) : pathname.endsWith('/stop') ? stop() : view() };
   }
-  return { start, stop, handle };
+  return { start, stop, resume, handle };
 }

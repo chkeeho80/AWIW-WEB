@@ -97,6 +97,7 @@ import { workspaceNeedsRecovery } from './backend/workspace-recovery.mjs';
 import { createHttpLifecycle } from './backend/http-lifecycle.mjs';
 import { requestJsonBodyLimit } from './backend/request-body-policy.mjs';
 import { createAppRuntime } from './backend/app-runtime.mjs';
+import { createSetAsideNotice } from './backend/damaged-files.mjs';
 import { createAppUpdates } from './backend/app-updates.mjs';
 import { createNodeUpdates } from './backend/node-updates.mjs';
 import { createExecutionEnvironmentManager } from './backend/execution-environments.mjs';
@@ -232,7 +233,7 @@ const appCloseOrder = ['httpStop','storageCleanup','requestProducersStop','appUp
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imageEnlarge','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'musicAi','promptAi','characterStudio','composerWorks','reminique','memoryHistory','library','activity'];
 
-export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
+export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},serviceFactories={},httpShutdownOptions={},appRuntime={},setAside=[]}={}) {
   const lifecycle=createServiceLifecycle({order:appCloseOrder});
   const servePreview=createComfyPreviewResponder();
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
@@ -256,6 +257,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     allowPictureSuggestion:async()=>!(await synavique.directorConversationStore()).reasons.read().relationship.quietUntil});
   lifecycle.register('memoryHistory',()=>memoryHistory.close());
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
+  for(const {file,aside} of setAside)activity.capture({kind:'history-set-aside',data:{file,aside}});
   const workspaces=new Map(),assetReferenceGuard=createAssetReferenceGuard(),characterPurgeToken=Symbol('reviewed-character-purge');
   const deferredKinds={voice:'voice',musicAi:'music-ai',videoIdeas:'video-ai',imageRemix:'image-remix'};
   const defer=(name,id,prefix,load,{idle={},objects=[],workspace=true}={})=>{
@@ -341,7 +343,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   // The ComfyUI for work that names none: the app's own, else the person's.
   const workEnvironment=()=>{const items=comfy?.listEnvironments?.()||[];return (items.find(item=>item.setup?.managed===true&&item.setup.origin==='awiw')||items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id||'';};
-  const imageEnlarge=await start('imageEnlarge',createImageEnlarge,{postprocessing:imagePostprocessing,engine:comfy.imageEdits,workEnvironment,
+  const imageEnlarge=await start('imageEnlarge',createImageEnlarge,{stateFile:resolve(dataDir,'image-enlarge.json'),postprocessing:imagePostprocessing,engine:comfy.imageEdits,workEnvironment,
     cancelPrompt:(environmentId,promptId)=>imageRequest('POST',`/api/comfy/environments/${encodeURIComponent(environmentId)}/cancel`,{promptId})});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   await comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
@@ -785,7 +787,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     isBusy:()=>Boolean(comfy.hasActiveJobs?.())||(voice.loaded&&Boolean(voice.isBusy?.()))||(editVideo.loaded&&Boolean(editVideo.busy?.()))
       ||civitai.jobs().some(job=>['queued','running'].includes(job.status))||Boolean(library.isForegroundBusy?.()),
     cacheUse:{'civitai-media':()=>civitai.mediaUse()},cacheSaved:{'civitai-media':()=>civitai.savedMedia()},activityRows:activity.store});
-  const services=[storageCleanup,reminique,editVideo,appUpdates,nodeUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imageEnlarge,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[storageCleanup,reminique,editVideo,appUpdates,nodeUpdates,synavique,createSetAsideNotice({dataDir:resolve(dataDir)}),runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imageEnlarge,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
@@ -1159,7 +1161,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // What an earlier AWIW was doing itself when it went off (an import, its own AI engine) holds no ComfyUI any more.
   await executionEnvironments.reconcile(undefined,{ownWork:true});
   if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}
-  return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
+  return {server,resumeMaking(){imageEnlarge.resume();remix.resume();},synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -1174,6 +1176,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   app.server.listen(port,'127.0.0.1',()=>{console.log('AWIW WEB: http://127.0.0.1:'+app.server.address().port);console.log('Models: local SQLite library. Press Ctrl+C to stop.');
     void app.aiConnections?.restore?.().catch(()=>console.error('Saved ChatGPT connection could not be restored. Check AI connections in Settings.'));
     void app.remoteAiConnections?.restore?.().catch(()=>console.error('Saved external AI connection could not be restored. Check AI connections in Settings.'));
+    app.resumeMaking();
     if(process.env.AWIW_PREPARE_BUILTIN!=='0')void app.comfy.prepareDefault().then(async()=>{await app.executionEnvironments.refresh();}).catch(error=>console.error('Built-in runtime preparation: '+error.message));
   });
   let closing=false;

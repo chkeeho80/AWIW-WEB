@@ -3,6 +3,7 @@
 // so every change request carries both here, even a DELETE that has nothing to say.
 // Reads carry the header too: it marks the request as coming from the app's own screens.
 import { getLocale } from './i18n.js';
+import { tellOtherWindows } from './other-windows.js';
 
 const CHANGES = new Set(['POST', 'PUT', 'DELETE']);
 const UNREADABLE = { en: 'The local server returned an unreadable response.', ko: '로컬 서버의 응답을 읽을 수 없습니다.' };
@@ -66,6 +67,7 @@ export async function appRequest(url, { body, method, signal, headers, cache, ke
     const own = describe?.(data); if (own) error.message = own;
     throw Object.assign(error, extra?.(data) || {});
   }
+  if (CHANGES.has((method || (body === undefined ? 'GET' : 'POST')).toUpperCase())) tellOtherWindows(url);
   if (!readable) throw Object.assign(new Error(UNREADABLE[korean() ? 'ko' : 'en']), { status: response.status, statusCode: response.status, code: 'UNREADABLE_REPLY' });
   return data;
 }

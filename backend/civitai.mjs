@@ -6,9 +6,9 @@ import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, networkFailure } from './civitai-client.mjs';
 import { resolveCivitaiHash } from './civitai-hash-resolution.mjs';
-import { writeAll, fileIdentity, recoverDownloadStage, discardEarlierStages, syncDirectory } from './civitai-download.mjs';
+import { recoverDownloadStage, discardEarlierStages, syncDirectory } from './civitai-download.mjs';
 import { troubleText } from './file-trouble.mjs';
-import { assertDownloadRoom, continuedReader, selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
+import { selectDownloadTransfer, downloadVerifiedAria2, downloadVerifiedBuiltin, recoverAria2Resume } from './download-transfer.mjs';
 import { publishDownload } from './download-publication.mjs';
 import { openCivitaiDownload } from './civitai-download-response.mjs';
 import { modelHashes, referenceHash, referenceHashes, hashMatch, matchedHash, strongHash, modelName, nameMatch, uniqueFilenameMatch, kindMatch, sameFormat } from './resource-evidence.mjs';
@@ -291,7 +291,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     });
   }
   function saveJob(job){db.prepare('INSERT INTO jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(job.id,JSON.stringify(job));onActivity({kind:'civitai',data:job});return structuredClone(job);}
-  for(const row of db.prepare('SELECT * FROM jobs').all()){const job=parse(row.data,{});if(['queued','running'].includes(job.status)){await recoverAria2Resume(job);const recovery=job.kind==='download'?await recoverDownloadStage(job):null;if(recovery?.recovered){job.committed=true;job.status='complete';job.result={path:job.destination,versionId:job.payload.versionId,fileId:job.payload.fileId,sha256:job.verifiedDigest};job.warning='The verified file was recovered after restart. Scan its destination folder to refresh the library.';job.error='';}else{job.status='interrupted';job.resumeAvailable=!!recovery?.retained;if(!recovery?.retained)job.staging=null;job.error=job.resumeAvailable?'The local server stopped. Retry to resume saved aria2 ranges.':'The local server stopped. Retry this job to continue.';}saveJob(job);}}
+  for(const row of db.prepare('SELECT * FROM jobs').all()){const job=parse(row.data,{});if(['queued','running'].includes(job.status)){await recoverAria2Resume(job);const recovery=job.kind==='download'?await recoverDownloadStage(job):null;if(recovery?.recovered){job.committed=true;job.status='complete';job.result={path:job.destination,versionId:job.payload.versionId,fileId:job.payload.fileId,sha256:job.verifiedDigest};job.warning='The verified file was recovered after restart. Scan its destination folder to refresh the library.';job.error='';}else{job.status='interrupted';job.resumeAvailable=!!recovery?.retained;if(!recovery?.retained)job.staging=null;job.error=job.resumeAvailable?'The local server stopped. Retry to go on from what was already saved.':'The local server stopped. Retry this job to continue.';}saveJob(job);}}
   function jobs(){return db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 100').all().map(row=>parse(row.data));}
   function startJob(kind,title,payload,run,receipt={}){if(closing)throw fail(503,'The service is stopping.');const id='job_'+randomUUID(),controller=new AbortController(),job={id,kind,title,payload,status:'queued',completed:0,total:0,createdAt:now(),updatedAt:now(),error:'',results:[],...receipt};saveJob(job);
     videoPrefetch?.wake({changed:false,busy:true});
@@ -680,7 +680,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       const inspected=await inspectDownloadDirectory(plan.directory);
       const targetKey=pathKey(plan.path);
       if(downloadTargets.has(targetKey))throw fail(409,'Another download is writing this filename.');downloadTargets.set(targetKey,job.id);
-      let root=plan.directory,target=plan.path,temporary=path.join(root,'.awiw-'+job.id+'.part'),handle,reader,response,idleTimer;
+      let root=plan.directory,target=plan.path,temporary=path.join(root,'.awiw-'+job.id+'.part'),idleTimer;
       const timeout=new AbortController(),downloadSignal=AbortSignal.any([signal,timeout.signal]);
       const transfer=async run=>{
         try{return await run();}
@@ -692,7 +692,6 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         }
       };
       const resetTimeout=milliseconds=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>timeout.abort(new Error('The model download stopped responding.')),milliseconds);};
-      const abortReader=()=>{void reader?.cancel().catch(()=>{});};downloadSignal.addEventListener('abort',abortReader,{once:true});
       try{
         downloadSignal.throwIfAborted();const snapshot=await createDownloadDirectory(inspected);if(planned)await assertDownloadDirectory(planned);
         // Recovery receipts use canonical casing as well as the same directory
@@ -700,7 +699,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         root=await fs.realpath(root);target=path.join(root,file.name);temporary=path.join(root,'.awiw-'+job.id+'.part');
         const source=request.sourceId?library.listSources().find(source=>source.id===request.sourceId):await registerDownloadSource(plan,snapshot);
         if(!source)throw fail(409,'The destination folder changed during the download.');
-        const sourceId=source.id,rootInfo=await fs.stat(root,{bigint:true});
+        const sourceId=source.id;
         await assertDownloadDirectory(snapshot);
         job.routing={...plan,sourceId};job.destination=target;saveJob(job);
         const present=await fs.lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;});if(present)throw fail(409,'A file with this name already exists.');
@@ -715,19 +714,12 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
             assertDirectory:()=>assertDownloadDirectory(snapshot),onProgress:progress=>{if(progress.receivedBytes>job.completed)resetTimeout(120000);job.completed=progress.receivedBytes;saveJob(job);}});
           temporary=result.temporary;verifiedStat=result.verifiedStat;clearTimeout(idleTimer);
         }else{
-        if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;job.resumeAvailable=false;}
-        await assertDownloadRoom(root,review?.sizeBytes||Math.round(file.sizeKB*1024));response=await openResponse();
-        const declared=Number(response.headers.get('content-length')),checkLength=response.headers.has('content-length')&&!response.headers.get('content-encoding');
-        if(checkLength&&(!Number.isSafeInteger(declared)||declared<0||declared>100*1024**3))throw fail(413,'The model download size is invalid or exceeds the limit.');
-        if(review&&checkLength&&declared!==review.sizeBytes)throw civitaiReviewError('The download size differs from the reviewed file.','review-stale');
-        job.total=review?.sizeBytes||declared||Math.round(file.sizeKB*1024);job.title=file.name;job.destination=target;job.staging={root,path:temporary,rootIdentity:fileIdentity(rootInfo)};saveJob(job);
-        downloadSignal.throwIfAborted();await assertDownloadDirectory(snapshot);handle=await fs.open(temporary,'wx',0o600);job.staging.fileIdentity=fileIdentity(await handle.stat({bigint:true}));saveJob(job);await assertDownloadDirectory(snapshot);
-        const hash=createHash('sha256');let last=0;reader=continuedReader(response,{open:range=>openResponse({range}),sizeBytes:review?.sizeBytes||(checkLength?declared:0),signal:downloadSignal});resetTimeout(120000);
-        while(true){downloadSignal.throwIfAborted();const {done,value:chunk}=await transfer(()=>reader.read());downloadSignal.throwIfAborted();if(done)break;resetTimeout(120000);if(job.completed+chunk.byteLength>(review?.sizeBytes||100*1024**3))throw fail(413,'The model exceeds the download limit.');await writeAll(handle,chunk,downloadSignal);hash.update(chunk);job.completed+=chunk.byteLength;if(Date.now()-last>250){saveJob(job);last=Date.now();}}
-        clearTimeout(idleTimer);if(checkLength&&job.completed!==declared)throw fail(409,'The model download ended before its declared length was received.');
-        if(review&&job.completed!==review.sizeBytes)throw fail(409,'The model download does not match its reviewed size.');
-        if(hash.digest('hex').toUpperCase()!==file.hashes.SHA256)throw fail(409,'The downloaded file did not match its SHA256.');
-        await handle.sync();verifiedStat=await handle.stat({bigint:true});job.staging.verifiedIdentity=fileIdentity(await handle.stat({bigint:true}));await handle.close();handle=null;
+          let last=0;resetTimeout(120000);
+          const result=await downloadVerifiedBuiltin({job,root,target,sizeBytes:review?.sizeBytes||0,about:Math.round(file.sizeKB*1024),sha256:file.hashes.SHA256,openResponse,signal:downloadSignal,save:saveJob,onTransferComplete:()=>clearTimeout(idleTimer),
+            assertDirectory:()=>assertDownloadDirectory(snapshot),
+            onProgress:(received,total)=>{if(received>job.completed)resetTimeout(120000);job.completed=received;if(total!==undefined)job.total=total||Math.round(file.sizeKB*1024);else if(Date.now()-last>250){saveJob(job);last=Date.now();}},
+            refusal:kind=>kind==='hash'?fail(409,'The downloaded file did not match its SHA256.'):kind==='declared'?civitaiReviewError('The download size differs from the reviewed file.','review-stale'):fail(413,'The model exceeds the download limit.')}).catch(error=>transfer(()=>{throw error;}));
+          temporary=result.temporary;verifiedStat=result.verifiedStat;
         }
         const currentSource=library.listSources().find(s=>s.id===sourceId);await assertDownloadDirectory(snapshot);
         if(!currentSource||pathKey(currentSource.path)!==pathKey(source.path))throw fail(409,'The destination folder changed during the download.');
@@ -742,7 +734,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         }catch(error){job.warning=[job.warning,'The model was downloaded and verified, but its library information needs another scan or Civitai sync: '+troubleText(error)].filter(Boolean).join('\n');}
         job.stage='complete';
       }finally{
-        clearTimeout(idleTimer);downloadSignal.removeEventListener('abort',abortReader);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=await recoverDownloadStage(job);job.resumeAvailable=!!recovery.retained;if(!recovery.retained)job.staging=null;downloadTargets.delete(targetKey);
+        clearTimeout(idleTimer);const recovery=await recoverDownloadStage(job,{discard:job.staging?.engine==='builtin'&&signal.aborted&&!closing});job.resumeAvailable=!!recovery.retained;if(!recovery.retained)job.staging=null;downloadTargets.delete(targetKey);
       }
     },{...(review?{reviewId:review.reviewId,review:{...Object.fromEntries(['modelId','versionId','fileId','filename','sha256','sizeBytes','type','format','precision','size','destinationId'].map(key=>[key,review[key]]))},title:review.filename,total:review.sizeBytes}:{}),...(resumeFrom?.resumeAvailable&&resumeFrom.staging?{staging:structuredClone(resumeFrom.staging),resumeAvailable:true}:{})});
     if(accepted.staging&&resumeFrom){resumeFrom.staging=null;resumeFrom.resumeAvailable=false;saveJob(resumeFrom);}

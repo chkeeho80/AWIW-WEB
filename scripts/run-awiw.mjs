@@ -149,10 +149,11 @@ async function main() {
   const diagnostic = detail => { void log.appendFile(JSON.stringify({ at: new Date().toISOString(), ...detail }) + '\n').catch(() => {}); };
   remoteRelay = createRemoteRelayHost();
   supervisor = createAppSupervisor({
-    spawnWorker({ instanceId, restore }) {
+    spawnWorker({ instanceId, restore, repair }) {
       const env = { ...process.env, AWIW_DATA_DIR: dataDir, PORT: String(port),
         AWIW_APP_INSTANCE_ID: instanceId, AWIW_APP_SUPERVISOR_ID: lock.owner.supervisorId, AWIW_REMOTE_RELAY: '1' };
-      delete env.AWIW_UPDATE_OPERATION;
+      delete env.AWIW_UPDATE_OPERATION; delete env.AWIW_SET_ASIDE_DAMAGED;
+      if (repair) env.AWIW_SET_ASIDE_DAMAGED = '1';
       if (updateLaunch && !updateCommitted) env.AWIW_UPDATE_OPERATION = updateLaunch.operationId;
       const worker = fork(join(projectRoot, 'scripts', 'app-server-worker.mjs'), [], {
         cwd: projectRoot, windowsHide: true,

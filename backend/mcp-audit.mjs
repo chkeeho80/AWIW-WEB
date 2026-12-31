@@ -1,3 +1,4 @@
+import { toolNamesKo } from '../shared/ai-tool-names.js';
 import { activityId } from './activity-store.mjs';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { mcpActorLabel, sanitizeMcpActor } from '../mcp/actor.mjs';
@@ -88,7 +89,7 @@ export function mcpAuditActivity(event, previous) {
     if (actor.clientNameSelfReported) facts.push(fact('Client name (self-reported)', '클라이언트가 밝힌 이름', actor.clientNameSelfReported));
   }
   return { id, domain: 'mcp', action: 'mcp-call', titleEn: 'External AI · ' + event.title,
-    titleKo: '외부 AI · ' + event.title, target: mcpActorLabel(actor, 'Local or unlabelled MCP'), status,
+    titleKo: '외부 AI · ' + (toolNamesKo[event.toolName] || event.title), target: mcpActorLabel(actor, 'Local or unlabelled MCP'), status,
     createdAt: old?.createdAt || at, startedAt: old?.startedAt || at, updatedAt: at,
     finishedAt: status === 'running' ? null : at, route: '#settings/ai-connections', controls: [],
     detail: { toolName: event.toolName, ...(actor ? { actor } : {}), facts, errors: event.reason ? [{ message: event.reason }] : [],

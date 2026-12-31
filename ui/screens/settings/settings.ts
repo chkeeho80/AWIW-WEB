@@ -78,7 +78,7 @@ export class Settings extends LitElement {
     super.connectedCallback();
     const redraw = () => this.requestUpdate();
     this.#watching = [aiConnections, remoteConnection, civitaiSettings, youtubeStatus, downloadSettings, appUpdates, nodeUpdates, storageCleanup].map(live => (live as { subscribe(watch: () => void): () => void }).subscribe(redraw));
-    for (const event of ['awiw:languagechange', 'awiw:uiscalechange']) {
+    for (const event of ['awiw:languagechange', 'awiw:uiscalechange', 'awiw:motionchange']) {
       window.addEventListener(event, redraw);
       this.#watching.push(() => window.removeEventListener(event, redraw));
     }

@@ -65,7 +65,7 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
   }
   if (updateOperationId !== null && !validUpdateOperation(updateOperationId)) throw new TypeError('Use a valid update operation reference.');
   const updateSessionId = updateOperationId;
-  let current, state = 'idle', finished = false, crashRestarts = 0, restartTimer;
+  let current, state = 'idle', finished = false, crashRestarts = 0, restartTimer, looked = false;
   let resolveDone, resolveReady, rejectReady, readySettled = false;
   const done = new Promise(resolve => { resolveDone = resolve; });
   const firstReady = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
@@ -95,18 +95,19 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
     } catch (error) { report({ type: 'shutdown-channel-error', message: error.message }); }
   }
 
-  function launch(restore = []) {
+  /** `repair`: the server first keeps its damaged files aside (backend/damaged-files.mjs). */
+  function launch(restore = [], repair = false) {
     if (finished) return;
     state = 'starting';
     const record = { instanceId: newInstanceId(), ready: false, action: null, closed: false };
     current = record;
-    try { record.child = spawnWorker({ instanceId: record.instanceId, restore }); }
+    try { record.child = spawnWorker({ instanceId: record.instanceId, restore, repair }); }
     catch (error) { finish({ ok: false, reason: 'The server process could not start.', error }); return; }
     record.child.on('message', message => {
       if (finished || current !== record || message?.instanceId !== record.instanceId) return;
       if (message.type === 'awiw:ready' && !record.ready && !record.action) {
         if (!Number.isInteger(message.port) || message.port < 1 || message.port > 65535) return;
-        record.ready = true;
+        record.ready = true; looked = false;
         state = 'running';
         const ready = { instanceId: record.instanceId, port: message.port, pid: record.child.pid };
         if (!readySettled) { readySettled = true; resolveReady(ready); }
@@ -151,6 +152,11 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
         // person asked for a restart: the application is opened all the same.
         if (!clean) report({ type: 'restart-unclean', code, signal });
         launch(clean ? record.restore : []);
+      } else if (!record.ready && record.startupFailed && !looked && !updateSessionId) {
+        // A file of its own that cannot be read any more is what usually stops a start: once more, with those kept aside first.
+        looked = true;
+        report({ type: 'start-again', code, signal });
+        launch(restore, true);
       } else if (!record.ready || record.startupFailed) {
         finish({ ok: false, reason: 'Server startup failed. See the runtime log.', code, signal });
       } else if (crashRestarts < maxCrashRestarts) {

@@ -6,6 +6,7 @@ import { createActivityOperations } from './activity-operations.mjs';
 import { createActivityHttpHandler } from './activity-http.mjs';
 import { mcpAuditActivity } from './mcp-audit.mjs';
 import { openHistory } from './app-database.mjs';
+import { fileNames } from './damaged-files.mjs';
 
 const ACTIVE = new Set(['queued','running','paused']);
 const attention = new Set(['failed','partial','interrupted']);
@@ -115,10 +116,9 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     } else if(event.kind==='change'){
       item={...j,id:activityId('change:'+randomUUID()),status:'complete',createdAt:stamp(),updatedAt:stamp()};
     } else if(event.kind==='history-set-aside'){
-      const names={'activity.sqlite3':['Records','기록'],'synavique.sqlite':['Synavique talks','시나비크 이야기'],'music-ai.sqlite3':['Music writing requests','음악 글쓰기 요청'],'video-ideas.sqlite3':['Video concept requests','영상 구상 요청'],'image-remix.sqlite3':['Picture variation requests','그림 변주 요청'],'prompt-ai.sqlite3':['Prompt requests','프롬프트 요청'],'jobs.json':['YouTube changes','유튜브에서 바꾼 기록']};
-      const [nameEn,nameKo]=names[j.file]||[j.file,j.file];
-      item={id:activityId('history-set-aside:'+j.aside),domain:j.file==='activity.sqlite3'?'assets':'prompts',action:'history-set-aside',titleEn:nameEn+' could not be read, a new history was started',titleKo:nameKo+' 파일이 깨져서 새로 시작했어요',target:'',status:'failed',createdAt:stamp(),updatedAt:stamp(),finishedAt:stamp(),
-        detail:{facts:[fact('Kept as','보관한 이름',j.aside)],errors:[],messageEn:'This history could not be read any more, so AWIW started a new one. The old file was not deleted; it is in the same folder under the name above.',messageKo:'이 기록을 더 읽을 수 없어서 새로 시작했어요. 옛 파일은 지우지 않았고, 같은 폴더에 위의 이름으로 있어요.'}};
+      const [nameEn,nameKo]=fileNames(j.file);
+      item={id:activityId('history-set-aside:'+j.aside),domain:/^(?:synavique|music-ai|video-ideas|image-remix|prompt-ai|jobs)\b/.test(j.file)?'prompts':'assets',action:'history-set-aside',titleEn:nameEn+' could not be read and was started anew',titleKo:nameKo+' 파일이 깨져서 새로 시작했어요',target:'',status:'failed',createdAt:stamp(),updatedAt:stamp(),finishedAt:stamp(),
+        detail:{facts:[fact('Kept as','보관한 이름',j.aside)],errors:[],messageEn:'This file could not be read any more, so AWIW started a new one. The old file was not deleted; it is in the same folder under the name above.',messageKo:'이 파일을 더 읽을 수 없어서 새로 시작했어요. 옛 파일은 지우지 않았고, 같은 폴더에 위의 이름으로 있어요.'}};
     } else if(event.kind==='source'){
       const kind=event.sourceKind||j.sourceKind,key='source:'+kind+':'+j.id,previous=store.getState(key);
       const removed=event.action==='removed';if(!removed)store.setState(key,{id:j.id,name:j.name,path:j.path});

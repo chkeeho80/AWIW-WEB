@@ -16,10 +16,12 @@ export function openAppDatabase(path, { synchronous = 'FULL' } = {}) {
 // database or is corrupt, then it is set aside beside its place (nothing is deleted), a new one is opened, and onSetAside is
 // told the file and the name it now has. A history kept as JSON says so itself with `damaged` on the error. A file that is only locked or refused is left alone. `open` closes what it opened when it fails.
 const CORRUPT = 11, NOT_A_DATABASE = 26;
+/** What SQLite says of a file that is damaged (not of one that is only locked or refused). */
+export const isDamagedDatabase = error => [CORRUPT, NOT_A_DATABASE].includes(error?.errcode & 0xff);
 export async function openHistory(filename, open, onSetAside = () => {}) {
   try { return await open(); }
   catch (error) {
-    if (!error?.damaged && ![CORRUPT, NOT_A_DATABASE].includes(error?.errcode & 0xff)) throw error;
+    if (!error?.damaged && !isDamagedDatabase(error)) throw error;
     const aside = `${filename}.damaged-${Date.now()}`;
     for (const part of ['', '-wal', '-shm']) try { renameSync(filename + part, aside + part); } catch (failure) { if (!part || failure.code !== 'ENOENT') throw failure; }
     console.error('A damaged history was set aside:', basename(aside));

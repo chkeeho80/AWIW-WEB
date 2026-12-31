@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { normalizeDownloadTransfer } from './download-transfer-settings.mjs';
 import { findAria2, downloadAria2, recoverAria2Control } from './download-aria2.mjs';
-import { fileIdentity, identityMatches, recoverDownloadStage } from './civitai-download.mjs';
+import { fileIdentity, identityMatches, recoverDownloadStage, writeAll } from './civitai-download.mjs';
 import { fail as appFail } from './app-error.mjs';
 
 const fail = (code, message) => appFail(409, message, code);
@@ -63,7 +63,7 @@ export async function downloadVerifiedAria2({ job, root, target, sizeBytes, sha2
   if (stage) {
     await recoverAria2Resume(job);
     const recovery = await recoverDownloadStage(job);
-    if (!recovery.retained || stage.sourceKey !== key) {
+    if (!recovery.retained || stage.sourceKey !== key || stage.engine !== 'aria2') {
       await recoverDownloadStage(job, { discard: true }); job.staging = null; job.resumeAvailable = false; stage = null;
     }
   }
@@ -115,10 +115,88 @@ export async function assertDownloadRoom(root, sizeBytes, { statfs = fs.statfs }
   if (free < sizeBytes) throw fail('download-disk-space', `This file needs ${gb(sizeBytes)} GB and the drive has ${gb(free)} GB free. Make room or choose another folder.`);
 }
 
+/**
+ * The built-in downloader: one stream into `.awiw-<job>.part`, checked by size and SHA256. What a longer cut or a closed app
+ * left there is read again (its hash is needed) and the download goes on from its end; `stage.safeBytes` is how much of it
+ * was surely on the drive. Answers like downloadVerifiedAria2. `sizeBytes` 0: the server's own number is taken, and `about`
+ * is only what the drive must have room for. `refusal(kind)` words what is wrong with the bytes: 'declared', 'size' or 'hash'.
+ */
+export async function downloadVerifiedBuiltin({ job, root, target, sizeBytes, about = sizeBytes, sha256, openResponse, signal, assertDirectory, save, onProgress, onTransferComplete, refusal, limit = 100 * 1024 ** 3 }) {
+  const key = sourceKey({ target, sizeBytes, sha256 }), wrong = kind => Object.assign(refusal(kind), { integrity: true });
+  let stage = job.staging, handle, reader, response, received = 0, safeAt = Date.now(), done = false;
+  if (stage && (stage.engine !== 'builtin' || stage.sourceKey !== key || !(await recoverDownloadStage(job)).retained)) {
+    await recoverDownloadStage(job, { discard: true }); job.staging = stage = null; job.resumeAvailable = false;
+  }
+  await assertDirectory(); signal?.throwIfAborted();
+  const hash = createHash('sha256'), temporary = stage?.path ?? path.join(root, '.awiw-' + job.id + '.part');
+  const stop = () => { void reader?.cancel().catch(() => {}); };
+  signal?.addEventListener('abort', stop, { once: true });
+  const safe = async () => { await handle.sync(); stage.safeBytes = received; safeAt = Date.now(); };
+  try {
+    if (stage) {
+      handle = await fs.open(temporary, 'r+');
+      if (!sameFile(await handle.stat({ bigint: true }), stage.fileIdentity)) throw fail('download-stage-changed', 'The saved part of the download changed.');
+      const buffer = Buffer.alloc(4 * 1024 * 1024);
+      while (received < stage.safeBytes) {
+        signal?.throwIfAborted();
+        const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, stage.safeBytes - received), received);
+        if (!bytesRead) break;
+        hash.update(buffer.subarray(0, bytesRead)); received += bytesRead; onProgress(received);
+      }
+      await handle.truncate(received);
+    }
+    let digest = hash, total = sizeBytes || stage?.total || 0;
+    if (!total || received < total) {
+      await assertDownloadRoom(root, about - received);
+      response = await openResponse(received ? { range: `bytes=${received}-` } : {});
+      await assertDirectory(); signal?.throwIfAborted();
+      const goesOn = response.status === 206 && String(response.headers.get('content-range')).startsWith(`bytes ${received}-`);
+      if (received && !goesOn) {
+        // This server cannot go on from the middle: it sent the whole file, or it is asked for it.
+        if (response.status === 206) { await response.body?.cancel().catch(() => {}); response = await openResponse(); }
+        await handle.truncate(0); received = 0; digest = createHash('sha256'); stage.safeBytes = 0; onProgress(0);
+      }
+      const plain = response.headers.has('content-length') && !response.headers.get('content-encoding'), declared = Number(response.headers.get('content-length')) + received;
+      if (plain && (!Number.isSafeInteger(declared) || declared < 0 || declared > limit)) throw appFail(413, 'The model download size is invalid or exceeds the limit.');
+      if (plain && sizeBytes && declared !== sizeBytes) throw wrong('declared');
+      total = sizeBytes || (plain ? declared : 0);
+      if (!stage) {
+        handle = await fs.open(temporary, 'wx', 0o600);
+        job.staging = stage = { root, path: temporary, ownerId: job.id, engine: 'builtin', sourceKey: key, safeBytes: 0, rootIdentity: fileIdentity(await fs.stat(root, { bigint: true })), fileIdentity: fileIdentity(await handle.stat({ bigint: true })) };
+      }
+      stage.total = total; job.transfer = { engine: 'builtin', resumed: received > 0 }; onProgress(received, total); save(job); await assertDirectory();
+      reader = continuedReader(response, { open: range => openResponse({ range }), sizeBytes: total, from: received, signal });
+      for (;;) {
+        signal?.throwIfAborted(); const part = await reader.read(); signal?.throwIfAborted();
+        if (part.done) break;
+        if (received + part.value.byteLength > (total || limit)) throw wrong('size');
+        await writeAll(handle, part.value, signal, received); digest.update(part.value); received += part.value.byteLength; onProgress(received);
+        if (Date.now() - safeAt > 10000) { await safe(); save(job); }
+      }
+      if (total && received !== total) throw wrong('size');
+    }
+    onTransferComplete?.();
+    if (digest.digest('hex') !== sha256.toLowerCase()) throw wrong('hash');
+    await safe();
+    const verifiedStat = await handle.stat({ bigint: true });
+    stage.verifiedIdentity = fileIdentity(verifiedStat); job.resumeAvailable = false; done = true; save(job);
+    return { temporary, verifiedStat };
+  } catch (error) {
+    // Bytes that turned out wrong are not gone on from; of a cut, everything that arrived is kept.
+    if (stage && handle) { if (error.integrity) stage.safeBytes = 0; else await safe().catch(() => {}); }
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+    if (!done) await reader?.cancel().catch(() => {});
+    if (!reader) await response?.body?.cancel().catch(() => {});
+    await handle?.close().catch(() => {});
+  }
+}
+
 // The built-in downloader reads one stream. When the line drops it is opened again from where it stood (up to eight times
-// without a byte), so a short cut does not lose a large file. Reads like the response's own reader.
-export function continuedReader(response, { open, sizeBytes, signal, wait = ms => pause(ms, undefined, { signal }) }) {
-  let reader = response.body.getReader(), received = 0, tries = 0;
+// without a byte), so a short cut does not lose a large file. Reads like the response's own reader; `from` is where the response begins.
+export function continuedReader(response, { open, sizeBytes, from = 0, signal, wait = ms => pause(ms, undefined, { signal }) }) {
+  let reader = response.body.getReader(), received = from, tries = 0;
   async function again(cause) {
     for (;;) {
       if (signal?.aborted || ++tries > 8) throw cause;

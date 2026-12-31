@@ -1,4 +1,8 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createApp } from '../server.mjs';
+import { setAsideDamaged } from '../backend/damaged-files.mjs';
+import { followMovedAppFolder } from '../backend/moved-app-folder.mjs';
 import { createRemoteRelayClient } from '../backend/remote-relay.mjs';
 import { setRemoteRelay } from '../backend/tailscale-funnel.mjs';
 import { captureOwnedRuntimeRestarts, compactRuntimeRestarts, createManagedActionRequest, restoreOwnedRuntimeRestarts, validUpdateOperation } from '../backend/app-supervisor.mjs';
@@ -75,7 +79,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { void shut
 startup = (async () => {
   const restore = await bootstrap;
   if (action) return;
-  app = await createApp({ appRuntime: {
+  const appRoot = fileURLToPath(new URL('..', import.meta.url)), dataDir = process.env.AWIW_DATA_DIR || join(appRoot, '.awiw-data');
+  const setAside = updateOperationId ? [] : await setAsideDamaged(dataDir, { all: process.env.AWIW_SET_ASIDE_DAMAGED === '1' });
+  if (!updateOperationId) await followMovedAppFolder({ appRoot, dataDir }).catch(error => console.error('AWIW could not follow its moved folder:', error.message));
+  app = await createApp({ setAside, appRuntime: {
     managed: true, instanceId, supervisorId, startedAt: new Date().toISOString(),
     requestAction: createManagedActionRequest(send),
     getUpdateMaintenance: () => updateMaintenance,
@@ -114,6 +121,8 @@ startup = (async () => {
   // Every ComfyUI set to start with AWIW (the built-in one unless switched off in the launcher) is started here and nowhere
   // else, after the restart above: what came back already is left as it is. AWIW_COMFY_AUTOSTART=0 leaves them off.
   if (!action && process.env.AWIW_COMFY_AUTOSTART !== '0') await app.comfy.startWithApp();
+  // An enlarging or a remix that was being made when AWIW closed goes on once the engine is there.
+  if (!action) app.resumeMaking();
   if (updateOperationId && !action) await send({ type: 'awiw:update-restored', operationId: updateOperationId,
     restoration: { ownedComfyAttempted: restore.length, ownedComfyFailed, builtinPrepared } });
 })();

@@ -12,7 +12,9 @@
 //   request of its own. Everyone who watches hears the same answer.
 // - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay, or as soon as
 //   the page is shown again.
+// - A setting saved in another window of AWIW: every value on show is read again at once.
 import { appRequest } from '../../shared/app-request.js';
+import { onSavedElsewhere } from '../../shared/other-windows.js';
 
 type Live<T> = {
   get(): T;
@@ -56,6 +58,9 @@ export function readFrom<T>(url: string, timeoutMs?: number) {
     }
   };
 }
+
+const onShow = new Set<{ nudge(): void }>();
+onSavedElsewhere(() => { for (const live of [...onShow]) live.nudge(); });
 
 export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }: LiveOptions<T>): Live<T> {
   let value = initial, version = 0, running = false, again = false;
@@ -101,9 +106,10 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
     set(next) { value = next; version++; publish(); if (!running) schedule(delay(value)); },
     subscribe(watch) {
       watchers.add(watch);
-      if (watchers.size === 1) { clearTimeout(timer); void round(); }
+      if (watchers.size === 1) { onShow.add(live); clearTimeout(timer); void round(); }
       return () => {
         if (!watchers.delete(watch) || watchers.size) return;
+        onShow.delete(live);
         clearTimeout(timer); timer = undefined; controller?.abort(); controller = null; running = false; again = false;
       };
     },

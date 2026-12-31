@@ -2,7 +2,7 @@
 // value read every 4 seconds while the window can be seen.
 import { appRequest } from '../../shared/app-request.js';
 import { koEn } from '../../shared/i18n.js';
-import { requestNamesKo } from './ai-request-names.ts';
+import { toolNamesKo } from '../../shared/ai-tool-names.js';
 import { createLive, readFrom, unread, type Reading } from './live.ts';
 
 export type AiRequest = {
@@ -12,7 +12,7 @@ export type AiRequest = {
   review?: unknown;
 };
 /** What it wants to do, in the language of the screen. */
-export const requestName = (item: AiRequest) => koEn(requestNamesKo[item.toolName] ?? item.title, item.title);
+export const requestName = (item: AiRequest) => koEn(toolNamesKo[item.toolName] ?? item.title, item.title);
 /** Who asks: an AI that gave no name is only "External AI". */
 export const requestFrom = (item: AiRequest) => item.connectionLabel === 'External AI' ? koEn('외부 AI', 'External AI') : item.connectionLabel;
 type AiRequests = { items: AiRequest[]; storage?: { mutationsAllowed?: boolean } };

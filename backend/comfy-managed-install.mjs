@@ -7,6 +7,7 @@ import { resolveManagedComfyRelease, managedFallbackSelection, validateManagedSo
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
+import { changePython, placeChanger } from './moved-app-folder.mjs';
 import { caseKey as key, containsPath } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { managedVcRuntimeStatuses } from '../shared/comfy-managed-codes.js';
@@ -108,12 +109,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     const moved = value => JSON.parse(JSON.stringify(value), (_name, item) => here(item));
     if (job.environmentId) await relocateEnvironment(job.environmentId, moved);
     // Python finds its own files through this one.
-    const python = join(target, 'ComfyUI', 'venv', 'pyvenv.cfg');
-    const config = await readFile(python, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
-    if (config !== null) {
-      await writeFile(python + '.tmp', config.replaceAll(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=[\\\\/])', 'gi'), () => resolve(appRoot)));
-      await replaceAtomicFile(python + '.tmp', python);
-    }
+    await changePython(join(target, 'ComfyUI', 'venv'), placeChanger(from, appRoot));
     Object.assign(job, moved(job));
     // What was tried at the new place before is answered by this.
     for (const item of jobs) if (item.preparationOnly && key(item.target) === key(target)) item.supersededBy = job.id;

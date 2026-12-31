@@ -1,11 +1,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
-export async function writeAll(handle, chunk, signal) {
+/** `position` says where in the file; without it, where the last write ended. */
+export async function writeAll(handle, chunk, signal, position = null) {
   let offset = 0;
   while (offset < chunk.byteLength) {
     signal?.throwIfAborted();
-    const { bytesWritten } = await handle.write(chunk, offset, chunk.byteLength - offset, null);
+    const { bytesWritten } = await handle.write(chunk, offset, chunk.byteLength - offset, position === null ? null : position + offset);
     if (!Number.isInteger(bytesWritten) || bytesWritten < 1 || bytesWritten > chunk.byteLength - offset) throw new Error('The model download could not be written completely.');
     offset += bytesWritten;
   }
@@ -33,6 +34,7 @@ export async function recoverDownloadStage(job, { discard = false } = {}) {
     }
     const info = await fs.lstat(temporary, { bigint: true }).catch(() => null); let cleaned = false;
     const control = await fs.lstat(temporary + '.aria2', { bigint: true }).catch(() => null);
+    if (!discard && !recovered && stage.engine === 'builtin' && stage.safeBytes > 0 && !stage.verifiedIdentity && Number(info?.nlink) === 1 && sameFile(info, stage.fileIdentity) && Number(info.size) >= stage.safeBytes) return { recovered: false, cleaned: false, retained: true };
     if (!discard && !recovered && stage.resumable && Number(info?.nlink) === 1 && Number(control?.nlink) === 1 && sameFile(info, stage.fileIdentity) && sameFile(control, stage.controlIdentity)) return { recovered: false, cleaned: false, retained: true };
     if (sameFile(info, stage.fileIdentity)) { await fs.unlink(temporary); cleaned = true; }
     if (sameFile(control, stage.controlIdentity)) await fs.unlink(temporary + '.aria2');
