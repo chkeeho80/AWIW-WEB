@@ -15,11 +15,11 @@ import { createRemoteAiConnections } from './backend/remote-ai-connections.mjs';
 import { GOOGLE_OAUTH_CALLBACK_PATH, isYouTubeOAuthCallbackRequest } from './backend/youtube-callback-policy.mjs';
 import { describeActivityRequest } from './backend/activity-requests.mjs';
 import { serveProductFile } from './backend/product-static-http.mjs';
-import { realpath, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { pipeline } from 'node:stream/promises';
-import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLibrary } from './backend/library.mjs';
 import { createModelQueries } from './backend/model-queries.mjs';
@@ -530,7 +530,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const songText=async assetId=>{const detail=await gallery.detail(assetId);const words=detail?.musicGeneration?.settings?.lyrics??detail?.metadata?.music?.settings?.lyrics;return typeof words==='string'?words.slice(0,20000):'';};
   const songLength=async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;};
   const songLyrics=createSongLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime});
-  const musicLyricTiming=createMusicLyricTiming({dataDir:resolve(dataDir),lyrics:songLyrics,songWords:songText,audioDuration:songLength,resolveAudio:audioAssets.resolve});
+  // A song longer than the aligner reads at once is timed as a canvas times it: listened through, then stretch by stretch.
+  const timeLongSong=async({path:input,text})=>{const [{measureSong},{mediaToolPath}]=await Promise.all([import('./backend/director-canvas-song.mjs'),import('./backend/media-tools.mjs')]);
+    const folder=await mkdtemp(join(tmpdir(),'awiw-lyrics-'));
+    try{return await measureSong({ffmpegPath:mediaToolPath('ffmpeg'),input,folder,lyrics:text,align:songLines,hearAll:songHeard});}finally{await rm(folder,{recursive:true,force:true}).catch(()=>{});}};
+  const musicLyricTiming=createMusicLyricTiming({dataDir:resolve(dataDir),lyrics:songLyrics,songWords:songText,audioDuration:songLength,resolveAudio:audioAssets.resolve,longLines:timeLongSong});
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({memoryHistory,onCopiesReleased:releaseCopies,directory:resolve(dataDir,'director-canvas'),
     imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.generate(id,body)),upscale:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.upscale(id,body)),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},

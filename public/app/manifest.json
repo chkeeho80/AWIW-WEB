@@ -1645,7 +1645,7 @@
     },
     {
       "path": "ui/data/library-tracks.ts",
-      "sha256": "c2ee21928acd236702c7117e1ca69f9eb80b79a890a778006d810e09585d98d8"
+      "sha256": "d90afe03b15ea6b166e3298e71e75488317dc7811b5529f2974aac2ee8b80197"
     },
     {
       "path": "ui/data/live.ts",
@@ -3409,7 +3409,7 @@
     },
     {
       "path": "ui/screens/library-music/detail.ts",
-      "sha256": "8bca5ca04cfacc70b0239187ef86a06484b240f8ab69deaa6c414cbe98e51d3a"
+      "sha256": "afdd62716a337b765f6240f00dcf10da67fe8a7836e9ca55350fa7fd885825a9"
     },
     {
       "path": "ui/screens/library-music/disc.ts",
@@ -3696,7 +3696,7 @@
     {
       "path": "public/app/app.js",
       "size": 239641,
-      "sha256": "f0d12ed6165d66fadd65e0115912a5371ae35590d4afced85aabf24849093b31"
+      "sha256": "c7a6b74943635f963dd17b66214203e05d4176e280da8e9aaaf0e7ab4ae4fc9c"
     },
     {
       "path": "public/app/chunks/asset-picker-I7PRALBV.js",
@@ -4449,9 +4449,9 @@
       "sha256": "225bffdd118400827331f6da33a9d745e62ff8494b5f9faff319bf7448c8e345"
     },
     {
-      "path": "public/app/chunks/library-music-T2WAPY2Z.js",
-      "size": 47695,
-      "sha256": "1cd2b0afb25be605ec7b38c6a05e7c9e0592f30e33c9cdaa78e87b46773f4a8c"
+      "path": "public/app/chunks/library-music-ZGXLRXA7.js",
+      "size": 47370,
+      "sha256": "4914e5552f29d911f74298616fe2e04259c4f02e7b2d213f57a8d6c09b1278d4"
     },
     {
       "path": "public/app/chunks/library-videos-UOETTVRH.js",
@@ -4621,7 +4621,7 @@
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-CU4MLGWZ.js",
     "/ui/screens/library-images/index.ts": "/public/app/chunks/library-images-OY4WDNZ7.js",
     "/ui/screens/library-models/index.ts": "/public/app/chunks/library-models-77ASGU5Q.js",
-    "/ui/screens/library-music/index.ts": "/public/app/chunks/library-music-T2WAPY2Z.js",
+    "/ui/screens/library-music/index.ts": "/public/app/chunks/library-music-ZGXLRXA7.js",
     "/ui/screens/library-videos/index.ts": "/public/app/chunks/library-videos-UOETTVRH.js",
     "/ui/screens/records/index.ts": "/public/app/chunks/records-SC7WRQCP.js",
     "/ui/screens/reminique/review-settings.ts": "/public/app/chunks/review-settings-VFVXEDBX.js",

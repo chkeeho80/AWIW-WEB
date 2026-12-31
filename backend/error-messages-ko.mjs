@@ -5552,7 +5552,6 @@ export default {"messages":{
 ["ComfyUI node ${node}: ${name} is outside the connected runtime limits.", "${node} 노드의 ${name} 값이 이 ComfyUI가 받는 범위를 벗어났어요."],
 ["The lip-sync runtime failed: ${why}", "입 맞추기 프로그램이 멈췄어요: ${why}"],
 ["${ai} is not signed in on this computer. Sign in again or choose another AI in the settings.", "이 컴퓨터에서 ${ai}에 로그인되어 있지 않아요. 다시 로그인하거나 설정에서 다른 AI를 골라 주세요."],
-["Lyric timing works for songs up to ${limit} seconds; this one is ${long} seconds.", "가사 맞추기는 ${limit}초까지의 노래만 돼요. 이 노래는 ${long}초예요."],
 ["The Comfy text encoder returned invalid JSON. JSON.parse: ${detail} Return one complete, valid JSON object.", "ComfyUI의 글쓰기 모델이 쓸 수 있는 답을 내지 못했어요. 다시 시도해 주세요. (${detail})"],
 ["The loader for \"${file}\" is unavailable in this ComfyUI environment.", "이 ComfyUI에는 \"${file}\"을(를) 불러오는 노드가 없어요."],
 ["Write every display description in Korean; only the generation prompt is English. Missing Korean in: ${names}.", "AI가 설명을 한국어로 쓰지 않았어요. 다시 시도해 주세요. (${names})"],

@@ -3,7 +3,7 @@ import {collections,imagePath,type ImageDetail} from './library-media.ts';
 export type Medium='video'|'audio';
 type Settings={lyrics?:string;text?:string;lines?:{speaker?:string;text?:string}[];style?:string;instruction?:string;direction?:string;voice?:string;language?:string;seed?:number;model?:string;modelId?:string};
 type Generation={settings?:Settings;referenceSource?:unknown;source?:unknown};
-export type Timing={status:string;ready?:boolean;duration?:number;limit?:number;note?:string;lines?:{text:string;start:number;end:number}[]};
+export type Timing={status:string;ready?:boolean;duration?:number;note?:string;lines?:{text:string;start:number;end:number}[]};
 export type Track=Pick<ImageDetail,'id'|'name'|'file'|'favorite'|'availability'|'annotation'|'path'> & {
   title?:string;audioKind?:string;format?:string;size?:number;
   audio?:{duration?:number;title?:string;codec?:string;sampleRate?:number;channels?:number};
