@@ -258,7 +258,7 @@ const execute = async (binary, args, { input } = {}) => (await runMedia(binary, 
   slow: [504, 'Preparing the video took too long.'], large: [413, 'The prepared media was too large.'], failed: [422, 'The video could not be prepared.'] } })).output;
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, assertNotice = null }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
   let jobs = [], saving = Promise.resolve(); const running = new Map();
@@ -357,7 +357,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const referenceFile = reference.path || path.join(dir, 'reference.mp4'); if (!reference.path) await fs.writeFile(referenceFile, reference.buffer);
     const info = await probe(referenceFile); if (job.start >= info.duration) throw fail(400, 'The stretch starts after the reference ends.');
     step(job, 'prepare', { status: 'running' });
-    // The stretch at 24 fps with its own sound; a video that ends early holds its last frame.
+    // The stretch at 24 fps with its own sound, no longer than the video: past its end there is only a last frame standing still.
+    job.seconds = Math.max(SWAP_MIN_SECONDS, Math.min(job.seconds, info.duration - job.start));
     const frames = Math.round(job.seconds * SWAP_FPS), clip = path.join(dir, 'clip.mp4');
     await execute(ffmpegPath, ['-v', 'error', '-y', '-ss', String(job.start), '-i', referenceFile, '-vf', `fps=${SWAP_FPS},tpad=stop_mode=clone:stop_duration=${job.seconds.toFixed(3)}`, '-frames:v', String(frames),
       '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(info.audio ? ['-c:a', 'aac', '-t', (frames / SWAP_FPS).toFixed(3)] : ['-an']), clip]);
@@ -446,9 +447,10 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const base = await sources.read(job.environmentId, job.baseSourceId), reference = await sources.read(job.environmentId, job.referenceSourceId);
     if (base.mediaType && base.mediaType !== 'image' && !/^image\//.test(base.mimeType || 'image/')) throw fail(400, 'The base must be a picture.');
     const referenceFile = reference.path || path.join(dir, 'reference.mp4'); if (!reference.path) await fs.writeFile(referenceFile, reference.buffer);
-    const info = await probe(referenceFile), asked = Math.round(job.seconds * MOTION_FPS), { pieces, frames: read } = motionPieces(asked), frames = Math.min(asked, read);
-    if (job.start >= info.duration) throw fail(400, 'The stretch starts after the reference ends.');
-    // The stretch, at the engine's frame rate. If the video ends early its last frame is held, so every piece has its frames.
+    const info = await probe(referenceFile); if (job.start >= info.duration) throw fail(400, 'The stretch starts after the reference ends.');
+    job.seconds = Math.min(job.seconds, info.duration - job.start);
+    const asked = Math.max(1, Math.round(job.seconds * MOTION_FPS)), { pieces, frames: read } = motionPieces(asked), frames = Math.min(asked, read);
+    // The stretch, at the engine's frame rate. If the video ends early its last frame is held, so every piece has its frames; the result stops where the video does.
     const trimmed = path.join(dir, 'stretch.mp4');
     await execute(ffmpegPath, ['-v', 'error', '-y', '-ss', String(job.start), '-i', referenceFile, '-vf', `fps=${MOTION_FPS},tpad=stop_mode=clone:stop_duration=${(read / MOTION_FPS).toFixed(3)}`, '-frames:v', String(read), '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(job.options.sound ? ['-c:a', 'aac', '-t', (read / MOTION_FPS).toFixed(3)] : ['-an']), trimmed]);
     const imageName = `awiw_motion_base_${job.id.slice(7)}.png`, imageRef = await upload(environment, base.buffer, imageName, 'image/png');
@@ -535,7 +537,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const requestId = typeof body.requestId === 'string' && /^[A-Za-z0-9-]{8,80}$/.test(body.requestId) ? body.requestId : '';
     if (requestId) { const same = jobs.find(row => row.environmentId === environmentId && row.requestId === requestId); if (same) return view(same); }
     const width = Math.round(num(body.width, SIZES.min, SIZES.max, 640) / 32) * 32, height = Math.round(num(body.height, SIZES.min, SIZES.max, 1120) / 32) * 32;
-    const engine = body.engine === 'swap' ? 'swap' : 'scail';
+    const engine = body.engine === 'swap' ? 'swap' : 'scail'; if (engine === 'swap') assertNotice?.();
     const seconds = engine === 'swap' ? num(body.seconds, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS, 8) : num(body.seconds, MOTION_CHUNK / MOTION_FPS, MOTION_MAX_SECONDS, MOTION_CHUNK / MOTION_FPS);
     const opts = plain(body.options) ? body.options : {};
     const job = { id: `motion_${randomUUID()}`, environmentId, ...(requestId ? { requestId } : {}), status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion', engine,

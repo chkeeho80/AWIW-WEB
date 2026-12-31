@@ -1688,7 +1688,7 @@ export default {"messages":{
 "Only regular asset files can be deleted.":"일반 에셋 파일만 삭제할 수 있어요.",
 "Only the exact completed whole-frame reference result can reuse its native output.":"완료된 전체 프레임 참조 결과만 기본 출력을 재사용할 수 있어요.",
 "Only the original regular image can be registered.":"원본 일반 이미지만 등록할 수 있어요.",
-"Open Video Composer to read and acknowledge the MiniMax H3 license notice before using H3 generation.":"H3 생성을 쓰기 전에 Video Composer를 열어 MiniMax H3 라이선스 안내를 읽고 확인해 주세요.",
+"MiniMax H3 is not used until its notice has been read and confirmed in the app.":"앱에서 MiniMax H3 안내를 읽고 확인하기 전에는 H3로 만들지 않아요.",
 "Open an active editing work and add its video first.":"먼저 진행 중인 편집 작업을 열고 영상을 추가해 주세요.",
 "Open the picture in the app.":"앱에서 그림을 열어 주세요.",
 "Operation arguments exceed the approval limit.":"작업 인수가 승인 한도를 넘어요.",

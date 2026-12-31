@@ -11,7 +11,7 @@ import {resetVideoSources,restoreVideoDraft,sizeLikePicture,videoRecipeDraft} fr
 import {videoSetupReason} from '../../shared/video-setup.js';
 import {isH3VideoRecipe} from '../../shared/composer-video-recipe-family.js';
 import {matchingVideoPreset,videoPresetDraft,videoPresetRecipe,fetchVideoPresets,sendVideoPreset} from '../../shared/video-presets.js';
-import {valid,path} from '../../shared/video-notice.js';
+import {h3NoticeRead,type H3Notice} from './h3-notice.ts';
 import {VIDEO_REFERENCE_FIELDS,canAddVideoReference} from '../../shared/video-references.js';
 import {videoFile,videoFileIndex,videoEditorAssetLeaf} from '../../shared/video-media.js';
 import {goesInEnglish} from '../../shared/spoken-lines.js';
@@ -56,7 +56,6 @@ type Recipe=NonNullable<Parameters<typeof restoreVideoDraft>[1]>&{
 type Material=Media&{id:string;name?:string};
 export type Preset={id:string;name:string;primary:string;recipes:string[];steps:number|null;sampler:string;loras:{name:string;strengthModel:number;strengthClip?:number;phase?:string}[]};
 type MovePlan={prompt:string;seconds:number;camera:string;scene:unknown;first:unknown;sounds:unknown;after:unknown;has:unknown;times?:[number,number][];moves:{en:string;ko:string;extra?:unknown}[]};
-type Receipt={version:string;acknowledged:boolean;licenseUrl:string;requestUrl:string};
 type Kind=keyof typeof VIDEO_REFERENCE_FIELDS;
 const refKeys=Object.entries(VIDEO_REFERENCE_FIELDS) as [Kind,string][];
 export type Incoming={assetId?:string;sourceId?:string;promptId?:string;fileIndex?:number;environmentId?:string;name?:string;settings?:Draft};
@@ -162,7 +161,7 @@ export class VideoSession {
   }
   dispose(){this.decide?.(false);this.cancel();clearTimeout(this.timer);clearTimeout(this.fitting);this.query++;this.history++;this.lifetime.abort()}
   private approved?:VideoWork;
-  notice?:Receipt;
+  notice?:H3Notice;
   private decide?:(consent:boolean)=>void;
   approvalNeeded(){return isH3VideoRecipe({id:this.draft.recipeId})&&this.approved!==this.work}
   /** The person turned H3 down: it is not asked again by itself, only when they choose H3 or press to read the notice. */
@@ -170,16 +169,13 @@ export class VideoSession {
   consent(answer:boolean){this.declined=!answer;this.decide?.(answer)}
   private async authorize(draft:Draft,unasked=false){
     if(!isH3VideoRecipe({id:draft.recipeId}))return true;
-    const license:Receipt=await this.request(path);
-    if(!valid(license))throw Error(tr('connectionError'));
-    if(license.acknowledged)return true;
-    if(unasked&&this.declined)return false;
-    this.notice=license;this.repaint();
-    const approved=await new Promise<boolean>(resolve=>this.decide=resolve);
-    this.notice=undefined;this.decide=undefined;this.repaint();
-    if(!approved)return false;
-    const result=await this.request(path,{version:license.version,acknowledged:true});
-    return !!valid(result)&&result.acknowledged&&result.version===license.version;
+    return h3NoticeRead(async notice=>{
+      if(unasked&&this.declined)return false;
+      this.notice=notice;this.repaint();
+      const approved=await new Promise<boolean>(resolve=>this.decide=resolve);
+      this.notice=undefined;this.decide=undefined;this.repaint();
+      return approved;
+    },(at,body)=>this.request(at,body),tr('connectionError'));
   }
   async review(){
     if(await this.authorize(this.draft)){this.approved=this.work;this.changed()}

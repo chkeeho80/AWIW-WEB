@@ -194,12 +194,13 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     onError: error => console.error('AWIW kept every generation job this time; the records naming them could not be read:', error.message) });
   lifecycle.register('state', async () => { await jobHistory.settled(); await stateCommit.flush(); await stateStore.flush(); stateDatabase?.close(); });
   const modelNotices = await lifecycle.start('model-notices', () => factories.modelNotices({ directory: dir }));
+  const assertH3Notice = () => modelNotices.assertAcknowledged('minimax-h3');
   const assertWorkflowAllowed = workflow => {
     // Mirror the API prompt wrapper accepted by workflow normalization before
     // owned jobs reserve an identity or write any state.
     const prompt = workflow?.prompt && typeof workflow.prompt === 'object' && !Array.isArray(workflow.prompt) ? workflow.prompt : workflow;
     const nodes = Array.isArray(workflow?.nodes) ? workflow.nodes : Object.values(prompt || {});
-    if (nodes.some(node => /^(?:Empty)?MiniMaxH3/.test(node?.class_type || node?.type || ''))) modelNotices.assertAcknowledged('minimax-h3');
+    if (nodes.some(node => /^(?:Empty)?MiniMaxH3/.test(node?.class_type || node?.type || ''))) assertH3Notice();
   };
   const interruptedSubmissions = state.jobs.filter(job => job.status === 'submitting' && !job.promptId);
   for (const job of interruptedSubmissions) Object.assign(job, { status: 'unknown', activityUnverified: true,
@@ -881,7 +882,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), sharedDirectory: join(dir, 'shared-files'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
-  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
+  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset, assertNotice: assertH3Notice }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ askAi, getEnvironment: env, request, readTogether: transport.shared, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,
@@ -1385,7 +1386,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return { ramTotal: value?.system?.ram_total ?? null, ramFree: value?.system?.ram_free ?? null, vramTotal: device?.vram_total ?? null, vramFree: device?.vram_free ?? null }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
-    images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, signatureMaker, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,
+    assertH3Notice, images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, signatureMaker, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,
     mcpComposerAdmission: {
       async reserve({kind,environmentId,requestId,fingerprint}) {
         env(environmentId);

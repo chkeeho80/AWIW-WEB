@@ -1,0 +1,1 @@
+import{e as o}from"./chunk-7JPYLIEW.js";import{j as n}from"./chunk-3M3ZQQND.js";var t=e=>`/api/comfy/environments/${encodeURIComponent(e)}`,m=(e,r)=>n(`${t(e)}/lora-transfer`,{body:r}),a=e=>n(`/api/gallery/images/${encodeURIComponent(e)}`),l=o({initial:null,read:async e=>e,delay:()=>null});export{m as a,a as b,l as c};

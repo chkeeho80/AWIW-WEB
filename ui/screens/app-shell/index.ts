@@ -20,6 +20,9 @@ import { changeKind, changePage } from './page-change.ts';
 import { createPages } from './pages.ts';
 import { startMotion } from './preferences.ts';
 import { openAiRequests } from './requests-window.ts';
+import { askH3Notice } from '../../parts/h3-notice.ts';
+import { h3NoticeRead } from '../../data/h3-notice.ts';
+import { onNoticeNeeded } from '../../../shared/app-request.js';
 import { menuItems, nameOf, pageAt, places, remember, titleOf, type PageName } from './routes.ts';
 import { Slot } from './slot.ts';
 
@@ -30,6 +33,7 @@ const TAKES_LINKS = ['composer', 'edit'];
 
 export function startApp(guests: Guests) {
   startMotion();
+  onNoticeNeeded(() => h3NoticeRead(askH3Notice));
   closeWindowsBeside();
   const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const menu = find<SideMenu>('#sidebar'), search = find<AppSearch>('#app-search'), notices = find<Notices>('#notices');

@@ -37,6 +37,10 @@ export async function readAppReply(response) {
   try { return { data: await response.json(), readable: true }; } catch { return { data: null, readable: false }; }
 }
 
+let readNotice = null;
+/** `ask` shows the notice a model wants read first and answers whether it was: what was refused for want of it is then sent again. */
+export const onNoticeNeeded = ask => { readNotice = ask; };
+
 /**
  * Sends one request and returns the parsed reply, or throws an Error carrying status, code and the server's message.
  * isCurrent(reply): checked once the reply arrives; a screen that moved on gets an AbortError instead of stale data.
@@ -58,6 +62,7 @@ export async function appRequest(url, { body, method, signal, headers, cache, ke
   if (isCurrent && !isCurrent(data)) throw new DOMException('The screen changed before the reply arrived.', 'AbortError');
   if (!response.ok) {
     const error = appRequestError(response, data, fallback);
+    if (error.code === 'model_notice_required' && await readNotice?.()) return appRequest(url, { body, method, signal, headers, cache, keepalive, fetcher, fallback, isCurrent, describe, extra });
     const own = describe?.(data); if (own) error.message = own;
     throw Object.assign(error, extra?.(data) || {});
   }

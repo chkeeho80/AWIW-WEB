@@ -5,7 +5,7 @@ import {styleMap} from 'lit/directives/style-map.js';
 import {keyed} from 'lit/directives/keyed.js';
 import {koEn as k,t} from '../../../shared/i18n.js';
 import {preparingWords,sentWords} from '../../parts/create/sent-words.ts';
-import '../../../shared/locales/composer-video-model-notice.js';
+import {askH3Notice} from '../../parts/h3-notice.ts';
 import {workSentence} from '../../../shared/composer-work-summary.js';
 import {safeVideoMediaUrl} from '../../../shared/video-media.js';
 import {base} from '../../parts/base.ts';
@@ -102,13 +102,19 @@ class CreateVideo extends LitElement {
       this.ideas.clear();this.view.stop();this.settings.clear();this.words.clear();this.deck.open=false;
     }
   }
+  /** The notice of H3 while it is shown. */
+  private asking?:AbortController;
   protected updated(){
-    const s=this.s,d=this.root.querySelector<HTMLDialogElement>('[data-notice]')!;
+    const s=this.s;
     fitDials(this.root);
     if(this.deck.open&&!s.loading&&!s.approvalNeeded())this.settings.picker.hydrate(s.loraSource,s.draft.loras);
     const preset=this.root.querySelector<HTMLDialogElement>('[data-preset]');
     if(preset&&!preset.open)preset.showModal();
-    if(s.notice&&!d.open)d.showModal();if(!s.notice&&d.open)d.close();
+    if(!s.notice)this.asking?.abort();
+    else if(!this.asking||this.asking.signal.aborted){
+      const asking=this.asking=new AbortController();
+      void askH3Notice(s.notice,asking.signal).then(read=>{if(!asking.signal.aborted){this.asking=undefined;s.consent(read)}});
+    }
   }
   openPrompt(value:{text?:string;negativePrompt?:string}){
     const s=this.s;
@@ -223,12 +229,6 @@ class CreateVideo extends LitElement {
     return html`<main>${this.menu.view(this.session,false,s.candidates.filter(c=>c.sourceInfo||stopped(s.jobFor(c))).length)}${this.stage()}${this.dock()}
       <awiw-comfy-off .engine=${s.execution} .launcher=${s.ctx.launcher}></awiw-comfy-off>
       ${this.view.dialogs()}${this.settings.presetDialog(s)}
-      <dialog data-notice @cancel=${()=>s.consent(false)}>
-        ${s.notice?html`<h2>${note('title')}</h2>${['tool','responsibility','regions','receipt'].map(key=>html`<p>${note(key)}</p>`)}
-        <a href=${s.notice.licenseUrl} rel="noopener" target="_blank">${note('license')}</a>
-        <a href=${s.notice.requestUrl} rel="noopener" target="_blank">${note('application')}</a>
-        <footer><button @click=${()=>s.consent(false)}>${note('cancel')}</button><button @click=${()=>s.consent(true)}>${note('confirm')}</button></footer>`:nothing}
-      </dialog>
     </main>`;
   }
 }

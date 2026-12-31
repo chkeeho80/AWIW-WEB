@@ -127,11 +127,11 @@ export const videoStyles=css`
   dialog a{color:var(--create-mint)}
   .lora-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:var(--font-size-12)}
   dialog label{display:inline-flex;align-items:center;gap:7px;max-width:100%;margin:6px}
-  dialog[data-media],dialog[data-notice]{max-width:min(92vw,620px);max-height:80vh;overflow:auto;border:1px solid var(--create-line);padding:24px;background:var(--create-panel);color:var(--create-paper);border-radius:var(--radius-16);box-shadow:var(--shadow-create-dock)}
-  dialog[data-media]::backdrop,dialog[data-notice]::backdrop{background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
+  dialog[data-media]{max-width:min(92vw,620px);max-height:80vh;overflow:auto;border:1px solid var(--create-line);padding:24px;background:var(--create-panel);color:var(--create-paper);border-radius:var(--radius-16);box-shadow:var(--shadow-create-dock)}
+  dialog[data-media]::backdrop{background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
   dialog[data-media] select{max-width:min(360px,62vw)}
   dialog[data-media] label{flex-wrap:wrap}
   dialog[data-media] audio,dialog[data-media] video{max-width:100%;max-height:42vh}
-  dialog[data-media] button,dialog[data-notice] button{padding:8px 12px;border-radius:var(--radius-8);background:var(--create-line);margin:5px}
+  dialog[data-media] button{padding:8px 12px;border-radius:var(--radius-8);background:var(--create-line);margin:5px}
   @media(max-width:800px){.film{--rail:4cqw}.ideas{max-width:90%}.results{max-width:21%}.copy h2{font-size:var(--font-size-20)}.meta{display:none}}
 `;

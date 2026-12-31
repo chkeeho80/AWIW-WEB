@@ -284,7 +284,8 @@ function modelOptions(profile, schemas) {
       suggested: primary };
   }
   // These are search suggestions, never proof of architecture or file identity.
-  const suggested = profile.family === 'wan22' ? diffusion.filter(name => /wan/i.test(name)) : diffusion.filter(name => /ltx/i.test(name));
+  // (Only files of this very release: SCAIL-2, RelayVSR and others are Wan models too, made for something else.)
+  const suggested = profile.family === 'wan22' ? diffusion.filter(name => /wan.?2.?2/i.test(name) && !/t2v|ti2v|s2v|animate|scail|vace/i.test(name)) : diffusion.filter(name => /ltx/i.test(name));
   const options = { primary: diffusion, secondary: profile.family === 'wan22' ? diffusion : [], textEncoders: text, projections: profile.family === 'ltx23' ? text : [], vaes, audioVaes: profile.family === 'ltx23' ? vaes : [] };
   const defaults = profile.family === 'wan22' ? {
     primary: exact(diffusion, ['wan2.2_i2v_high_noise_14b_fp8_scaled.safetensors']),

@@ -35,8 +35,10 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
   const told = ({ group, code, purposes, ...row }) => row;
   const saved = async (kind, build) => (await presets.list(kind)).items.flatMap(row => { const made = build(row); return made ? [{ ...made, id: 'preset:' + row.id, preset: row.id, name: row.name }] : []; });
 
+  /** Whether only choosing is left: there are as many files that fit as the way needs. */
+  const toChoose = ({ missingSelections: missing = [], suggestedModels: fit = [] }) => missing.length > 0 && fit.length >= Math.max(1, missing.filter(name => name === 'primary' || name === 'secondary').length);
   /** A way without its model file yet, or whose files are here but not chosen: shown with why, and in Create it can be opened to choose them. */
-  const unready = (recipe, create) => ({ id: 'recipe:' + recipe.id, file: '', name: called(recipe), version: '', family: '', bytes: 0, picture: '', standard: true, why: recipe.available && recipe.missingSelections?.length && recipe.suggestedModels?.length ? 'choose-files' : 'not-ready', reason: recipe.reason || recipe.setupReason || '', ...(create ? { open: true } : {}) });
+  const unready = (recipe, create) => ({ id: 'recipe:' + recipe.id, file: '', name: called(recipe), version: '', family: '', bytes: 0, picture: '', standard: true, why: recipe.available && toChoose(recipe) ? 'choose-files' : 'not-ready', reason: recipe.reason || recipe.setupReason || '', ...(create ? { open: true } : {}) });
 
   async function pictures(env, create) {
     const [catalog, find] = await Promise.all([imageCatalog(env), shelf()]), recipes = new Map(catalog.recipes.map(row => [row.id, row]));

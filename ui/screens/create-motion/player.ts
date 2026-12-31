@@ -44,6 +44,7 @@ export class MotionStage{
     const ratio=el instanceof HTMLVideoElement?aspectOf(el.videoWidth,el.videoHeight):aspectOf(el.naturalWidth,el.naturalHeight);
     if(Number.isFinite(ratio)&&ratio>0){this.s.state.measured[key]=ratio;this.place()}
     if(el instanceof HTMLVideoElement){
+      if(key==='ref')this.s.project.lasts(el.duration);
       if(el.hasAttribute('data-refvideo'))el.currentTime=this.s.state.draft.start;
       if(el.dataset.player==='ref'&&Number(el.dataset.offset))el.currentTime=Number(el.dataset.offset);
     }

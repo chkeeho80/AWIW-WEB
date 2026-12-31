@@ -1,1 +1,0 @@
-import{c as s}from"./chunk-XYTYIB64.js";import{i as a}from"./chunk-KKWXFMDU.js";async function S(r,e,t,i){let n=new URLSearchParams({...r,...e?{cursor:String(e)}:{}});return a("/api/civitai/search?"+n,{signal:t,fallback:i})}async function m(r,e){let[t,i]=await Promise.all([s(r),a("/api/civitai/settings",{signal:r,fallback:e})]);return{sources:t,settings:i}}export{S as a,m as b};

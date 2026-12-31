@@ -156,6 +156,8 @@ export const useOf = (board, card) => chosenTake(board, card.id)?.use || (board.
 /** One moment of a video, or a part of it, as a picture. */
 export const momentOf = (item, view, use, key) => ({ kind: 'image', frame: true, of: item, ...(view?.at !== undefined ? { at: view.at } : use ? { at: use[1] - 1 } : {}), ...(view?.box ? { box: view.box } : {}), key });
 
+/** The ways that are MiniMax H3, whose notice is read first. */
+const H3_MAKERS = new Set(['fasth3-omni', 'minimax-h3', 'h3-swap']);
 const nothingYet = () => fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.', 'canvas_input_empty');
 /** The making of these cards. `on` is the canvas they stand on: its store, its files, its queue marks and the app's services. */
 export function createDirectMaking(on) {
@@ -200,7 +202,7 @@ export function createDirectMaking(on) {
     // (What goes into it may still be in the line before it: it is looked at again when its turn comes.)
     const before = board.wires.filter(wire => wire.to === id).map(wire => board.nodes.find(node => node.id === wire.from));
     if (before.some(card => on.making(board.id, card.id) && kindOf(card) !== 'person')) return;
-    await planned(board, id, 0);
+    const { plan } = await planned(board, id, 0); if (H3_MAKERS.has(plan.maker)) on.assertNotice?.();
   }
   /** The painted part of what the card shows, changed by words of its own: a take beside the one it came from. */
   function planMend(board, id, { text: prompt }, seed) {

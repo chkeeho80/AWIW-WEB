@@ -121,8 +121,11 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   const duration=()=>state.ref?.duration||state.refLook?.duration||0;
   // The lengths this way can make out of the chosen video, with the one that is set now.
   const lengths=()=>[...new Set([...(swapOn()?SWAP_LENGTHS:LENGTHS).filter(v=>!duration()||usedSeconds(v)<=duration()+.05),state.draft.seconds])].sort((a,b)=>a-b);
+  // Never longer than the video itself: what is past its end would be its last frame standing still.
   function fit(){
-    if(duration())state.draft.start=Math.max(0,Math.min(state.draft.start,Math.floor((duration()-usedSeconds(state.draft.seconds))*10+1e-6)/10));
+    const d=state.draft,whole=duration();if(!whole)return;
+    if(usedSeconds(d.seconds)>whole+.05)d.seconds=swapOn()?Math.max(SWAP_LENGTHS[0],Math.floor(whole*10)/10):LENGTHS.filter(v=>usedSeconds(v)<=whole+.05).at(-1)||LENGTHS[0];
+    d.start=Math.max(0,Math.min(d.start,Math.floor((whole-usedSeconds(d.seconds))*10+1e-6)/10));
   }
   function segment(seg,value){
     const d=state.draft;
@@ -150,6 +153,8 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     const list=lengths(),next=list[list.indexOf(state.draft.seconds)+dir];
     if(next)number('seconds',next);
   }
+  /** The player knows how long the chosen video is before it has been looked at. */
+  function lasts(seconds){if(state.ref&&!state.ref.duration&&seconds>0&&Number.isFinite(seconds)){state.ref.duration=seconds;fit();edited();paint()}}
   function moveStart(seconds){
     state.draft.start=Math.max(0,Math.round(seconds*10)/10);fit();
   }
@@ -270,6 +275,6 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   }
   const stock=motionStock({state,api,route,paint,toast,choose});
   return {state,file,hasHistory,applySnapshot,snapshot,start,dispose,route,wayCat,swapOn,usedSeconds,makingSeconds,engineOff,recheck,hub,
-    stepNow,aspects,lengths,duration,moveStart,number,segment,changeLength,remove,fromAsset,useFile,selectTake,removeTake,
+    stepNow,aspects,lengths,duration,lasts,moveStart,number,segment,changeLength,remove,fromAsset,useFile,selectTake,removeTake,
     make,reuse,stop,...stock};
 }

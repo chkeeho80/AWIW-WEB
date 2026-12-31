@@ -86,7 +86,7 @@ function directionMessages({ character, line, wish }) {
   ];
 }
 
-export async function createVoiceCharacterService({ recycleVoice, dataDir, voiceRoot, environments, videoCatalog, videoGenerate, videoJob, videoCancel = null, videoSource, readOutput, releaseMemory = null, collection, characterAssets, runtime = null, ffmpegPath = null, pollMs = 1500, onActivity = () => {} } = {}) {
+export async function createVoiceCharacterService({ assertNotice = null, recycleVoice, dataDir, voiceRoot, environments, videoCatalog, videoGenerate, videoJob, videoCancel = null, videoSource, readOutput, releaseMemory = null, collection, characterAssets, runtime = null, ffmpegPath = null, pollMs = 1500, onActivity = () => {} } = {}) {
   const root = join(dataDir, 'voice-character'), runsRoot = join(root, 'auditions');
   await mkdir(runsRoot, { recursive: true });
   const ffmpeg = async () => ffmpegPath || (await import('ffmpeg-static')).default;
@@ -155,6 +155,7 @@ export async function createVoiceCharacterService({ recycleVoice, dataDir, voice
     const who = await character(text(body?.characterId, 120)), line = text(body?.line, LINE_LIMIT), chosen = normalizeVoiceDirections(body?.directions);
     if (!line) throw fail(400, 'Write the line the character says.');
     if (!chosen) throw fail(400, 'Give three voices to try: label (and note) in Korean, how and voice in English only.');
+    assertNotice?.();
     if (queue.length + (active ? 1 : 0) >= 3) throw fail(409, 'Three auditions are already waiting. Let one finish first.');
     const run = { id: 'voice_audition_' + randomUUID(), status: 'queued', createdAt: now(), updatedAt: now(), characterId: who.id, name: who.name, line, seconds: voiceAuditionSeconds(line), recipeId: RECIPE,
       candidates: chosen.map((direction, index) => ({ index, ...direction, status: 'queued' })), kept: null, error: '' };

@@ -43,7 +43,7 @@ export async function createComfyModelNotices({ directory, clock = () => new Dat
     return { ...notice, acknowledged: Boolean(receipt), acknowledgedAt: receipt?.acknowledgedAt ?? null };
   }
   function assertAcknowledged(id) {
-    if (!read(id).acknowledged) throw fail(409, 'model_notice_required', 'Open Video Composer to read and acknowledge the MiniMax H3 license notice before using H3 generation.');
+    if (!read(id).acknowledged) throw fail(409, 'model_notice_required', 'MiniMax H3 is not used until its notice has been read and confirmed in the app.');
   }
   function acknowledge(id, body) {
     if (closed) return Promise.reject(fail(503, 'model_notices_closed', 'Model notices are shutting down.'));
