@@ -29,6 +29,8 @@ const cleanAnswer=(answer,ko)=>[answer?.thought,answer?.idea,answer?.question].e
 
 // Only a later comparison with a real impression can inform another proposal.
 // Neither a dream nor its reflection is a preference signal.
+/** The name a work has until it is given one. */
+export const nameless=/^(?:이름 없는 작업|새 작업|Untitled(?: work)?)(?: \d+)?$/i;
 export function createDreams({db,works,continuity,gallery,host={},jobAssets,likes=()=>[]}) {
   db.exec('CREATE TABLE IF NOT EXISTS dream_control (id INTEGER PRIMARY KEY CHECK(id=1),automatic INTEGER NOT NULL,revision INTEGER NOT NULL,last_at INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO dream_control VALUES(1,1,0,0);'+
@@ -91,7 +93,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets,like
       sources.set(key,{key,kind,at,label,details,scope,version,recall});
     }
     for (const {key,kind,at,title,...progress} of catalog.values()) {
-      if (!at || !title || /^(?:이름 없는 작업|새 작업|Untitled(?: work)?)(?: \d+)?$/i.test(title))continue;
+      if (!at || !title || nameless.test(title))continue;
       add('w:'+key,kind,at,title,progress,key);
     }
     for (const row of state.rows) {

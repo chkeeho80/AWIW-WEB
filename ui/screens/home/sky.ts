@@ -7,6 +7,7 @@ import {clamp,glow,hash,isSound,seeded,type Lights,type Sprite,type Starlight} f
 import type {Memory} from './memory.ts';
 import {Origin} from './origin.ts';
 import type {WholeGalaxy} from './whole-galaxy.ts';
+import {starFriend} from '../../parts/star/friend.ts';
 
 type Placed=SkyEntry&{day:string;place:number};
 /** A result and its place in the sky, counted from the newest. `free` is where it floats, in heights of the screen, when it is in no figure. x and y are around the middle of the screen, z is how far away it is. */
@@ -93,6 +94,8 @@ export class Sky {
   private dim=1;
   private question=1;
   private quiet=0;
+  /** The star came out to talk: the right side is its own. */
+  private beside=0;
   private reading=0;
   private readonly observer=new ResizeObserver(()=>this.resize());
 
@@ -242,6 +245,7 @@ export class Sky {
     this.shift-=this.shift*.06*step;
     this.dim+=((this.busy?.3:1)-this.dim)*.04*step;
     this.quiet+=(Number(!!this.heard&&this.covered)-this.quiet)*.1*step;
+    this.beside+=(Number(starFriend.speaking)-this.beside)*.1*step;
     // The stars keep up with the eye as far as an eye can follow them.
     const {origin,whole}=this;
     if(whole){
@@ -330,7 +334,7 @@ export class Sky {
     }
     // Results step aside for the question in the middle.
     const aside=clamp((Math.hypot((x-width/2)/(width*.25),(y-height/2)/(height*.36))-.8)/.3);
-    const shown=Math.max(near*leaving,isSound(item.kind)?0:item.hover),opacity=shown*(1-this.question*(1-aside))*this.dim*(1-this.quiet)*born;
+    const shown=Math.max(near*leaving,isSound(item.kind)?0:item.hover),opacity=shown*(1-this.question*(1-aside))*this.dim*(1-this.quiet)*(1-this.beside*clamp((x-width*.55)/(width*.1)))*born;
     const scale=k*1.05+item.hover*Math.max(0,.8-k*1.05)*(isSound(item.kind)?0:1);
     Object.assign(seen,{x,y,radius:height*.168*k,opacity,scale:k*1.05*unit,unit});
     Object.assign(element.style,{opacity:opacity.toFixed(3),pointerEvents:opacity>.4||glance?'auto':'none',zIndex:String(Math.round(10000-far*(1-item.hover))),

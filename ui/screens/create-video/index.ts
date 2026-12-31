@@ -29,6 +29,8 @@ import {generationProgress,jobLabel} from '../../parts/create/generation-progres
 import {VideoSettings} from './settings.ts';
 import {VideoMedia} from './media.ts';
 import {VideoWords} from './words.ts';
+import {VideoStar} from './star.ts';
+import {starFriend} from '../../parts/star/friend.ts';
 import {carryPicture} from '../../parts/carried-picture.ts';
 import {trayStyles} from '../../parts/create/tray.ts';
 import {videoStyles} from './styles.ts';
@@ -43,6 +45,8 @@ class CreateVideo extends LitElement {
   private view!:VideoMedia;
   private ideas!:VideoIdeas;
   private words!:VideoWords;
+  private star=new VideoStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),model:()=>this.settings.modelName(this.s),repaint:()=>this.requestUpdate(),
+    usable:()=>this.started&&this.session.hasCurrent()&&!this.menu.open,ready:()=>{this.fold();this.rest.wake()}});
   s!:VideoSession;
   private session!:ReturnType<typeof createCreationSession>;
   private lifetime=new AbortController();
@@ -93,7 +97,7 @@ class CreateVideo extends LitElement {
     await this.updateComplete;
   }
   disconnectedCallback(){
-    this.settings.clear();this.ideas?.stop();this.view?.stop();
+    this.star.stop();this.settings.clear();this.ideas?.stop();this.view?.stop();
     this.lifetime.abort();this.menu.leave();this.session?.unmount();this.started=false;this.s?.dispose();super.disconnectedCallback();
   }
   protected willUpdate(){
@@ -216,7 +220,7 @@ class CreateVideo extends LitElement {
       <div class="ask">${this.view.cards(this.words.open==='pictures',()=>this.words.toggle('pictures'))}
         <textarea data-work-writing rows="1" class="prompt" @focus=${this.rest.wake} data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
           placeholder=${this.view.empty?k('무슨 일이 일어나나요?','What happens?'):k('이 그림에서 무슨 일이 일어나나요?','What happens in this picture?')}
-          .value=${live(s.words)} @input=${(e:Event)=>s.write((e.target as HTMLTextAreaElement).value)}></textarea>
+          .value=${live(s.words)} @input=${(e:Event)=>{s.write((e.target as HTMLTextAreaElement).value);starFriend.wrote(this.star)}}></textarea>
         ${s.progress.active?html`<button class="stop" @click=${()=>void s.stop().catch(s.fail)}>${k('멈추기','Stop')}</button>`:
           html`<button class="run" title=${quiet?'':s.reason} ?disabled=${!!s.reason||s.working||s.unfit||this.ideas.busy&&!this.ideas.foreign} @click=${()=>this.generate()}>${resting?k('한 번 더','One more'):k('만들기','Make it')}</button>`}</div>
       ${resting?nothing:this.words.moves()}${this.words.sentence()}

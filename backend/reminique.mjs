@@ -2,6 +2,7 @@ import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { creationPolicy } from './reminique-creation-policy.mjs';
 import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,7 +15,7 @@ import { creationGraph, mediaKind } from './reminique-creation.mjs';
 import { applyReasons } from './reminique-reasons.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createCompanion } from './reminique-companion.mjs';
-import { createDreams } from './reminique-dreams.mjs';
+import { createDreams, nameless } from './reminique-dreams.mjs';
 import { createConnections } from './reminique-connections.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
@@ -29,6 +30,8 @@ import { earlierSettings, earlierWorks } from './reminique-earlier-works.mjs';
 import { describe, findAsked, madeThen } from './reminique-ask.mjs';
 import { digestOf, promptLead } from './reminique-prompt-index.mjs';
 import { createSpeaker } from './reminique-speak.mjs';
+import { dayOf } from './reminique-friend.mjs';
+import { isIntimate } from './reminique-known.mjs';
 import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -73,7 +76,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       gallery.reminiqueImageGroups({excluded,tests:await verifiedTests(dataDir),signal}),ids=>memoryHistory.allowSituationAssets(ids))});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets,likes:()=>speak.likes()});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
-  const companion=createCompanion(aiBrain,continuity,connections,askedPictures);
+  const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   const reviews=creationPolicy(db,advisor,conversations);
@@ -280,18 +283,23 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       return used ? [describe({id,like:near.includes(id),used})] : [];
     });
   }
-  // The work that was left last, with what the star may say of it and its newest picture here.
-  async function lastWork(signal) {
-    const named=new Map(),latest=[...(await works.catalog(undefined,(key,_,{id})=>named.set(key,id))).values()].filter(row=>row.title && row.at).sort((a,b)=>b.at-a.at)[0];
+  /** There is something of it to look at: a picture, or a film by its first moment. */
+  const shown=id=>['image','video'].includes(image(id,false).media);
+  // The newest works, with what the star may say of each and its newest picture here.
+  async function lastWorks(count,signal) {
+    const named=new Map(),rows=[...(await works.catalog(undefined,(key,_,{id})=>named.set(key,id))).values()].filter(row=>row.title && !nameless.test(row.title) && row.at).sort((a,b)=>b.at-a.at).slice(0,count);
     signal?.throwIfAborted();
+    const tests=await verifiedTests(dataDir),linked=db.prepare("SELECT DISTINCT asset FROM links WHERE kind='work' AND owner=? ORDER BY at DESC LIMIT 12");
+    return rows.map(row=>({...row,work:{kind:row.kind,id:named.get(row.key)},picture:linked.all(row.key).map(({asset})=>asset).find(asset=>{
+      if (excluded.has(asset)) return false;
+      try {return shown(asset) && !tests.has(revisionKey(asset,gallery.getDeletionAsset(asset).signature));} catch {return false;} // Deleted meanwhile.
+    })}));
+  }
+  async function lastWork(signal) {
+    const [latest]=await lastWorks(1,signal);
     if (!latest) return;
-    const tests=await verifiedTests(dataDir);let id;
-    for (const {asset} of db.prepare("SELECT DISTINCT asset FROM links WHERE kind='work' AND owner=? ORDER BY at DESC LIMIT 12").all(latest.key)) {
-      if (excluded.has(asset)) continue;
-      try {const {signature}=gallery.getDeletionAsset(asset);image(asset);if (!tests.has(revisionKey(asset,signature))) {id=asset;break;}} catch { /* Deleted meanwhile, or not a picture. */ }
-    }
-    const {kind,title,cards,done,clips}=latest;
-    return {work:{kind,id:named.get(latest.key)},...(id?{picture:id}:{}),told:{kind,title,...(cards?{cards,done}:{}),...(clips?{clips}:{}),...(kind==='image'?{hasResult:!!id}:{})}};
+    const {kind,title,cards,done,clips,picture:id,work}=latest;
+    return {work,...(id?{picture:id}:{}),told:{kind,title,...(cards?{cards,done}:{}),...(clips?{clips}:{}),...(kind==='image'?{hasResult:!!id}:{})}};
   }
   // The words the person made pictures with, each once with its newest picture. Checked outputs of tests are nobody's taste.
   async function readWords(signal) {
@@ -306,8 +314,22 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     return [...found.values()];
   }
-  const speak=continuity && createSpeaker({db,aiBrain,runtime:dreamHost?.runtime,making:dreamHost?.making,unasked:unaskedScope,asked:askedScope,lastWork,readWords,
-    showable:async()=>{const tests=await verifiedTests(dataDir);return id=>{try {image(id);return !excluded.has(id) && !tests.has(revisionKey(id,gallery.getDeletionAsset(id).signature));} catch {return false;}};},
+  // What it thought of their works and what it dreamt, as it is kept.
+  async function journal() {
+    const owners=new Map((await lastWorks(500)).map(({key,picture})=>['w:'+key,picture]));
+    return {thoughts:db.prepare('SELECT asset,stamp,content FROM impressions ORDER BY stamp DESC').all().map(({asset,stamp,content})=>({asset,at:stamp,text:JSON.parse(content).view||''})).filter(({text})=>text),
+      dreams:db.prepare('SELECT id,stamp,refs,thought,idea FROM dream_journal ORDER BY stamp').all().map(({id,stamp,refs,thought,idea})=>({id,at:stamp,text:thought+' '+idea,
+        pictures:JSON.parse(refs).map(({key})=>key.startsWith('s:')?key.slice(2):owners.get(key)).filter(Boolean)}))};
+  }
+  /** Since when they have known each other. */
+  const met=()=>Math.min(statSync(join(dataDir,'reminique.sqlite')).birthtimeMs,db.prepare('SELECT min(stamp) at FROM dream_journal').get().at??Infinity,db.prepare('SELECT min(stamp) at FROM impressions').get().at??Infinity);
+  const speak=continuity && createSpeaker({journal,met,pictures:askedPictures,
+    works:async count=>(await lastWorks(count)).flatMap(({title,at,kind,cards,done,clips,picture,work})=>{
+      const name=title.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[[\]]/g,'');
+      return name && !isIntimate(name)?[{day:dayOf(at),at,kind,title:name,...(cards?{cards,done}:{}),...(clips?{clips}:{}),picture,work}]:[];
+    }),
+    db,aiBrain,runtime:dreamHost?.runtime,making:dreamHost?.making,unasked:unaskedScope,asked:askedScope,lastWork,readWords,
+    showable:async()=>{const tests=await verifiedTests(dataDir);return id=>{try {return shown(id) && !excluded.has(id) && !tests.has(revisionKey(id,gallery.getDeletionAsset(id).signature));} catch {return false;}};},
     near:async({canvas='',...search})=>{
       const tests=await verifiedTests(dataDir);
       return earlierWorks({...search,assets,canvas,readUsed:()=>gallery.reminiqueUsedSettings(excluded,tests,{canvas})});

@@ -68,11 +68,11 @@ export class OpenCard extends DeskPart {
   readonly #size = new ResizeObserver(() => { this.width = this.offsetWidth; this.height = this.offsetHeight; });
   #threads?: Threads; #lights?: Threads; #earlier?: EarlierHere; #star!: CardStar; #clock?: JoinClock;
   #id = ''; #found = ''; #making = false; #since = ''; #before?: string;
-  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all, .uses, .takes'); }, () => this.#chose || this.#marking || this.#star.open); }
+  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all, .uses, .takes'); }, () => this.#chose || this.#marking || Boolean(this.#star.speaking)); }
   protected get live() { return Boolean(this.#card); }
   get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
   connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); this.addEventListener('input', this.#wrote);
-    this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.#star.open || this.#star.speaking || this.over || this.choosing || this.unfolding || this.#marking || this.desk.view.working(this.#card)) });
+    this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.#star.speaking || this.over || this.choosing || this.unfolding || this.#marking || this.desk.view.working(this.#card)) });
     this.#star = new CardStar({ desk: () => this.desk, card: () => this.desk.view.card(this.desk.opened), root: () => this.renderRoot as ShadowRoot, earlier: () => this.#earlier!, choose: id => { const take = this.#takes.find(take => take.id === id); if (take) this.#choose(take); }, free: () => !this.choosing && !this.unfolding && !this.#marking, repaint: () => { this.over = null; this.requestUpdate(); } }); }
   disconnectedCallback() { super.disconnectedCallback(); this.desk.boards.recall?.cancel(); this.#size.disconnect(); this.#threads?.stop(); this.#lights?.stop(); this.#threads = this.#lights = undefined; this.#earlier?.stop(); this.#star.stop(); this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
   #wrote = (event: Event) => { const field = event.composedPath()[0]; if (field instanceof Element && field.matches('textarea.words')) starFriend.wrote(this.#star); };
@@ -85,7 +85,7 @@ export class OpenCard extends DeskPart {
   willUpdate() {
     const { desk } = this, card = this.#card, kind = kindOf(card), making = desk.view.working(card), active = desk.board!.state?.active;
     if (this.#id !== card.id) {
-      this.#star.gone(); this.over = null; this.choosing = this.peeking = this.unfolding = this.planning = false; this.tab = 'new'; this.#painting.stop(); this.#framing.stop(); this.#making = making; this.#clock?.stop();
+      this.over = null; this.choosing = this.peeking = this.unfolding = this.planning = false; this.tab = 'new'; this.#painting.stop(); this.#framing.stop(); this.#making = making; this.#clock?.stop();
       this.#clock = kind === 'join' ? new JoinClock(desk, () => desk.view.card(card.id), id => this.renderRoot.querySelector<HTMLVideoElement>(`video[data-cut="${id}"]`), () => { this.requestUpdate(); this.renderRoot.querySelector('awiw-canvas-join-line')?.requestUpdate(); }) : undefined;
       if (this.#clock) { const clock = this.#clock, words = new FilmWords(); clock.follow = () => words.draw(this.renderRoot, clock.film || clock.whole || this.over ? null : clock.words, desk.view.card(card.id)?.settings, clock.t, clock.seconds, clock.on); }
       this.catalog = null; if (kind === 'image' || kind === 'video') void desk.boards.catalog(kind).then(found => { if (this.#id === card.id) this.catalog = found; }).catch(() => {});
@@ -169,7 +169,7 @@ export class OpenCard extends DeskPart {
   shut = () => { const { desk } = this, card = this.#card, { prompt, lyrics } = card.settings || {}; if (!hasTakes(this) && !desk.media(card) && !prompt?.trim() && !lyrics?.trim() && !materials(desk.board!, card).length && !desk.view.working(card)) { desk.picked = new Set([card.id]); desk.opened = ''; desk.remove(); } else desk.open(''); };
   key(event: KeyboardEvent) {
     const at = event.composedPath()[0], field = at instanceof Element && at.matches('textarea, input'), { desk } = this;
-    if (event.key === 'Escape') { event.preventDefault(); if (this.#painting.on) this.#painting.stop(); else if (this.#framing.on) this.#framing.stop(); else if (this.choosing) this.choosing = false; else if (!this.#star.escape() && !this.#earlier!.back()) { deepFocus()?.blur(); this.shut(); } }
+    if (event.key === 'Escape') { event.preventDefault(); if (this.#painting.on) this.#painting.stop(); else if (this.#framing.on) this.#framing.stop(); else if (this.choosing) this.choosing = false; else if (!this.#earlier!.back()) { deepFocus()?.blur(); this.shut(); } }
     else if (event.key === ' ' && !field && !(at instanceof Element && at.matches('button'))) { event.preventDefault(); if (!event.repeat) this.#hold(); }
     else if (!field && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); desk.undo(); }
     else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); if (!stopping(desk, this.#card)) this.#make(); }
@@ -309,13 +309,13 @@ export class OpenCard extends DeskPart {
   }
   render() {
     if (!this.width) return '';
-    const { desk } = this, ground = this.#layout(), { u, big, mats, line, under, side, matsEnd } = ground, earlier = this.#earlier!, card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : ground.height - 7 * u, { open } = this.#star;
+    const { desk } = this, ground = this.#layout(), { u, big, mats, line, under, side, matsEnd } = ground, earlier = this.#earlier!, card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : ground.height - 7 * u;
     return html`<div class="all ${earlier.hot ? 'busy-with' : ''} ${this.#star.aside ? 'aside' : ''}" style="--wide:${ground.width}px;--high:${ground.height}px;--aside:${ASIDE}" role="dialog" aria-label=${nameOf(desk, card)}>
       <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: Math.min(line.x + Math.max(0, this.#addAt - 8 * u), line.x + line.w - 18 * u), y: line.y - .6 * u } : { x: earlier.rows.length ? SIDE * u : Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
       ${this.#big(big)}<canvas class="threads"></canvas>${earlier.rows.length ? html`<canvas class="threads lights"></canvas>` : ''}
       <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${earlier.view(ground)}${earlier.line(ground)}${this.#uses(Math.min(side.x + side.w + 4 * u, ground.width - 8.4 * u), big.y)}
       <button type="button" class="pill peek" title=${say('peekHint')} @pointerdown=${this.#hold}>${say('peek')}</button>
-      <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>${open ? html`<awiw-ask-star .host=${this.#star}></awiw-ask-star>` : ''}`;
+      <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>`;
   }
 }
 const hasTakes = (from: OpenCard) => Boolean(from.desk.board!.takes?.[from.desk.opened]?.length);

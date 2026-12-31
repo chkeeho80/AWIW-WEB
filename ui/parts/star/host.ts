@@ -1,7 +1,8 @@
-// The star is asked where something is being made. A screen says what is on it and what can be done there; the star's own layer
-// (ask.ts) does the rest. The star in the corner hands itself over (src/reminique-companion.js) and comes back when it is closed.
-import { smallPicture, StarTalk } from '../../data/ask-star.ts';
-import type { Change, Values, Work } from '../../data/ask-star.ts';
+// The star where something is being made. A screen says what is on it and what can be done there; what it says and shows is friend.ts
+// and talk.ts.
+import { smallPicture } from '../../data/ask-star.ts';
+import { deepFocus } from '../base.ts';
+import type { Change, Seen, Values, Work } from '../../data/ask-star.ts';
 import type { Earlier } from '../../data/image-assistance.ts';
 import { koEn } from '../../../shared/i18n.js';
 
@@ -10,7 +11,6 @@ export type Done = { text: string; undo: () => void };
 /** What an earlier picture can be here. `leave`: the screen goes on without the star. */
 export type Use = { id: string; label: string; to: 'picture' | 'values'; run: () => Promise<Done | 'leave' | undefined> };
 type Marks = { words?: Element | null; picture?: Element | null; values?: Element | null };
-type Asked = { from: DOMRect; shape: number[]; back: () => void };
 
 /** A picture that is on its way, or already there. */
 export type Making = { id: string; ready: (signal: AbortSignal) => Promise<string | undefined> };
@@ -26,46 +26,36 @@ export const changedText = (change: Change, name = '') => change.what === 'words
 export abstract class StarHost {
   /** The screens that are on now. */
   static readonly here = new Set<StarHost>();
-  open = false;
-  /** The work stands aside for the star: over as soon as the star turns back, while it still flies. */
-  aside = false;
-  /** It speaks here by itself: beside the work, or with both results in place of the one that stands there. */
+  /** It speaks here: beside the work, or with both results in place of the one that stands there. */
   speaking: boolean | 'both' = false;
-  asked?: Asked;
-  readonly talk: StarTalk;
-  readonly #life = new AbortController();
-  constructor(area: string) {
-    this.talk = new StarTalk(area); StarHost.here.add(this); this.#life.signal.addEventListener('abort', () => StarHost.here.delete(this));
-    window.addEventListener('awiw:ask-star', event => {
-      if (!this.open && !this.usable()) return;
-      event.preventDefault();
-      if (this.open) return this.shut();
-      this.asked = (event as CustomEvent<Asked>).detail; this.open = this.aside = true; this.changed();
-    }, { signal: this.#life.signal });
-  }
-  /** The star may be asked here now. */
+  constructor() { StarHost.here.add(this); }
+  /** It can be talked to about this screen now. */
   protected abstract usable(): boolean;
   protected abstract changed(): void;
-  protected abstract root(): ShadowRoot;
+  /** What comes out here. */
+  abstract get making(): 'image' | 'video' | 'music';
   abstract work(): Work | undefined;
   abstract words(): string;
   abstract values(): Values;
   abstract marks(): Marks;
-  abstract named(item: Earlier): { name: string; how: string };
+  named(item: Earlier): { name: string; how: string } { return { name: this.short(item.base), how: '' }; }
   /** A file as its name is shown here. */
-  abstract short(file: string): string;
-  abstract uses(item: Earlier): Use[];
+  short(file: string) { return file.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, ''); }
+  uses(_item: Earlier): Use[] { return []; }
+  /** What it is made with, as it is now: called, it is so again. */
+  settled?(): () => void;
   abstract change(change: Change): Done | undefined;
+  #before?: Element | null;
   /** The words a change is about are shown where they stand. */
   point(change?: Change) {
     const { words } = this.marks(); if (!(words instanceof HTMLTextAreaElement)) return;
-    if (change?.what === 'words') { const from = change.from ? words.value.indexOf(change.from) : words.value.length; if (from < 0) return; words.focus({ preventScroll: true }); words.setSelectionRange(from, from + change.from.length); }
-    else if (words.matches(':focus')) { words.setSelectionRange(words.value.length, words.value.length); this.layer?.focusField(); }
+    if (change?.what === 'words') { const from = change.from ? words.value.indexOf(change.from) : words.value.length; if (from < 0) return; this.#before = deepFocus(); words.focus({ preventScroll: true }); words.setSelectionRange(from, from + change.from.length); }
+    else if (words.matches(':focus')) { words.setSelectionRange(words.value.length, words.value.length); if (this.#before instanceof HTMLElement) this.#before.focus({ preventScroll: true }); }
   }
   canvas() { return ''; }
   /** The picture on the screen itself, without what is only drawn for it. */
   picture() { const { picture } = this.marks(); return picture instanceof HTMLImageElement || picture instanceof HTMLVideoElement ? picture : null; }
-  seen() { return { words: this.words(), values: this.values(), picture: this.talk.sees('picture') ? smallPicture(this.picture()) : undefined }; }
+  seen(): Seen { return { words: this.words(), values: this.values(), picture: smallPicture(this.picture()) }; }
   /** Where a picture can be made at a word: sends off what is written now, and `ready` gives its address once it is there. */
   make?(): Promise<Making | undefined>;
   /** The newest picture here from just these words. */
@@ -75,20 +65,14 @@ export abstract class StarHost {
   /** Something is being made here. */
   protected get working() { return false; }
   /** It may speak here now. */
-  get free() { return !this.open && this.usable() && !this.working; }
+  get free() { return this.usable() && !this.working; }
+  /** It can be talked to about this screen, also while something is made. */
+  get on() { return this.usable(); }
   speak(on: boolean | 'both') { this.speaking = on; this.changed(); }
   /** Where a picture it brings can stand (in the empty frame, or small to the left of what is there), and the room it has itself. */
   place(): { picture?: DOMRect; room?: DOMRect } {
     const { picture } = this.marks(), box = picture?.getBoundingClientRect(); if (!box?.width) return {}; const room = new DOMRect(box.right, 0, innerWidth - box.right, innerHeight); if (!this.picture()) return { picture: box, room };
     const gap = innerWidth * .015, wide = Math.min(box.width * .6, box.x - innerWidth * .1 - gap * 2, innerHeight * .34); return { room, ...(wide > 120 ? { picture: new DOMRect(box.x - wide - gap, box.y + box.height * .2, wide, wide) } : {}) };
   }
-  get layer() { return this.root().querySelector('awiw-ask-star'); }
-  /** True while there was something of the star's to put away. */
-  escape() { if (!this.open) return false; this.layer?.escape(); return true; }
-  shut() { this.layer?.leave(); }
-  /** The star turns back: the work has its room and the keyboard at once. */
-  turned() { if (!this.aside) return; this.aside = false; this.changed(); const { words } = this.marks(); if (words instanceof HTMLElement) words.focus({ preventScroll: true }); }
-  /** The star is back in its corner. */
-  gone() { if (!this.open) return; this.turned(); this.open = false; const { asked } = this; this.asked = undefined; asked?.back(); this.changed(); }
-  stop() { this.#life.abort(); if (this.open) { this.open = this.aside = false; this.asked?.back(); } }
+  stop() { StarHost.here.delete(this); }
 }

@@ -4,7 +4,6 @@ import { forecastLabel, reuseReason, reuseReasonLabel } from '../shared/reminiqu
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { editResultId } from './reminique-situation.mjs';
 import { validWork } from './reminique-works.mjs';
-import { askAbout, validSeen } from './reminique-ask.mjs';
 
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const schema = {type:'object',additionalProperties:false,required:['reply'],properties:{reply:{type:'string',minLength:1,maxLength:3000}}};
@@ -22,9 +21,7 @@ const system = [
 
 // One explicit submission, no room, no durable transcript and no authority to use tools.
 // A tab supplies only its recent completed turns for the AI shown before submission.
-// Asked from a screen where something is made (`seen`), it is also shown what the
-// person left on there, and answers with earlier pictures and changes to press.
-export function createCompanion(brain,continuity,connections,pictures) {
+export function createCompanion(brain,continuity,connections) {
   let running=false;
   return async function respond({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
@@ -42,7 +39,6 @@ export function createCompanion(brain,continuity,connections,pictures) {
     }
     if(Array.isArray(body?.reused)&&body.reused.length>0&&body.reused.length<=100&&
         body.reused.every(id=>typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)))extra.push('reused');
-    if(pictures&&body?.seen!==undefined&&validSeen(body.seen))extra.push('seen');
     if (!exact(body,['message','history','area','language','brain',...extra]) || !text(body.message,2000) ||
         !areas.has(body.area) || !['ko','en'].includes(body.language) || !text(body.brain,100) ||
         !Array.isArray(body.history) || body.history.length>4 ||
@@ -72,9 +68,8 @@ export function createCompanion(brain,continuity,connections,pictures) {
       }
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const voice=memory?.voice;
-      const about=body.seen&&askAbout(body.seen,await pictures(body.seen,bound)),told=about?.system??system;
-      const {data}=await brain.ask({system:voice?told+'\n'+voice:told,prompt:JSON.stringify({language,area,history,...invited,...about?.context,message}),
-        schema:about?.schema??schema,...(about?.attachments?{attachments:about.attachments}:{}),signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences,readExperience:memory?.readExperience}});
+      const {data}=await brain.ask({system:voice?system+'\n'+voice:system,prompt:JSON.stringify({language,area,history,...invited,message}),
+        schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences,readExperience:memory?.readExperience}});
       bound.throwIfAborted();
       if (!text(data?.reply,3000)) throw fail(422,'No readable reply.');
       let saved,experiences;
@@ -90,7 +85,7 @@ export function createCompanion(brain,continuity,connections,pictures) {
       } catch {saved='failed';}
       const verdict=(saved==='trial'||saved==='outcome'||saved==='solution')&&memory?.verdict?.();
       const withheld=saved==='reason'&&memory.withheld;
-      return {data:{reply,...about?.read(data),...(verdict?{verdict}:{}),...(comparison?{comparison}:{}),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
+      return {data:{reply,...(verdict?{verdict}:{}),...(comparison?{comparison}:{}),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');

@@ -1,4 +1,4 @@
-// The star asked in an opened card of the canvas: what it sees of the card, what an earlier picture can be in it, and the changes it may put in.
+// The star in an opened card of the canvas: what it sees of the card, what an earlier picture can be in it, and the changes it may put in.
 import type { Change } from '../../data/ask-star.ts';
 import type { Card, Settings } from '../../data/director-types.ts';
 import type { Earlier } from '../../data/image-assistance.ts';
@@ -7,7 +7,6 @@ import { fileUrl, shownTake } from '../../data/director-board.ts';
 import { changedText, StarHost, swapped } from '../../parts/star/host.ts';
 import { starFriend } from '../../parts/star/friend.ts';
 import type { Done, Use } from '../../parts/star/host.ts';
-import '../../parts/star/ask.ts';
 import type { Desk } from './desk.ts';
 import { editorOf, fromPictures, modelIn, say } from './direct.ts';
 import type { EarlierHere } from './earlier.ts';
@@ -17,10 +16,11 @@ type Hooks = { desk: () => Desk; card: () => Card | undefined; root: () => Shado
 
 export class CardStar extends StarHost {
   readonly #at: Hooks;
-  constructor(at: Hooks) { super('director'); this.#at = at; }
+    /** The card stands aside, words and all. */
+  aside = false;
+  constructor(at: Hooks) { super(); this.#at = at; }
   protected usable() { const card = this.#at.card(); return Boolean(card) && ['image', 'video'].includes(kindOf(card!)) && this.#at.free(); }
   protected changed() { this.#at.repaint(); }
-  protected root() { return this.#at.root(); }
   protected get working() { return this.#at.desk().view.working(this.#card); }
   /** A take just came out. Beside the one before it from the same words, the star may have a favourite. */
   made() {
@@ -28,14 +28,14 @@ export class CardStar extends StarHost {
     const now = shownTake(desk.board!, card.id), words = now?.settings.prompt, before = words && (desk.board!.takes?.[card.id] || []).filter(take => take.id !== now.id && !take.fresh && take.fileId && take.settings.prompt === words).sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0]; if (!now?.fileId || !before) return;
     void starFriend.made(this, fileUrl(desk.board!.id, before.fileId!), fileUrl(desk.board!.id, now.fileId!), side => { if (this.#at.card()?.id === card.id) this.#at.choose((side === 'left' ? before : now).id); });
   }
-  /** The card stands aside, words and all, as when the star is asked. */
   speak(on: boolean | 'both') { this.aside = Boolean(on); super.speak(on); }
   place() {
-    const found = super.place(), side = this.root().querySelector('awiw-open-side')?.getBoundingClientRect(); if (!side) return found; const room = new DOMRect(side.right, 0, innerWidth - side.right, innerHeight);
+    const found = super.place(), side = this.#at.root().querySelector('awiw-open-side')?.getBoundingClientRect(); if (!side) return found; const room = new DOMRect(side.right, 0, innerWidth - side.right, innerHeight);
     return { picture: this.picture() ? new DOMRect(room.x, innerHeight * .69, room.width, innerHeight * .27) : found.picture, room };
   }
   get #card() { return this.#at.card()!; }
   get #edits() { return kindOf(this.#card) === 'image' && fromPictures(this.#at.desk().board!, this.#card); }
+  get making() { return kindOf(this.#card) === 'video' ? 'video' as const : 'image' as const; }
   work() { return { kind: 'canvas', id: this.canvas() }; }
   canvas() { return this.#at.desk().board!.id; }
   // (Asked again once a pause in the writing is over, and the card may be shut by then: it has no words.)
@@ -46,12 +46,13 @@ export class CardStar extends StarHost {
     return { ...(name ? { model: name } : {}), ...(own.width && own.height ? { size: `${own.width} × ${own.height}` } : {}), ...(steps === undefined ? {} : { steps }), ...(cfg === undefined ? {} : { cfg }), loras: (own.loras || []).map(row => ({ name: row.name, strength: row.strengthModel })) };
   }
   marks() {
-    const root = this.root(), side = root.querySelector('awiw-open-side')?.shadowRoot;
+    const root = this.#at.root(), side = root.querySelector('awiw-open-side')?.shadowRoot;
     return { words: side?.querySelector('textarea.words'), picture: root.querySelector('.big > :is(img, .media)') || root.querySelector('.big'), values: side?.querySelector('.model') };
   }
   named(item: Earlier) { return this.#at.earlier().said(item); }
   short(file: string) { return fileStem(file); }
   uses(item: Earlier): Use[] { const earlier = this.#at.earlier(); return earlier.uses(item).map(use => ({ id: use, label: say('earlierTo.' + use), to: use === 'set' ? 'values' : 'picture', run: () => earlier.useThere(use, item) })); }
+  settled() { const desk = this.#at.desk(), { id } = this.#card, { prompt: _, ...was } = structuredClone(this.#card.settings || {}); return () => { const card = desk.view.card(id); if (card) desk.setValues(card, was); }; }
   change(change: Change): Done | undefined {
     const desk = this.#at.desk(), card = this.#card, { id } = card, own = card.settings || {}, now = () => desk.view.card(id), put = (values: Partial<Settings>) => { const card = now(); if (card) desk.setValues(card, values); };
     if (desk.view.working(card)) return;

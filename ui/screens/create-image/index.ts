@@ -87,7 +87,7 @@ class CreateImage extends LitElement {
     hub:id=>this.context.hub(id),chooseAsset:request=>this.context.chooseAsset!(request),character:()=>this.context.character?.characterEditOutputContext(this.s.work.characterEdit)??null});
   private earlier=new EarlierPictures({session:()=>this.s,works:()=>this.works,root:()=>this.root,repaint:()=>this.requestUpdate(),drawn:()=>this.updateComplete,report:e=>this.report(e),
     save:()=>{this.settings.clear();this.save()},toast:text=>this.context.toast(text),names:files=>this.settings.fileLabels(files),usable:()=>this.usable()&&!this.s.submissionBlocked,
-    covered:()=>this.star.open||!!this.star.speaking||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||this.remixing||this.automatic,
+    covered:()=>!!this.star.speaking||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||this.remixing||this.automatic,
     start:id=>void this.openPicture({assetId:id},{branch:{ways:{},on:true}})});
   private star=new ImageStar({make:()=>this.s.generate(()=>this.validate()),session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,repaint:()=>this.requestUpdate(),
     writable:()=>this.mounted&&this.session.hasCurrent()&&!this.session.transitioning(),
@@ -106,7 +106,6 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
-    this.star.gone();
     this.spread.stop();this.spread.needs='';this.works.clear();this.earlier.clear();this.settings.clear();this.words.clear();this.blend.clear();this.fix.clear();this.rest.settle(this.root);
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
@@ -145,7 +144,6 @@ class CreateImage extends LitElement {
     this.root.addEventListener('keydown',event=>{
       const e=event as KeyboardEvent;
       if(e.key!=='Escape'||e.isComposing||this.root.querySelector('dialog[open],:popover-open'))return;
-      if(this.star.escape()){e.preventDefault();e.stopPropagation();return}
       if(this.words.open)this.words.close();
       else if(this.deck.open)this.deck.close();
       else if(this.remixing)this.fold();
@@ -450,10 +448,10 @@ class CreateImage extends LitElement {
     const s=this.s,w=s.work;
     const fixing=this.fix.on,remixing=this.remixing,keep=html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`;
     const hint=!fixing&&s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
-    return html`<main ?data-asking=${this.star.aside} data-speaking=${this.star.speaking||nothing} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
+    return html`<main data-speaking=${this.star.speaking||nothing} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${remixing?html`<awiw-image-remix .host=${this.remix}>${this.uncertain()}</awiw-image-remix>`:nothing}
       ${this.menu.view(this.session,false,s.jobs.filter(job=>imageOutputFiles(job).length||stopped(job)).length)}
-      <section class="stage" ?hidden=${remixing} ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a")||this.star.open)return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
+      <section class="stage" ?hidden=${remixing} ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a")||this.star.speaking)return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
         <aside class="work-strip" ?hidden=${this.blend.open}>${this.menu.strip(this.session,s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:job===s.selected,open:()=>{
           if(s.dispatching)return;
           this.earlier.release();this.earlier.together=false;w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
@@ -476,7 +474,6 @@ class CreateImage extends LitElement {
           hint?html`<div class="notice">${hint.detail}</div>`:nothing}
         ${fixing?this.fix.line(keep):this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`${this.earlier.trailing()}${this.fix.waiting?html`<button type="button" class="to-fix" @click=${()=>{this.deck.open=false;this.words.close();this.fix.write(false)}}>${koEn('이 그림을 말로 고치기','Change this picture by words')}</button>`:nothing}${keep}`)}
       </section>
-      ${this.star.open?html`<awiw-ask-star .host=${this.star}></awiw-ask-star>`:nothing}
       <awiw-comfy-off .engine=${w.environmentId} .launcher=${this.context.launcher}></awiw-comfy-off>
     </main>`;
   }

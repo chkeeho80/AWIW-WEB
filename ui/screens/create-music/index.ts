@@ -33,6 +33,8 @@ import {musicSettings,chips} from './settings.ts';
 import {notebook} from './notebook.ts';
 import {SongPlan} from './plan.ts';
 import {MusicWords} from './words.ts';
+import {MusicStar} from './star.ts';
+import {starFriend} from '../../parts/star/friend.ts';
 import {musicStylesheet} from './styles.ts';
 
 type Rail=MusicSession['jobs'][number];
@@ -74,6 +76,8 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   private rest=new ComposerRest(()=>this.requestUpdate());
   private plan!:SongPlan;
   private words!:MusicWords;
+  private star=new MusicStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),repaint:()=>this.requestUpdate(),
+    usable:()=>this.started&&this.session.hasCurrent()&&!this.menu.open,ready:()=>{if(this.deck.open)this.deck.close();this.words.close();this.rest.wake()}});
   /** The lyrics are open in place of the record. */
   private writing=false;
   /** The record and what the next song is about, though a take is there to hear. */
@@ -123,6 +127,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     for(const audio of this.root.querySelectorAll('audio'))audio.pause();
     this.playing=false;
   }
+  disconnectedCallback(){this.star.stop();super.disconnectedCallback()}
   protected clear(){
     this.pause();this.editor?.dispose();this.editor=undefined;
     this.result?.dispose();this.result=undefined;this.source?.dispose();this.source=undefined;
@@ -317,7 +322,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     return html`<section class="dock" data-sf-composer @pointermove=${followLight} ?data-resting=${resting}>
       ${this.deck.fold(keyed(w,musicSettings(s,()=>this.pick(),this.models)))}${this.words.pane()}
       <div class="ask"><textarea data-work-writing data-cm-material="theme" rows="1" class="prompt" maxlength="2000" @focus=${this.rest.wake} aria-label=${k('노래 이야기','What the song is about')} ?readonly=${s.sending}
-          placeholder=${k('어떤 이야기를 담을까요?','What is the song about?')} .value=${live(w.materials.theme)} @input=${(e:Event)=>s.note('theme',(e.target as HTMLTextAreaElement).value)}></textarea>
+          placeholder=${k('어떤 이야기를 담을까요?','What is the song about?')} .value=${live(w.materials.theme)} @input=${(e:Event)=>{s.note('theme',(e.target as HTMLTextAreaElement).value);starFriend.wrote(this.star)}}></textarea>
         ${s.running?html`<button class="stop" ?disabled=${s.canceling} @click=${()=>s.stop().catch(s.fail)}>${k('멈추기','Stop')}</button>`:
           html`<button class="run" data-cm-action="generate" title=${quiet?'':s.reason} ?disabled=${unavailable||this.session.transitioning()||!s.canGenerate} @click=${this.submit}>${s.sending?tr('submitting'):resting?k('한 번 더','One more'):k('만들기','Make it')}</button>`}</div>
       ${this.words.sentence()}

@@ -384,18 +384,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   async function press() {
     if (modal()) return;
     if (starFriend.speaking) await starFriend.aside();
-    else if (!active&&!asked&&await starFriend.called(open)) return;
-    open();
+    else if (active) open();
+    else if (!await starFriend.called(talk)) talk();
   }
+  // It comes out and is talked to beside whatever is on the screen (ui/parts/star/talk.ts). This window is reached from there.
+  function talk() {continuity.dismiss();void starFriend.talk(open);}
   function open() {
     if (modal()) return;
-    // A screen where something is made takes the star in: it sees what is on it.
-    const ask=new CustomEvent('awiw:ask-star',{cancelable:true,detail:taken()});
-    if (!active) {
-      const was=asked;asked=true;
-      if (!window.dispatchEvent(ask)) {continuity.dismiss();position();return;}
-      asked=was;
-    }
     continuity.dismiss();
     if (active) {menu(false);draft.focus({preventScroll:true});return;}
     if (document.activeElement!==star) prior=document.activeElement;

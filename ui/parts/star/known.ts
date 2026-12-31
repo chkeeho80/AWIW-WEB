@@ -15,7 +15,7 @@ const named = ({ season, last }: Season) => {
   return last ? koEn('지난' + ko, 'Last ' + en.toLowerCase()) : koEn(ko, en);
 };
 /** They ask what it knows of them. */
-export const aboutMe = (text: string) => /(?:^|\s)(?:나|날|저)(?:에 ?대해서?|를|)\s*(?:뭘|뭐|무엇을|무얼|얼마나|어떻게|잘)\s*(?:알|기억)|what do you know (?:about|of) me|how well do you know me|what (?:am i|do i) like\b/i.test(text);
+export const aboutMe = (text: string) => /(?:^|\s)(?:나|날|저)(?:에 ?대해서?|를|)\s*(?:뭘|뭐|무엇을|무얼|얼마나|어떻게|잘)\s*(?:알|기억)|(?:내가|나는|난|나)\s*(?:뭘|뭐를?|무엇을|어떤\s*(?:걸|거|그림))\s*(?:제일\s*|가장\s*)?좋아(?:해|하는|할까|하지)|what do you know (?:about|of) me|how well do you know me|what (?:am i|do i) like\b/i.test(text);
 
 export class StarKnown {
   /** The oldest first, as they stand on the path. */

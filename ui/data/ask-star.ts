@@ -1,43 +1,37 @@
-// What is asked of the star from a screen, and what the AI is given of that screen with it.
+// What is said to the star, and what the AI is given of the screen with it.
 import { getLocale } from '../../shared/i18n.js';
 import { memoryData } from './reminique.js';
 import type { Earlier } from './image-assistance.ts';
 
 /** The parts of a screen the star looks at together with the person. Each can be left out. */
 export type Part = 'words' | 'picture' | 'values' | 'found';
-export type Values = { model?: string; size?: string; steps?: number; cfg?: number; loras?: { name: string; strength: number }[] };
-type Seen = { words?: string; values?: Values; picture?: string };
+export type Values = { model?: string; size?: string; seconds?: number; steps?: number; cfg?: number; loras?: { name: string; strength: number }[] };
+export type Seen = { words?: string; values?: Values; picture?: string };
 export type Change = { what: 'words'; from: string; to: string } | { what: 'lora'; from: string; was: number; to: number } | { what: 'steps' | 'cfg'; was: number; to: number };
 type Found = { status: 'ready' | 'paused' | 'busy'; items: Earlier[]; near: Earlier[]; otherDay?: boolean };
-type Answer = { reply: string; show?: string[]; changes?: Change[]; saved?: string };
 export type Work = { kind: string; id: string };
-type Said = { message: string; reply: string };
+/** `kept`: what it will remember, with the words of the message it is from. `hush`: they want it to be still, or to speak up again. */
+export type Reply = { lines: string[]; show: { id: string; work?: Work }[]; spot?: string; changes: Change[]; kept: { n: number; short: string; words?: string }[]; hush?: 'now' | 'until' | 'lively' };
 const KEY = 'awiw.star.unseen', PARTS: Part[] = ['words', 'picture', 'values', 'found'], MOST = 12;
 
 export class StarTalk {
-  readonly #area: string;
   readonly #off: Set<Part>;
-  #about = '';
-  #said: Said[] = [];
-  /** The AI that answers: `id` is empty while none is connected. Only a paid one can be shown a picture. */
-  brain = { met: false, id: '', name: '', sees: false };
-  constructor(area: string) {
-    this.#area = area; let off: Part[] = [];
+  /** The connected AI that answers; `id` is empty while there is none. */
+  brain = { met: false, id: '', name: '' };
+  constructor() {
+    let off: Part[] = [];
     try { off = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { /* Everything is on. */ }
     this.#off = new Set(PARTS.filter(part => off.includes(part)));
   }
   sees(part: Part) { return !this.#off.has(part); }
   turn(part: Part) { if (!this.#off.delete(part)) this.#off.add(part); try { localStorage.setItem(KEY, JSON.stringify([...this.#off])); } catch { /* Kept for this visit. */ } }
-  /** Another work begins another talk. */
-  about(key: string) { if (this.#about === key) return false; this.#about = key; this.#said = []; return true; }
-  /** The first search is slow while the comparing model sleeps: opening the star wakes it. */
+  /** The first search is slow while the comparing model sleeps: calling the star wakes it. */
   wake() { void memoryData.earlierWorks({ soon: true }).catch(() => {}); }
   async meet(signal: AbortSignal, force = false) {
-    const { kind, provider, modelId, name } = await memoryData.brain(force, signal), id = kind === 'paid' ? provider : kind === 'local' ? 'local/' + modelId : '';
-    if (id !== this.brain.id) this.#said = [];
-    this.brain = { met: true, id, name: kind === 'paid' ? name : '', sees: kind === 'paid' };
+    const { kind, provider, name } = await memoryData.brain(force, signal);
+    this.brain = { met: true, id: kind === 'paid' ? provider : '', name: kind === 'paid' ? name : '' };
   }
-  /** The pictures it means, on this PC only. A question asked while something is being made waits a little for its turn. */
+  /** The pictures it means, on this PC only. What is said while something is being made waits a little for its turn. */
   async find(question: string, words: string, canvas: string, signal: AbortSignal): Promise<Found> {
     for (let turn = 1; ; turn += 1) {
       const found = await memoryData.ask({ question, words: words.slice(0, 2000), ...(canvas ? { canvas } : {}) }, signal);
@@ -45,13 +39,13 @@ export class StarTalk {
       await new Promise((done, stop) => { const timer = setTimeout(done, turn * 700); signal.addEventListener('abort', () => { clearTimeout(timer); stop(signal.reason); }, { once: true }); });
     }
   }
-  async answer(message: string, seen: Seen, pictures: { found: string[]; near: string[] }, { work, canvas }: { work?: Work; canvas: string }, signal: AbortSignal): Promise<Answer> {
+  /** Its answer, or why there is none. `screen`: where they are in the app. */
+  async answer(message: string, screen: string, seen: Seen, pictures: { found: string[]; near: string[] }, canvas: string, signal: AbortSignal): Promise<Reply | 'no-ai' | 'lost'> {
     const found = this.sees('found') ? pictures.found.slice(0, MOST) : [], near = this.sees('found') ? pictures.near.filter(id => !found.includes(id)).slice(0, MOST - found.length) : [];
-    const answer: Answer = await memoryData.companion({ brain: this.brain.id, message, history: this.#said.slice(-4), language: getLocale() === 'ko' ? 'ko' : 'en', area: this.#area, ...(work ? { work } : {}),
-      seen: { ...(this.sees('words') && seen.words ? { words: seen.words.slice(0, 6000) } : {}), ...(this.sees('values') && seen.values ? { values: seen.values } : {}), ...(this.sees('picture') && this.brain.sees && seen.picture ? { picture: seen.picture } : {}), found, near, ...(canvas ? { canvas } : {}) } }, signal);
+    const said = await memoryData.speak({ moment: 'talk', message: message.slice(0, 2000), screen, language: getLocale() === 'ko' ? 'ko' : 'en',
+      seen: { ...(this.sees('words') && seen.words ? { words: seen.words.slice(0, 6000) } : {}), ...(this.sees('values') && seen.values ? { values: seen.values } : {}), ...(this.sees('picture') && seen.picture ? { picture: seen.picture } : {}), found, near, ...(canvas ? { canvas } : {}) } }, signal);
     signal.throwIfAborted();
-    this.#said.push({ message, reply: answer.reply });
-    return answer;
+    return said.quiet ? said.why === 'no-ai' ? 'no-ai' : 'lost' : said;
   }
 }
 

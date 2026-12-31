@@ -2,7 +2,7 @@
 import { getLocale } from '../../shared/i18n.js';
 import { continuity, memoryData } from './reminique.js';
 
-type Remembered = { picture: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string; knows?: number };
+type Remembered = { picture?: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string; knows?: number };
 /** It would make one by its own taste: what it would change in the words, and what it says when both are there. */
 export type Wish = { first: string; then: string; mark?: string; changes: { from: string; to: string }[]; why: string; spot?: string; taken: string; kept: string };
 /** For today it takes the other side of everything, or theirs: they choose first, and it has a word for either. */
@@ -25,6 +25,13 @@ export type KnownLine = { n: number; text: string; guess?: true; yes?: string; p
 export type Season = { id: string; season: 'now' | 'spring' | 'summer' | 'autumn' | 'winter'; last?: true; lines: KnownLine[] };
 /** An answer that is kept: to what it knows (the number of the line), to an idea of its own, or to its favourite of two. */
 type Learned = { about: 'known'; line: number; answer: 'yes' | 'no' | 'work' | 'was' } | { about: 'idea'; line: string; answer: 'taken' | 'passed' } | { about: 'choice'; line: string; answer: 'same' | 'other'; why?: string };
+/** A thing it was told and keeps, by its number. */
+export type Told = { n: number; short: string; changed?: true };
+/** A day they had; the night of a dream follows its day. `of`: the picture each line is about. */
+export type Day = { day: string; first?: true; now?: true; dream?: string; make?: string; lines: string[]; of: string[]; pictures: string[]; told: Told[]; made?: string[] };
+/** What they told it goes against what they just chose. */
+type Noticed = { n: number; first: string; then: string; back: string; once: string; now: string; text: string };
+export type Chosen = { model?: string; size?: string; seconds?: number };
 type Quiet = { quiet: true; why?: string };
 const MOST = 3;
 
@@ -58,6 +65,12 @@ export const thinkUp = (begin: boolean, portrait: (looks: Look[]) => string | un
   }
   return told;
 })().finally(() => { thinking = undefined; });
+export const notice = (making: 'image' | 'video' | 'music', before: Chosen, after: Chosen, signal: AbortSignal) => heard<Noticed>(speak({ moment: 'notice', making, before, after, language: language() }, signal));
+/** What becomes of a thing it was told: forgotten, not so any more, or changed to `text`. */
+export const mind = (n: number, act: 'forget' | 'no-more' | 'changed', text?: string) => heard<{ saved: true }>(speak({ moment: 'mind', act, n, ...(text ? { text } : {}), language: language() }));
+export async function daysGone(signal: AbortSignal): Promise<{ days: Day[]; more?: true } | 'paused' | 'lost'> { try { const said = await speak<{ days: Day[]; more?: true }>({ moment: 'days', language: language() }, signal); return 'days' in said ? said : said.why === 'paused' ? 'paused' : 'lost'; } catch { return 'lost'; } }
+/** Their newest pictures, with the works they belong to. */
+export const lastWorks = (signal: AbortSignal) => heard<{ items: { id: string; work: { kind: string; id: string } }[] }>(speak({ moment: 'last', language: language() }, signal));
 /** False when it could not be kept. */
 export async function learn(answer: Learned) { try { await speak({ moment: 'learn', language: language(), ...answer }); return true; } catch { return false; } }
 /** Where in a picture (its number, or the picture itself) the thing is, in parts of its width and height. */

@@ -1,4 +1,4 @@
-// The star asked in Create › Image: what it sees of the work, what an earlier picture can be here, and the changes it may put in.
+// The star in Create › Image: what it sees of the work, what an earlier picture can be here, and the changes it may put in.
 import {css} from 'lit';
 import {koEn} from '../../../shared/i18n.js';
 import type {Change} from '../../data/ask-star.ts';
@@ -8,7 +8,6 @@ import {imageActive} from '../../data/create-image.ts';
 import {imageOutputFiles} from '../../../shared/image-draft.js';
 import {changedText,StarHost,swapped,type Done,type Making,type Use} from '../../parts/star/host.ts';
 import {starFriend} from '../../parts/star/friend.ts';
-import '../../parts/star/ask.ts';
 import type {EarlierPictures} from './earlier.ts';
 
 type Hooks={
@@ -23,10 +22,9 @@ type Hooks={
 
 export class ImageStar extends StarHost{
   private at:Hooks;
-  constructor(at:Hooks){super('composer');this.at=at}
+  constructor(at:Hooks){super();this.at=at}
   protected usable(){return this.at.usable()}
-  protected changed(){if(this.open||this.speaking)this.at.ready();this.at.repaint()}
-  protected root(){return this.at.root()}
+  protected changed(){if(this.speaking)this.at.ready();this.at.repaint()}
   protected get working(){const s=this.at.session();return s.busy||!!s.running}
   private ran='';
   /** A picture just came out. Beside the one before it from the same words, the star may have a favourite. */
@@ -42,17 +40,18 @@ export class ImageStar extends StarHost{
       work.selectedId=(side==='left'?before:job).promptId;work.file=two&&side==='right'?1:0;this.at.save();void s.poll();
     });
   }
-  private making(id:string):Making{
+  get making(){return 'image' as const}
+  private onItsWay(id:string):Making{
     const s=this.at.session(),job=()=>s.jobs.find(row=>row.promptId===id);
     return {id,ready:async signal=>{
       while(!signal.aborted&&(!job()||imageActive(job()!)))await new Promise(done=>setTimeout(done,300));
       return imageOutputFiles(job())[0]?.url;
     }};
   }
-  async make(){const id=await this.at.make();return id?this.making(id):undefined}
+  async make(){const id=await this.at.make();return id?this.onItsWay(id):undefined}
   latest(words:string){
     const s=this.at.session(),job=s.jobs.find(row=>row.status==='complete'&&imageOutputFiles(row).length&&row.settings?.prompt===words&&row.settings.recipeId===s.draft.recipeId);
-    return job&&this.making(job.promptId);
+    return job&&this.onItsWay(job.promptId);
   }
   show(id:string){const s=this.at.session();s.work.selectedId=id;s.work.file=0;this.at.save();void s.poll()}
   work(){const id=this.at.id();return id?{kind:'image',id}:undefined}
@@ -62,7 +61,7 @@ export class ImageStar extends StarHost{
     return {model:this.at.model(),size:`${d.width} × ${d.height}`,steps,cfg,loras:d.loras.map(row=>({name:row.name,strength:row.strengthModel}))};
   }
   marks(){
-    const root=this.root();
+    const root=this.at.root();
     return {words:root.querySelector('.prompt')||root.querySelector('.ask'),picture:root.querySelector('.stage :is(.result,.two,.paper)'),values:root.querySelector('.how .chips')};
   }
   named(item:Earlier){return this.at.earlier().said(item)}
@@ -74,6 +73,10 @@ export class ImageStar extends StarHost{
       ...item.ready&&!earlier.like(item)&&s.ready?[{id:'both',label:koEn('둘 다 만들어 비교','Create both to compare'),to:'picture' as const,run:async()=>{await earlier.both(item);return earlier.comparing?'leave' as const:undefined}}]:[],
       ...item.ready?[{id:'set',label:koEn('이 설정으로 만들기','Use these settings'),to:'values' as const,run:()=>earlier.useThere(item)}]:[]
     ];
+  }
+  settled(){
+    const {work}=this.at.session(),{prompt:_,...was}=structuredClone(work.draft);
+    return ()=>{if(this.at.session().work===work){Object.assign(work.draft,was);this.at.save();this.at.repaint()}};
   }
   change(change:Change):Done|undefined{
     const s=this.at.session(),{work}=s,{draft}=work,here=()=>this.at.session().work===work,{save}=this.at;
@@ -96,12 +99,6 @@ export class ImageStar extends StarHost{
 }
 
 export const askStyles=css`
-  main>:is(.stage,.dock) {--room:var(--duration-star-back) var(--ease-motion);transition:translate var(--room),scale var(--room),width var(--room),margin var(--room),transform-origin var(--room)}
-  main[data-asking]>:is(.stage,.dock) {--room:var(--duration-star) var(--ease-motion)}
-  main[data-asking]>.stage {translate:-19cqw 0;scale:.84;transform-origin:50% 100%;margin-inline:17cqw}
-  main[data-asking]>.dock {translate:-19cqw 0;scale:.84;transform-origin:50% 0;width:min(1060px,56cqw)}
-  main[data-asking] :is(.work-bar,.work-strip,.work-undo,.result-actions,.review,.ideas,.fix-hints,.keep,.to-fix,.earlier-back) {opacity:0;pointer-events:none}
   main[data-speaking] :is(.earlier,.ideas) {opacity:0;pointer-events:none}
   main[data-speaking=both] .stage>:is(.wash,.result-frame,.two) {opacity:0;transition:opacity var(--duration-slow)}
-  @container style(--motion:reduced) {main>:is(.stage,.dock) {transition:none}}
 `;

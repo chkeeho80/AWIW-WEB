@@ -16,31 +16,19 @@ export function mountAssistantPairs({host,field,dock,context,fetcher,L,esc,toast
     return {...state,prompt,loras:[]};
   };
   const pairs=mountPromptPair({host,field,dock,signal:controller.signal,fetcher,storage,read,
-    open:openRecommendedPair,L,esc,toast,assistant:true});
+    open:openRecommendedPair,L,esc,toast});
   return {...pairs,dispose:()=>controller.abort()};
 }
 
 export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toast,
-    field='textarea[data-ci-field="prompt"]',dock=host.querySelector('.ci-v2-dock'),assistant=false}) {
+    field,dock}) {
   const doc=host.ownerDocument,win=doc.defaultView;
   if (!dock) return;
-  function enabled() {
-    return pairEnabled(storage);
-  }
   function available() {
-    if (signal.aborted || doc.hidden || !toggle.checked) return false;
+    if (signal.aborted || doc.hidden || !on) return false;
     return pairVisible(storage);
   }
-  const label=doc.createElement('label');
-  label.className='ci-rm-option';
-  label.innerHTML=`<input type="checkbox" data-rm-suggest>${L('레미니크 조합 자동 제안','Suggest pairs with Reminique')}`;
-  label.title=L('이미지 만들기, 홈, 시나비크의 이미지 요청에 적용해요.','For image requests in Image Composer, Home and Synavique.');
-  function attachOption() {
-    host.querySelector('.ci-model .ci-section-heading')?.append(label);
-  }
-  if (!assistant) attachOption();
-  const toggle=label.querySelector('input');
-  toggle.checked=enabled();
+  let on=pairEnabled(storage);
 
   const panel=doc.createElement('aside');
   panel.hidden=true;
@@ -99,7 +87,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     if (current && !valid(current)) clear();
   }
   function configure(value) {
-    toggle.checked=value;
+    on=value;
     clear();
     dismissed=null;
     try {setPairEnabled(storage,value);}
@@ -158,7 +146,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
         const history=item.count?L(`함께 사용 ${item.count}회`,`Used together ${item.count}×`):L('함께 쓴 기록 없음','No shared history');
         row.innerHTML=`<small>${esc([item.family,...item.terms.slice(0,3),history].filter(Boolean).join(' · '))}</small>
           <div><span>${L('모델','Model')}</span>${esc(item.base)}</div><div><span>LoRA</span>${esc(item.file)}</div>
-          ${item.external?`<small>${esc(exampleNote(item.external,L))}</small>`:''}
+          ${item.external?`<small>${esc(exampleNote(item.external,L,item.base))}</small>`:''}
           <button type="button" data-rm-open>${L('새 작업으로 열기','New draft')} ↗</button>`;
         row.querySelector('button').addEventListener('click',()=>use(job,item));
         list.append(row);
@@ -180,7 +168,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     // Let the composer's delegated input handler finish saving the new value.
     timer=win.setTimeout(()=>{
       const work=read();
-      if (!available() || !work || work.revision!==origin.revision || (assistant && work.id!==origin.id) ||
+      if (!available() || !work || work.revision!==origin.revision || work.id!==origin.id ||
           work.prompt!==prompt || doc.querySelector('dialog[open]')) return;
       current={work,text,controller:new win.AbortController()};
       void suggest(current);
@@ -199,7 +187,6 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     notify(L('이미지 조합 제안을 껐어요. 이미지 만들기 → 모든 설정에서 다시 켤 수 있어요.','Pair suggestions off. Turn them back on in Image Composer → All settings.'));
     host.querySelector(field)?.focus({preventScroll:true});
   });
-  toggle.addEventListener('change',()=>configure(toggle.checked));
   host.addEventListener('keydown',event=>{
     if (panel.hidden || event.key!=='Escape' || event.isComposing || composing ||
         !(panel.contains(event.target)||event.target.matches?.(field))) return;
@@ -215,9 +202,9 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   },{signal});
   host.addEventListener('input',schedule,{signal});
   doc.addEventListener('visibilitychange',()=>{if (doc.hidden) clear();},{signal});
-  watchSuggestions(win,signal,()=>{toggle.checked=enabled();clear();},true);
+  watchSuggestions(win,signal,()=>{on=pairEnabled(storage);clear();},true);
   signal.addEventListener('abort',()=>{clear();notice?.remove();panel.remove();},{once:true});
-  return {sync,attachOption,clear,canAdvise(){
+  return {sync,clear,canAdvise(){
     const work=read();
     return !!work && !sameWork(work,dismissed) && !composing && available();
   }};
