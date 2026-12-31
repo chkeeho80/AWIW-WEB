@@ -115,7 +115,7 @@ async function runtimeReady(python,kind) {
 
 const pythonEnv = {PYTHONNOUSERSITE:'1',PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'};
 const offlineEnv = {HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',MODELSCOPE_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1'};
-// Only direct child processes, never a shell. Each model is released on exit.
+// Only direct child processes, never a shell.
 function childRun(executable,args,{signal,onLine,timeoutMs=30*60*1000,env={}}={}) {
   return new Promise((resolve,reject)=>{
     if (signal?.aborted) return reject(Object.assign(new Error('Voice request cancelled.'),{name:'AbortError'}));
@@ -142,7 +142,9 @@ function childRun(executable,args,{signal,onLine,timeoutMs=30*60*1000,env={}}={}
 export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComfySetupStatus=()=>null,runProcess=childRun,speaker=null}={}) {
   if (!appRoot || !dataDir) throw new TypeError('Voice runtime requires appRoot and dataDir.');
   const app=path.resolve(appRoot),data=path.resolve(dataDir),source=path.join(app,'resources/awiw-voice-runtime'),runtimeRoot=path.join(app,'runtimes/voice');
-  speaker??=createVoiceSpeaker({worker:path.join(source,'worker.py'),env:{...pythonEnv,...offlineEnv}});
+  // One line of requests for what is said, one for what is heard, one for lyrics put on the clock, and one for a voice reviewed quietly behind other work.
+  // (A song is listened to, put on the clock and listened to again: the ear stays loaded over the middle one.)
+  const lines=new Map(),lineOf=name=>{if(speaker)return speaker;if(!lines.has(name))lines.set(name,createVoiceSpeaker({worker:path.join(source,'worker.py'),env:{...pythonEnv,...offlineEnv},...(name==='listen'?{restMs:20000}:{})}));return lines.get(name);};
   let settingUp=false;
   // Working folders of an app that was closed in the middle of a run.
   const swept=fs.readdir(data).then(names=>Promise.all(names.filter(name=>name.startsWith('voice-runtime-')).map(name=>clearAway(path.join(data,name)))),()=>{});
@@ -299,21 +301,15 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
       const outputPath=path.join(temporary,'speech.wav');
       let result;
       if(speechKind(kind)){
-        result=await speaker.speak({python:status.pythonPath,modelPath:status.modelPath,loraPath:lora?.path||'',device:payload.device||'auto'},
-          {modelId:status.modelId,text:payload.text,direction:payload.direction||'',seed:payload.seed,referenceText:payload.referenceText||'',reference_path:referencePath||'',output_path:outputPath},{signal,onProgress});
+        result=await lineOf('tts').speak({python:status.pythonPath,modelPath:status.modelPath,loraPath:lora?.path||'',device:payload.device||'auto'},
+          {operation:'tts',modelId:status.modelId,text:payload.text,direction:payload.direction||'',seed:payload.seed,referenceText:payload.referenceText||'',reference_path:referencePath||'',output_path:outputPath},{signal,onProgress});
       }else{
-        const requestPath=path.join(temporary,'request.json');
-        await fs.writeFile(requestPath,JSON.stringify({...payload,operation:kind,model_path:status.modelPath,input_path:inputPath,
+        const reviewing=payload.purpose==='voice-review';
+        result=await lineOf(reviewing?'review':kind==='aligner'?kind:'listen').speak({python:status.pythonPath,modelPath:status.modelPath,loraPath:'',device:payload.device||'auto',
+          ...(reviewing?{env:{OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'2'}}:{})},{...payload,operation:kind,input_path:inputPath,
           // Only the runtime's discovered, structurally verified installation
           // can be used for optional repair. Ignore any caller-supplied path.
-          repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined}),'utf8');
-        const reviewing=payload.purpose==='voice-review';
-        const env={...offlineEnv,...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{}),
-          ...(reviewing?{OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'2'}:{})};
-        await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env,
-          ...(reviewing?{timeoutMs:120000}:{}),onLine:line=>{
-          if(!line.trim())return;let event;try{event=JSON.parse(line);}catch{throw fail('Voice worker returned invalid progress.',502);}if(event.phase==='complete')result=event.result;else onProgress?.(event);
-        }});
+          repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined},{signal,onProgress,...(reviewing?{limitMs:120000}:{})});
       }
       if(!result||result.modelId!==status.modelId)throw fail('Voice worker did not return a complete result.',502);
       if(kind==='aligner'){
@@ -336,7 +332,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   const options=(payload,config)=>({...config,signal:config?.signal??payload.signal,onProgress:config?.onProgress??payload.onProgress});
   return {inspect,setup,
     synthesize(payload,config){const settings={...(payload.settings??{}),...payload};return execute('tts',{...settings,modelId:settings.modelId??VOICE_TTS_MODEL,seed:settings.seed??0},options(payload,config));},
-    close:()=>speaker.close(),
+    close:()=>speaker?speaker.close():Promise.all([...lines.values()].map(line=>line.close())),
     transcribe(payload,config){const settings={...(payload.settings??{}),...payload};return execute(settings.modelId===VOICE_WHISPER_MODEL||settings.model===VOICE_WHISPER_MODEL?'whisper':'asr',{...settings,language:settings.language??'Auto'},options(payload,config));},
     alignLyrics(payload,config){const settings={...(payload.settings??{}),...payload};return execute('aligner',{...settings,modelId:settings.modelId??VOICE_ALIGNER_MODEL,language:settings.language??'Korean'},options(payload,config));},
   };

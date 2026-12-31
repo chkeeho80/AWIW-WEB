@@ -1,7 +1,6 @@
-"""Local Voice work. Transcription and alignment take one request per process; speech takes a line of them, one after
-another, on one loaded model. All model loads are local-only."""
+"""Local Voice work: requests come in a line, one after another, and the model the first one loads serves those after it.
+All model loads are local-only."""
 
-import argparse
 import contextlib
 import json
 import math
@@ -31,7 +30,14 @@ def _hardware(torch, device):
     return {"device": "cpu", "threads": torch.get_num_threads()}
 
 
-def synthesize(payload, emit, engines):
+def _loaded(loaded, name, load):
+    """What an earlier request loaded, or loaded now."""
+    if name not in loaded:
+        loaded[name] = load()
+    return loaded[name]
+
+
+def synthesize(payload, emit, loaded):
     settings = vox_request(payload)
     output = Path(payload["output_path"])
     if not output.is_absolute() or output.suffix.lower() != ".wav" or output.exists():
@@ -40,12 +46,14 @@ def synthesize(payload, emit, engines):
     if settings["reference_path"]:
         info = sf.info(settings["reference_path"])
         reference_duration(info.frames, info.samplerate, info.channels)
-    if not engines:
+
+    def load():
         emit({"phase": "loading", "message": "Loading local speech model", "progress": 0.05})
         from vox_engine import VoxEngine
-        engines.append(VoxEngine(payload["model_path"], payload.get("lora_path") or "", payload.get("device", "auto")))
+        return VoxEngine(payload["model_path"], payload.get("lora_path") or "", payload.get("device", "auto"))
+
+    engine = _loaded(loaded, "speech", load)
     import torch
-    engine = engines[0]
     if engine.device == "cuda":
         torch.cuda.reset_peak_memory_stats()
     emit({"phase": "generating", "message": "Generating speech", "progress": 0.2})
@@ -57,14 +65,18 @@ def synthesize(payload, emit, engines):
 
 
 def serve(emit):
-    """Speech requests, one JSON line each, until the input closes. A request that fails says so and the next one goes on."""
-    engines = []
+    """Requests, one JSON line each, until the input closes. One that fails says so and the next one goes on."""
+    work = {"tts": synthesize, "asr": transcribe, "whisper": transcribe_whisper, "aligner": lambda payload, emit, loaded: align_lyrics(payload, emit, _device, _hardware, lambda name, load: _loaded(loaded, name, load))}
+    loaded = {}
     for line in sys.stdin:
         if not line.strip():
             continue
         started = time.monotonic()
         try:
-            result = synthesize(json.loads(line), emit, engines)
+            payload = json.loads(line)
+            if payload.get("operation") not in work:
+                raise ValueError("Unsupported Voice operation.")
+            result = work[payload["operation"]](payload, emit, loaded)
             emit({"phase": "complete", "progress": 1, "result": {**result, "elapsedSeconds": time.monotonic() - started}})
         except Exception as error:
             emit({"phase": "failed", "error": f"{type(error).__name__}: {error}"[:2000]})
@@ -112,7 +124,7 @@ def listen_by_stretch(stretches, seconds, language, hear, emit):
     return [{**piece, "text": ""} if piece.get("sure", 0) < HEARD_SURE else piece for piece in pieces], language
 
 
-def transcribe(payload, emit):
+def transcribe(payload, emit, loaded):
     if not model_complete(payload["model_path"], "asr"):
         raise ValueError("A complete local Qwen3-ASR 0.6B model is required.")
     source = Path(payload["input_path"])
@@ -135,8 +147,12 @@ def transcribe(payload, emit):
     device, dtype = _device(torch, payload.get("device", "auto"))
     if device.startswith("cuda"):
         torch.cuda.reset_peak_memory_stats(device)
-    emit({"phase": "loading", "message": "Loading local transcription model", "progress": 0.1})
-    model = Qwen3ASRModel.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa", max_inference_batch_size=1, max_new_tokens=4096)
+
+    def load():
+        emit({"phase": "loading", "message": "Loading local transcription model", "progress": 0.1})
+        return Qwen3ASRModel.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa", max_inference_batch_size=1, max_new_tokens=4096)
+
+    model = _loaded(loaded, "asr", load)
     emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3})
     # Asked for in stretches: given ones, or `every` so many seconds.
     every, stretches = payload.get("every"), payload.get("stretches")
@@ -160,7 +176,7 @@ def transcribe(payload, emit):
     return {"text": results[0].text.strip(), "language": results[0].language, "duration": seconds, "modelId": ASR_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(ASR_ID)}
 
 
-def transcribe_whisper(payload, emit):
+def transcribe_whisper(payload, emit, loaded):
     if not model_complete(payload["model_path"], "whisper"):
         raise ValueError("A complete local Whisper large-v3-turbo model is required.")
     source = Path(payload["input_path"])
@@ -184,9 +200,12 @@ def transcribe_whisper(payload, emit):
     dtype = torch.float16 if device.startswith("cuda") else torch.float32
     if device.startswith("cuda"):
         torch.cuda.reset_peak_memory_stats(device)
-    emit({"phase": "loading", "message": "Loading local Whisper transcription model", "progress": 0.1})
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(payload["model_path"], local_files_only=True, torch_dtype=dtype, low_cpu_mem_usage=True, attn_implementation="sdpa").to(device)
-    processor = AutoProcessor.from_pretrained(payload["model_path"], local_files_only=True)
+
+    def load():
+        emit({"phase": "loading", "message": "Loading local Whisper transcription model", "progress": 0.1})
+        return AutoModelForSpeechSeq2Seq.from_pretrained(payload["model_path"], local_files_only=True, torch_dtype=dtype, low_cpu_mem_usage=True, attn_implementation="sdpa").to(device), AutoProcessor.from_pretrained(payload["model_path"], local_files_only=True)
+
+    model, processor = _loaded(loaded, "whisper", load)
     if payload.get("stretches") is not None:
         from transformers.models.whisper.tokenization_whisper import LANGUAGES
 
@@ -238,28 +257,13 @@ def transcribe_whisper(payload, emit):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--request")
-    args = parser.parse_args()
     protocol = sys.stdout
     def emit(value):
         protocol.write(json.dumps(value, ensure_ascii=False) + "\n")
         protocol.flush()
     # Package banners must not corrupt the parent's JSONL progress stream.
     with contextlib.redirect_stdout(sys.stderr):
-        if not args.request:
-            return serve(emit)
-        payload = json.loads(Path(args.request).read_text("utf-8"))
-        started = time.monotonic()
-        if payload.get("operation") == "asr":
-            result = transcribe(payload, emit)
-        elif payload.get("operation") == "whisper":
-            result = transcribe_whisper(payload, emit)
-        elif payload.get("operation") == "aligner":
-            result = align_lyrics(payload, emit, _device, _hardware)
-        else:
-            raise ValueError("Unsupported Voice operation.")
-    emit({"phase": "complete", "progress": 1, "result": {**result, "elapsedSeconds": time.monotonic() - started}})
+        serve(emit)
 
 
 if __name__ == "__main__":

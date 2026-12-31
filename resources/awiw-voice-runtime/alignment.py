@@ -198,7 +198,7 @@ def align_known_lyrics(model, waveform, rate, text, language, emit, repair=None)
     return words, quality
 
 
-def align_lyrics(payload, emit, device_for, hardware_for):
+def align_lyrics(payload, emit, device_for, hardware_for, loaded):
     settings = alignment_request(payload)
     if not model_complete(payload["model_path"], "aligner"):
         raise ValueError("A complete local Qwen3-ForcedAligner 0.6B model is required.")
@@ -219,15 +219,18 @@ def align_lyrics(payload, emit, device_for, hardware_for):
     device, dtype = device_for(torch, payload.get("device", "auto"))
     if device.startswith("cuda"):
         torch.cuda.reset_peak_memory_stats(device)
-    emit({"phase": "loading", "message": "Loading the local lyric alignment model", "progress": .1})
-    model = Qwen3ForcedAligner.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa")
-    recognizer = None
+
+    def load():
+        emit({"phase": "loading", "message": "Loading the local lyric alignment model", "progress": .1})
+        return Qwen3ForcedAligner.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa")
+
+    model = loaded("aligner", load)
 
     def repair(cropped, sample_rate, language):
-        nonlocal recognizer
         if language != "Korean":
             raise ValueError("This conservative local word-timestamp repair supports Korean lyrics only.")
-        if recognizer is None:
+
+        def recognize():
             directory = payload.get("repair_model_path")
             if not directory or not model_complete(directory, "whisper"):
                 raise ValueError("Some lyric lines need the installed local Whisper large-v3-turbo model for measured word-timestamp verification. Existing timings were preserved; no model was downloaded.")
@@ -235,10 +238,10 @@ def align_lyrics(payload, emit, device_for, hardware_for):
             repair_dtype = torch.float16 if device.startswith("cuda") else torch.float32
             whisper = AutoModelForSpeechSeq2Seq.from_pretrained(directory, local_files_only=True, torch_dtype=repair_dtype, low_cpu_mem_usage=True, attn_implementation="eager").to(device)
             processor = AutoProcessor.from_pretrained(directory, local_files_only=True)
-            recognizer = pipeline("automatic-speech-recognition", model=whisper, tokenizer=processor.tokenizer, feature_extractor=processor.feature_extractor, torch_dtype=repair_dtype, device=device, batch_size=1)
+            return pipeline("automatic-speech-recognition", model=whisper, tokenizer=processor.tokenizer, feature_extractor=processor.feature_extractor, torch_dtype=repair_dtype, device=device, batch_size=1)
         # No known lyrics or expected times enter recognition. Original text
         # is used only afterward for a strict, unique measured-word match.
-        recognized = recognizer({"array": cropped.copy(), "sampling_rate": sample_rate}, generate_kwargs={"language": "korean", "task": "transcribe", "condition_on_prev_tokens": False}, return_timestamps="word")
+        recognized = loaded("repair", recognize)({"array": cropped.copy(), "sampling_rate": sample_rate}, generate_kwargs={"language": "korean", "task": "transcribe", "condition_on_prev_tokens": False}, return_timestamps="word")
         return whisper_alignment_words(recognized.get("chunks"), len(cropped) / sample_rate)
     emit({"phase": "aligning", "message": "Aligning the recorded lyrics to the original audio", "progress": .3})
     with torch.inference_mode():

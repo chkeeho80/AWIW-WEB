@@ -36,7 +36,9 @@ not a real-time microphone or conversation service.
 The Node adapter is `backend/voice-runtime.mjs`. `inspect()` only reads local
 readiness information. `setup(kind)` is the explicit dependency installation
 action. `synthesize` and `transcribe` use offline model loading only, never fetch
-weights, and accept cancellation. Workers release their GPU allocations on exit.
+weights, and accept cancellation. A worker takes requests one JSON line at a
+time on the model the first one loaded, and exits, releasing its GPU memory,
+seconds after the last one.
 
 Speech text is at most 3,000 characters and a direction at most 1,000. WAV output must be a new path, preserving existing assets.
 Every newly generated TTS WAV passes through the same FFmpeg two-pass EBU

@@ -3,15 +3,15 @@ import { fail } from './app-error.mjs';
 
 const cancelled = () => Object.assign(new Error('Voice request cancelled.'), { name: 'AbortError' });
 
-// Loading the speech model takes longer than saying a line, so one loaded model serves the requests that come one after
-// another. It goes as soon as no other follows: pictures and videos need the graphics memory it sits in.
+// Loading a voice model takes longer than saying or hearing a line, so one loaded model serves the requests that come one
+// after another. It goes as soon as no other follows: pictures and videos need the graphics memory it sits in.
 export function createVoiceSpeaker({ worker, env = {}, restMs = 8000, timeoutMs = 30 * 60 * 1000, start = spawn } = {}) {
   let open = null, line = Promise.resolve(), rest = null;
-  const keyOf = model => JSON.stringify([model.python, model.modelPath, model.loraPath, model.device]);
+  const keyOf = model => JSON.stringify([model.python, model.modelPath, model.loraPath, model.device, model.env]);
   function release() { clearTimeout(rest); const gone = open; open = null; gone?.child.kill(); return gone?.closed; }
   function begin(model) {
     const child = start(model.python, ['-u', worker], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...env, ...(model.device === 'cpu' ? { CUDA_VISIBLE_DEVICES: '-1' } : {}) } });
+      env: { ...process.env, ...env, ...model.env, ...(model.device === 'cpu' ? { CUDA_VISIBLE_DEVICES: '-1' } : {}) } });
     const me = { child, key: keyOf(model), stderr: '', event: null, ended: null };
     let buffer = '';
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
@@ -33,7 +33,7 @@ export function createVoiceSpeaker({ worker, env = {}, restMs = 8000, timeoutMs 
     });
     return me;
   }
-  async function one(model, request, { signal, onProgress } = {}) {
+  async function one(model, request, { signal, onProgress, limitMs = timeoutMs } = {}) {
     clearTimeout(rest);
     if (signal?.aborted) throw cancelled();
     if (open && open.key !== keyOf(model)) await release();
@@ -43,7 +43,7 @@ export function createVoiceSpeaker({ worker, env = {}, restMs = 8000, timeoutMs 
       return await new Promise((resolve, reject) => {
         const stop = error => { reject(error); if (open === me) release(); };
         abort = () => stop(cancelled()); signal?.addEventListener('abort', abort, { once: true });
-        timer = setTimeout(() => stop(fail(408, 'Voice processing timed out. Try shorter text or audio.')), timeoutMs);
+        timer = setTimeout(() => stop(fail(408, 'Voice processing timed out. Try shorter text or audio.')), limitMs);
         me.ended = why => reject(fail(502, `Voice worker failed: ${why}`));
         me.event = event => {
           if (event.phase === 'complete') resolve(event.result);
