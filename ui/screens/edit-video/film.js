@@ -65,8 +65,9 @@ export class Film {
   paint(){
     const el=this.canvas,{w,stage,width,height}=this;
     if(!el||width<40)return;
-    this.look??=(style=>({face:style.fontFamily,...Object.fromEntries(['paper','word','mint','rose','dark','panel'].map(key=>[key,style.getPropertyValue('--'+key).trim()])),
-      ...Object.fromEntries(['small','time','caption'].map(key=>[key,parseFloat(style.getPropertyValue('--'+key))]))}))(getComputedStyle(el));
+    this.look??=((style,colour,size)=>({face:style.fontFamily,paper:colour('--create-paper'),word:colour('--create-word'),mint:colour('--create-mint'),rose:colour('--create-rose'),
+      dark:colour('--color-stage'),panel:colour('--create-panel'),small:size('--font-size-create-compact'),time:size('--font-size-create-how'),caption:size('--font-size-create-how')}))
+      (getComputedStyle(el),name=>getComputedStyle(el).getPropertyValue(name).trim(),name=>parseFloat(getComputedStyle(el).getPropertyValue(name)));
     const {look}=this,sharp=(devicePixelRatio||1)*stage.scale,W=Math.round((width+2*SIDE)*sharp),H=Math.round(height*sharp);
     if(el.width!==W||el.height!==H){el.width=W;el.height=H}
     Object.assign(el.style,{left:this.left-SIDE+'px',top:this.top+'px',width:width+2*SIDE+'px',height:height+'px'});

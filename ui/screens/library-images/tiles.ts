@@ -10,10 +10,9 @@ const CELL=16, budget=56e6;
 
 function palette(canvas:HTMLCanvasElement){
   const css=getComputedStyle(canvas);
-  const token=(name:string)=>css.getPropertyValue('--'+name).trim();
-  const color=(name:string)=>token('color-table-'+name);
-  return {lime:token('color-library-accent'),dark:color('dark'),hover:color('hover'),back:color('tile-back'),
-    selected:color('selected'),badge:color('badge'),year:color('year'),group:color('group'),family:token('font-family-table-group')};
+  const token=(name:string)=>css.getPropertyValue(name).trim();
+  return {lime:token('--color-library-accent'),dark:token('--color-table-dark'),hover:token('--color-table-hover'),back:token('--color-table-tile-back'),
+    selected:token('--color-table-selected'),badge:token('--color-table-badge'),year:token('--color-table-year'),group:token('--color-table-group'),family:token('--font-family-table-group')};
 }
 
 /** A table generation owns its sheets and bitmaps. Retiring it invalidates every pending decode. */

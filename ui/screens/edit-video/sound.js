@@ -71,7 +71,7 @@ export class AddedSound {
       await film.play();
       if(this.rec!==rec)return;
       rec.at=stage.time-(performance.now()-heard)/1000;
-      this.listen(rec);
+      this.listen(rec);w.paint();
     }catch(error){
       if(this.rec!==rec)return;
       film.pause();this.drop();w.fail(Error(microphoneProblem(error)));

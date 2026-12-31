@@ -59,8 +59,8 @@ export class AskStar extends LitElement {
   }
   disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.#run?.abort(); this.#life.abort(); clearTimeout(this.#hover); }
   protected firstUpdated() {
-    const { asked } = this.host, style = getComputedStyle(this), tone = (name: string) => style.getPropertyValue('--star-' + name).trim();
-    this.#tones = { look: tone('look'), gold: tone('gold'), blue: tone('blue'), violet: tone('violet') };
+    const { asked } = this.host, style = getComputedStyle(this), tone = (name: string) => style.getPropertyValue(name).trim();
+    this.#tones = { look: tone('--star-look'), gold: tone('--star-gold'), blue: tone('--star-blue'), violet: tone('--star-violet') };
     const u = this.#unit, page = this.getBoundingClientRect(), z = page.width / this.offsetWidth || 1, from = asked?.from;
     this.#home = from?.width ? { x: (from.x + from.width / 2 - page.x) / z, y: (from.y + from.height / 2 - page.y) / z, r: from.width / z / (WIDE * u) } : { x: this.offsetWidth - 60 * u, y: this.offsetHeight * .64, r: .1 };
     this.#star = { ...motionReduced() ? this.#sky : this.#home };
