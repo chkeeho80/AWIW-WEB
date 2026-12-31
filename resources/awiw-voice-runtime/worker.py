@@ -76,9 +76,14 @@ def transcription_timing(model_id):
     return {"status": "unavailable", "unit": "seconds", "scope": "whole-input-duration-only", "durationBasis": "decoded-samples/sample-rate", "segmentTimestamps": False, "wordTimestamps": False, "accuracy": "not-measured", "reason": "forced-aligner-not-configured" if model_id == ASR_ID else "timestamp-output-not-enabled"}
 
 
+# The mean log probability of what was written, below which it is a guess (Whisper's own measure of a failed stretch).
+HEARD_SURE = -1.0
+HEARD_MOST = 120
+
+
 def listen_by_stretch(stretches, seconds, language, hear, emit):
     """A song's words, stretch by stretch, so that they come with about when they are sung.
-    hear(pair, language or None) -> {"from", "text", "language"}. Returns the pieces and the language of the whole."""
+    hear(pair, language or None) -> {"from", "text", "language", "sure"?}. Returns the pieces and the language of the whole."""
     if not isinstance(stretches, list) or not 1 <= len(stretches) <= 400 or not all(isinstance(pair, list) and len(pair) == 2 and all(type(at) in (int, float) for at in pair) and 0 <= pair[0] < pair[1] <= pair[0] + 60 and pair[0] < seconds for pair in stretches):
         raise ValueError("Choose up to 400 stretches of the recording, each up to 60 seconds long.")
     pieces = []
@@ -86,16 +91,25 @@ def listen_by_stretch(stretches, seconds, language, hear, emit):
         pieces.append(hear(pair, None if language == "Auto" else language))
         emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3 + 0.65 * (index + 1) / len(stretches)})
     # A few words alone are easily taken for another language: such a stretch is heard once more in the language of the
-    # whole. English stays, for songs of other languages have lines of it, unless it is only a moment.
+    # whole. English stays, for songs of other languages have lines of it, when it is the surer of the two; where the ear
+    # does not say how sure it is, unless it is only a moment.
     if language == "Auto":
         sung = Counter()
         for piece, pair in zip(pieces, stretches):
             sung[piece["language"]] += pair[1] - pair[0] if piece["text"] else 0
         whole = sung.most_common(1)[0][0]
         if whole in ASR_LANGUAGES:
-            pieces = [piece if piece["language"] == whole or not piece["text"] or piece["language"] == "English" and pair[1] - pair[0] >= 2 else hear(pair, whole) for piece, pair in zip(pieces, stretches)]
+            def again(piece, pair):
+                if piece["language"] == whole or not piece["text"]:
+                    return piece
+                if "sure" not in piece:
+                    return piece if piece["language"] == "English" and pair[1] - pair[0] >= 2 else hear(pair, whole)
+                other = hear(pair, whole)
+                return piece if piece["language"] == "English" and piece["sure"] > other["sure"] else other
+            pieces = [again(piece, pair) for piece, pair in zip(pieces, stretches)]
             language = whole
-    return pieces, language
+    # What it guessed at (a held note, a breath) is not written down as words.
+    return [{**piece, "text": ""} if piece.get("sure", 0) < HEARD_SURE else piece for piece in pieces], language
 
 
 def transcribe(payload, emit):
@@ -185,8 +199,15 @@ def transcribe_whisper(payload, emit):
                     name = LANGUAGES[code]
                 else:
                     name = "tagalog" if spoken == "Filipino" else spoken.lower()
-                tokens = model.generate(input_features=features, task="transcribe", language=name, max_new_tokens=120)
-            return {"from": round(pair[0], 2), "text": processor.batch_decode(tokens, skip_special_tokens=True)[0].strip(), "language": "Filipino" if name == "tagalog" else name.capitalize()}
+                tokens = model.generate(input_features=features, task="transcribe", language=name, max_new_tokens=HEARD_MOST)
+                # How sure it is of the words; one that never came to an end went round in a circle ("ooh, ooh, ooh").
+                end = processor.tokenizer.eos_token_id
+                words = [token for token in tokens[0].tolist() if token < end]
+                body = torch.tensor(words + [end], device=device)
+                prompt = torch.tensor([model.config.decoder_start_token_id] + [token for _, token in processor.get_decoder_prompt_ids(language=name, task="transcribe")], device=device)
+                chance = torch.log_softmax(model(input_features=features, decoder_input_ids=torch.cat([prompt, body])[None, :-1]).logits[0].float(), dim=-1)[len(prompt) - 1:]
+                sure = float(chance.gather(1, body[:, None]).mean()) if len(words) < HEARD_MOST - 1 else -99.0
+            return {"from": round(pair[0], 2), "text": processor.batch_decode(tokens, skip_special_tokens=True)[0].strip(), "language": "Filipino" if name == "tagalog" else name.capitalize(), "sure": round(sure, 3)}
 
         emit({"phase": "transcribing", "message": "Transcribing audio with Whisper", "progress": 0.3})
         pieces, language = listen_by_stretch(payload["stretches"], seconds, language, hear, emit)

@@ -102,7 +102,7 @@ export class CanvasSheet extends DeskPart {
   render() {
     const kind = kindOf(this.card), values = this.take?.settings || this.card.settings || {}, shown = this.#shown, held = this.desk.view.holds(this.card), still = Boolean(this.take) || held && !this.#holds, words = this.#holds ? 'brought' : kind, wordless = this.#holds && !this.#lines(this.#brought!).length;
     return html`<div class="glow"></div>${held && !this.#holds ? '' : html`<textarea aria-label=${say('sheet.' + words)} placeholder=${say(wordless && this.#known?.timing === 'no lyrics' ? 'sheet.unsung' : 'sheet.' + words)} spellcheck="false" ?readonly=${still} .value=${(this.#holds ? this.#brought!.settings.lyrics : this.#song ? values.lyrics : values.prompt) || ''} @input=${this.#typed} @blur=${() => this.requestUpdate()}></textarea>
-      ${this.measuring && !this.playing ? html`<span class="state">${say(wordless ? 'hearing' : 'timing')}</span>` : wordless && !this.#known ? html`<button type="button" class="hear" @click=${this.#hear}>${say('hearWords')}</button>` : ''}
+      ${this.measuring && !this.playing ? html`<span class="state">${say(wordless ? 'hearing' : 'timing')}</span>` : this.#holds && !this.#known ? html`<button type="button" class="hear" @click=${this.#hear}>${say(wordless ? 'hearWords' : 'placeWords')}</button>` : ''}
       ${this.#song && !still && !held ? html`<div class="parts">${PARTS.map(([key, tag]) => html`<button type="button" @click=${() => this.#part(tag)}>+ ${say('part.' + key)}</button>`)}</div>` : ''}
       ${shown && kind !== 'sound' && this.#lines(shown).length ? this.#sung(shown) : ''}`}`;
   }
