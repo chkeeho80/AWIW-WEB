@@ -78,7 +78,7 @@ export function recordedImagePath(root, file) {
 // reply or app restart never creates another native generation for this ID.
 // This port does not authorize itself; MCP transport capability policy owns
 // whether an external client may invoke its tools.
-export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage,
+export function createComfyImageMcp({ images, jobProgress = job => ({ progress: job.progress, stage: null }), getEnvironment, getState, saveState, getOutputLocation, indexImage,
   isClosing = () => false, validateCharacterContext } = {}) {
   const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve();
   const ready = environmentId => {
@@ -98,11 +98,11 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
       return [{ index, kind: 'images', filename: file.filename,
         url: `/api/comfy/environments/${encodeURIComponent(job.environmentId)}/output?promptId=${encodeURIComponent(job.promptId)}&index=${index}` }];
     });
-    const registration = job.mcpImageAsset;
+    const registration = job.mcpImageAsset, { progress, stage } = jobProgress(job);
     return { environmentId: job.environmentId, requestId: job.requestId, promptId: job.promptId || null, status: job.status,
       recipeId: job.recipeId || job.settings?.recipeId || job.mcpImageSettings?.recipeId,
       settings: job.mcpImageAdvanced ? nativeImageSettings(publicSettings(job.settings || job.mcpImageSettings,true)) : publicSettings(job.settings || job.mcpImageSettings), outputs, deduplication: 'retained-job-history',
-      ...(job.progress ? { progress: { status: job.progress.status, completed: job.progress.completed, total: job.progress.total, percent: job.progress.percent } } : {}),
+      ...(progress ? { progress: { status: progress.status, completed: progress.completed, total: progress.total, percent: progress.percent, node: progress.node && { percent: progress.node.percent } } } : {}), ...(stage ? { stage: { id: stage.id } } : {}),
       ...(registration ? { asset: { assetId: registration.assetId, sourceId: registration.sourceId, fileIndex: registration.fileIndex,
         url: `#assets/images?asset=${encodeURIComponent(registration.assetId)}` } } : {}),
       ...(reused === undefined ? {} : { reused }) };

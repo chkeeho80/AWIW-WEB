@@ -23,7 +23,7 @@ export type Plan=Partial<Record<EditField,EditValue>>&{
 };
 export type HomeJob={
   id:string;kind:HomeKind;status:string;idea?:string;model?:string;prompt?:string;shape?:string;seconds?:number;error?:string;
-  download?:{completedBytes:number;totalBytes:number}|null;progress?:{percent?:number|null}|null;
+  download?:{completedBytes:number;totalBytes:number}|null;progress?:{percent?:number|null;stage?:string|null;node?:{percent?:number|null}|null}|null;
   result?:{assetId:string;kind?:HomeKind;url?:string;lyrics?:Lyrics|null};
   review?:{checks?:{topic:string;actual?:number}[]}|null;intent?:unknown;
 };

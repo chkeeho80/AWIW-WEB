@@ -524,8 +524,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const limit=Number.isFinite(profile.maxDurationSeconds)&&profile.maxDurationSeconds>0?profile.maxDurationSeconds:180;if(duration>limit)throw failure(413,`Lines can be timed in songs up to ${limit} seconds long; this one is ${Math.round(duration)}.`);
     const result=await voiceRuntime.alignLyrics({inputPath,text:lyricAlignmentText(text),language:lyricLanguage(text)||'Korean',modelId:LYRIC_ALIGNMENT_MODEL},{signal});
     return alignRecordedLyricsToWords(text,result.words,Math.max(duration,Number.isFinite(result.duration)?result.duration:0));};
-  const songHeard=async({inputPath,every,text,signal})=>{const {lyricLanguage}=await import('./backend/song-lyrics.mjs');
-    return (await voiceRuntime.transcribe({inputPath,every,language:lyricLanguage(text)||'Auto'},{signal})).pieces;};
+  const songHeard=async({inputPath,every,stretches,text,signal})=>{const {lyricLanguage}=await import('./backend/song-lyrics.mjs');
+    return (await voiceRuntime.transcribe({inputPath,...(stretches?{stretches}:{every}),language:lyricLanguage(text)||'Auto'},{signal})).pieces;};
   // A song's lyrics, its length, and the shared lyric aligner (Home's songs, canvases and Library › Music use the same ones).
   const songText=async assetId=>{const detail=await gallery.detail(assetId);const words=detail?.musicGeneration?.settings?.lyrics??detail?.metadata?.music?.settings?.lyrics;return typeof words==='string'?words.slice(0,20000):'';};
   const songLength=async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;};

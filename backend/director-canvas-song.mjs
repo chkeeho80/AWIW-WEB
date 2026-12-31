@@ -132,27 +132,32 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
 // input: the song as a file. folder: a place for working files. align: ({ inputPath, text, duration, signal }) →
 // { lines: [{ text, start, end }], sections: [{ label, start, end }] }, or absent when lyrics cannot be aligned here.
 // hear: ({ inputPath, text, signal }) → what is sung in that file, written down — or null/absent when it cannot be listened to here.
-// Where a voice is heard in the voice track of a song (the band taken out): stretches of at least a second and a half,
-// as [from, to] in seconds. A frame is voice when it is within 24 dB of the loudest tenth of the track.
-async function voicedStretches(ffmpegPath, voice, signal) {
-  const x = await soundSamples(ffmpegPath, voice, 8000, { signal }), hop = 800, db = [];
-  for (let at = 0; at + hop <= x.length; at += hop) { let sum = 0; for (let i = at; i < at + hop; i++) sum += x[i] * x[i]; db.push(10 * Math.log10(sum / hop + 1e-12)); }
-  const loud = [...db].sort((a, b) => b - a)[Math.floor(db.length * 0.1)] ?? -60, on = db.map(value => value > loud - 24), out = [];
-  for (let i = 0; i < on.length;) { if (!on[i]) { i++; continue; } let j = i; while (j < on.length && (on[j] || on.slice(j, j + 4).some(Boolean))) j++; if ((j - i) * 0.1 >= 1.5) out.push([round(i * 0.1), round(j * 0.1)]); i = j + 1; }
+// hearAll: ({ inputPath, every | stretches, text, signal }) → [{ from, text }], the same for many stretches of one file in one go.
+// Where a voice is heard in the voice track of a song (the band taken out), in stretches about as long as a sung line:
+// [from, to] in seconds, each at least a second. A frame is voice when it is within 24 dB of the loudest tenth of the
+// track; a stretch longer than a line is parted where the voice is quietest, between words and not inside one.
+const SUNG_SHORT = 2.5, SUNG_LONG = 7;
+export function sungStretches(samples, rate) {
+  const hop = Math.round(rate / 10), db = [], out = [];
+  for (let at = 0; at + hop <= samples.length; at += hop) { let sum = 0; for (let i = at; i < at + hop; i++) sum += samples[i] * samples[i]; db.push(10 * Math.log10(sum / hop + 1e-12)); }
+  const loud = [...db].sort((a, b) => b - a)[Math.floor(db.length * 0.1)] ?? -60, on = db.map(value => value > loud - 24);
+  const quiet = i => (db[i - 1] ?? db[i]) + db[i] + (db[i + 1] ?? db[i]);
+  for (let i = 0; i < on.length;) { if (!on[i]) { i++; continue; } let end = i; while (end < on.length && (on[end] || on.slice(end, end + 4).some(Boolean))) end++;
+    if (end - i >= 15) while (i < end - 9) { let cut = end;
+      if (end - i > SUNG_LONG * 10) { cut = i + SUNG_SHORT * 10; for (let at = cut + 1; at <= Math.min(i + SUNG_LONG * 10, end - 10); at++) if (quiet(at) < quiet(cut)) cut = at; }
+      out.push([round(i / 10), round(cut / 10)]); i = cut; }
+    i = Math.max(i, end) + 1; }
   return out;
 }
-// Singing the written lyrics do not account for — the model repeats a chorus, adds a line or an ad-lib: each stretch of
-// voice that no placed line covers is listened to and written down as a line of its own, marked "heard" (not written).
-async function unwrittenLines({ ffmpegPath, voice, folder, lines, seconds, hear, signal, limit = 8 }) {
-  const stretches = await voicedStretches(ffmpegPath, voice, signal), covered = (from, to) => lines.some(line => line.from < to - 0.4 && line.to > from + 0.4), found = [];
-  let n = 0;
-  for (const [from, to] of stretches) { if (found.length >= limit) break;
-    // (A long stretch is split into pieces about as long as a sung line, so each is written down by itself.)
-    for (let at = from; at < to - 1 && found.length < limit; at += 6) { const end = Math.min(to, at + 6); if (covered(at, end)) continue;
-      const file = join(folder, `unwritten-${n += 1}.wav`); await runFfmpeg(ffmpegPath, ['-ss', String(at), '-i', voice, '-t', String(round(end - at)), '-vn', '-ac', '1', '-ar', '16000', file], { signal });
-      const text = String(await hear({ inputPath: file, text: lines.map(line => line.text).join(' '), signal }) || '').replace(/\s+/g, ' ').trim();
-      if (text && /[\p{L}]/u.test(text)) found.push({ from: round(at), to: round(Math.min(seconds, end)), text: text.slice(0, 200), heard: true }); } }
-  return found;
+// Singing no placed line accounts for — the model repeats a chorus, adds a line or an ad-lib, or nobody wrote the words
+// down at all: every such stretch of voice is listened to, all in one go, and becomes a line of its own, marked "heard".
+async function unwrittenLines({ ffmpegPath, voice, lines, seconds, hearAll, signal, limit = 8 }) {
+  const covered = ([from, to]) => lines.some(line => line.from < to - 0.4 && line.to > from + 0.4);
+  const stretches = sungStretches(await soundSamples(ffmpegPath, voice, 8000, { signal }), 8000).filter(stretch => !covered(stretch)).slice(0, limit);
+  if (!stretches.length) return [];
+  const heard = await hearAll({ inputPath: voice, stretches, text: lines.map(line => line.text).join(' '), signal });
+  return stretches.flatMap(([from, to], index) => { const text = String(heard[index]?.text || '').replace(/\s+/g, ' ').trim();
+    return /\p{L}/u.test(text) ? [{ from, to: round(Math.min(seconds, to)), text: text.slice(0, 200), heard: true }] : []; });
 }
 export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, hearAll, voice = null, listen = false, bpm, beatsPerBar, signal }) {
   const { seconds } = await probeClip(ffmpegPath, input, { signal }); if (!(seconds > 0)) throw fail(422, 'This sound could not be read as a song.');
@@ -168,13 +173,13 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   const text = String(lyrics || '').trim();
   if (!text) { song.timing = 'no lyrics';
     // (Nobody knows the words of a song brought from elsewhere: they are listened for on the voice alone, and written down where they are heard.)
-    if (listen && typeof hear === 'function') try { const heard = await unwrittenLines({ ffmpegPath, voice: voice || input, folder, lines: [], seconds, hear, signal, limit: 80 }); if (heard.length) Object.assign(song, { timing: 'partly measured', lines: heard.map(line => ({ ...line, about: true })), parts: [] }, voice ? { onVoice: true } : {}); } catch (error) { if (signal?.aborted) throw error; } }
+    if (listen && typeof hearAll === 'function') try { const heard = await unwrittenLines({ ffmpegPath, voice: voice || input, lines: [], seconds, hearAll, signal, limit: 200 }); if (heard.length) Object.assign(song, { timing: 'partly measured', lines: heard.map(line => ({ ...line, about: true })), parts: [] }, voice ? { onVoice: true } : {}); } catch (error) { if (signal?.aborted) throw error; } }
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
   // With the voice alone (the band taken out, when the lip-sync component can do it) the lines are placed on what is sung, not
   // on a mix where drums and brass cover the words.
   else try { Object.assign(song, await timeLines({ ffmpegPath, input: voice || input, folder, text, seconds, align, hear, hearAll, signal })); if (voice) song.onVoice = true; }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').trim().slice(-240); }
-  if (text && voice && typeof hear === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, folder, lines: song.lines, seconds, hear, signal });
+  if (text && voice && typeof hearAll === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, lines: song.lines, seconds, hearAll, signal });
     if (extra.length) { song.lines = [...song.lines, ...extra].sort((one, two) => one.from - two.from); song.unwritten = extra.length;
       song.note = [song.note, `${extra.length} stretch${extra.length > 1 ? 'es' : ''} of singing not in the written lyrics ${extra.length > 1 ? 'were' : 'was'} heard and written down as lines marked "heard".`].filter(Boolean).join(' '); } }
   catch (error) { if (signal?.aborted) throw error; }

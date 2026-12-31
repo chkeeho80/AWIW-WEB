@@ -8,7 +8,7 @@ registerMessages('composerImage', {
 registerMessages('composerImage', {
   en: {
     loraModel:'Model',
-    stagePreparing:'Preparing image…', stageLoading:'Loading models…', stageEncoding:'Reading prompt…', stagePreparingSampling:'Preparing generation…', stageSampling:'Generating image…', stageDecoding:'Processing image…', stageUpscalingGeneric:'Upscaling image…', stageSaving:'Saving image…',
+    stagePreparing:'Preparing image…', stageLoading:'Loading models…', stageEncoding:'Reading prompt…', stagePreparingSampling:'Preparing generation…', stageSampling:'Generating image…', stageDecoding:'Processing image…', stageUpscalingGeneric:'Upscaling image…', stageSaving:'Saving image…', stageReading:'The picture is made. Checking its model file once…',
     aiUpscale:'AI upscale', enabled:'On', disabled:'Off',
     loraCount:'{count} selected',
     imageMode:'Image workspace', replaceSource:'Open new image',
@@ -26,7 +26,7 @@ registerMessages('composerImage', {
   },
   ko: {
     loraModel:'모델',
-    stagePreparing:'이미지 준비 중…', stageLoading:'모델 불러오는 중…', stageEncoding:'프롬프트 처리 중…', stagePreparingSampling:'생성 준비 중…', stageSampling:'이미지 생성 중…', stageDecoding:'이미지 처리 중…', stageUpscalingGeneric:'이미지 업스케일 중…', stageSaving:'이미지 저장 중…',
+    stagePreparing:'이미지 준비 중…', stageLoading:'모델 불러오는 중…', stageEncoding:'프롬프트 처리 중…', stagePreparingSampling:'생성 준비 중…', stageSampling:'이미지 생성 중…', stageDecoding:'이미지 처리 중…', stageUpscalingGeneric:'이미지 업스케일 중…', stageSaving:'이미지 저장 중…', stageReading:'그림은 다 됐어요. 모델 파일을 한 번 확인하는 중…',
     aiUpscale:'AI 업스케일', enabled:'켜짐', disabled:'꺼짐',
     loraCount:'{count}개 선택됨',
     imageMode:'이미지 작업', replaceSource:'새 이미지 열기',

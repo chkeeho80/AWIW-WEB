@@ -1864,10 +1864,10 @@ def _migrate_default_hash_cache() -> None:
 _migrate_default_hash_cache()
 
 
-def _load_hash_cache(cache_path: Path) -> dict[str, Any]:
+def _load_hash_cache(cache_path: Path, *, again: bool = False) -> dict[str, Any]:
     key = str(cache_path.resolve())
     cached = _HASH_CACHE_DOCUMENTS.get(key)
-    if cached is not None:
+    if cached is not None and not again:
         return cached
     document: dict[str, Any] = {"version": HASH_CACHE_VERSION, "files": {}}
     try:
@@ -1895,31 +1895,60 @@ def _write_hash_cache(cache_path: Path, document: dict[str, Any]) -> None:
     atomic_replace(cache_path, content)
 
 
+def _cached_sha256(document: dict[str, Any], file_key: str, stat: Any) -> str | None:
+    cached = document["files"].get(file_key)
+    if (
+        isinstance(cached, dict)
+        and cached.get("size") == stat.st_size
+        and cached.get("mtime_ns") == stat.st_mtime_ns
+        and isinstance(cached.get("sha256"), str)
+        and len(cached["sha256"]) == 64
+    ):
+        return cached["sha256"].lower()
+    return None
+
+
+def _reading_progress(size: int) -> Any:
+    """How much of a model file has been read, shown on the saving node.
+
+    Only for a file large enough to keep somebody waiting.
+    """
+
+    if size < 32 * HASH_CHUNK_SIZE:
+        return lambda _read: None
+    try:
+        from comfy.utils import ProgressBar
+    except ImportError:
+        return lambda _read: None
+    bar = ProgressBar(100)
+    return lambda read: bar.update_absolute(min(100, read * 100 // size), 100)
+
+
 def _sha256_file(path: Path, folder_paths_module: Any) -> str:
     resolved = path.resolve()
     stat = resolved.stat()
     file_key = str(resolved)
     cache_path = _hash_cache_path(folder_paths_module)
     with _HASH_CACHE_LOCK:
-        document = _load_hash_cache(cache_path)
-        cached = document["files"].get(file_key)
-        if (
-            isinstance(cached, dict)
-            and cached.get("size") == stat.st_size
-            and cached.get("mtime_ns") == stat.st_mtime_ns
-            and isinstance(cached.get("sha256"), str)
-            and len(cached["sha256"]) == 64
-        ):
-            return cached["sha256"].lower()
+        known = _cached_sha256(_load_hash_cache(cache_path), file_key, stat)
+        if known is None:
+            # AWIW adds the files it has read itself while ComfyUI is running.
+            document = _load_hash_cache(cache_path, again=True)
+            known = _cached_sha256(document, file_key, stat)
+        if known is not None:
+            return known
 
         LOGGER.info(
             "Generation Archive is hashing a model resource for its first save: %s",
             resolved,
         )
         digest = hashlib.sha256()
+        show, read = _reading_progress(stat.st_size), 0
         with resolved.open("rb") as handle:
             for chunk in iter(lambda: handle.read(HASH_CHUNK_SIZE), b""):
                 digest.update(chunk)
+                read += len(chunk)
+                show(read)
         sha256 = digest.hexdigest().lower()
         LOGGER.info(
             "Generation Archive cached resource hash %s for %s",

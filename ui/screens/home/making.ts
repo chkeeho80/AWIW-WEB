@@ -204,6 +204,8 @@ function asked(plan:Plan){
 function progress({status,download,progress}:HomeJob){
   if(status==='downloading'&&download)return tr('downloading')+(download.totalBytes?` · ${Math.floor(download.completedBytes/download.totalBytes*100)}%`:'');
   if(status==='preparing'||status==='saving'||status==='aligning')return tr(status);
+  // A picture being saved: its model file may be read once first, for the name Civitai knows it by.
+  if(progress?.stage==='saving'){const read=progress.node?.percent;return typeof read==='number'?`${tr('reading')} · ${Math.floor(read)}%`:tr('saving');}
   const percent=Math.floor(progress?.percent||0);
   return percent?`${tr('generating')} · ${percent}%`:tr('loading');
 }

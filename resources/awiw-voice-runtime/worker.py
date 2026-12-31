@@ -4,7 +4,9 @@ another, on one loaded model. All model loads are local-only."""
 import argparse
 import contextlib
 import json
+import math
 import os
+from collections import Counter
 from pathlib import Path
 import sys
 import time
@@ -100,17 +102,36 @@ def transcribe(payload, emit):
     emit({"phase": "loading", "message": "Loading local transcription model", "progress": 0.1})
     model = Qwen3ASRModel.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa", max_inference_batch_size=1, max_new_tokens=4096)
     emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3})
-    # Asked for `every` so many seconds, it is written down stretch by stretch: a song's words then come with about when they are sung.
-    every = payload.get("every")
-    if every is not None:
-        if type(every) not in (int, float) or not 5 <= every <= 60:
-            raise ValueError("Choose stretches of 5 to 60 seconds.")
-        step, pieces = int(every * rate), []
-        with torch.inference_mode():
-            for start in range(0, max(1, len(waveform) - rate // 2), step):
-                heard = model.transcribe(audio=(waveform[start:start + step], rate), language=None if language == "Auto" else language)
-                pieces.append({"from": round(start / rate, 2), "text": heard[0].text.strip()})
-                emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3 + 0.65 * min(1, (start + step) / len(waveform))})
+    # Asked for in stretches (given ones, or `every` so many seconds), it is written down stretch by stretch: a song's words
+    # then come with about when they are sung.
+    every, stretches = payload.get("every"), payload.get("stretches")
+    if every is not None or stretches is not None:
+        if stretches is None:
+            if type(every) not in (int, float) or not 5 <= every <= 60:
+                raise ValueError("Choose stretches of 5 to 60 seconds.")
+            stretches = [[start * every, (start + 1) * every] for start in range(max(1, math.ceil((seconds - 0.5) / every)))]
+        elif not isinstance(stretches, list) or not 1 <= len(stretches) <= 400 or not all(isinstance(pair, list) and len(pair) == 2 and all(type(at) in (int, float) for at in pair) and 0 <= pair[0] < pair[1] <= pair[0] + 60 and pair[0] < seconds for pair in stretches):
+            raise ValueError("Choose up to 400 stretches of the recording, each up to 60 seconds long.")
+
+        def hear(pair, spoken):
+            with torch.inference_mode():
+                heard = model.transcribe(audio=(waveform[int(pair[0] * rate):int(pair[1] * rate)], rate), language=spoken)[0]
+            return {"from": round(pair[0], 2), "text": heard.text.strip(), "language": str(heard.language or "")}
+
+        pieces = []
+        for index, pair in enumerate(stretches):
+            pieces.append(hear(pair, None if language == "Auto" else language))
+            emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3 + 0.65 * (index + 1) / len(stretches)})
+        # A few words alone are easily taken for another language: such a stretch is heard once more in the language of the
+        # whole. English stays, for songs of other languages have lines of it.
+        if language == "Auto":
+            letters = Counter()
+            for piece in pieces:
+                letters[piece["language"]] += len(piece["text"])
+            whole = letters.most_common(1)[0][0]
+            if whole in ASR_LANGUAGES:
+                pieces = [piece if piece["language"] in (whole, "English") or not piece["text"] else hear(pair, whole) for piece, pair in zip(pieces, stretches)]
+                language = whole
         return {"text": " ".join(piece["text"] for piece in pieces).strip(), "pieces": pieces, "language": language, "duration": seconds, "modelId": ASR_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(ASR_ID)}
     with torch.inference_mode():
         results = model.transcribe(audio=(waveform, rate), language=None if language == "Auto" else language)

@@ -23,13 +23,19 @@ export function jobLabel(status:string,tr:Translate){
   }
 }
 
+/** Minutes and seconds a job has taken; nothing when that is not known. */
+export function timeSpent(ms?:number|null){
+  if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '';
+  const seconds=Math.floor(ms/1000);
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+
 export function generationProgress(heading:string,{value,max,percent,elapsedMs}:Measure,detail?:string){
   const steps=typeof value==='number'&&Number.isFinite(value)&&value>=0&&typeof max==='number'&&Number.isFinite(max)&&max>0
     ? {n:Math.min(value,max),total:max}:null;
   // A job without steps may still say how far it is as a whole.
   const share=!steps&&typeof percent==='number'&&Number.isFinite(percent)?Math.floor(Math.min(100,Math.max(0,percent))):null;
-  const seconds=typeof elapsedMs==='number'&&Number.isFinite(elapsedMs)&&elapsedMs>=0?Math.floor(elapsedMs/1000):null;
-  const count=[seconds===null?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'),
+  const count=[timeSpent(elapsedMs),
     steps?steps.n+' / '+steps.total+' · '+Math.floor(100*steps.n/steps.total)+'%':share===null?'':share+'%',detail].filter(Boolean).join(' · ');
   return html`<awiw-progress .heading=${heading} .barLabel=${heading} .count=${count}
     .value=${steps?.n??share??0} .max=${steps?.total??(share===null?0:100)}></awiw-progress>`;
@@ -38,9 +44,11 @@ export function generationProgress(heading:string,{value,max,percent,elapsedMs}:
 export function imageProgress(job:ImageJob,tr:Translate){
   const running=job.status==='running',offline=running&&job.progress?.status==='disconnected';
   const stage=running&&!offline?job.stage?.id:'';
-  const heading=stage&&Object.hasOwn(imageStages,stage)?tr(imageStages[stage]):jobLabel(offline?'disconnected':job.status,tr);
+  // The picture is made; its model file is read once for the name Civitai knows it by.
+  const reading=stage==='saving'&&(job.progress?.node?.max??0)>1;
+  const heading=reading?tr('stageReading'):stage&&Object.hasOwn(imageStages,stage)?tr(imageStages[stage]):jobLabel(offline?'disconnected':job.status,tr);
   const start=Date.parse(job.startedAt||job.createdAt||'');
   const end=['complete','canceled','failed','interrupted'].includes(job.status)?Date.parse(job.finishedAt||''):Date.now();
-  const node=running&&!offline&&(!stage||stage==='sampling'||stage==='upscaling')?job.progress?.node:null;
+  const node=running&&!offline&&(!stage||stage==='sampling'||stage==='upscaling'||reading)?job.progress?.node:null;
   return generationProgress(heading,{...node,elapsedMs:end-start});
 }

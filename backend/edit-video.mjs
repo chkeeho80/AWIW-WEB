@@ -123,8 +123,14 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     originalRevision: source.originalRevision || null, width: source.width, height: source.height, duration: source.duration || 0, fps: source.fps || 0, hasAudio: source.hasAudio === true,
     ...Object.fromEntries(['codec','videoBitrate','audioCodec','audioSampleRate','audioChannels','audioChannelLayout'].filter(name=>source[name]!==undefined).map(name=>[name,source[name]])),
     url: `/api/edit-video/sources/${source.id}/file`, posterUrl: `/api/edit-video/sources/${source.id}/poster`, createdAt: source.createdAt, bytes: source.bytes });
+  // What a running enlargement is doing: which stretch of how many, which step of it, and since when (not kept with the job).
+  const steps = new Map();
+  function stepOf(id, { stage, index = 0, windows = 1, part = stage === 'upscaling' ? 'loading' : stage }) {
+    const now = steps.get(id);
+    if (now?.part !== part || now.index !== index) steps.set(id, { part, index, windows, since: stamp() });
+  }
   function publicJob(job) {
-    return { id: job.id, workId: job.workId, workRevision: job.workRevision, requestId: job.requestId, sourceId: job.sourceId, sourceRevision: job.sourceRevision, settings: structuredClone(job.settings), mode: job.mode, status: job.status, progress: job.progress || 0,
+    return { id: job.id, workId: job.workId, workRevision: job.workRevision, requestId: job.requestId, sourceId: job.sourceId, sourceRevision: job.sourceRevision, settings: structuredClone(job.settings), mode: job.mode, status: job.status, progress: job.progress || 0, ...(steps.has(job.id) ? { step: steps.get(job.id) } : {}),
       start: job.start ?? 0, duration: job.duration ?? null, createdAt: job.createdAt, updatedAt: job.updatedAt, error: job.error || null,
       result: job.result ? { ...job.result, url: `/api/edit-video/jobs/${job.id}/file`, posterUrl: `/api/edit-video/jobs/${job.id}/poster`,...(job.beforeSignature?{beforeUrl:`/api/edit-video/jobs/${job.id}/before`}:{}) } : null,
       saved: job.saved ? structuredClone(job.saved) : null };
@@ -367,7 +373,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
         const processed=await upscale.process({environmentId:job.settings.upscale.environmentId,executionBinding:job.upscaleExecutionBinding,
           settings:videoEditUpscaleSelection(job.settings.upscale),input:{...result,path:editedFile,assertCurrent:async()=>{await scratch.guard();await checkedFile(editedFile,before);await source.assertCurrent();}},
           width:shape.width,height:shape.height,fps:shape.fps,scratch:scratch.root,signal:controller.signal,
-          onProgress:value=>progress(Number.isFinite(value.frames)&&value.frames>0 ? .05+.87*Math.min(1,Math.max(0,(value.completedFrames||0)/value.frames)) : .05)});
+          onProgress:value=>{stepOf(job.id,value);progress(Number.isFinite(value.frames)&&value.frames>0 ? .05+.87*Math.min(1,Math.max(0,(value.completedFrames||0)/value.frames)) : .05)}});
         await source.assertCurrent();await checkedFile(editedFile,before);
         result={...await media.finishUpscale({processed,editedFile,outputFile:filename,settings:job.settings,signal:controller.signal,onProgress:value=>progress(.92+value*.07)}),
           sourceStart:originalResult.sourceStart,upscale:{...videoEditUpscaleSelection(job.settings.upscale),processing:processed.processing,inputWidth:originalResult.width,inputHeight:originalResult.height}};
@@ -390,7 +396,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     finally {
       // The low-resolution comparison render stays (also on success).
       if (scratch && job.settings.upscale?.enabled) await dropUpscaleStage(scratch);
-      job.updatedAt = stamp(); await persist().catch(() => {}); controllers.delete(job.id); observe(job);
+      job.updatedAt = stamp(); await persist().catch(() => {}); controllers.delete(job.id); steps.delete(job.id); observe(job);
     }
   }
   function pump() {

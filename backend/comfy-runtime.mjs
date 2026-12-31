@@ -212,7 +212,7 @@ async function comfyQueueBusy({ host, port }) {
 }
 const quote = args => args.map(arg => /\s|"/.test(arg) ? JSON.stringify(arg) : arg).join(' ');
 
-export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff = () => [], log = () => {}, isEnvironmentBusy = () => false, isClosing = () => false, startupTimeoutMs = 120000, probeIntervalMs = 700, onActivity = () => {}, stateStoreFs, spawnProcess = spawn } = {}) {
+export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff = () => [], log = () => {}, isEnvironmentBusy = () => false, isClosing = () => false, beforeStart = async () => {}, startupTimeoutMs = 120000, probeIntervalMs = 700, onActivity = () => {}, stateStoreFs, spawnProcess = spawn } = {}) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await mkdir(join(dir, 'runtime-logs'), { recursive: true });
   const stateFile = join(dir, 'runtime.json');
@@ -369,6 +369,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, startsUnlessOff
     withAppErrors.delete(env.id); runs.push(run); const runtime = { run, child: null, logWrites: Promise.resolve(), probeBusy: false, finished: false }; runtime.done = new Promise(done => { runtime.resolveDone = done; }); processes.set(env.id, runtime);
     try {
       await append(run, 'system', '$ ' + quote(plan.command)); await persist();
+      await beforeStart().catch(error => append(run, 'system', 'Known model hashes were not handed over: ' + error.message));
       // Windows redirected Python streams otherwise inherit the system code page,
       // while AWIW decodes the pipes as UTF-8. Keep both sides on the same encoding.
       // These settings apply only to this Comfy process and its child processes.

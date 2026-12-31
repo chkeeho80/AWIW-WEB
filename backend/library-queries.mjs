@@ -316,6 +316,14 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     }));
   }
 
+  // Every present file whose SHA-256 was read from its whole content, with the file state it was read at.
+  function verifiedModelFiles() {
+    ensureOpen();
+    return db.prepare(`SELECT m.relative_path,m.signature,m.hash,s.path FROM models m JOIN sources s ON s.id=m.source_id
+      WHERE m.availability='available' AND m.hash_status='ready' AND m.hash<>''`).all()
+      .map(row => ({ path: path.join(row.path, row.relative_path), signature: row.signature, sha256: row.hash }));
+  }
+
   // Narrow by loader-provided basenames, then return cached summary evidence.
   // The consumer must resolve the exact configured path and recheck signature;
   // a matching name itself never establishes purpose or model identity.
@@ -340,6 +348,6 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     listModels,
     listResourceModels,
     findModelsBySha256,
-    findModelIdentityCandidates, findModelPurposeCandidates,
+    findModelIdentityCandidates, findModelPurposeCandidates, verifiedModelFiles,
   };
 }

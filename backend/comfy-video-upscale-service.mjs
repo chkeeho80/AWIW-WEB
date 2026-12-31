@@ -1,7 +1,7 @@
 import { lstat, open, realpath } from 'node:fs/promises';
 import { openAsBlob } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, normalizeVideoUpscaleSelection, VIDEO_UPSCALE_RTX_NODE, VIDEO_UPSCALE_NODE_ID, videoUpscaleStreams, videoUpscaleLimits } from './comfy-video-upscale-workflow.mjs';
+import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, normalizeVideoUpscaleSelection, VIDEO_UPSCALE_RTX_NODE, VIDEO_UPSCALE_NODE_ID, videoUpscaleStreams, videoUpscaleLimits, seedvr2Progress } from './comfy-video-upscale-workflow.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { createComfyVideoUpscaleStage } from './comfy-video-upscale-stage.mjs';
 import { isComfyPromptRejection } from './comfy-transport.mjs';
@@ -110,12 +110,10 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
           guard(signal); await assertSessionBinding(id, session); guard(signal);
           const current = await getJob(id, session.promptId);
           if (jobOver(current)) nativePending = false;
-          const node = current.progress?.node;
-          if (prepared.prompt[node?.id]?.class_type === VIDEO_UPSCALE_NODE_ID && Number.isFinite(node.value) && Number.isFinite(node.max) && node.max > 0)
-            await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * node.value / node.max)) });
-          // SeedVR2 opens into a graph of its own, so only its finished nodes say how far it is.
-          else if (!streams && Number.isFinite(current.progress?.completed) && Number.isFinite(current.progress?.total) && current.progress.total > 0)
-            await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * current.progress.completed / current.progress.total)) });
+          const node = current.progress?.node, inner = streams ? null : seedvr2Progress(node);
+          if (inner) await value.onProgress?.({ part: inner.part, completedFrames: Math.round(value.frameCount * inner.done) });
+          else if (streams && prepared.prompt[node?.id]?.class_type === VIDEO_UPSCALE_NODE_ID && Number.isFinite(node.value) && Number.isFinite(node.max) && node.max > 0)
+            await value.onProgress?.({ part: 'drawing', completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * node.value / node.max)) });
           return current;
         } });
       if (job.status !== 'complete') throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale clip failed.');

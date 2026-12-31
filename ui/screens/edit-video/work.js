@@ -19,7 +19,7 @@ const closingSaves=new WeakMap();
 // Keep only the last mounted editor in this tab. Never write undo snapshots to persistent storage.
 const lastEditor=new WeakMap();
 export class VideoWork {
-  /** @type {{id:string,status:string,mode:string,progress?:number,saved?:{assetId:string}} | null} */
+  /** @type {{id:string,status:string,mode:string,progress?:number,step?:{part:string,index:number,windows:number,since:string},saved?:{assetId:string}} | null} */
   job=null;
   history=createVideoEditHistory();
   output=new VideoOutput(this);

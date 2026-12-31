@@ -38,6 +38,21 @@ export const estimateVideoUpscaleWorkingBytes = ({ sourceWidth, sourceHeight, wi
 // the overlapping frames are crossfaded so no seam shows. Windows are 4n+1 frames, matching
 // the video VAE's four-frame temporal packing.
 export const SEEDVR2_WINDOW_OVERLAP = 8;
+// SeedVR2 runs as steps of its own inside the node (their ids are given in the pack's UpscaleStudio). Each says only how far it is
+// itself, so a stretch of video is as far along as the steps before the present one, plus its share. Shares of the time measured
+// on 2026-12-31 (RTX 5090, 832×480 and 1024×576 to twice the size).
+const SEEDVR2_PARTS = [
+  { part: 'reading', from: 0, to: .25, steps: /core_(?:resize|preprocess|encode|temporal_chunks)$/ },
+  { part: 'drawing', from: .25, to: .45, steps: /core_(?:model_loader|conditioning|sampler|temporal_merge)$/ },
+  { part: 'finishing', from: .45, to: 1, steps: /core_(?:decode|postprocess)$/ },
+];
+/** Which step of SeedVR2 a stretch is at, and how much of the stretch is done; null while neither is known. */
+export function seedvr2Progress(node) {
+  const step = SEEDVR2_PARTS.find(item => item.steps.test(node?.part || ''));
+  if (!step) return null;
+  const measured = node.max > 1 && Number.isFinite(node.value) ? Math.min(1, node.value / node.max) : 0;
+  return { part: step.part, done: step.from + (step.to - step.from) * measured };
+}
 export function seedvr2WindowFrames({ sourceWidth, sourceHeight, width, height, budget = VIDEO_UPSCALE_LIMITS.maxWorkingBytes }) {
   const fit = Math.floor(budget / estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width, height, frames: 1 }));
   return fit >= 5 ? Math.floor((fit - 1) / 4) * 4 + 1 : 0;

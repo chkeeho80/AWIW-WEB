@@ -33,6 +33,7 @@ import { JOB_GONE, JOB_OVER } from './job-wait.mjs';
 import { createComfyObservationWindow } from './comfy-observation-window.mjs';
 import { createComfyPreviewStore, BASE_PREVIEW_MAX_BYTES, validComfyPreviewImage } from './comfy-preview.mjs';
 import { createComfyManagement } from './comfy-management.mjs';
+import { createModelHashShare } from './comfy-model-hashes.mjs';
 import { createComfyRuntime, nothingListens } from './comfy-runtime.mjs';
 import { createComfyNodeBoard } from './comfy-node-board.mjs';
 import { createComfyNodeCare } from './comfy-node-care.mjs';
@@ -114,7 +115,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'video-delivery', 'video-project-media', 'video-storage', 'image-edits',
     'music', 'music-sources', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'motion', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
-    'management', 'model-notices', 'state',
+    'management', 'model-notices', 'hash-share', 'state',
   ] });
   const factories = { management: createComfyManagement, runtime: createComfyRuntime, managedSetup: createComfyManagedSetup, terminal: createComfyTerminal,
     nodePack: createComfyNodePackService, nvidiaVfx: createComfyNvidiaVfxService, image: createComfyImageService, imageEdits: createComfyImageEditService,
@@ -411,13 +412,17 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     if (!stopping && !lifecycle.closing) void jobHistory.trim().catch(error => console.error('AWIW could not trim the generation job history:', error.message));
     return { ...result, ...(composer ? { job: composerJobSnapshot(job) } : {}) };
   }
+  /** How far a job is, and which part of the work that is. */
+  function jobProgress(job) {
+    const progress = executionStates.get(`${job.environmentId}:${job.promptId}`)?.snapshot() || job.progress || null, now = { ...job, progress };
+    return { progress, stage: job.origin === 'composer-video' ? videoJobStage(now) : job.origin === 'composer-music' ? musicJobStage(now) : job.origin === 'composer-image' ? imageJobStage(now) : null };
+  }
   function composerJobSnapshot(job, detail = false) {
     const { prompt, graph, outputNodeIds, ...safe } = job;
     // Native reference previews retain their exact history index/URL. Exposing
     // their role prevents AI/UI consumers from treating them as the new take.
     if (job.origin === 'composer-video' && Array.isArray(job.files)) safe.files = job.files.map(file => file && ['input', 'temp'].includes(file.type) ? { ...file, role: 'reference' } : file);
-    const progress = executionStates.get(`${job.environmentId}:${job.promptId}`)?.snapshot() || job.progress || null;
-    const stage = job.origin === 'composer-video' ? videoJobStage({ ...job, progress }) : job.origin === 'composer-music' ? musicJobStage({ ...job, progress }) : job.origin === 'composer-image' ? imageJobStage({ ...job, progress }) : null;
+    const { progress, stage } = jobProgress(job);
     const environment = state.environments.find(item => item.id === job.environmentId);
     const preview = environment ? previews.descriptor(job.environmentId, job.promptId, connectionIdentity(environment)) : null;
     const basePreview = environment ? previews.baseDescriptor(job.environmentId, job.promptId, connectionIdentity(environment)) : null;
@@ -785,7 +790,13 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const runtimeActivity = event => { onActivity(event); const run = event?.kind === 'comfy-runtime' ? event.data : null;
     const item = run?.finishedAt && ['failed', 'stopped'].includes(run.state) && state.environments.find(item => item.id === run.environmentId);
     if (item) void settle(item, { ended: true }).catch(error => log(item.id, 'error', `Work of the ComfyUI that stopped could not be settled: ${error.message}`)); };
-  runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity, startsUnlessOff: () => state.environments.filter(builtIn).map(item => item.id),
+  // The saving node is given the model hashes the library knows, before ComfyUI starts and whenever a file has been read since.
+  const shareModelHashes = createModelHashShare({ file: join(resolve(dataDir), 'node-data', 'GenerationArchive', 'model_hash_cache.json'), known: () => library?.verifiedModelFiles?.() || [] });
+  let sharing;
+  const stopSharing = library?.subscribe?.(({ type }) => { if (type !== 'hash-finished') return; clearTimeout(sharing);
+    sharing = setTimeout(() => shareModelHashes().catch(error => console.error('AWIW could not hand over model hashes:', error.message)), 2000); sharing.unref?.(); });
+  lifecycle.register('hash-share', () => { stopSharing?.(); clearTimeout(sharing); });
+  runtime = await lifecycle.start('runtime', () => factories.runtime({ beforeStart: shareModelHashes, dir, appRoot, getEnv: env, log, onActivity: runtimeActivity, startsUnlessOff: () => state.environments.filter(builtIn).map(item => item.id),
     isClosing: () => stopping || lifecycle.closing,
     // Says which action holds the environment, so a refused start names it (a start stayed refused after a crash with no clue why).
     isEnvironmentBusy: id => catalog?.environmentBusy(id) ? 'model catalog' : maintenanceBusy(id, !nvidiaRuntimeActions.has(id)) ? 'maintenance'
@@ -847,7 +858,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return filterImageModelInputs(input, allowed);
     }
   });
-  const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, getEnvironment: env,
+  const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, jobProgress, getEnvironment: env,
     getState: () => state, saveState: save, isClosing: () => stopping || lifecycle.closing,
     validateCharacterContext:(context,request)=>{if(typeof characterOutputContextValidator!=='function')throw fail(503,'Character output ownership is unavailable.');return characterOutputContextValidator(context,request);},
     getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
@@ -1226,7 +1237,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     return observations;
   }
   const jobs = createComfyJobOperations({ getState: () => state, getEnvironment: env, save, submitWorkflow, cancelOwnedJob, assertWorkflowAllowed,
-    observeJobs: observeOwnedJobs, getProgress: job => executionStates.get(`${job.environmentId}:${job.promptId}`)?.snapshot() || job.progress,
+    observeJobs: observeOwnedJobs, getProgress: job => jobProgress(job).progress,
     onSubmissionRejected: job => onActivity({ kind: 'comfy-job', data: job }),
     isClosing: () => stopping || lifecycle.closing });
   lifecycle.register('jobs', () => jobs.close());

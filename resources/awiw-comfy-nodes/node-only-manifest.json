@@ -1,19 +1,19 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.21",
+  "version": "0.1.22",
   "canonical_node_count": 13,
   "preserved_user_prompt_files": [],
   "files": [
     {
       "path": "README.md",
       "bytes": 6668,
-      "sha256": "b9440fe6fb0296979ec2772d299806cd01f0da2052a078e1f8d305a18c41ae3c"
+      "sha256": "3d03f374b5ae35f4d3db5bb0a2dd64c0fb04e8efde12001919effd069e3bc7ea"
     },
     {
       "path": "__init__.py",
       "bytes": 5592,
-      "sha256": "6ffd851dbbcaa8d343ae860597128a20d7b3ee2cedcfe55896e1e42500339a81"
+      "sha256": "2d5caa95e5ae9f925dfe3f62bf9678553bb8500198f979358ea7dc4d9e1f6304"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -83,7 +83,7 @@
     {
       "path": "contracts/awiw_contracts.json",
       "bytes": 45987,
-      "sha256": "649ea1e9a8bbced89a58a05df869320139e604c8af930be9fcd3304adb635dc6"
+      "sha256": "73839f2f53927b2a066ecafdc63d66555e87386b0726ea19e1b193fb6ac8a01c"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -172,8 +172,8 @@
     },
     {
       "path": "features/GenerationArchive/__init__.py",
-      "bytes": 111805,
-      "sha256": "8ec372b899ee59fe5fad5fda7c787106a55af3319dba97108c9b741581966027"
+      "bytes": 112815,
+      "sha256": "5daacefb04bf2a0b8a5c6de9b35934049c94e5184f4fe1d6bd067e0778dcf1fc"
     },
     {
       "path": "features/ImagePreview/__init__.py",
@@ -337,8 +337,8 @@
     },
     {
       "path": "web/ExecutionProgress/execution_state.js",
-      "bytes": 11766,
-      "sha256": "33d52899d5be0cfb56a5b82fb2a481c06716ec362ab95b55c74100f3e8693691"
+      "bytes": 11930,
+      "sha256": "b54aefff2a227f42857b75b60f7a831cd5933d47c935d7ce24e18bcfb4a9ab6d"
     },
     {
       "path": "web/GenerationArchive/generation_archive.js",

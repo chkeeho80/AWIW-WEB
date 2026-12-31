@@ -4,6 +4,7 @@ import {controls} from '../../parts/controls.ts';
 import {dockStyles} from '../../parts/edit/dock.ts';
 import {signatureStyles,signaturePanel} from '../../parts/edit/signature.js';
 import {createStyles} from '../../parts/create/stage.ts';
+import {timeSpent} from '../../parts/create/generation-progress.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
 import {workStyles,WorkMenu} from '../../parts/create/work-menu.ts';
 import {createImageEditSourcePicker} from '../../parts/asset-picker/index.ts';
@@ -22,6 +23,12 @@ import {VideoWork} from './work.js';
 import {style} from './style.ts';
 
 type Context=Pick<CreationContext<unknown>,'fetcher'|'storage'|'toast'|'workControls'|'pollMs'|'navigate'|'chooseFolder'>&{iconPath?:(name:string)=>string;chooseAsset:ChooseAsset;launcher?:()=>void};
+/** What a running enlargement is doing, and for how long: a step that takes a while does not look stopped. */
+function stepWords({part,index,windows,since}:{part:string;index:number;windows:number;since:string}){
+  const words:Record<string,string>={normalizing:tr('준비하는 중','Getting ready'),loading:tr('모델 불러오는 중','Loading the model'),reading:tr('영상 읽는 중','Reading the video'),
+    drawing:tr('또렷하게 그리는 중','Drawing it sharper'),finishing:tr('영상으로 펼치는 중','Turning it into video'),joining:tr('구간을 잇는 중','Joining the stretches')};
+  return [windows>1?tr(`${index+1}/${windows} 구간`,`Stretch ${index+1} of ${windows}`):'',words[part]||'',timeSpent(Date.now()-Date.parse(since))].filter(Boolean).join(' · ');
+}
 class EditVideo extends LitElement {
   static styles=[base,controls,createStyles,workStyles,boxStyles,dockStyles,signatureStyles,style];
   w!:VideoWork;
@@ -174,6 +181,7 @@ class EditVideo extends LitElement {
         ${d.upscale.enabled&&w.panel==='upscale'&&!after?nothing:d.upscale.enabled&&!up.previewReady?nothing:preview}
         <button type="button" title=${folder} @click=${()=>w.run(()=>this.folder())}>${tr('저장할 폴더','Save folder')}</button>
         ${w.folder?html`<button type="button" title=${folder} @click=${()=>{w.folder='';w.store();w.paint()}}>${tr('원래 폴더로','Usual folder')}</button>`:nothing}
+        ${running(w.job)&&w.job?.step?html`<span class="digits">${stepWords(w.job.step)}</span>`:nothing}
         ${w.job?.status==='canceled'?html`<span>${tr('멈췄어요','Stopped')}</span>`:nothing}
         ${!after&&result?.url?html`<button type="button" class="kept" @click=${()=>{w.compare='after';w.paint()}}>${tr('만든 영상 보기 →','See the result →')}</button>`:nothing}
       </nav></div></div></div>`;

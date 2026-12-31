@@ -89,7 +89,8 @@ export function createExecutionState({ now = Date.now } = {}) {
         const count = status === 'success' && total !== null ? total : counted.length;
         const current = active === null ? null : records.get(active);
         const shownId = current ? displayId(current) : null;
-        const node = current ? { id: shownId, label: graph.nodes.get(shownId)?.label ?? shownId, value: current.progressKnown ? current.value : null, max: current.progressKnown ? current.max : null, percent: nodeProgress(current) } : null;
+        // (part: the step inside a node that opened into steps of its own, whose measure value and max then are.)
+        const node = current ? { id: shownId, ...(child(current) ? { part: current.id } : {}), label: graph.nodes.get(shownId)?.label ?? shownId, value: current.progressKnown ? current.value : null, max: current.progressKnown ? current.max : null, percent: nodeProgress(current) } : null;
         let percent = null;
         if (total !== null) {
             const fraction = current && graph.reachable.has(current.id) && !completed.has(current.id) && !child(current) ? (node?.percent ?? 0) / 100 : 0;

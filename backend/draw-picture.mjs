@@ -11,10 +11,11 @@ export async function drawPicture({ comfyRequest, environmentId, requestId, sett
   const base = `${placeOf(environmentId)}/mcp-image`;
   let result = await comfyRequest('POST', `${base}/generate`, { requestId, settings, name });
   if (!over(result)) {
-    if (result.progress) onProgress(result.progress);
+    const told = job => { if (job.progress) onProgress({ ...job.progress, stage: job.stage?.id || null }); };
+    told(result);
     result = await waitForJob({ signal, intervalMs: 1200, sleepFirst: true, sleep: ms => sleep(ms), done: over, stopped,
       cancel: () => result.promptId && comfyRequest('POST', `${placeOf(environmentId)}/cancel`, { promptId: result.promptId }),
-      read: async () => { const job = await comfyRequest('GET', `${base}/jobs/${requestId}`); if (job.promptId) result = job; if (job.progress) onProgress(job.progress); return job; } });
+      read: async () => { const job = await comfyRequest('GET', `${base}/jobs/${requestId}`); if (job.promptId) result = job; told(job); return job; } });
   }
   if (result.status !== 'complete' || !result.outputs?.length) throw fail(502, 'The image model did not finish the picture.', 'generate-failed');
   return { url: result.outputs[0].url, index: result.outputs[0].index };
