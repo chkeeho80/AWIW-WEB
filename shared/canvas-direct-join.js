@@ -1,5 +1,6 @@
 // Videos joined by hand: where each cut and each sound lies. The preview on the screen and the film made on the server both read it
 // from here, so what is heard before is what is made.
+import { captionAcross, captionBreak, captionRoom } from './caption-looks.js';
 
 /** Sounds are brought to one loudness first (LUFS), then set as loud as asked: this much of it for a song and for a bed. */
 export const HEARD_AT = -14, LEVELS = Object.freeze({ own: 100, song: 30, bed: 50 }), SEAM_SECONDS = .5;
@@ -8,6 +9,11 @@ export const CAPTIONS = Object.freeze(['none', 'bottom', 'middle', 'top']), FADE
 export const CAPTION_AT = Object.freeze({ top: .14, middle: .5, bottom: .86 }), CAPTION_FOOT = Object.freeze({ top: .16, middle: .53, bottom: .88 });
 /** The title of a song: when it comes (seconds of the film), how long it takes to gather, stands and is there at all, and how far down. */
 export const TITLED = Object.freeze({ at: .9, come: 2.2, stay: 3.3, long: 4.9, high: .33 });
+/** How large the letters are in a picture of this size: plain captions, and a title, smaller where it would not fit across. */
+export const plainCaptionSize = ({ width, height }) => Math.round(Math.min(width, height) * 46 / 768);
+export const titleSize = (title, { width, height }) => Math.round(Math.min(Math.min(width, height) * 72 / 768, .92 * width / (captionAcross(title) + .3 * title.length)));
+/** A plain caption, broken where it would not fit across. */
+export const plainCaption = (text, size) => captionBreak(text.trim(), captionRoom({ look: 'plain', fontSize: plainCaptionSize(size) }, size.width));
 /** How dark the picture is (0 to 1) at a moment of a film that comes out of the dark and goes back into it, as its sounds do. */
 export const darkAt = (t, seconds) => Math.min(1, Math.max(0, 1 - t / FADE.in, 1 - (seconds - t) / FADE.out));
 export const levelOf = (settings, wire) => settings?.levels?.[wire.from] ?? LEVELS[wire.role];

@@ -3,7 +3,7 @@
 import { motionReduced } from '../../parts/base.ts';
 import { CaptionWords } from '../../parts/caption-words.js';
 import { CAPTION_LOOKS, CAPTION_TINTS, captionBreak, captionLinger, captionLookOwn, captionRoom, standingCaptions } from '../../../shared/caption-looks.js';
-import { CAPTION_AT, CAPTION_FOOT, darkAt, TITLED } from '../../../shared/canvas-direct-join.js';
+import { CAPTION_AT, CAPTION_FOOT, darkAt, plainCaption, plainCaptionSize, TITLED, titleSize } from '../../../shared/canvas-direct-join.js';
 import type { Card, JoinWords } from '../../data/director-types.ts';
 
 type Look = keyof typeof CAPTION_LOOKS;
@@ -23,8 +23,8 @@ export class FilmWords {
     const line = root.querySelector<HTMLElement>('.told'), title = root.querySelector<HTMLElement>('.titled'); if (!line || !title) return; line.hidden = title.hidden = true; if (!words) return;
     const [width, height] = words.size, look = (settings.captionLook || 'plain') as Look, plain = look === 'plain', box = line.parentElement!, by = Math.min(box.clientWidth / width, box.clientHeight / height), light = settings.fade && on ? 1 - darkAt(t, seconds) : 1;
     if (this.#of !== words || this.#at !== look) {
-      this.#of = words; this.#at = look; this.#own = captionLookOwn(look, { width, height });
-      this.#rows = standingCaptions(words.lines.map(({ from, to, text }) => ({ start: from, end: to, text: plain ? text : captionBreak(text, captionRoom({ look, fontSize: this.#own.fontSize }, width)) })), plain);
+      this.#of = words; this.#at = look; this.#own = { ...captionLookOwn(look, { width, height }), ...(plain && { fontSize: plainCaptionSize({ width, height }) }) };
+      this.#rows = standingCaptions(words.lines.map(({ from, to, text }) => ({ start: from, end: to, text: plain ? plainCaption(text, { width, height }) : captionBreak(text, captionRoom({ look, fontSize: this.#own.fontSize }, width)) })), plain);
     }
     const rows = this.#rows, at = rows.findIndex((row, index) => t >= row.start && t < row.end + (plain ? 0 : captionLinger(rows, index))), row = rows[at], place = (settings.captions || 'bottom') as keyof typeof CAPTION_AT;
     if (row) {
@@ -35,6 +35,6 @@ export class FilmWords {
     }
     const since = t - TITLED.at; if (!words.title || since < 0 || since > TITLED.long) return;
     const come = Math.min(1, since / TITLED.come), go = Math.max(0, (since - TITLED.stay) / (TITLED.long - TITLED.stay)); title.hidden = false; if (title.textContent !== words.title) title.textContent = words.title;
-    Object.assign(title.style, { top: height * by * TITLED.high + (box.clientHeight - height * by) / 2 + 'px', fontSize: 72 / 768 * Math.min(width, height) * by + 'px', fontFamily: faceOf('maruburi'), opacity: String(come * (1 - go) * light), translate: `-50% calc(-50% - ${go * .7}em)` });
+    Object.assign(title.style, { top: height * by * TITLED.high + (box.clientHeight - height * by) / 2 + 'px', fontSize: titleSize(words.title, { width, height }) * by + 'px', fontFamily: faceOf('maruburi'), opacity: String(come * (1 - go) * light), translate: `-50% calc(-50% - ${go * .7}em)` });
   }
 }

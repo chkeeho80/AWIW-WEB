@@ -569,7 +569,7 @@
     },
     {
       "path": "shared/canvas-direct-join.js",
-      "sha256": "e19e672ea6ead0acd49ac8d99e8f80260e8ba8c2aa494780a0d0ec66e1350842"
+      "sha256": "160ea16b5e6bb1f9b0ad56bd12ce0f0004b1283753db6a7e91fa040106aa1ed5"
     },
     {
       "path": "shared/canvas-direct-person.js",
@@ -593,7 +593,7 @@
     },
     {
       "path": "shared/caption-looks.js",
-      "sha256": "4135eeb812b65c6d79a50dddb64a6f2100b55b7359f66f38b75681b7092cb58c"
+      "sha256": "a8ec59bb56dd4c206e4b87cc06fc848ca9558880334af69bb00a5b201ba5321c"
     },
     {
       "path": "shared/character-auditions.js",
@@ -2949,7 +2949,7 @@
     },
     {
       "path": "ui/screens/director/join-words.ts",
-      "sha256": "e129fad0c83fb992c91d65b8a58d6df5d998757254a0a1eb444064adbe46c085"
+      "sha256": "02c6d97d17da3dc9be6fb31b7ffeb63c1dd62e87651c9c7c1decda4da33e61a4"
     },
     {
       "path": "ui/screens/director/letters.ts",
@@ -3696,7 +3696,7 @@
     {
       "path": "public/app/app.js",
       "size": 239641,
-      "sha256": "c7a6b74943635f963dd17b66214203e05d4176e280da8e9aaaf0e7ab4ae4fc9c"
+      "sha256": "8a5b0c457f4d8295f697b8e329139bf8440b6faafc1467e9fc659bb4539bf1f6"
     },
     {
       "path": "public/app/chunks/asset-picker-I7PRALBV.js",
@@ -3707,11 +3707,6 @@
       "path": "public/app/chunks/chunk-2EWYMZQM.js",
       "size": 2022,
       "sha256": "30b95be7b19f670053ba993c7e55cb181bf0deab21e814b5534326d88649ea5d"
-    },
-    {
-      "path": "public/app/chunks/chunk-2EY7FQLY.js",
-      "size": 3743,
-      "sha256": "d59f446378db41259e832884ca90d3cf06805c0c131ce9392bfc51fae3f39b7f"
     },
     {
       "path": "public/app/chunks/chunk-2VTMSG7H.js",
@@ -4084,6 +4079,11 @@
       "sha256": "b0e53a814ff91b6dbe844e3752314bf09f51a60d3c80e879f4cd1bf5d23a8a99"
     },
     {
+      "path": "public/app/chunks/chunk-MTGTSWZC.js",
+      "size": 3750,
+      "sha256": "59bbd09227208a317e4e75eac24538d3000aab763712791955e6739dc6475f71"
+    },
+    {
       "path": "public/app/chunks/chunk-NLLTAY3Y.js",
       "size": 173,
       "sha256": "1c4f51ed4dfbdd306fef8578c881f0a2259b81252b19a27c883f54849bdd64ba"
@@ -4404,9 +4404,9 @@
       "sha256": "b994d1a1fae7f0283ae18c89056c21314733ef6abea960704731a272794157af"
     },
     {
-      "path": "public/app/chunks/director-A7FCOKWU.js",
-      "size": 357435,
-      "sha256": "97c0884a2cd480093585b5ff843686c7e5b5754d65d8ed51dd29f2efa2f0fafa"
+      "path": "public/app/chunks/director-L63BC54K.js",
+      "size": 357746,
+      "sha256": "e4f90f0c709f78a8c00e1c4c4f324bb294edf8d90cc7efe92747963f2d5f311e"
     },
     {
       "path": "public/app/chunks/edit-image-S4AA6LEQ.js",
@@ -4414,9 +4414,9 @@
       "sha256": "25f4d4f11a43cc5cb15b9c06e23a6b2edf7172ff7b4f7e6d217d87601405070d"
     },
     {
-      "path": "public/app/chunks/edit-video-ASOASGIM.js",
+      "path": "public/app/chunks/edit-video-HJ2YPR6N.js",
       "size": 123428,
-      "sha256": "f4caa66c169631d526f7bd50df53ca92b0473c2fcbde89893f915555a74353ac"
+      "sha256": "acbbec2808fad0d63f5f35cd36cc713755b1d1100d1d6096d812e8ec185d59a0"
     },
     {
       "path": "public/app/chunks/folder-window-GJOSEL2Q.js",
@@ -4613,9 +4613,9 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-CTDKHBXR.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-FTRVEVMC.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-ZQ7AMIRJ.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-A7FCOKWU.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-L63BC54K.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-S4AA6LEQ.js",
-    "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-ASOASGIM.js",
+    "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-HJ2YPR6N.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-KDBY54JH.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-I2V6O4LV.js",
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-CU4MLGWZ.js",

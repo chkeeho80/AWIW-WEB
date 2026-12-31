@@ -76,16 +76,17 @@ export const captionLinger=(cues,i)=>Math.max(0,Math.min(LINGER,(cues[i+1]?.star
 export const captionFade=linger=>linger+FADE;
 
 const wide=/[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uff60]/u;
-const across=text=>[...text].reduce((sum,letter)=>sum+(wide.test(letter)?.95:.47),0);
+/** How wide a line is, in heights of its letters. */
+export const captionAcross=text=>[...text].reduce((sum,letter)=>sum+(wide.test(letter)?.95:.47),0);
 /** How much fits on one line of a picture this wide, in heights of its letters. */
 export const captionRoom=(subs,width)=>.92*width/subs.fontSize/(CAPTION_LOOKS[captionLook(subs)].narrow||1);
 /** A line broken so that it fits `room`: near the middle, at a comma where there is one. */
 export function captionBreak(text,room){
-  const all=across(text);
+  const all=captionAcross(text);
   if(all<=room)return text;
   let best=-1,cost=Infinity;
   for(let i=0;i<text.length;i++)if(text[i]===' '){
-    const off=Math.abs(across(text.slice(0,i))-all/2)/all-(/[,.!?，。、]/u.test(text[i-1])?.2:0);
+    const off=Math.abs(captionAcross(text.slice(0,i))-all/2)/all-(/[,.!?，。、]/u.test(text[i-1])?.2:0);
     if(off<cost){cost=off;best=i}
   }
   return best<0?text:captionBreak(text.slice(0,best),room)+'\n'+captionBreak(text.slice(best+1),room);

@@ -1,30 +1,30 @@
 // What is laid over a joined video for the Director canvas: the title of a song as an effect in the picture — written in
-// steam that gathers from below, stands, and drifts up and thins away — and the lines of the song as soft light near the
-// bottom. FFmpeg filters only. Everything FFmpeg reads is named relative to the work folder it runs in (the font is copied
+// steam that gathers from below, stands, and drifts up and thins away — and the captions.
+// FFmpeg filters only. Everything FFmpeg reads is named relative to the work folder it runs in (the font is copied
 // there), so no path of this computer has to be written into a filter graph.
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { darkEnds, runFfmpeg } from './director-canvas-join.mjs';
-import { CAPTION_AT } from '../shared/canvas-direct-join.js';
+import { CAPTION_AT, plainCaption, plainCaptionSize, titleSize } from '../shared/canvas-direct-join.js';
 import { standingCaptions } from '../shared/caption-looks.js';
 
 const HAIR = ' ', even = value => Math.max(2, Math.floor(value / 2) * 2), fix = value => Number(value).toFixed(2);
 // Letters set a little apart, with hair spaces (a space between words stays as it is).
-export const spacedLetters = (text, gap = HAIR) => [...String(text)].map(char => char === ' ' ? char : char + gap).join('').replace(new RegExp(gap + '+$'), '');
+export const spacedLetters = (text, gap = HAIR + HAIR) => [...String(text)].map(char => char === ' ' ? char : char + gap).join('').replace(new RegExp(gap + '+$'), '');
 // A black sheet made by FFmpeg is video black (16) and its white 235: stretched to 0..255, so that nothing is laid where no letter is.
 const FULL = "lut=y='clip((val-16)*255/219,0,255)'";
 
-// The filter graph, and the text files it reads. title: '' for none. lines: [{ from, to, text }] in seconds of the video.
-export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', lines = [], captions = [], captionAt = '', fade }) {
+// The filter graph, and the text files it reads. title: '' for none. captions: [{ from, to, text }] in seconds of the video.
+export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', captions = [], captionAt = '', fade }) {
   // Sized by the shorter side, so a tall (9:16) video keeps its words inside the width.
   const k = Math.min(W, H) / 768, texts = [], graph = []; let last = '[0:v]';
   if (title) {
-    const size = Math.round(72 * k), t0 = 0.9, dur = 4.9, cy = 0.33, bh = even(size * 2.4 + 120 * k), y0 = even(Math.max(0, H * cy - bh * 0.62)), ty = H * cy - y0, top = ty - size * 0.5, bottom = ty + size * 0.5;
+    const size = titleSize(title, { width: W, height: H }), t0 = 0.9, dur = 4.9, cy = 0.33, bh = even(size * 2.4 + 120 * k), y0 = even(Math.max(0, H * cy - bh * 0.62)), ty = H * cy - y0, top = ty - size * 0.5, bottom = ty + size * 0.5;
     const p = 'clip(T/2.2,0,1)', q = 'clip((T-3.3)/1.6,0,1)', ease = x => `((${x})*(${x})*(3-2*(${x})))`, rise = `clip((${fix(bottom)}-Y)/${fix(bottom - top)},-0.5,1.5)`, n = '(B/255)';
     const grow = `(A/255)*${ease(`clip((${p}*1.75-(${rise}*0.55+${n}*0.75))/0.28,0,1)`)}*(0.72+0.42*${n})`, hold = `(A/255)*(0.72+0.42*${n})`;
     const cell = [Math.max(4, Math.round(46 * k)), Math.max(2, Math.round(17 * k))], extra = [Math.round(160 * k), Math.round(300 * k)];
     const noise = (index, seed, speed) => `color=c=black:s=${Math.floor(W / cell[index]) + 3}x${Math.floor((bh + extra[index]) / cell[index]) + 3}:r=${fps}:d=0.1,geq=lum='random(${seed})*255':cb=128:cr=128,trim=end_frame=1,loop=loop=-1:size=1,scale=${W}:${bh + extra[index]}:flags=bicubic,crop=${W}:${bh}:0:'${extra[index] - Math.round(10 * k)}-${fix(speed * k)}*t',format=gray,trim=duration=${dur},setpts=PTS-STARTPTS[n${index + 1}]`;
-    texts.push({ name: 'title.txt', text: spacedLetters(title, HAIR + HAIR) });
+    texts.push({ name: 'title.txt', text: spacedLetters(title) });
     graph.push(
       // the letters, soft at the edge
       `color=c=black:s=${W}x${bh}:r=${fps}:d=${dur},drawtext=fontfile=font.otf:textfile=title.txt:fontcolor=white:fontsize=${size}:x=(w-text_w)/2:y=${fix(ty)}-text_h/2,format=gray,${FULL},gblur=sigma=${fix(1.1 * k)},split=3[m0][m1][m2]`,
@@ -44,27 +44,13 @@ export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '
       `[tband]setpts=PTS+${t0}/TB[tshift]`, `[v0][tshift]overlay=0:${y0}:eof_action=pass:enable='between(t,${t0},${fix(t0 + dur)})'[v1]`);
     last = '[v1]';
   }
-  const shown = lines.filter(line => line && typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.from) && Number.isFinite(line.to) && line.to > line.from);
-  if (shown.length) {
-    const size = Math.round(33 * k), bh = even(110 * k), y0 = even(H * 0.885 - bh / 2), ty = bh / 2, lift = fix(5 * k);
-    const drawn = shown.map((line, index) => { const a = fix(line.from - 0.25), b = fix(line.to + 0.35), name = `line-${index}.txt`; texts.push({ name, text: spacedLetters(line.text.trim()) });
-      return `drawtext=fontfile=font.otf:textfile=${name}:fontcolor=white:fontsize=${size}:x=(w-text_w)/2:y='${fix(ty)}-text_h/2+${lift}*(1-min(1,max(0,(t-${a})/0.45)))':alpha='if(lt(t,${a}),0,if(lt(t,${a}+0.45),(t-${a})/0.45,if(lt(t,${b}-0.6),1,if(lt(t,${b}),(${b}-t)/0.6,0))))'`; });
-    graph.push(
-      // one grey layer for all the lines; then a soft dark breath under the letters, and the letters as light
-      `color=c=black:s=${W}x${bh}:r=${fps}:d=${fix(seconds)},${drawn.join(',')},format=gray,${FULL},split=3[l0][l1][l2]`,
-      `[l0]gblur=sigma=${fix(0.45 * k)},lut=y='val*0.88',format=gbrp[lcore]`, `[l1]gblur=sigma=${fix(7 * k)},lut=y='255-0.42*clip(val*2.2,0,255)',format=gbrp[lhalo]`, `[l2]gblur=sigma=${fix(11 * k)},lut=y='val*0.16',format=gbrp[lglow]`,
-      `${last}split[vk][vl]`, `[vl]crop=${W}:${bh}:0:${y0},format=gbrp[lb]`, '[lb][lhalo]blend=all_mode=multiply[lb1]', '[lcore][lglow]blend=all_mode=addition[lsum]',
-      `color=c=0xFFF6E6:s=${W}x${bh}:r=${fps}:d=${fix(seconds)},format=gbrp[lcol]`, '[lcol][lsum]blend=all_mode=multiply[llight]', '[lb1][llight]blend=all_mode=screen,format=yuv420p[lband]',
-      `[vk][lband]overlay=0:${y0}:eof_action=pass[v2]`);
-    last = '[v2]';
-  }
   // Spoken lines as short-form captions: plain bold letters with a dark edge, two thirds down a tall picture (above where a
   // phone app lays its own buttons and title), lower on a wide one. Read in caption.otf.
-  const said = standingCaptions(captions.filter(line => line && typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.from) && Number.isFinite(line.to) && line.to > line.from).map(({ from, to, text }) => ({ start: from, end: to, text })), true).map(({ start, end, text }) => ({ from: start, to: end, text }));
+  const said = standingCaptions(captions.filter(line => line && typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.from) && Number.isFinite(line.to) && line.to > line.from).map(({ from, to, text }) => ({ start: from, end: to, text: plainCaption(text, { width: W, height: H }) })), true).map(({ start, end, text }) => ({ from: start, to: end, text }));
   if (said.length) {
-    const size = Math.round(46 * k), edge = fix(Math.max(2, 4 * k)), y = fix(H * (CAPTION_AT[captionAt] ?? (H > W ? 0.68 : 0.86)));   // where the person asked for them, else two thirds down a tall picture
-    const drawn = said.map((line, index) => { const a = fix(line.from), b = fix(line.to), name = `caption-${index}.txt`; texts.push({ name, text: line.text.trim() });
-      return `drawtext=fontfile=caption.otf:textfile=${name}:fontcolor=white:fontsize=${size}:borderw=${edge}:bordercolor=black@0.85:shadowx=0:shadowy=${fix(2 * k)}:shadowcolor=black@0.4:x=(w-text_w)/2:y=${y}-text_h/2:alpha='if(lt(t,${a}),0,if(lt(t,${a}+0.12),(t-${a})/0.12,if(lt(t,${b}-0.12),1,if(lt(t,${b}),(${b}-t)/0.12,0))))'`; });
+    const size = plainCaptionSize({ width: W, height: H }), edge = fix(Math.max(2, 4 * k)), y = fix(H * (CAPTION_AT[captionAt] ?? (H > W ? 0.68 : 0.86)));   // where the person asked for them, else two thirds down a tall picture
+    const drawn = said.map((line, index) => { const a = fix(line.from), b = fix(line.to), name = `caption-${index}.txt`; texts.push({ name, text: line.text });
+      return `drawtext=fontfile=caption.otf:textfile=${name}:text_align=C:fontcolor=white:fontsize=${size}:borderw=${edge}:bordercolor=black@0.85:shadowx=0:shadowy=${fix(2 * k)}:shadowcolor=black@0.4:x=(w-text_w)/2:y=${y}-text_h/2:alpha='if(lt(t,${a}),0,if(lt(t,${a}+0.12),(t-${a})/0.12,if(lt(t,${b}-0.12),1,if(lt(t,${b}),(${b}-t)/0.12,0))))'`; });
     graph.push(`${last}${drawn.join(',')}[v3]`); last = '[v3]';
   }
   if (fade) { graph.push(`${last}${darkEnds(fade, seconds)}[v4]`); last = '[v4]'; }
