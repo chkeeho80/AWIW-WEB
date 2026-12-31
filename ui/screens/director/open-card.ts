@@ -14,6 +14,7 @@ import type { DirectKind, Material } from './direct.ts';
 import { CardStar } from './ask.ts';
 import { EarlierHere, earlierStyles } from './earlier.ts';
 import { JoinClock, joinLook, pictureIn, takeLook } from './join-clock.ts';
+import { FilmWords } from './join-words.ts';
 import { joinTall } from './join-line.ts';
 import { openStyles, sideStyles } from './open-card-styles.ts';
 import { Framing } from './framing.ts';
@@ -86,6 +87,7 @@ export class OpenCard extends DeskPart {
     if (this.#id !== card.id) {
       this.#star.gone(); this.over = null; this.choosing = this.peeking = this.unfolding = this.planning = false; this.tab = 'new'; this.#painting.stop(); this.#framing.stop(); this.#making = making; this.#clock?.stop();
       this.#clock = kind === 'join' ? new JoinClock(desk, () => desk.view.card(card.id), id => this.renderRoot.querySelector<HTMLVideoElement>(`video[data-cut="${id}"]`), () => { this.requestUpdate(); this.renderRoot.querySelector('awiw-canvas-join-line')?.requestUpdate(); }) : undefined;
+      if (this.#clock) { const clock = this.#clock, words = new FilmWords(); clock.follow = () => words.draw(this.renderRoot, clock.film || clock.whole || this.over ? null : clock.words, desk.view.card(card.id)?.settings, clock.t, clock.seconds, clock.on); }
       this.catalog = null; if (kind === 'image' || kind === 'video') void desk.boards.catalog(kind).then(found => { if (this.#id === card.id) this.catalog = found; }).catch(() => {});
     }
     if (making && !this.#making) this.#before = desk.board!.shown?.[card.id];
@@ -257,7 +259,7 @@ export class OpenCard extends DeskPart {
     const { desk, over: take } = this, shown = take ? takeShown(desk.board!, take) : desk.media(card), busy = desk.view.working(card);
     if (kind === 'person') return html`<awiw-canvas-person-view .desk=${desk} .card=${card} .take=${take} .tab=${this.tab} .people=${this.people} @face=${this.#face} @character=${this.#character}></awiw-canvas-person-view>`;
     if (isSound(card)) return html`${shown ? keyed(shown.key, html`<audio class="media" src=${shown.url} preload="auto"></audio>`) : ''}${busy && !take ? this.#since ? '' : html`<p class="ask waits">${card.settings?.prompt || ''}</p>` : html`<awiw-canvas-sheet .desk=${desk} .card=${card} .take=${take} .media=${this.media}></awiw-canvas-sheet>`}`;
-    if (kind === 'join' && this.#seesCuts) { const cuts = this.#clock!.cuts.filter(cut => cut.shown); return cuts.length ? repeat(cuts, cut => cut.shown!.key + cut.card.id, cut => html`<video class="cut" data-cut=${cut.card.id} src=${cut.shown!.url} preload="auto" playsinline @loadeddata=${() => this.#clock!.show()} @click=${() => this.#clock!.roll()}></video>`) : busy ? '' : html`<i class="glow"></i><p class="ask">${say('ask.join')}</p>`; }
+    if (kind === 'join' && this.#seesCuts) { const cuts = this.#clock!.cuts.filter(cut => cut.shown); return cuts.length ? html`${repeat(cuts, cut => cut.shown!.key + cut.card.id, cut => html`<video class="cut" data-cut=${cut.card.id} src=${cut.shown!.url} preload="auto" playsinline @loadeddata=${() => this.#clock!.show()} @click=${() => this.#clock!.roll()}></video>`)}<p class="told" hidden></p><p class="titled" hidden></p>` : busy ? '' : html`<i class="glow"></i><p class="ask">${say('ask.join')}</p>`; }
     if (shown?.kind === 'video') return keyed(shown.key, html`<video class="media" src=${shown.url} poster=${shown.thumb || ''} preload="auto" playsinline ?loop=${kind === 'join'} .muted=${Boolean(take)} ?autoplay=${Boolean(take)} @loadeddata=${this.#seen} @click=${this.#play}></video>`);
     if (shown) return html`<img src=${shown.url} alt=${nameOf(desk, card)} draggable="false" @load=${this.#seen}>`;
     return busy ? '' : html`<i class="glow"></i>${card.settings?.prompt ? '' : html`<p class="ask">${say('ask.' + kind)}</p>`}`;

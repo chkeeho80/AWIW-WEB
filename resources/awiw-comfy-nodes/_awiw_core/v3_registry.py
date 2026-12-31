@@ -79,23 +79,6 @@ class V3NodeRegistry:
         return tuple(self._failed)
 
 
-def public_registration_api(namespace: Any) -> str:
-    """Return the one registration API ComfyUI would load from a package."""
-
-    has_v1 = getattr(namespace, "NODE_CLASS_MAPPINGS", None) is not None
-    has_v3 = callable(getattr(namespace, "comfy_entrypoint", None))
-    if has_v1 and has_v3:
-        raise V3RegistryError(
-            "package exposes both NODE_CLASS_MAPPINGS and comfy_entrypoint; "
-            "ComfyUI selects V1 first, so the V3 surface would be silently ignored"
-        )
-    if has_v1:
-        return "v1"
-    if has_v3:
-        return "v3"
-    raise V3RegistryError("package exposes no ComfyUI node registration surface")
-
-
 def create_extension(
     node_classes: Iterable[type],
     *,
@@ -133,5 +116,4 @@ __all__ = [
     "V3NodeRegistry",
     "V3RegistryError",
     "create_extension",
-    "public_registration_api",
 ]

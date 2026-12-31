@@ -133,5 +133,5 @@ export const videoStyles=css`
   dialog[data-media] label{flex-wrap:wrap}
   dialog[data-media] audio,dialog[data-media] video{max-width:100%;max-height:42vh}
   dialog[data-media] button{padding:8px 12px;border-radius:var(--radius-8);background:var(--create-line);margin:5px}
-  @media(max-width:800px){.film{--rail:4cqw}.ideas{max-width:90%}.results{max-width:21%}.copy h2{font-size:var(--font-size-20)}.meta{display:none}}
+  @media(max-width:800px){.film{--rail:4cqw}.ideas{max-width:90%}.copy h2{font-size:var(--font-size-20)}.meta{display:none}}
 `;

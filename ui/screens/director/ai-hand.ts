@@ -21,10 +21,11 @@ export class CanvasAiHand extends DeskPart {
   /** Just asked: it takes the words with it. */
   declare starting: boolean;
   static styles = [base, deskStyles, askStyles, css`
-    :host { --f: max(.68px, var(--short)); position: absolute; z-index: var(--layer-canvas-bar); inset: 0; overflow: hidden; pointer-events: none; animation: come .3s both; }
+    :host { --f: max(.68px, var(--short)); position: absolute; z-index: var(--layer-canvas-bar); inset: 0; overflow: hidden; pointer-events: none; }
+    @container style(--motion:full) { :host { animation: come .3s both; } }
     .hand { position: absolute; left: 0; top: 0; will-change: transform; }
     .arrow { width: calc(var(--f) * 30); height: calc(var(--f) * 34); overflow: visible; fill: var(--tone); stroke: var(--canvas-ground); stroke-width: 1.6; transform-origin: 2px 2px; filter: drop-shadow(var(--shadow-hand-arrow)); }
-    .tag { position: absolute; left: calc(var(--f) * 24); top: calc(var(--f) * 28); translate: var(--nudge, 0px 0px); overflow: hidden; border-radius: var(--radius-hand); background: var(--tone); color: var(--canvas-on-hand); box-shadow: var(--shadow-hand); font-size: var(--font-size-hand); word-break: keep-all; overflow-wrap: anywhere; pointer-events: auto; transition: width .45s var(--ease-short), height .45s var(--ease-short), background .3s; }
+    .tag { position: absolute; left: calc(var(--f) * 24); top: calc(var(--f) * 28); translate: var(--nudge, 0px 0px); overflow: hidden; border-radius: var(--radius-hand); background: var(--tone); color: var(--canvas-on-hand); box-shadow: var(--shadow-hand); font-size: var(--font-size-hand); word-break: keep-all; overflow-wrap: anywhere; pointer-events: auto; transition: width .45s var(--ease-board), height .45s var(--ease-board), background .3s; }
     :host([left]) .tag { left: auto; right: calc(var(--f) * -6); border-radius: var(--radius-hand-left); }
     :host([up]) .tag { top: auto; bottom: calc(100% + var(--f) * 3); } :host([up][edge]) .tag { bottom: calc(100% + var(--f) * 34); }
     :host([edge]) .tag { cursor: pointer; }

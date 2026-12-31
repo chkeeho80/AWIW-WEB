@@ -12,6 +12,7 @@ import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.
 import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
 import { LOOK_FONT_FILES, songCaptions } from './edit-video-captions.mjs';
 import { CAPTION_LOOKS } from '../shared/caption-looks.js';
+import { fittingGain } from './director-canvas-join.mjs';
 import { mediaToolPath } from './media-tools.mjs';
 import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit-video-upscale.mjs';
 import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-video-waveform.mjs';
@@ -93,6 +94,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   const store = createAtomicStateStore({ path: stateFile, initialState: fileState() });
   const media = providedMedia || createVideoEditMedia(mediaOptions), pending = new Set(), controllers = new Map(), measuring = new Set(), fontCache = new Map(), jobQueue = [];
   const waveformScratch=await anchor(storage.owned('waveforms'));
+  for(const name of await fs.readdir(waveformScratch.root))if(/^lyrics-[0-9a-f-]{36}$/.test(name))await fs.rm(path.join(waveformScratch.root,name),{recursive:true,force:true}).catch(()=>{});
   const waveforms=createVideoEditWaveforms({resolveSource,scratchDir:waveformScratch.root,validateScratch:waveformScratch.guard,waveformOptions});
   let closed = false, running = null, serial = Promise.resolve(), closing;
   const stamp = () => new Date(clock()).toISOString();
@@ -513,6 +515,9 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     if ((match = /^\/jobs\/([^/]+)\/save$/.exec(tail)) && method === 'POST') return { data: await saveJob(match[1], body) };
     if ((match = /^\/sources\/([^/]+)$/.exec(tail)) && method === 'GET') { open(); return { data: { source: publicSource(getSourceRecord(match[1])) } }; }
     if ((match = /^\/sources\/([^/]+)\/(file|poster)$/.exec(tail)) && method === 'GET') return { file: await sourceFile(match[1], match[2] === 'poster') };
+    if ((match = /^\/sources\/([^/]+)\/loudness$/.exec(tail)) && method === 'GET') { const source = await resolveSource(match[1]);
+      if (!source.hasAudio) throw fail(409, 'This video has no sound.');
+      return { data: await stoppable(signal, stop => fittingGain(mediaToolPath('ffmpeg'), source.path, { signal: stop })) || { loudness: null, peak: null, gainDb: null } }; }
     if ((match = /^\/sources\/([^/]+)\/waveform$/.exec(tail)) && method === 'GET') return {data:await track(()=>waveforms.read(match[1],{...normalizeVideoEditWaveformQuery(query),signal}))};
     if ((match = /^\/jobs\/([^/]+)\/(file|poster)$/.exec(tail)) && method === 'GET') return { file: await jobFile(match[1], match[2] === 'poster') };
     if ((match = /^\/jobs\/([^/]+)\/before$/.exec(tail)) && method === 'GET') return {file:await beforeFile(match[1])};

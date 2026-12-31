@@ -21,7 +21,8 @@ export const civitaiSheet = css`
     background: var(--color-civitai-sheet); -webkit-backdrop-filter: blur(34px) saturate(1.15); backdrop-filter: blur(34px) saturate(1.15); box-shadow: none;
     color: var(--color-ink); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent;
   }
-  .sv-sheet[open] { display: block; animation: sv-sheet-in .32s ease; }
+  .sv-sheet[open] { display: block; }
+  @container style(--motion:full) { .sv-sheet[open] { animation: sv-sheet-in .32s ease; } }
   .sv-sheet::backdrop { background: transparent; }
   @keyframes sv-sheet-in { from { opacity: 0; } }
   @keyframes sv-sheet-rise { from { opacity: 0; transform: translateY(18px); } }

@@ -29,8 +29,8 @@ export const createStyles=css`
   main {height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;position:relative;isolation:isolate;overflow:hidden;background:var(--stage-wash,var(--create-wash)),var(--color-on-accent)}
   /* ComfyUI off (ui/parts/create/comfy-off.ts): one line under the composer, which steps up to make room. */
   main>awiw-comfy-off {position:absolute;left:50%;bottom:20px;translate:-50%}
-  main>:is(.dock,.composer,.console) {transition:translate var(--duration-slow) var(--ease-motion)}
-  main:has(>awiw-comfy-off[data-on])>:is(.dock,.composer,.console) {translate:0 -42px}
+  main>.dock {transition:translate var(--duration-slow) var(--ease-motion)}
+  main:has(>awiw-comfy-off[data-on])>.dock {translate:0 -42px}
   /* Three lights drifting under the empty object, and the shine that follows the pointer (tiltStage). */
   .lights {position:absolute;inset:-20%;filter:blur(54px);opacity:.5;pointer-events:none;transition:opacity .7s var(--ease-motion),filter .9s}
   .lights i {position:absolute;width:55%;height:55%;border-radius:var(--radius-pill);transition:background-color 1s var(--ease-motion)}
@@ -86,7 +86,7 @@ export function carryLight(screen:LitElement){
     from.ariaHidden='true';
     Object.assign(from.style,{position:'absolute',inset:'0',zIndex:'-1',pointerEvents:'none',background});
     main.append(from);
-    for(const part of main.children)if(!part.matches('i,.dock,.composer,.console,awiw-comfy-off'))
+    for(const part of main.children)if(!part.matches('i,.dock,awiw-comfy-off'))
       part.animate([{opacity:0,transform:'translateY(14px)'},{}],{duration:700,easing:'cubic-bezier(.2,.8,.2,1)'});
     from.animate({opacity:[1,0]},{duration:900,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'}).finished.finally(()=>from.remove());
   });

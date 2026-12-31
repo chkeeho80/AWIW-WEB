@@ -10,7 +10,8 @@ import { hold } from './surface.ts';
 const GROWN = 1.32, EDGE = 24, MENU = 76;
 export class FilmPlay extends DeskPart {
   static styles = [base, deskStyles, css`
-    :host { position: absolute; z-index: var(--layer-canvas-tool); inset: 0; background: color-mix(in srgb, var(--canvas-ground) 74%, transparent); animation: dark .5s both; cursor: pointer; }
+    :host { position: absolute; z-index: var(--layer-canvas-tool); inset: 0; background: color-mix(in srgb, var(--canvas-ground) 74%, transparent); cursor: pointer; }
+    @container style(--motion:full) { :host { animation: dark .5s both; } }
     video { position: absolute; border-radius: var(--radius-film); background: var(--canvas-black); object-fit: cover; box-shadow: var(--shadow-film); transition: left .8s var(--ease-film), top .8s var(--ease-film), width .8s var(--ease-film), height .8s var(--ease-film); }
     .along { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--canvas-accent); }
     @keyframes dark { from { opacity: 0; } }

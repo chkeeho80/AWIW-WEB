@@ -147,7 +147,8 @@ export async function createStorageCleanupService({ dataDir, appRoot, isBusy = (
     const caches = await Promise.all(layout.caches.map(async cache => ({ key: cache.key, labelEn: cache.label[0], labelKo: cache.label[1], capBytes: cache.capBytes, ...await folderUsage(cache.directory) })));
     const copies = await Promise.all(layout.stores.map(async store => { try { const list = await store.list(); return { key: store.key, labelEn: store.label[0], labelKo: store.label[1], files: list.length, bytes: list.reduce((total, copy) => total + copy.bytes, 0) }; } catch (error) { return { key: store.key, labelEn: store.label[0], labelKo: store.label[1], files: 0, bytes: 0, error: error.message }; } }));
     const logs = await Promise.all(layout.logs.map(async entry => ({ key: entry.key, labelEn: entry.label[0], labelKo: entry.label[1], ...await folderUsage(entry.directory) })));
-    usage = { at: clock(), value: { caches, copies, logs } }; return usage.value;
+    const held = await Promise.all((layout.held || []).map(async entry => { const about = { key: entry.key, labelEn: entry.label[0], labelKo: entry.label[1] }; try { return { ...about, ...await entry.measure() }; } catch (error) { return { ...about, files: 0, bytes: 0, error: error.message }; } }));
+    usage = { at: clock(), value: { caches, copies, logs, held } }; return usage.value;
   }
   async function status() {
     const batches = await trash.list();

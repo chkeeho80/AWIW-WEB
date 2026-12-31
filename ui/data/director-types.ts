@@ -50,6 +50,8 @@ export type Wire = {
   put?: { id: string; off: number; len: number; from: number };
 };
 /** What is known of a video or a sound as it is: its frames and length, and how loud it is. */
+/** The words that will stand in a joined film, on its clock. */
+export type JoinWords = { size: [number, number]; title: string; lines: { from: number; to: number; text: string }[] };
 export type Facts = { fps?: number; frames?: number; seconds?: number; loud?: number };
 export type Group = { id: string; name: string; nodeIds: string[]; folded?: boolean };
 export type Result = {

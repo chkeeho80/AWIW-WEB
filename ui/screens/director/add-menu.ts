@@ -31,7 +31,8 @@ class CanvasAddMenu extends DeskPart {
     :host { --k: var(--add-k); position: absolute; z-index: var(--layer-canvas-menu); inset: 0; pointer-events: none; }
     canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     .all { position: absolute; width: 0; height: 0; }
-    .line { position: absolute; left: calc(-215px * var(--k)); top: calc(-29px * var(--k)); display: flex; align-items: center; gap: calc(12px * var(--k)); width: calc(430px * var(--k)); height: calc(58px * var(--k)); padding: 0 calc(8px * var(--k)) 0 calc(22px * var(--k)); border-radius: var(--radius-pill); background: var(--canvas-panel); box-shadow: var(--shadow-add-line); pointer-events: auto; animation: middle .3s var(--ease-out); }
+    .line { position: absolute; left: calc(-215px * var(--k)); top: calc(-29px * var(--k)); display: flex; align-items: center; gap: calc(12px * var(--k)); width: calc(430px * var(--k)); height: calc(58px * var(--k)); padding: 0 calc(8px * var(--k)) 0 calc(22px * var(--k)); border-radius: var(--radius-pill); background: var(--canvas-panel); box-shadow: var(--shadow-add-line); pointer-events: auto; }
+    @container style(--motion:full) { .line { animation: middle .3s var(--ease-out); } }
     .line input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; font-size: var(--font-size-add-line); }
     .line input::placeholder { color: var(--canvas-soft); opacity: 1; }
     .go { flex: none; height: calc(42px * var(--k)); padding: 0 calc(17px * var(--k)); border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--canvas-accent) 12%, transparent); color: var(--canvas-soft); font-size: var(--font-size-add-way); font-weight: var(--weight-bold); white-space: nowrap; cursor: pointer; transition: background .25s, color .25s; }
@@ -40,7 +41,8 @@ class CanvasAddMenu extends DeskPart {
     .about button { padding: 0; border: 0; background: none; color: var(--canvas-ink); font: inherit; font-weight: var(--weight-medium); cursor: pointer; pointer-events: auto; } .about button:hover { color: var(--canvas-accent); } awiw-canvas-ai-choice { pointer-events: auto; }
     .about b { margin-right: .5em; color: var(--canvas-ink); }
 
-    .item { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); color: var(--canvas-accent); transition: opacity .3s; animation: out .42s var(--ease-out) backwards; animation-delay: calc(20ms + var(--n) * 22ms); }
+    .item { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); color: var(--canvas-accent); transition: opacity .3s; }
+    @container style(--motion:full) { .item { animation: out .42s var(--ease-out) backwards; animation-delay: calc(20ms + var(--n) * 22ms); } }
     .item[data-look=person] { color: var(--canvas-warm); }
     .item[data-look=join] { color: var(--canvas-ink); }
     .item:is([data-look=song], [data-look=audio]) { color: var(--canvas-music); }

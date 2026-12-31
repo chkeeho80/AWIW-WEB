@@ -54,24 +54,20 @@ export const deskStyles = css`
   .btn.plain:hover:not(:disabled) { background: var(--canvas-hover); }
   .btn.lead { border-color: transparent; background: var(--canvas-ink); color: var(--canvas-ground); font-weight: var(--weight-bold); }
   .btn.lead:hover:not(:disabled) { opacity: .9; }
-  .btn.on { border-color: var(--canvas-accent); color: var(--canvas-accent); }
-  .btn.warn { border-color: var(--canvas-warn-ink); color: var(--canvas-warn-ink); }
   .btn.danger:hover:not(:disabled) { border-color: var(--canvas-bad); color: var(--canvas-bad); }
   .btn.small { height: 26px; padding: 0 9px; font-size: var(--font-size-12); }
   .btn.square { width: 30px; padding: 0; }
   .note { color: var(--canvas-soft); font-size: var(--font-size-12); line-height: 1.5; }
   .note.bad { color: var(--canvas-bad); }
-  .select, .input { height: 30px; min-width: 0; padding: 0 8px; border: 1px solid var(--canvas-line); border-radius: var(--radius-9); background: var(--canvas-panel); color: var(--canvas-ink); font-size: var(--font-size-13); }
-  .input { background: transparent; }
-  .select:focus, .input:focus, textarea:focus { outline: none; border-color: var(--canvas-accent); }
+  .select { height: 30px; min-width: 0; padding: 0 8px; border: 1px solid var(--canvas-line); border-radius: var(--radius-9); background: var(--canvas-panel); color: var(--canvas-ink); font-size: var(--font-size-13); }
+  .select:focus, textarea:focus { outline: none; border-color: var(--canvas-accent); }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .grow { flex: 1; }
   .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .panel { border: 1px solid var(--canvas-line); border-radius: var(--radius-18); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-panel); }
-  .spin { width: 16px; height: 16px; flex: none; border: 2px solid var(--canvas-accent-soft); border-top-color: var(--canvas-accent); border-radius: var(--radius-50pct); animation: turn .9s linear infinite; }
+  .spin { width: 16px; height: 16px; flex: none; border: 2px solid var(--canvas-accent-soft); border-top-color: var(--canvas-accent); border-radius: var(--radius-50pct); }
+  @container style(--motion:full) { .spin { animation: turn .9s linear infinite; } }
   .state { display: inline-flex; align-items: center; gap: 6px; color: var(--canvas-soft); }
-  .dot { width: 7px; height: 7px; flex: none; border-radius: var(--radius-50pct); background: currentColor; }
-  .state.ok { color: var(--canvas-ok); } .state.warn { color: var(--canvas-warn); } .state.bad { color: var(--canvas-bad); }
+  .state.bad { color: var(--canvas-bad); }
   @keyframes turn { to { transform: rotate(360deg); } }
-  :host-context([data-motion=reduced]) .spin { animation: none; }
 `;

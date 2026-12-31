@@ -1,6 +1,6 @@
 // Videos joined by hand, played as they lie before anything is made: which cut is on, how far the clock is, and every sound at its
 // place and its loudness. The film made on the server follows the same rules (shared/canvas-direct-join.js).
-import type { Board, Card, Facts, Shown, Take, Wire } from '../../data/director-types.ts';
+import type { Board, Card, Facts, JoinWords, Shown, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
 import { CAPTIONS, cutsOf, darkAt, decibels, FADE, heardSeconds, heardUse, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
 import { spoken } from '../../../shared/spoken-lines.js';
@@ -43,13 +43,23 @@ export class JoinClock {
   /** Something moved: what stands around it is drawn again. */
   readonly told: () => void;
   readonly #beds = new Map<string, HTMLAudioElement>();
-  #facts: Record<string, Facts> = {}; #asked = ''; #live = '';
+  /** What will be written in the film, once it is known. */
+  words: JoinWords | null = null;
+  #facts: Record<string, Facts> = {}; #asked = ''; #live = ''; #worded = ''; #soon?: ReturnType<typeof setTimeout>;
   constructor(desk: Desk, card: () => Card | undefined, video: (id: string) => HTMLVideoElement | null, told: () => void) { this.desk = desk; this.#card = card; this.#video = video; this.told = told; }
 
   /** How long each video and sound is, asked again when one of them became another. */
   read() {
     const card = this.#card(); if (!card) return; const rows = materials(this.desk.board!, card), key = rows.map(row => this.desk.media(row.card)?.key || '').join('|'); if (key === this.#asked) return;
     this.#asked = key; void this.desk.boards.clipFacts(rows.filter(row => this.desk.media(row.card)).map(row => row.card.id)).then(facts => { if (this.#asked === key) { this.#facts = facts; this.told(); } }, this.desk.report);
+  }
+  /** Called with every picture on the screen. */
+  follow?: () => void;
+  /** The words are asked for again a moment after what they stand on changed; where and how they are written changes nothing of them. */
+  readWords() {
+    const card = this.#card(), { board } = this.desk; if (!card || this.film) return; const rows = materials(board!, card), media = rows.map(row => this.desk.media(row.card)?.key || ''), { captions = 'none', titled } = card.settings || {}, none = captions === 'none' && !titled, key = none ? '' : JSON.stringify([media, captions === 'none', titled, rows.map(({ wire, card: from }) => [wire.role, from.title, wire.use || useOf(board!, from), wire.mute, wire.put, board!.songs?.[from.id]?.lines?.length])]); if (key === this.#worded) return;
+    this.#worded = key; clearTimeout(this.#soon); if (none) { this.words = null; return; }
+    this.#soon = setTimeout(() => { void this.desk.boards.filmWords(card.id).then(words => { if (this.#worded === key) { this.words = words; this.told(); } }, this.desk.report); }, 400);
   }
   get cuts(): Cut[] {
     const { desk } = this, board = desk.board!, card = this.#card(); if (!card) return [];
@@ -82,7 +92,7 @@ export class JoinClock {
   }
   get running() { return this.film ? !this.film.paused : this.on; }
   roll(on = !this.running) { if (this.film) { if (on) void this.film.play().catch(() => {}); else this.film.pause(); return; } if (!this.cuts.some(cut => cut.ready)) on = false; this.on = on; if (!on) { this.hush(); this.told(); return; } if (this.t >= this.seconds - .1) this.t = 0; this.seek(this.t); }
-  stop() { this.on = false; this.hush(); this.#beds.clear(); }
+  stop() { clearTimeout(this.#soon); this.#worded = ''; this.on = false; this.hush(); this.#beds.clear(); }
   /** Follows the video that is seen into the next cut, and keeps every sound at its place. */
   tick() {
     if (this.film) { this.t = this.film.currentTime; return; }

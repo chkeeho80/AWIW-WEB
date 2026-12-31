@@ -42,8 +42,8 @@ export const artStyles = css`
   .line-art { fill: none; stroke: var(--canvas-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .wave, .ring, .played, .written { transform-box: fill-box; transform-origin: center; }
   .played, .written { transform-origin: left; }
-  .wave { animation: wave 1.1s ease-in-out infinite alternate; }
-  .pass { animation: pass 3.4s linear infinite; }
+  @container style(--motion:full) { .wave { animation: wave 1.1s ease-in-out infinite alternate; } }
+  @container style(--motion:full) { .pass { animation: pass 3.4s linear infinite; } }
   .wave, .pass { animation-play-state: paused; }
   .on .wave, .on .pass { animation-play-state: running; }
   .sun { transition: transform .9s var(--ease-out); }
@@ -56,7 +56,7 @@ export const artStyles = css`
   .on .written { transform: none; }
   .played { transform: scaleX(.3); transition: transform 2.6s linear; }
   .on .played { transform: none; }
-  .on .ring { animation: ring 1.5s ease-out infinite; }
+  @container style(--motion:full) { .on .ring { animation: ring 1.5s ease-out infinite; } }
   .on .ring + .ring { animation-delay: .4s; }
   @keyframes wave { to { transform: scaleY(.35); } }
   @keyframes pass { to { transform: translateX(-42px); } }

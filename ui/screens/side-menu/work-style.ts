@@ -12,7 +12,8 @@ export const workStyles = css`
   .stage em { flex: none; font-style: normal; color: var(--color-accent); font-variant-numeric: tabular-nums; }
   .track { position: relative; display: block; height: 1px; margin-top: 7px; background: var(--color-menu-track); }
   .track i { position: absolute; left: 0; top: -.5px; height: 2px; background: var(--color-accent); box-shadow: var(--shadow-glow-accent); transition: width .5s linear; }
-  .is-moving i { width: 32%; animation: sweep 1.5s ease-in-out infinite alternate; }
+  .is-moving i { width: 32%; }
+  @container style(--motion:full) { .is-moving i { animation: sweep 1.5s ease-in-out infinite alternate; } }
   .is-waiting i { width: 100%; opacity: .25; box-shadow: none; }
   .is-late .track i { background: var(--color-progress); box-shadow: none; }
   @keyframes sweep { from { left: 0; } to { left: 68%; } }

@@ -1,4 +1,4 @@
-import { CAPTION_LOOKS, CAPTION_RISE, CAPTION_TINTS, captionFade, captionLinger, captionLook, captionWords, lyricRows } from '../shared/caption-looks.js';
+import { CAPTION_LOOKS, CAPTION_RISE, CAPTION_TINTS, captionFade, captionLinger, captionLook, captionWords, lyricRows, standingCaptions } from '../shared/caption-looks.js';
 import { videoEditCaptionSrt } from '../shared/edit-video-state.js';
 import { measureSong } from './director-canvas-song.mjs';
 import { fail } from './app-error.mjs';
@@ -31,8 +31,8 @@ function layers(look, words, subs, late) {
 }
 
 /** The captions of a film (or of the stretch of `duration` seconds from `start`) for libass; null when none is said there. */
-export function captionDocument(cues, subs, face, size, start, duration) {
-  const colour = bgr(subs.color).replace('&H', '&H00').slice(0, -1), look = captionLook(subs), plain = look === 'plain';
+export function captionDocument(said, subs, face, size, start, duration) {
+  const colour = bgr(subs.color).replace('&H', '&H00').slice(0, -1), look = captionLook(subs), plain = look === 'plain', cues = standingCaptions(said, plain);
   const family = String(face.family || face.name).replace(/[\r\n,]/g, ' ');
   const place = subs.position ? `\\an2\\pos(${Math.round(subs.position.x * size.width)},${Math.round(subs.position.y * size.height)})` : '';
   const events = cues.flatMap((cue, i) => {

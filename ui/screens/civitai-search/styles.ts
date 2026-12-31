@@ -23,8 +23,8 @@ export const searchStyles = css`
   .sv-lamp i { position: absolute; display: block; }
   .sv-beam {
     left: 50%; top: -6cqh; width: min(1700px, 150cqw); height: 62cqh; transform: translateX(-50%); transform-origin: 50% 0;
-    background: var(--beam-search); animation: sv-sway 9s ease-in-out infinite alternate;
-  }
+    background: var(--beam-search); }
+  @container style(--motion:full) { .sv-beam { animation: sv-sway 9s ease-in-out infinite alternate; } }
   .sv-pool {
     left: 50%; top: calc(38cqh + 46px); width: min(1700px, 150cqw); height: 230px; margin-left: calc(min(1700px, 150cqw) / -2);
     border-radius: 50%; background: var(--pool-search); transition: opacity .5s;
@@ -99,9 +99,8 @@ export const searchStyles = css`
   .sv-bases {
     position: absolute; left: -18px; top: calc(100% + 12px); width: min(900px, calc(100cqw - var(--sv-pad) * 2)); max-height: min(430px, 52cqh);
     padding: 18px 22px 20px; border-radius: var(--radius-16); background: var(--color-raised-1); box-shadow: var(--shadow-search-board);
-    overflow: hidden auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent;
-    animation: sv-bases-in .28s var(--sv-ease);
-  }
+    overflow: hidden auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent; }
+  @container style(--motion:full) { .sv-bases { animation: sv-bases-in .28s var(--sv-ease); } }
   @keyframes sv-bases-in { from { opacity: 0; transform: translateY(-10px); } }
   .sv-bases > small { display: block; margin-bottom: 10px; font-size: var(--font-size-12); color: var(--color-ink-muted); }
   .sv-bases > em { display: block; font-style: normal; font-size: var(--font-size-14); line-height: 1.6; color: var(--color-ink-muted); }
@@ -121,9 +120,8 @@ export const searchStyles = css`
   .sv-inner { position: relative; min-height: 100%; }
   .sv-tile {
     position: absolute; left: 0; top: 0; color: var(--color-ink); text-align: left; cursor: pointer;
-    transition: transform .55s var(--sv-ease), width .55s var(--sv-ease), height .55s var(--sv-ease), opacity .35s;
-    animation: sv-rise .6s var(--sv-ease) both;
-  }
+    transition: transform .55s var(--sv-ease), width .55s var(--sv-ease), height .55s var(--sv-ease), opacity .35s; }
+  @container style(--motion:full) { .sv-tile { animation: sv-rise .6s var(--sv-ease) both; } }
   @keyframes sv-rise { from { opacity: 0; translate: 0 26px; } }
   .sv-ph {
     position: absolute; inset: 0 0 54px; display: block; overflow: hidden; border-radius: var(--radius-search-picture);
@@ -262,7 +260,8 @@ export const searchStyles = css`
   .sv-preview img { max-width: 94vw; max-height: 94dvh; border-radius: var(--radius-search-picture); object-fit: contain; }
 
   /* The download review on the full-screen sheet (civitaiSheet). */
-  .sv-sheet > awiw-civitai-download-review { width: min(820px, calc(100% - 64px)); margin: 0 auto; padding: 11vh 0 0; animation: sv-sheet-rise .45s var(--sv-ease); }
+  .sv-sheet > awiw-civitai-download-review { width: min(820px, calc(100% - 64px)); margin: 0 auto; padding: 11vh 0 0; }
+  @container style(--motion:full) { .sv-sheet > awiw-civitai-download-review { animation: sv-sheet-rise .45s var(--sv-ease); } }
 
   @media (max-width: 1100px) { .sv { --sv-pad: 28px; } .sv-model { left: 50%; } .sv-model h2 { font-size: var(--font-size-28); } .sv-state { max-width: 44%; } }
   @media (max-height: 760px) { .sv-head { padding-top: 24px; } .sv-ratings { top: 18px; } .sv-state { top: 54px; } .sv-wall { margin-top: 18px; } }

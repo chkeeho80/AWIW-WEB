@@ -6,7 +6,6 @@
 // backend graph therefore stays type-safe without mutating the saved LiteGraph
 // workflow or depending on Anything Everywhere.
 
-export const AWIW_WIRELESS_AUTOLINK_VERSION = 4;
 export const WIRELESS_SELECTION_PROPERTY = "awiw_wireless_sources";
 export const WIRELESS_INSTANCE_SELECTION_PROPERTY = "awiw_wireless_instance_sources";
 
@@ -85,11 +84,6 @@ export function isPromptEncoderNodeId(value) {
 }
 
 
-export function isVAEDecodeNodeId(value) {
-    return VAE_DECODE_NODE_IDS.includes(String(value ?? ""));
-}
-
-
 export function isUpscaleStudioNodeId(value) {
     return UPSCALE_STUDIO_NODE_IDS.includes(String(value ?? ""));
 }
@@ -120,7 +114,6 @@ export const WIRELESS_CROSS_SUBGRAPH_POLICY = Object.freeze({
 // Backward-compatible alias for the v3 external-broadcast API.  The policy is
 // now shared by every registered provider output, including AWIW-to-AWIW
 // links, rather than being an external-node-only concern.
-export const EXTERNAL_CROSS_SUBGRAPH_POLICY = WIRELESS_CROSS_SUBGRAPH_POLICY;
 
 
 function providerOutput(index, external = null, crossSubgraph = null) {
@@ -1313,49 +1306,6 @@ function tierGroupCandidates(group, tierSets, tier) {
 }
 
 
-function terminalPrunedTierSets(output, sourceRules, tierSets) {
-    const result = tierSets.map((tiers) => tiers.map((candidates) => [...candidates]));
-    const ruleGroups = sourceRuleGroups(sourceRules);
-    const tierCount = Math.max(0, ...result.map((tiers) => tiers.length));
-    for (let tier = 0; tier < tierCount; tier += 1) {
-        for (const ruleGroup of ruleGroups) {
-            const terminalGroups = new Map();
-            for (const match of tierGroupCandidates(ruleGroup, result, tier)) {
-                const terminalGroup = String(
-                    sourceRules[match.ruleIndex]?.autoTerminalGroup ?? "",
-                ).trim();
-                if (!terminalGroup) continue;
-                const terminalKey = `${terminalGroup}\u0000${locatorScope(match.locator)}`;
-                const matches = terminalGroups.get(terminalKey) ?? [];
-                matches.push(match);
-                terminalGroups.set(terminalKey, matches);
-            }
-            for (const matches of terminalGroups.values()) {
-                if (matches.length < 2) continue;
-                // Any cycle in the candidate pool is a configuration error. Do
-                // not hide it by pruning the cyclic branch and auto-selecting
-                // an unrelated terminal beside it.
-                if (matches.some((match) => promptNodeHasCycle(output, match.locator))) continue;
-                const terminals = matches.filter((candidate) => !matches.some((other) => (
-                    other !== candidate
-                    && promptDependsOn(output, other.locator, candidate.locator)
-                )));
-                if (!terminals.length) continue;
-                const terminalKeys = new Set(terminals.map(
-                    (match) => `${match.ruleIndex}:${match.locator}`,
-                ));
-                for (const match of matches) {
-                    if (terminalKeys.has(`${match.ruleIndex}:${match.locator}`)) continue;
-                    result[match.ruleIndex][tier] = result[match.ruleIndex][tier]
-                        .filter((locator) => locator !== match.locator);
-                }
-            }
-        }
-    }
-    return result;
-}
-
-
 function resolveSource(
     output,
     targetLocator,
@@ -1393,14 +1343,13 @@ function resolveSource(
             selection,
         };
     }
-    const unprunedTierSets = sourceRules.map((sourceRule) => candidateTiersFor(
+    const tierSets = sourceRules.map((sourceRule) => candidateTiersFor(
         output,
         targetLocator,
         sourceRule,
         candidateAllowed,
         lookup,
     ));
-    const tierSets = terminalPrunedTierSets(output, sourceRules, unprunedTierSets);
     const ruleGroups = sourceRuleGroups(sourceRules);
     const ancestorTierCount = ancestorScopes(targetLocator).length;
     // Scope always wins before provider preference: exhaust the target's own
@@ -1856,26 +1805,8 @@ function graphNodes(graph) {
 }
 
 
-function activeNode(node) {
-    // LiteGraph NEVER and BYPASS nodes cannot provide a usable sampler result.
-    return node && node.mode !== 2 && node.mode !== 4;
-}
-
-
 function inputIndex(node, name) {
     return (node?.inputs ?? []).findIndex((input) => input?.name === name);
-}
-
-
-function outputIndex(node, name, fallback = 0) {
-    const index = (node?.outputs ?? []).findIndex((output) => output?.name === name);
-    return index < 0 ? fallback : index;
-}
-
-
-function inputHasLink(node, index) {
-    const link = node?.inputs?.[index]?.link;
-    return link !== null && link !== undefined;
 }
 
 
@@ -1924,49 +1855,6 @@ export function resolveGraphInputOrigin(node, inputName) {
         input: index,
         link,
         linkId,
-    });
-}
-
-
-export function inspectSamplerToVAELink(vaeNode) {
-    const samplesInput = inputIndex(vaeNode, "samples");
-    if (samplesInput < 0) return Object.freeze({ status: "invalid", candidates: Object.freeze([]) });
-    if (inputHasLink(vaeNode, samplesInput)) {
-        return Object.freeze({ status: "linked", candidates: Object.freeze([]), input: samplesInput });
-    }
-    const candidates = graphNodes(vaeNode?.graph)
-        .filter((node) => (
-            node !== vaeNode
-            && activeNode(node)
-            && isSamplerStudioNodeId(classType(node))
-        ))
-        .sort((left, right) => compareLocators(left?.id, right?.id));
-    return Object.freeze({
-        status: candidates.length === 0 ? "missing" : (candidates.length === 1 ? "ready" : "ambiguous"),
-        candidates: Object.freeze([...candidates]),
-        input: samplesInput,
-    });
-}
-
-
-export function connectUniqueSamplerToVAE(vaeNode) {
-    const state = inspectSamplerToVAELink(vaeNode);
-    if (state.status !== "ready") return state;
-    const source = state.candidates[0];
-    const sourceOutput = outputIndex(source, "latent", 0);
-    if (typeof source?.connect !== "function") {
-        return Object.freeze({ ...state, status: "unsupported" });
-    }
-    const link = source.connect(sourceOutput, vaeNode, state.input);
-    vaeNode.graph?.on_change?.();
-    vaeNode.setDirtyCanvas?.(true, true);
-    return Object.freeze({
-        status: "connected",
-        candidates: state.candidates,
-        input: state.input,
-        output: sourceOutput,
-        source,
-        link,
     });
 }
 

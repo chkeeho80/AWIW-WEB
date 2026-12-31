@@ -27,6 +27,7 @@ try:
     from ..._awiw_core.node_migrations import (
         canonical_node_id,
     )
+    from ..._awiw_core.sampler_memory import recall
     from ..._awiw_core.storage_migration import (
         awiw_storage_path,
         legacy_storage_path,
@@ -38,6 +39,7 @@ except ImportError:  # Direct package import in tests and standalone installs.
     from _awiw_core.node_migrations import (
         canonical_node_id,
     )
+    from _awiw_core.sampler_memory import recall
     from _awiw_core.storage_migration import (
         awiw_storage_path,
         legacy_storage_path,
@@ -60,6 +62,7 @@ SAMPLER_STUDIO_WIDGET_INDICES = {
     "scheduler": 6,
     "denoise": 7,
 }
+SEED_CONTROLS = frozenset({"fixed", "increment", "increment-wrap", "decrement", "randomize"})
 EMBEDDED_IMAGE_PROCESSOR_NODE_IDS = frozenset({
     "anythingwhatiwant_upscalestudio",
 })
@@ -584,15 +587,25 @@ def _selected_runtime_values(
 ) -> dict[str, dict[str, Any]]:
     """Select validated queue-local values that feed this saved IMAGE."""
 
-    sampler_values = _runtime_sampler_studio_values(extra_pnginfo)
-    if not sampler_values:
-        return {}
     nodes, ancestor_ids = _archive_image_ancestor_ids(
         prompt,
         dynprompt,
         workflow,
         archive_node_id,
     )
+    sampler_values = _runtime_sampler_studio_values(extra_pnginfo)
+    # A sampler that came out of the cache did not run and wrote nothing: what it used the last time still holds.
+    cached = {
+        node_id: entry
+        for node_id in ancestor_ids - set(sampler_values)
+        if node_id in nodes
+        and _is_sampler_studio_node_type(_class_type(nodes[node_id]))
+        and (entry := recall(node_id, _node_inputs(nodes[node_id]))) is not None
+    }
+    if cached:
+        sampler_values |= _runtime_sampler_studio_values(
+            {RUNTIME_METADATA_KEY: {"schema_version": RUNTIME_SCHEMA_VERSION, "nodes": cached}}
+        )
     return {
         node_id: entry
         for node_id, entry in sampler_values.items()
@@ -699,10 +712,22 @@ def _apply_runtime_values_to_workflow(
             }
             if "seed" in entry:
                 current_values["seed_value"] = entry["seed"]
+            # The web page saves the seed's own "control after generate" as a value of its own, right after the seed.
+            shift = 1 if updated_values[1] in SEED_CONTROLS else 0
             for name, value in current_values.items():
-                updated_values[SAMPLER_STUDIO_WIDGET_INDICES[name]] = value
+                index = SAMPLER_STUDIO_WIDGET_INDICES[name]
+                updated_values[index + (shift if index else 0)] = value
             node["widgets_values"] = updated_values
             values_applied = True
+
+        named_values = node.get("widgets_values_named")
+        if isinstance(named_values, dict):
+            node["widgets_values_named"] = {
+                **named_values,
+                "mode": "custom",
+                **{name: entry[name] for name in ("steps", "cfg", "sampler_name", "scheduler", "denoise")},
+                **({"seed_value": entry["seed"]} if "seed" in entry else {}),
+            }
 
         copy_state = node.get(SAMPLER_STUDIO_COPY_STATE_KEY)
         copy_values = (
@@ -1147,6 +1172,13 @@ def _resolve_sampler_field(
     nodes: dict[str, dict[str, Any]], sampler_id: str, field: str
 ) -> ResolvedValue:
     sampler = nodes[sampler_id]
+    if (
+        field in ("steps", "scheduler", "denoise")
+        and _is_sampler_studio_node_type(_class_type(sampler))
+        and _is_link(_node_inputs(sampler).get("sigmas"), nodes)
+    ):
+        # Wired sigmas are the steps: the node's own values were not used.
+        return _search_upstream_field(nodes, sampler_id, field)
     match = _find_input(sampler, FIELD_ALIASES[field])
     if match is None:
         return _search_upstream_field(nodes, sampler_id, field)

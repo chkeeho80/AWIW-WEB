@@ -88,7 +88,7 @@ Analytics는 요약·일별·영상별 비교·시청자 유지율·유입 경�
 
 ### 영상 편집 MCP
 
-현재 연결에서 `awiw_app_video_edit_*`를 검색하고 정확한 스키마를 읽습니다. 일반 순서는 `capabilities` → `sources_put` → `work_create` / `work_get` / `work_update` → `render` → `job_get` → `job_save`입니다. `job_cancel`, 파일 분할 전송 도구, 워터마크 `image_put`, 작업의 `trash` / `restore` / `purge`도 같은 소유자를 호출합니다. 실제 응답으로 받은 소스 ID·작업 ID·리비전·작업 요청 ID를 유지하세요. 저장된 자산은 기존 미디어 결과 읽기·표시 도구로 확인합니다.
+현재 연결에서 `awiw_app_video_edit_*`를 검색하고 정확한 스키마를 읽습니다. 일반 순서는 `capabilities` → `sources_put` → `work_create` / `work_get` / `work_update` → `render` → `job_get` → `job_save`입니다. `job_cancel`, 파일 분할 전송 도구, 워터마크 `image_put`, 작업의 `trash` / `restore` / `purge`도 같은 소유자를 호출합니다. `source_loudness`는 소스의 소리를 재서 알맞은 크기로 맞출 볼륨 값을 알려 줍니다. 실제 응답으로 받은 소스 ID·작업 ID·리비전·작업 요청 ID를 유지하세요. 저장된 자산은 기존 미디어 결과 읽기·표시 도구로 확인합니다.
 
 `color_match`는 원본 소스의 디코딩된 RGB 샘플을 비교한 **제안**입니다. 작업을 자동 수정하거나 품질 통과로 기록하지 않습니다. 제안을 적용한 실제 출력에서 피부·하늘·옷·연결부와 전체 시간 구간을 확인해야 합니다. 인물·물체 이동이나 의도적인 조명이 다르면 수치가 오해를 일으킬 수 있습니다. 처리 성공·음성 트랙 존재·수치 개선만으로 영상·오디오 품질을 통과시킬 수 없습니다.
 

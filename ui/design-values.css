@@ -139,6 +139,8 @@
 
   /* Surfaces, deepest to most raised. */
   --color-stage: #08080A;
+  --color-title-steam: #F5EDE0;
+  --font-size-wall-min: 26px;
   --color-base: #0E0E10;
   --color-raised-1: #151518;
   --color-raised-2: #1D1D22;

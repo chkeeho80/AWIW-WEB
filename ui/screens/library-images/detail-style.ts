@@ -84,7 +84,8 @@ export const detailStyle = css`
   .is-settled .lt-said-acts { opacity: 1; transition: opacity .45s .2s; }
   .lt-mytag .lt-tagfind { width: auto; height: auto; padding: 0; border-radius: 0; font-size: var(--font-size-13-5); line-height: inherit; color: inherit; opacity: 1; transition: color .2s; }
   .lt-mytag .lt-tagfind:hover { color: var(--color-library-accent); background: none; }
-  .lt-rewrite { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; max-width: 56em; animation: lt-rewrite-in .4s cubic-bezier(.2,.9,.2,1); }
+  .lt-rewrite { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; max-width: 56em; }
+  @container style(--motion:full) { .lt-rewrite { animation: lt-rewrite-in .4s cubic-bezier(.2,.9,.2,1); } }
   .lt-rewrite label { display: flex; flex-direction: column; gap: 6px; font-size: var(--font-size-12); color: var(--color-table-dim); }
   .lt-rewrite textarea { width: 100%; min-height: 0; padding: 12px 14px; border: 0; border-radius: var(--radius-12); outline: 0; background: var(--color-table-chip); box-shadow: var(--shadow-table-input); color: var(--color-table-ink); caret-color: var(--color-library-accent); font-family: inherit; font-size: var(--font-size-14); line-height: 1.6; resize: vertical; scrollbar-width: thin; transition: box-shadow .2s,background .2s; }
   .lt-rewrite textarea:focus { background: var(--color-workspace-pic-line); box-shadow: var(--shadow-table-input-active); }

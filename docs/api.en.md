@@ -87,7 +87,7 @@ Trash and permanent removal affect the **edit project record**. They preserve im
 
 ### Video editing MCP
 
-Discover the currently connected `awiw_app_video_edit_*` tools and inspect their exact schemas. The usual flow is `capabilities` → `sources_put` → `work_create` / `work_get` / `work_update` → `render` → `job_get` → `job_save`. Cancellation, chunked file ingestion, watermark `image_put`, and project trash/restore/purge use the same owner. Retain actual returned source IDs, work IDs, revisions, and request IDs. Inspect saved assets with the existing media-result reading and presentation tools.
+Discover the currently connected `awiw_app_video_edit_*` tools and inspect their exact schemas. The usual flow is `capabilities` → `sources_put` → `work_create` / `work_get` / `work_update` → `render` → `job_get` → `job_save`. Cancellation, chunked file ingestion, watermark `image_put`, and project trash/restore/purge use the same owner. `source_loudness` measures a source's sound and tells the volume that brings it to an ordinary level. Retain actual returned source IDs, work IDs, revisions, and request IDs. Inspect saved assets with the existing media-result reading and presentation tools.
 
 `color_match` compares decoded source RGB samples and returns an **advisory proposal**. It does not change the work or record quality acceptance. Apply the proposal explicitly, render, and inspect actual encoded skin, sky, clothing, the boundary, and the complete shot over time. Moving subjects and intentional lighting differences can make pixel measurements misleading. Processing success, an audio stream, or improved numbers do not establish visual or listening quality.
 

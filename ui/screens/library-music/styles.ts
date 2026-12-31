@@ -38,7 +38,8 @@ export const styles = css`
   .ld-meta button:hover{ color:var(--ink); }
   .ld-line{ margin-top:calc(10px*var(--k)); height:calc(26px*var(--k)); padding:0 calc(60px*var(--k)); font-family:var(--serif); font-size:var(--font-size-wave-17); color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ld-line.is-mood{ font-family:inherit; font-size:var(--font-size-wave-15); letter-spacing:.06em; }
-  .ld-line.is-sung{ color:var(--ink); animation:ld-sung .45s ease both; }
+  .ld-line.is-sung{ color:var(--ink); }
+  @container style(--motion:full) { .ld-line.is-sung { animation:ld-sung .45s ease both; } }
   @keyframes ld-sung{from{ opacity:0; transform:translateY(calc(6px*var(--k))); }}
   .ld-working{ color:var(--faint); font-size:inherit; }
   .ld-ctl{ margin-top:calc(14px*var(--k)); display:flex; justify-content:center; align-items:center; gap:calc(52px*var(--k)); }
@@ -71,7 +72,7 @@ export const styles = css`
   .ld-sel-menu button{ font-size:var(--font-size-wave-16); color:var(--ink); }
   .ld-sel-menu button:hover{ color:var(--gold); }
 
-  .library-disc.is-narrow .ld-top{ flex-wrap:wrap; row-gap:calc(14px*var(--k)); gap:calc(24px*var(--k)); }
+  .library-disc.is-narrow .ld-top{ flex-wrap:wrap; gap:calc(24px*var(--k)); }
   .is-narrow .ld-kinds{ order:9; flex-basis:100%; justify-content:flex-end; }
   .library-disc.is-narrow .ld-find{ width:calc(230px*var(--k)); }
   .is-short .ld-now{ top:60%; }

@@ -77,7 +77,7 @@ export class LogView extends LitElement {
     :host { display: flex; flex-direction: column; min-height: 0; --row: var(--log-row, 40px); }
     :host([dim]) .scroll { opacity: .4; }
     .thread::after { content: ''; position: absolute; left: -2px; top: 0; width: 5px; height: 38px; border-radius: var(--radius-4); opacity: 0; background: linear-gradient(transparent, var(--color-accent)); }
-    :host([running]) .thread::after { animation: run 7s linear infinite; }
+    @container style(--motion:full) { :host([running]) .thread::after { animation: run 7s linear infinite; } }
     section[data-state=bad] .dot { background: var(--color-danger); }
     :host([dim]) .dot { background: var(--color-raised-3); outline: 0; animation: none; }
     section[data-state=bad] .title { color: var(--color-danger); }

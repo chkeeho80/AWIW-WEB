@@ -53,7 +53,8 @@ export const machineStyles = [glass, css`
     & .pc:focus-visible .ring { outline: var(--focus-outline); border-radius: 50%; }
   }
   /* While work runs a wide light goes slowly round the edge and shines into the glass. */
-  .round { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; animation: round 5.5s linear infinite; }
+  .round { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  @container style(--motion:full) { .round { animation: round 5.5s linear infinite; } }
   .round.is-shown { opacity: 1; }
   .round i { position: absolute; inset: 0; filter: blur(5px); opacity: .5; }
   .round i::before, .round::after { content: ''; position: absolute; background: conic-gradient(from var(--menu-turn), var(--menu-round)); mask: linear-gradient(var(--color-ink) 0 0) content-box exclude, linear-gradient(var(--color-ink) 0 0); }

@@ -15,7 +15,8 @@ export const curateStyles = css`
   /* The two lights: the colour changes over 1.4 s, each drifts on its own slow beat. */
   .cg-glow { position: absolute; width: 110%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; opacity: .3; will-change: transform;
     background: radial-gradient(closest-side, var(--cg-c) 0%, color-mix(in srgb, var(--cg-c) 55%, transparent) 38%, transparent 100%);
-    transition: --cg-c 1.4s ease; animation: cg-drift 26s ease-in-out infinite alternate; }
+    transition: --cg-c 1.4s ease; }
+  @container style(--motion:full) { .cg-glow { animation: cg-drift 26s ease-in-out infinite alternate; } }
   .cg-glow-a { left: -38%; top: -95%; }
   .cg-glow-b { right: -40%; bottom: -100%; animation-duration: 34s; animation-direction: alternate-reverse; }
   @keyframes cg-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(6%, 4%) scale(1.12); } }
@@ -45,7 +46,7 @@ export const curateStyles = css`
   .cg-hall-grid > span { overflow: hidden; border-radius: var(--radius-4); background: var(--color-curate-picture); min-height: 0; }
   .cg-hall-grid > span:first-child { grid-column: span 2; grid-row: span 2; }
   .cg-hall-grid img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.02); -webkit-user-drag: none; }
-  .cg-hall.is-centre .cg-hall-grid img { animation: cg-breathe 9s ease-in-out infinite alternate; }
+  @container style(--motion:full) { .cg-hall.is-centre .cg-hall-grid img { animation: cg-breathe 9s ease-in-out infinite alternate; } }
   .cg-hall.is-centre .cg-hall-grid > span:nth-child(2n) img { animation-duration: 12s; animation-direction: alternate-reverse; }
   .cg-hall.is-centre .cg-hall-grid > span:nth-child(3n) img { animation-duration: 15s; }
   @keyframes cg-breathe { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.16) translate(-2%, 1.5%); } }
@@ -110,7 +111,8 @@ export const curateStyles = css`
   .cg-empty .cg-tool.is-on { font-size: var(--font-size-16); }
   /* "About this picture" beside the picture that stepped aside (old :184-216,319-320). */
   .cg-about { position: absolute; right: 7%; top: 17%; bottom: 96px; width: min(32%, 560px); overflow: hidden auto; overscroll-behavior: contain; padding-right: 14px; user-select: text;
-    scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent; animation: cg-about-in .5s cubic-bezier(.2, .8, .2, 1); }
+    scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent; }
+  @container style(--motion:full) { .cg-about { animation: cg-about-in .5s cubic-bezier(.2, .8, .2, 1); } }
   @keyframes cg-about-in { from { opacity: 0; transform: translateX(30px); } }
   .cg-about > h2 { margin: 0; font-size: var(--font-size-28); font-weight: var(--weight-bold); letter-spacing: -.01em; overflow-wrap: anywhere; }
   .cg-about > h2 > a { color: inherit; text-decoration: none; }
@@ -166,6 +168,5 @@ export const curateStyles = css`
     .cg-about { right: 28px; width: min(40%, 420px); }
   }
   /* The app's "reduce motion": the lights stop drifting and the places stop breathing; colours and distances change at once. */
-  :host-context([data-motion=reduced]) :is(.cg-glow, .cg-hall-grid img, .cg-about) { animation: none; }
   :host-context([data-motion=reduced]) :is(.cg-glow, .cg-strip, .cg-street, .cg-pic, .cg-hall, .cg-veil, .cg-cap, .cg-pic > img, .cg-refl, .cg-pic::after, .cg-hall::after, .cg-dots > i) { transition-duration: 0s; transition-delay: 0s; }
 `;

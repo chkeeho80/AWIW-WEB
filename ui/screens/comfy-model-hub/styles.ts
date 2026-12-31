@@ -25,15 +25,17 @@ export const hubStyles = css`
   /* slow light behind everything, tinted by the model's family */
   .aura { position: absolute; inset: -20%; pointer-events: none; filter: blur(90px); opacity: .55; }
   .aura i { position: absolute; border-radius: 50%; mix-blend-mode: screen; transition: background-color 1.2s ease; }
-  .aura i:nth-child(1) { left: 8%; top: 18%; width: 46%; height: 52%; background-color: var(--light-1); animation: a1 19s ease-in-out infinite alternate; }
-  .aura i:nth-child(2) { right: 6%; top: 30%; width: 40%; height: 46%; background-color: var(--light-2); animation: a2 23s ease-in-out infinite alternate; }
-  .aura i:nth-child(3) { left: 34%; bottom: 4%; width: 36%; height: 34%; background-color: var(--light-3); animation: a3 27s ease-in-out infinite alternate; }
+  .aura i:nth-child(1) { left: 8%; top: 18%; width: 46%; height: 52%; background-color: var(--light-1); }
+  @container style(--motion:full) { .aura i:nth-child(1) { animation: a1 19s ease-in-out infinite alternate; } }
+  .aura i:nth-child(2) { right: 6%; top: 30%; width: 40%; height: 46%; background-color: var(--light-2); }
+  @container style(--motion:full) { .aura i:nth-child(2) { animation: a2 23s ease-in-out infinite alternate; } }
+  .aura i:nth-child(3) { left: 34%; bottom: 4%; width: 36%; height: 34%; background-color: var(--light-3); }
+  @container style(--motion:full) { .aura i:nth-child(3) { animation: a3 27s ease-in-out infinite alternate; } }
   @keyframes a1 { to { transform: translate(9%, 7%) scale(1.15); } }
   @keyframes a2 { to { transform: translate(-11%, -6%) scale(.9); } }
   @keyframes a3 { to { transform: translate(6%, -9%) scale(1.2); } }
   /* The app's "reduce motion" setting (Settings › Screen) holds the lights still and changes the family colour at once
      (never the system's). */
-  :host-context([data-motion=reduced]) .aura i { animation: none; }
   :host-context([data-motion=reduced]) :is(.tint, .aura i, .discovery .text) { transition: none; }
   /* under the lights (old: the page's ::before, painted before the lights) */
   .shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(1200px 800px at 50% 40%, transparent 0, color-mix(in srgb, var(--color-stage) 80%, transparent) 78%); }
@@ -44,7 +46,7 @@ export const hubStyles = css`
   .gap { flex: 1; }
   .text { font-size: var(--font-size-13); color: var(--color-ink-muted); white-space: nowrap; transition: color .2s; }
   .text:not(:disabled):hover { color: var(--color-ink); }
-  .env { --word-colour: var(--color-ink); font-size: var(--font-size-13); }
+  .env { font-size: var(--font-size-13); }
   .find { height: 36px; width: 200px; border-radius: var(--radius-pill); background: var(--color-line); border: 0; outline: 0; color: var(--color-ink);
     padding: 0 16px; font: inherit; font-size: var(--font-size-13); transition: background .25s, width .4s var(--ease-out); }
   .find:focus { background: var(--color-line-strong); width: 280px; }
@@ -82,7 +84,8 @@ export const hubStyles = css`
   .hero.to-right { transform: translateX(220px); }
   .family { font-size: var(--font-size-13); letter-spacing: .14em; text-transform: uppercase; }
   h2 { margin: 4px 0 0; font-size: var(--font-size-hero); font-weight: var(--weight-bold); letter-spacing: -.045em; line-height: 1; white-space: nowrap; color: var(--color-ink); }
-  .fresh h2 span { display: inline-block; animation: rise .9s var(--ease-out) both; }
+  .fresh h2 span { display: inline-block; }
+  @container style(--motion:full) { .fresh h2 span { animation: rise .9s var(--ease-out) both; } }
   @keyframes rise { from { transform: translateY(.5em); opacity: 0; filter: blur(8px); } }
   .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; margin-top: 12px; font-size: var(--font-size-18); color: var(--color-ink-muted); letter-spacing: -.01em; }
   .sub > span:not(:last-child)::after { content: "·"; margin: 0 .55em; color: var(--color-ink-subtle); }
@@ -106,7 +109,8 @@ export const hubStyles = css`
   .seg { position: relative; height: 10px; min-width: 22px; border-radius: var(--radius-8); background: var(--color-line); overflow: hidden; flex: 1 1 0; transition: flex-grow .8s var(--ease-out), height .35s var(--ease-out), opacity .3s, box-shadow .3s; }
   .seg > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-8); color: var(--role); background: currentcolor; box-shadow: var(--shadow-glow-line); transition: width .6s linear, opacity .4s; }
   .seg[data-tone=un] > i { opacity: .38; }
-  .seg[data-tone=no] { background: linear-gradient(90deg, var(--color-line), var(--color-line-strong), var(--color-line)); background-size: 200% 100%; animation: wait 2.6s linear infinite; }
+  .seg[data-tone=no] { background: linear-gradient(90deg, var(--color-line), var(--color-line-strong), var(--color-line)); background-size: 200% 100%; }
+  @container style(--motion:full) { .seg[data-tone=no] { animation: wait 2.6s linear infinite; } }
   .seg[data-flow] > i { opacity: 1; }
   .seg[data-flow] > i::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 46px; max-width: 100%; background: linear-gradient(90deg, transparent, var(--color-ink)); opacity: .9; }
   .seg[data-out] { opacity: .25; }
@@ -123,7 +127,7 @@ export const hubStyles = css`
   .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 310px)); gap: 20px 34px; margin-top: 16px; }
   .parts.many { grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 16px 28px; }
   .part { position: relative; padding: 0 0 0 16px; min-width: 0; color: var(--color-ink); transition: opacity .3s; }
-  .fresh .part { animation: rise .7s var(--ease-out) both; }
+  @container style(--motion:full) { .fresh .part { animation: rise .7s var(--ease-out) both; } }
   .hero[data-point] .part:not([data-hot]) { opacity: .4; }
   .mark { position: absolute; left: 0; top: 6px; width: 3px; height: 14px; border-radius: var(--radius-4); color: var(--role); background: currentcolor; box-shadow: var(--shadow-glow-mark); }
   .part[data-tone=no] .mark { background: none; box-shadow: var(--shadow-ring-current); }
@@ -161,7 +165,7 @@ export const hubStyles = css`
   .fold > summary:hover, .fold[open] > summary { color: var(--color-ink); }
   .kinds > summary { color: color-mix(in srgb, var(--color-ink) 80%, transparent); }
   .fold[open] { flex-basis: 100%; }
-  .fold[open] > :not(summary) { animation: unfold .45s var(--ease-out) both; }
+  @container style(--motion:full) { .fold[open] > :not(summary) { animation: unfold .45s var(--ease-out) both; } }
   @keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
   .variants { display: grid; margin: 8px 0 4px; }
   .variant { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 18px; padding: 7px 0; cursor: pointer; color: var(--color-ink-muted); transition: color .2s, transform .25s var(--ease-out); }
@@ -216,7 +220,7 @@ export const hubStyles = css`
   .destination-role { color: var(--color-ink); white-space: nowrap; }
   .arrow { color: var(--color-ink-subtle); }
   .destination-path { color: var(--color-ink); max-width: 460px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .destination awiw-word-menu { --word-colour: var(--color-ink); max-width: 460px; min-width: 0; font-size: var(--font-size-11); font-family: var(--font-family-mono); }
+  .destination awiw-word-menu { max-width: 460px; min-width: 0; font-size: var(--font-size-11); font-family: var(--font-family-mono); }
   .destination-actions { display: inline-flex; flex: none; gap: 12px; opacity: 0; transition: opacity .25s; }
   .destination:is(:hover, :focus-within) .destination-actions { opacity: 1; }
   .say .text { font-size: var(--font-size-12); }
@@ -323,7 +327,8 @@ export const windowStyles = css`
   .total span { font-size: var(--font-size-display); font-weight: var(--weight-bold); letter-spacing: var(--tracking-display); line-height: 1.05; color: var(--color-ink); font-variant-numeric: tabular-nums; }
   .total strong { font-size: var(--font-size-14); font-weight: var(--weight-regular); color: var(--color-ink-muted); }
   .rv-beam { display: flex; gap: 4px; height: 8px; margin: 16px 0 14px; }
-  .rv-beam > i { flex: 1 1 0; min-width: 14px; border-radius: var(--radius-4); background: linear-gradient(90deg, var(--color-line), var(--color-line-strong), var(--color-line)); background-size: 200% 100%; animation: wait 2.6s linear infinite; }
+  .rv-beam > i { flex: 1 1 0; min-width: 14px; border-radius: var(--radius-4); background: linear-gradient(90deg, var(--color-line), var(--color-line-strong), var(--color-line)); background-size: 200% 100%; }
+  @container style(--motion:full) { .rv-beam > i { animation: wait 2.6s linear infinite; } }
   .rv-beam > i[data-have=true] { background: var(--color-accent); color: var(--color-accent); box-shadow: var(--shadow-glow-accent); animation: none; }
   .rv-note { font-size: var(--font-size-12); color: var(--color-ink-subtle); line-height: 1.6; }
   .window :is(.warning, .verified) { margin-top: 8px; }

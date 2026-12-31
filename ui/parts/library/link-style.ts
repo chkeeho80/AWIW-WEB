@@ -18,10 +18,12 @@ export const linkStyle = css`
   .lt-kin h2 button:disabled { color: var(--color-table-quiet); pointer-events: none; }
   .lt-model-box:hover p,.lt-model-box:focus-within p { opacity: 1; transform: none; pointer-events: auto; }
   .lt-kin h2 button.is-on { color: var(--color-library-accent); }
-  .lt-ask { display: flex; gap: 16px; flex: 1 1 100%; min-width: 0; padding: 6px 0 10px; animation: lt-rewrite-in .4s both; }
+  .lt-ask { display: flex; gap: 16px; flex: 1 1 100%; min-width: 0; padding: 6px 0 10px; }
+  @container style(--motion:full) { .lt-ask { animation: lt-rewrite-in .4s both; } }
   .lt-ask-cover { position: relative; flex: none; width: 92px; height: 122px; padding: 0; border-radius: var(--radius-12); overflow: hidden; background: linear-gradient(150deg,var(--color-workspace-pic-line),var(--color-table-offer)); box-shadow: var(--shadow-table-offer); transition: transform .4s cubic-bezier(.2,.9,.2,1),box-shadow .25s; }
   .lt-ask-cover:hover { transform: translateY(-3px) scale(1.03); box-shadow: var(--shadow-table-check); }
-  .lt-ask-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: lt-rewrite-in .5s both; }
+  .lt-ask-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  @container style(--motion:full) { .lt-ask-cover img { animation: lt-rewrite-in .5s both; } }
   .lt-ask-say { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
   .lt-ask-say small { font-size: var(--font-size-studio-hint); color: var(--color-table-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lt-ask-say q { quotes: none; color: var(--color-table-folder); }

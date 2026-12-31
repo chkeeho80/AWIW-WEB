@@ -30,8 +30,8 @@ export const styles = css`
     padding:26px 10px 8px; background:var(--table-caption); font-size:var(--font-size-studio-hint);
     text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:0; transition:opacity .25s; }
   .lt-cell:hover .lt-cap { opacity:1; }
-  .is-bare { cursor:default; background:var(--wash) 0 0/220% 220%,var(--table-cell-base);
-    animation:wash 14s ease-in-out infinite alternate; animation-delay:calc(var(--d)*-22); }
+  .is-bare { cursor:default; background:var(--wash) 0 0/220% 220%,var(--table-cell-base); }
+  @container style(--motion:full) { .is-bare { animation:wash 14s ease-in-out infinite alternate; animation-delay:calc(var(--d)*-22); } }
   @keyframes wash { 0% {background-position:0 0,0 0} 50% {background-position:100% 40%,0 0} 100% {background-position:30% 100%,0 0} }
 
   .lt-word { grid-column:1/span 3; grid-row:1/span 2; min-width:0; display:flex; flex-direction:column;
@@ -58,7 +58,8 @@ export const styles = css`
     font-size:var(--font-size-search-file); opacity:0; transition:opacity .6s .9s,color .2s; }
   .is-arrived .lt-descend { opacity:1; }
   .lt-descend:hover { color:var(--color-table-paper); }
-  .lt-descend svg { stroke-width:2; animation:nudge 1.8s ease-in-out infinite; }
+  .lt-descend svg { stroke-width:2; }
+  @container style(--motion:full) { .lt-descend svg { animation:nudge 1.8s ease-in-out infinite; } }
   @keyframes nudge { 0%,100% {transform:translateY(-2px)} 50% {transform:translateY(3px)} }
   @media(min-width:721px) and (min-height:860px) {
     :host-context([data-ui-viewport=mobile]) { --wall-left:21px; --wall-top:44px; }

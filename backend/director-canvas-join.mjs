@@ -156,10 +156,17 @@ function toneFilter(tone, index) {
   if (!tone) return ''; const channel = (fix, at) => `clip(val*${fix.gain[at]}+${(fix.offset[at] * 4 + 0.5).toFixed(2)}\\,0\\,1023)`, lut = fix => `lutyuv=y=${channel(fix, 0)}:u=${channel(fix, 1)}:v=${channel(fix, 2)}`;
   return tone.from === undefined ? `format=yuv444p10le,${lut(tone)},` : `format=yuv444p10le,split[e${index}a][e${index}b];[e${index}a]${tone.from ? lut(tone.from) : 'null'}[e${index}c];[e${index}b]${lut(tone)}[e${index}d];[e${index}c][e${index}d]blend=all_expr='A+(B-A)*min(1\\,T/0.5)+0.5',`;
 }
-/** Makes one film of the cuts, one after another. */
+/** Out of the dark and back into it. */
+export const darkEnds = ({ in: from, out }, seconds) => `fade=t=in:st=0:d=${from},fade=t=out:st=${Math.max(0, seconds - out).toFixed(3)}:d=${out}`;
+/** How loud a sound is, and the gain (dB) that makes it about as loud as a film usually is, never into clipping; null when nothing is heard. */
+export async function fittingGain(ffmpegPath, path, { signal } = {}) {
+  const text = await heardOf(ffmpegPath, ['-i', path, '-vn', '-af', 'ebur128,volumedetect'], signal), loud = Number(/Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(text)?.[1]), peak = Number(/max_volume:\s*(-?[\d.]+) dB/.exec(text)?.[1]);
+  return Number.isFinite(loud) && Number.isFinite(peak) && loud > -70 ? { loudness: loud, peak, gainDb: Math.round(Math.max(-24, Math.min(24, FILM_LOUDNESS - loud, -1 - peak))) } : null;
+}
+/** Makes one film of the cuts, one after another. mix.lit: something is written on it afterwards and the dark is laid over both then. */
 export async function joinClips({ ffmpegPath, cuts, mix = {}, output, signal }) {
   if (!cuts.length) throw fail(409, 'There is no video to join.'); if (cuts.some(cut => !cut.width || !cut.height || !(cut.seconds > 0))) throw fail(422, 'One of the wired videos could not be read.');
-  const even = value => Math.max(2, Math.round(value / 2) * 2), [{ fps }] = cuts, width = even(cuts[0].width), height = even(cuts[0].height), used = cuts.map(usedOf), sound = soundMix(cuts, mix), long = used.reduce((sum, { plays }) => sum + plays, 0), dark = mix.fade ? `,fade=t=in:st=0:d=${mix.fade.in},fade=t=out:st=${Math.max(0, long - mix.fade.out).toFixed(3)}:d=${mix.fade.out}` : '', raw = output + '.mix.mov', failed = 'These videos could not be joined.';
+  const even = value => Math.max(2, Math.round(value / 2) * 2), [{ fps }] = cuts, width = even(cuts[0].width), height = even(cuts[0].height), used = cuts.map(usedOf), sound = soundMix(cuts, mix), long = used.reduce((sum, { plays }) => sum + plays, 0), dark = mix.fade && !mix.lit ? ',' + darkEnds(mix.fade, long) : '', raw = output + '.mix.mov', failed = 'These videos could not be joined.';
   const pictures = cuts.map((cut, index) => { const { first, count, plays } = used[index];
     return `[${index}:v]${first || plays < cut.seconds - 0.001 ? `trim=start_frame=${first}:end_frame=${first + count},setpts=PTS-STARTPTS,` : ''}${cut.box ? `${cropped(cut.box)}scale=${cut.width}:${cut.height}:flags=lanczos,` : ''}${toneFilter(cut.tone, index)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`; });
   try {

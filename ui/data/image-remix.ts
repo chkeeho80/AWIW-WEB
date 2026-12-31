@@ -25,10 +25,10 @@ export function restoreBranch(value:unknown,jobs:string[],old?:unknown):Branch{
   }
   return {ways,...(saved.on===true?{on:true}:{})};
 }
-/** The last six that grew from a picture. */
-export function grownFrom({ways}:Branch,from:string){
-  const rows=Object.entries(ways).filter(([,way])=>way.from===from),turn=Math.max(0,...rows.map(([,way])=>way.turn));
-  return {turn,rows:rows.filter(([,way])=>way.turn===turn)};
+/** Six that grew from a picture: the last, or those of `turn` while some of them are there. `turns`: every time there is something of. */
+export function grownFrom({ways}:Branch,from:string,turn=0){
+  const rows=Object.entries(ways).filter(([,way])=>way.from===from),turns=[...new Set(rows.map(([,way])=>way.turn))].sort((a,b)=>a-b),at=turns.includes(turn)?turn:turns.at(-1)||0;
+  return {turn:at,turns,rows:rows.filter(([,way])=>way.turn===at)};
 }
 
 // What paints them, best first: compared on 2026-12-29 and 30 by the same pictures and words.

@@ -12,7 +12,7 @@ import { CHARACTER_VIEWS } from '../../shared/canvas-direct-person.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
 import { source } from './library-film.ts';
-import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Shown, SketchCard, Take, Use, View } from './director-types.ts';
+import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, JoinWords, Kind, Settings, Shown, SketchCard, Take, Use, View } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1', UNSAVED_KEY = 'awiw.director.canvas.unsaved.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
@@ -378,6 +378,7 @@ export class DirectorBoards {
   }
   /** The frame rate and frame count of these cards' videos, read from the files. */
   async clipFacts(ids: string[]): Promise<Record<string, Facts>> { return (await this.request(this.#base() + '/clips', { ids })).items || {}; }
+  async filmWords(nodeId: string): Promise<JoinWords | null> { await this.flush(); return (await this.request(this.#base() + '/film-words', { nodeId })).words; }
   async addFile(file: File): Promise<SavedFile> {
     await this.flush();
     const dataUrl = await new Promise<string>((resolve, reject) => {

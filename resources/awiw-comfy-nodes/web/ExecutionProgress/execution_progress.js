@@ -123,15 +123,6 @@ function installStyles() {
             to { transform: translateX(365%); }
         }
 
-        @media (prefers-reduced-motion: reduce) {
-            #${ROOT_ID}[data-mode="indeterminate"] .awiw-execution-progress__fill {
-                animation: none;
-                transform: translateX(85%);
-            }
-            #${ROOT_ID}[data-mode="determinate"] .awiw-execution-progress__fill {
-                transition: none;
-            }
-        }
     `;
     document.head.appendChild(style);
 }
@@ -155,6 +146,7 @@ export class ExecutionProgressController {
         this.boundExecutionError = ({ detail }) => this.finish("error", detail);
         this.boundExecutionInterrupted = ({ detail }) => this.finish("interrupted", detail);
         this.boundStatus = ({ detail }) => this.status(detail);
+        this.boundReconnecting = () => this.lost();
 
         this.build();
         this.installListeners();
@@ -195,6 +187,7 @@ export class ExecutionProgressController {
             ["execution_error", this.boundExecutionError],
             ["execution_interrupted", this.boundExecutionInterrupted],
             ["status", this.boundStatus],
+            ["reconnecting", this.boundReconnecting],
         ];
         this.bindings = bindings;
         for (const [name, listener] of bindings) api.addEventListener?.(name, listener);
@@ -280,6 +273,15 @@ export class ExecutionProgressController {
             this.visible = false;
             this.render();
         }, delay);
+    }
+
+    /** ComfyUI went away: nobody will say any more how this run ended. */
+    lost() {
+        if (this.destroyed || this.state !== "running") return;
+        this.state = "idle";
+        this.promptId = null;
+        this.visible = false;
+        this.render();
     }
 
     status(detail = {}) {

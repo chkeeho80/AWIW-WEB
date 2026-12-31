@@ -115,7 +115,8 @@ class HomeAdjust extends LitElement {
   static override styles=[base,css`
     :host{container:adjust / inline-size;overflow:auto;overscroll-behavior:contain;border-radius:var(--radius-24);color:var(--color-home-adjust-ink);
       background:var(--backdrop-home-adjust);border:1px solid var(--color-home-adjust-edge);box-shadow:var(--shadow-home-adjust);backdrop-filter:blur(18px);
-      line-height:1.45;animation:open .32s var(--ease-home)}
+      line-height:1.45;}
+    @container style(--motion:full) { :host { animation:open .32s var(--ease-home); } }
     @keyframes open{from{opacity:.2;translate:0 8px}}
     form{padding:20px 24px}
     header,.row,footer,.inputs{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -128,7 +129,7 @@ class HomeAdjust extends LitElement {
     label input{position:absolute;opacity:0;width:1px}
     label span{display:block;border-radius:var(--radius-10);padding:8px 12px;color:var(--color-home-adjust-soft);transition:background .2s,color .2s}
     label :checked+span{color:var(--color-accent);background:color-mix(in srgb,var(--color-accent) 9%,transparent)}
-    input[type=number],select{max-width:156px;font:inherit;font-variant-numeric:tabular-nums;border:1px solid var(--color-home-adjust-field-edge);border-radius:var(--radius-8);
+    input[type=number]{max-width:156px;font:inherit;font-variant-numeric:tabular-nums;border:1px solid var(--color-home-adjust-field-edge);border-radius:var(--radius-8);
       background:var(--color-home-adjust-field);color:inherit;padding:8px;color-scheme:dark}
     input[type=number]{width:95px;text-align:right}
     .inputs:has(textarea){flex:1 1 100%}
@@ -143,7 +144,6 @@ class HomeAdjust extends LitElement {
     .make:hover{color:var(--color-on-accent);filter:brightness(1.08)}
     label :focus-visible+span{outline:var(--focus-outline);outline-offset:var(--focus-gap)}
     @container adjust (max-width:420px){form{padding:16px}label span{padding:8px}.row{padding:9px 0}}
-    :host-context([data-motion=reduced]){animation:none}
   `];
 }
 customElements.define('awiw-home-adjust',HomeAdjust);

@@ -9,7 +9,8 @@ export const fileStyle=css`
   }
   .file-action[data-move] { width:min(560px,calc(var(--awiw-viewport-width) - 32px)); padding:26px 26px 20px; gap:18px; }
   .file-action:not([data-move]) { width:min(480px,calc(var(--awiw-viewport-width) - 48px)); padding:24px 24px 20px; gap:16px; }
-  .file-action[open] { display:flex; flex-direction:column; animation:file-in .38s cubic-bezier(.2,.9,.2,1) both; }
+  .file-action[open] { display:flex; flex-direction:column; }
+  @container style(--motion:full) { .file-action[open] { animation:file-in .38s cubic-bezier(.2,.9,.2,1) both; } }
   @keyframes file-in { from { opacity:0; transform:translateY(14px) scale(.98); } }
   .file-action::backdrop { background:var(--color-file-backdrop); backdrop-filter:blur(8px); }
   .file-action header,.file-action footer { display:flex; gap:8px; align-items:start; flex:none; }

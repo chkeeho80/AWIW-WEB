@@ -31,7 +31,8 @@ export const folderStyle = css`
   .lt-src-head u { display: block; height: 2px; margin-top: 5px; border-radius: var(--radius-2); background: var(--color-workspace-node-row); overflow: hidden; text-decoration: none; }
   .lt-src-head s { display: block; height: 100%; min-width: 6%; border-radius: var(--radius-2); background: var(--color-library-accent); transition: width .8s; }
   .lt-src-tools { display: none; flex-wrap: wrap; align-items: center; gap: 4px; margin: -4px 0 12px -10px; }
-  .lt-src.is-open .lt-src-tools { display: flex; animation: lt-rewrite-in .3s both; }
+  .lt-src.is-open .lt-src-tools { display: flex; }
+  @container style(--motion:full) { .lt-src.is-open .lt-src-tools { animation: lt-rewrite-in .3s both; } }
   .lt-src-tools p { flex: 1 1 100%; margin: 0 0 4px 10px; font-size: var(--font-size-search-file); line-height: 1.5; color: var(--color-table-folder); }
   .lt-src-tools button { height: 30px; padding: 0 11px; border-radius: var(--radius-pill); font-size: var(--font-size-search-file); color: var(--color-table-folder); transition: background .15s,color .15s; }
   .lt-src-tools button:hover { background: var(--color-workspace-pic-line); color: var(--color-table-white); }

@@ -93,7 +93,7 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
   // What is sung in a stretch of a song, written down by the app's transcriber — null when it cannot be listened to.
   async function songHear({ inputPath, text, signal, late }) {
     let id;
-    try { const source = await voice.putSource({ name: 'canvas-song-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
+    try { const source = await voice.putSource({ name: 'canvas-song-check.wav', onlyHeard: true, dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
       id = source?.id || source?.source?.id;
       const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: text ? lineLanguage(text) : 'Auto' }, sourceId: id }), signal, late);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }

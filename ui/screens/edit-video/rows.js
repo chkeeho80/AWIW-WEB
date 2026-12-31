@@ -1,8 +1,8 @@
 import {html,nothing} from 'lit';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {RATIOS,RATIO_NAMES,ratioOf,COLORS,changeVideoEditCaption,videoEditCaptionCues,videoEditCutSize,videoEditWindow,
- videoEditFingerprint as fingerprint} from '../../../shared/edit-video-state.js';
-import {CAPTION_LOOK_NAMES,CAPTION_LOOKS,captionLook,captionLookOwn,withCaptionLook} from '../../../shared/caption-looks.js';
+ videoEditFingerprint as fingerprint,videoEditOutputSize} from '../../../shared/edit-video-state.js';
+import {CAPTION_LOOK_NAMES,CAPTION_LOOKS,captionLook,captionLookOwn,firstCaptions,withCaptionLook} from '../../../shared/caption-looks.js';
 import {readVideoCaptions,VIDEO_EDIT_LIMITS} from '../../../shared/edit-video-captions.js';
 import {videoEditUpscaleWithDefaults as upscale,videoEditUpscaleStatus} from '../../../shared/edit-video-upscale.js';
 import {signaturePlacement,signatureDefaults} from '../../../shared/signature-shape.js';
@@ -84,7 +84,8 @@ export function setSrt(w,srt,index=-1,group='srt'){
   if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(srt))throw Error(t('editVideo.srtLimit'));
   if(srt.length>VIDEO_EDIT_LIMITS.srtCharacters||!cues.length&&group==='srt')throw Error(t('editVideo.srtLimit'));
   w.selected=index;
-  w.set('subtitles',{...w.draft.subtitles,srt,enabled:!!cues.length},group);
+  const {subtitles:subs}=w.draft;
+  w.set('subtitles',{...(subs.srt?subs:firstCaptions(subs,videoEditOutputSize(w.work.source,w.draft))),srt,enabled:!!cues.length},group);
 }
 const cuesOf=w=>videoEditCaptionCues(w.draft.subtitles.srt);
 /** Adds (index -1) or changes one caption; it stays the chosen one wherever it now stands in the order. */
@@ -122,6 +123,13 @@ function captions(v,w){
 
 // ---------- sound ----------
 const loud=(label,value,off,change)=>dragWord({label,value,min:-60,max:24,show:n=>off?tr('꺼짐','off'):signed(n)+' dB',change});
+/** Measures a sound and makes it as loud as films usually are. */
+const fitLoudness=(w,sourceId,put)=>w.run(async()=>{
+  const {owner}=w,{gainDb}=await w.api.loudness(sourceId);
+  if(!w.owns(owner))return;
+  if(gainDb===null)throw Error(tr('들리는 소리가 없어서 맞출 수 없어요.','Nothing is heard in it, so there is nothing to fit.'));
+  put(gainDb);
+});
 function audio(v,w){
   const {sound}=v,d=v.stage.draft,added=d.sound,rec=sound.rec,part=(name,kind)=>html`<span class="part" data-kind=${kind}>${name}</span>`;
   if(rec)return html`${part(tr('녹음 중','Recording'),'rec')}
@@ -130,10 +138,12 @@ function audio(v,w){
   const ways=html`${act(tr('자산에서 소리 넣기','Add a sound'),()=>w.run(()=>sound.choose()))}${act(tr('소리 파일','Sound file'),()=>v.file('sound'))}${act(tr('녹음하기','Record a voice'),()=>sound.record())}`;
   return html`${w.work.source.hasAudio?html`${part(tr('영상 소리','The video'),'own')}
       ${loud(tr('음량','Volume'),d.audio.gainDb,d.audio.muted,gainDb=>w.set('audio',{...d.audio,muted:false,gainDb},'audio.gainDb'))}
+      ${act(tr('알맞은 크기로','Fit the volume'),()=>fitLoudness(w,w.work.sourceId,gainDb=>w.set('audio',{...w.draft.audio,muted:false,gainDb},'audio.fit')))}
       ${act(d.audio.muted?tr('켜기','Turn on'):tr('끄기','Turn off'),()=>w.patch('audio','muted',!d.audio.muted))}`:fine(tr('이 영상에는 소리가 없습니다.','This video has no sound.'))}
     ${gap}${added?html`${part(sound.name(added)||tr('넣은 소리','Added sound'),'added')}
       ${sound.swapping?html`${ways}${act(tr('그대로 두기','Keep this one'),()=>{sound.swapping=false;w.paint()})}`:html`
         ${loud(tr('음량','Volume'),added.gainDb,false,gainDb=>w.patch('sound','gainDb',gainDb))}
+        ${act(tr('알맞은 크기로','Fit the volume'),()=>fitLoudness(w,added.sourceId,gainDb=>w.draft.sound?.sourceId===added.sourceId&&w.patch('sound','gainDb',gainDb)))}
         ${act(tr('지금 자리로','Move here'),()=>w.set('sound',sound.dragged(added,'move',v.time-added.at)))}
         ${act(tr('바꾸기','Swap'),()=>{sound.swapping=true;w.paint()})}${act(tr('빼기','Take out'),()=>w.set('sound',null))}`}`:ways}`;
 }

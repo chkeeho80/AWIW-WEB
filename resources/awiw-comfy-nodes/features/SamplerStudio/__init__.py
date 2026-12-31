@@ -11,8 +11,10 @@ from typing import Any
 
 try:
     from ..._awiw_core.preset_shelf import official_presets
+    from ..._awiw_core.sampler_memory import remember
 except ImportError:  # Support direct component imports in tests and ComfyUI tools.
     from _awiw_core.preset_shelf import official_presets
+    from _awiw_core.sampler_memory import remember
 
 
 NODE_ID = "Anythingwhatiwant_SamplerStudio"
@@ -503,6 +505,7 @@ def _record_sampler_runtime_metadata(
     effective: dict[str, Any],
     *,
     class_type: str = NODE_ID,
+    inputs: dict[str, Any] | None = None,
 ) -> None:
     if not isinstance(extra_pnginfo, dict) or unique_id is None:
         return
@@ -534,6 +537,7 @@ def _record_sampler_runtime_metadata(
         "seed": effective["seed"],
         "seed_source": effective["seed_source"],
     }
+    remember(node_id, inputs or {}, sidecar["nodes"][node_id])
 
 
 def _execute_sampler_studio(
@@ -618,6 +622,10 @@ def _execute_sampler_studio(
         unique_id,
         effective,
         class_type=class_type,
+        inputs={
+            "mode": mode, "preset": preset, "steps": steps, "cfg": cfg, "sampler_name": sampler_name,
+            "scheduler": scheduler, "denoise": denoise, "seed_value": seed_value,
+        },
     )
     return {
         "ui": {

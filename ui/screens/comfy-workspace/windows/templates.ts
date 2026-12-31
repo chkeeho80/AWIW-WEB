@@ -88,7 +88,6 @@ export class ComfyTemplates extends LitElement {
     .note { max-width: 460px; padding: 9px 14px; border-radius: var(--radius-12); background: var(--color-raised-2); box-shadow: var(--shadow-chain-ring), var(--shadow-chain-node); font-size: var(--font-size-13); color: var(--color-ink-muted); }
     .note strong { color: var(--color-ink); }
     .note ul { margin: 6px 0 0; padding-left: 18px; }
-    .warn { color: var(--color-progress); font-size: var(--font-size-12); }
     .error { color: var(--c5); font-size: var(--font-size-12); }
     .recovery { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .primary { background: var(--color-accent); color: var(--color-on-accent); }
@@ -97,7 +96,8 @@ export class ComfyTemplates extends LitElement {
     /* the nodes */
     .chain { position: relative; order: -1; display: flex; align-items: flex-start; gap: 24px; }
     .chain::before { content: ''; position: absolute; left: 20px; right: 20px; top: 24px; height: 2px; opacity: .75; background: repeating-linear-gradient(90deg, var(--c1) 0 6px, transparent 6px 13px);
-      background-size: 13px 2px; animation: dash .9s linear infinite; }
+      background-size: 13px 2px; }
+    @container style(--motion:full) { .chain::before { animation: dash .9s linear infinite; } }
     .node { box-sizing: border-box; position: relative; display: block; min-width: 118px; max-width: 176px; padding: 7px 14px 8px; border: 1.5px solid var(--color-line-strong); border-radius: var(--radius-12);
       background: var(--color-raised-2); box-shadow: var(--shadow-chain-node); text-align: left; transition: width .5s var(--ease-out), max-width .5s var(--ease-out), border-color .25s, border-radius .25s, translate .3s var(--ease-out); }
     [data-step=model] { --c: var(--c1); } [data-step=lora] { --c: var(--c6); } [data-step=size] { --c: var(--c2); } [data-step=prompt] { --c: var(--c3); } [data-step=sampler] { --c: var(--c4); } [data-step=save] { --c: var(--c5); }
@@ -106,11 +106,10 @@ export class ComfyTemplates extends LitElement {
     .node small { display: flex; align-items: center; gap: 7px; font: var(--font-size-10) var(--font-family-mono); color: var(--color-ink-muted); text-transform: uppercase; }
     .node small::before { content: ''; width: 6px; height: 6px; border-radius: var(--radius-4); background: var(--c); }
     .node b { display: block; font-size: var(--font-size-14); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
-    .node b.moved { animation: value .32s var(--ease-out); }
     .node:hover { border-color: var(--c); }
     .node[aria-pressed=true] { max-width: 540px; border-color: var(--c); border-bottom-color: transparent; border-radius: var(--radius-12) var(--radius-12) 0 0; }
     .node[aria-pressed=true] b { color: var(--c); }
-    .fresh :is(.node, footer .round, .close) { animation: rise .55s var(--ease-out) backwards; }
+    @container style(--motion:full) { .fresh :is(.node, footer .round, .close) { animation: rise .55s var(--ease-out) backwards; } }
     .fresh .node:nth-child(2) { animation-delay: .06s; } .fresh .node:nth-child(3) { animation-delay: .12s; } .fresh .node:nth-child(4) { animation-delay: .18s; }
     .fresh .node:nth-child(5) { animation-delay: .24s; } .fresh .node:nth-child(6), .fresh footer .round { animation-delay: .3s; } .fresh .close { animation-delay: .34s; }
 
@@ -118,7 +117,7 @@ export class ComfyTemplates extends LitElement {
     .tray { position: absolute; box-sizing: border-box; width: 320px; padding: 8px 16px 16px; border: 1.5px solid var(--c); border-top: 0; border-radius: 0 0 var(--radius-12) var(--radius-12);
       background: var(--color-raised-2); box-shadow: var(--shadow-chain-tray); }
     .tray[data-step=lora] { width: 400px; } .tray[data-step=size] { width: max-content; } .tray[data-step=prompt] { width: 420px; } .tray[data-step=sampler] { width: 350px; } .tray[data-step=save] { width: 340px; }
-    .moving .tray { animation: grow .42s var(--ease-out); }
+    @container style(--motion:full) { .moving .tray { animation: grow .42s var(--ease-out); } }
     .field { display: grid; gap: 5px; min-width: 0; position: relative; }
     .field > span, h3 { font: var(--font-size-10) var(--font-family-mono); font-weight: var(--weight-regular); color: var(--color-ink-muted); }
     :is(input:not([type=checkbox], [type=range]), textarea) { box-sizing: border-box; width: 100%; min-height: 32px; border: 0; border-radius: var(--radius-8); background: var(--color-line);
@@ -150,7 +149,8 @@ export class ComfyTemplates extends LitElement {
     .drop > summary::after { content: ''; width: 5px; height: 5px; border: solid var(--c); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
     .drop > summary:hover { translate: 3px 0; }
     .list { position: absolute; left: -12px; bottom: calc(100% + 8px); width: 300px; max-height: 190px; overflow: auto; scrollbar-width: thin; display: flex; flex-wrap: wrap; gap: 5px;
-      padding: 12px; border-radius: var(--radius-12); background: var(--color-raised-3); box-shadow: var(--shadow-chain-list); animation: grow .3s var(--ease-out); }
+      padding: 12px; border-radius: var(--radius-12); background: var(--color-raised-3); box-shadow: var(--shadow-chain-list); }
+    @container style(--motion:full) { .list { animation: grow .3s var(--ease-out); } }
     .list button { padding: 3px 10px; border-radius: var(--radius-pill); background: var(--color-line); font: var(--font-size-12) var(--font-family-mono); color: var(--color-ink); }
     .list button:hover { background: var(--color-line-strong); }
     .list button[aria-pressed=true] { background: color-mix(in srgb, var(--c4) 20%, transparent); outline: 1.5px solid var(--c4); outline-offset: -1.5px; color: var(--color-ink); }
@@ -238,7 +238,6 @@ export class ComfyTemplates extends LitElement {
     @keyframes dash { to { background-position: 13px 0; } }
     @keyframes rise { from { opacity: 0; transform: translateY(-46px) scale(.7); } }
     @keyframes grow { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 -80px -80px -80px); } }
-    @keyframes value { from { transform: translateY(8px); opacity: .2; } }
     @media (max-width: 1500px) {
       dialog[open] { gap: 8px; padding: 0 10px; }
       .chain { gap: 12px; }

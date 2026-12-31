@@ -1,4 +1,5 @@
-// ④ Storage: what goes by itself (previews over their cap, logs past their days, the last automatic cleanup), the
+// ④ Storage: what goes by itself (previews over their cap, logs past their days, the last automatic cleanup), what works
+// and downloads still need, the
 // working copies and the ownerless ones (find, move to the cleanup trash), the trash batches (put back, delete now).
 // Deleting for good asks in place first, naming what goes (decision 5: the app's own question, not the browser's).
 import { html } from 'lit';
@@ -80,6 +81,8 @@ export class StoragePage extends Leaf {
       ${view.logs.map((log, index) => row(named(log), amount(log.files, log.bytes), index === view.logs.length - 1 ? tr('logsNote', { days: view.keepDays.logs }) : null, 'fact'))}
       ${row(tr('lastAuto'), html`<span class="dim">${auto ? `${when(auto.at)} · ${auto.freed ? tr('freed', { size: size(auto.freed) }) : tr('nothingFreed')}` : tr('notYet')}</span>`, auto?.errors.length ? auto.errors.join(' · ') : null, 'fact')}
       <div class="apart">
+      ${view.held.map((entry, index) => row(named(entry), amount(entry.files, entry.bytes), index === view.held.length - 1 ? tr('heldNote') : null, 'fact'))}
+      </div><div class="apart">
       ${view.copies.map(store => row(named(store), html`${amount(store.files, store.bytes)}${store.found ? html` <span class=${store.found.count ? 'good' : 'dim'}>· ${store.found.error ? tr('unreadStore')
         : tr('ownerlessFound', { count: count(store.found.count), size: size(store.found.bytes) })}</span>` : ''}`,
         store.found?.recent ? tr('recentStay', { count: count(store.found.recent), days: view.keepDays.copiesOlderThan, size: size(store.found.recentBytes ?? 0) }) : null, 'fact'))}

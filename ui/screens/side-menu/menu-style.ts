@@ -41,11 +41,13 @@ export const menuStyles = [glass, css`
   }
   .light { position: absolute; left: 10px; top: 0; width: 2px; height: 20px; border-radius: var(--radius-2); background: var(--color-accent); box-shadow: var(--shadow-menu-light); pointer-events: none; transition: translate .46s cubic-bezier(.3, 1.25, .4, 1); }
   /* While work runs a light climbs the island's edge. */
-  .is-working::after { content: ''; position: absolute; left: 0; bottom: -80px; width: 2px; height: 80px; background: linear-gradient(to top, transparent, var(--color-accent), transparent); pointer-events: none; animation: climb 2s cubic-bezier(.5, 0, .4, 1) infinite; }
+  .is-working::after { content: ''; position: absolute; left: 0; bottom: -80px; width: 2px; height: 80px; background: linear-gradient(to top, transparent, var(--color-accent), transparent); pointer-events: none; }
+  @container style(--motion:full) { .is-working::after { animation: climb 2s cubic-bezier(.5, 0, .4, 1) infinite; } }
   @keyframes climb { from { bottom: -80px; } to { bottom: 100%; } }
 
   /* ---------- what comes out beside an icon ---------- */
-  .beside { position: fixed; inset: auto; margin: 0; min-width: 150px; padding: 10px 0; border: 0; border-radius: var(--radius-18); color: var(--color-ink); overflow: hidden; animation: out .16s cubic-bezier(.2, .8, .2, 1); }
+  .beside { position: fixed; inset: auto; margin: 0; min-width: 150px; padding: 10px 0; border: 0; border-radius: var(--radius-18); color: var(--color-ink); overflow: hidden; }
+  @container style(--motion:full) { .beside { animation: out .16s cubic-bezier(.2, .8, .2, 1); } }
   .beside p { display: flex; align-items: baseline; gap: 14px; margin: 0; padding: 2px 22px 6px 20px; font-size: var(--font-size-14-5); white-space: nowrap; }
   .beside p:only-child { padding-bottom: 2px; }
   .beside a { display: flex; align-items: center; height: 32px; padding: 0 22px 0 20px; color: var(--color-menu-page); white-space: nowrap; transition: color .14s, translate .16s ease-out; }

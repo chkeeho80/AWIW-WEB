@@ -18,7 +18,8 @@ import { filterImageModelInputs } from './comfy-image-workflow.mjs';
 import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
 import { composerRecentJob } from './composer-recent-job.mjs';
 import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
-import { engineStateOf, plainEngineError, requireEngine } from './comfy-engine-state.mjs';
+import { engineStateOf, isEngineStuck, plainEngineError, requireEngine } from './comfy-engine-state.mjs';
+import { createStartAgain } from './comfy-start-again.mjs';
 import {captureComfyExecutionBinding} from './comfy-execution-binding.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
@@ -224,6 +225,12 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const pendingChecks = new Set(), latestChecks = new Map();
   const historyMessages = new WeakMap();
   const env = id => { const item = state.environments.find(e => e.id === id); if (!item) throw fail(404, 'ComfyUI environment not found.'); return item; };
+  const queueBusy = async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); };
+  // A stuck ComfyUI fails at everything after it, whoever asks: it is started again by itself.
+  const startAgain = createStartAgain({ queueBusy, isClosing: () => stopping || lifecycle.closing, log: (id, level, message) => log(id, level, message),
+    readRuntime: value => runtime.operations.readRuntime(value), restartRuntime: value => runtime.operations.restartRuntime(value),
+    settle: async id => { await executionManager?.observeNow?.({ adapterId: 'comfy', environmentId: id }); } });
+  const failedWith = (item, job, message) => { job.error = plainEngineError(message); if (isEngineStuck({ message: job.error })) void startAgain(item.id); };
   const connectionIdentity = comfyEnvironmentIdentity;
   const currentConnection = (item, identity) => !stopping && !lifecycle.closing
     && state.environments.some(value => value.id === item.id && connectionIdentity(value) === identity);
@@ -546,7 +553,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         if (type !== 'execution_start') job.finishedAt = new Date().toISOString();
         // The engine says it is done a moment before its files are listed: until they are read, whoever waits reads again.
         if (type === 'execution_success' && !job.outputsFinalized) job.outputsFinalized = false;
-        if (data.exception_message && job.status !== 'canceled') job.error = plainEngineError(data.exception_message);
+        if (data.exception_message && job.status !== 'canceled') failedWith(item, job, data.exception_message);
         if (persist) void save().catch(error => log(item.id, 'error', `Execution state could not be saved: ${error.message}`));
       }
       if (type.includes('error')) log(item.id, 'error', data.exception_message || type);
@@ -665,7 +672,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         job.status = status; delete job.activityUnverified;
         if (['complete', 'failed', 'canceled'].includes(status)) job.finishedAt ||= new Date().toISOString();
         else job.observedAt = new Date().toISOString();
-        const error = messages.find(row => row[0] === 'execution_error')?.[1]; if (error && status !== 'canceled') job.error = plainEngineError(error.exception_message);
+        const error = messages.find(row => row[0] === 'execution_error')?.[1]; if (error && status !== 'canceled') failedWith(item, job, error.exception_message);
         changed = true;
       }
       if (!job.startedAt && Number.isFinite(started?.timestamp)) { job.startedAt = new Date(started.timestamp).toISOString(); changed = true; }
@@ -1381,7 +1388,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     memory: { release: (id, options) => memory.release(id, options), register: (name, check) => memory.register(name, check) },
     // Whether AWIW has something queued or being made in any engine (storage cleanup waits for it).
     hasActiveJobs: () => state.jobs.some(job => ['queued', 'running'].includes(job.status) && !job.activityUnverified),
-    queueBusy: async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); },
+    startAgain,
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
     assertH3Notice, images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, signatureMaker, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,

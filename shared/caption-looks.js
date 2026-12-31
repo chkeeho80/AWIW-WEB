@@ -3,7 +3,7 @@
 // size: of the shorter side of the picture. high: the words stand this far below the top edge instead of above the bottom.
 // narrow: how wide its letters are beside usual ones.
 export const CAPTION_LOOKS=Object.freeze({
-  plain:{font:'default',color:'#FFFFFF'},
+  plain:{font:'default',color:'#FFFFFF',size:.047},
   film:{font:'maruburi',color:'#F8EEDC',size:.059},
   hand:{font:'kimjungchul',color:'#F3F8FF',size:.076,high:.032,narrow:.78},
   light:{font:'maruburi',color:'#FFE0A8',size:.059},
@@ -23,14 +23,41 @@ export const captionLook=subs=>CAPTION_LOOKS[subs.look]?subs.look:'plain';
 /** What a look brings along for a picture of this size. */
 export function captionLookOwn(look,{width,height}){
   const {color,size,high}=CAPTION_LOOKS[look];
-  if(!size)return {color,fontSize:36,position:null};
   const fontSize=Math.max(8,Math.min(256,Math.round(Math.min(width,height)*size)));
   return {color,fontSize,position:high?{x:.5,y:Math.round((high+2*1.3*fontSize/height)*1000)/1000}:null};
 }
 /** The captions in another look. What the person set by hand (colour, size, place) stays; what came with the look before goes. */
 export function withCaptionLook(subs,look,size){
-  const was=captionLookOwn(captionLook(subs),size),next=captionLookOwn(look,size),same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b);
-  return {...subs,look,...Object.fromEntries(Object.keys(next).filter(key=>same(subs[key],was[key])).map(key=>[key,next[key]]))};
+  return {...taken(untouched(subs,size),captionLookOwn(captionLook(subs),size),captionLookOwn(look,size)),look};
+}
+/** The captions when the picture becomes another size: what came with the look goes along, what was set by hand stays. */
+export const captionsAtSize=(subs,was,size)=>taken(subs,captionLookOwn(captionLook(subs),was),captionLookOwn(captionLook(subs),size));
+/** The first captions of a film: as large as belongs to its picture. */
+export const firstCaptions=(subs,size)=>captionLook(subs)==='plain'?untouched(subs,size):subs;
+const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b);
+const taken=(subs,was,next)=>({...subs,...Object.fromEntries(Object.keys(next).filter(key=>same(subs[key],was[key])).map(key=>[key,next[key]]))});
+/** 36 is what settings begin with, before there is a picture to measure by. */
+const untouched=(subs,size)=>captionLook(subs)==='plain'&&subs.fontSize===36?{...subs,fontSize:captionLookOwn('plain',size).fontSize}:subs;
+
+/**
+ * The captions as they stand in the picture, where two are said at once: plain ones stand under each other for as long as both
+ * are said; in the looks, whose words come in one by one, the next one takes the place of the one before. `at`: which caption it is.
+ */
+export function standingCaptions(cues,plain){
+  const rows=cues.map((cue,at)=>({...cue,at})).sort((a,b)=>a.start-b.start);
+  if(!rows.some((row,i)=>i&&row.start<rows[i-1].end))return rows;
+  if(!plain)return rows.reduce((all,row)=>{
+    const last=all.at(-1);
+    if(last&&row.start-last.start<.05)all[all.length-1]={...last,end:Math.max(last.end,row.end),text:last.text+'\n'+row.text};
+    else{if(last)last.end=Math.min(last.end,row.start);all.push(row)}
+    return all;
+  },[]);
+  const times=[...new Set(rows.flatMap(row=>[row.start,row.end]))].sort((a,b)=>a-b),out=[];
+  for(const [i,start] of times.slice(0,-1).entries()){
+    const on=rows.filter(row=>row.start<=start&&row.end>start);
+    if(on.length)out.push({start,end:times[i+1],text:on.map(row=>row.text).join('\n'),at:on.at(-1).at});
+  }
+  return out;
 }
 
 /** The lines of a caption, each word with when it begins (`at`, from the beginning of the caption) and how long it is said. */

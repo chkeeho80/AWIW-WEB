@@ -30,7 +30,8 @@ export const consoleStyles = css`
   .tab[aria-pressed=true] { font-weight: var(--weight-medium); }
   .tab i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-ink-faint); align-self: center; transition: background .3s, box-shadow .3s; }
   .tab:is([data-state=ready], [data-state=starting]) i { background: var(--color-accent); }
-  .tab:is([data-state=running], [data-state=interrupting]) i { background: var(--color-accent); box-shadow: var(--shadow-glow-accent); animation: beat 1.4s ease-in-out infinite; }
+  .tab:is([data-state=running], [data-state=interrupting]) i { background: var(--color-accent); box-shadow: var(--shadow-glow-accent); }
+  @container style(--motion:full) { .tab:is([data-state=running], [data-state=interrupting]) i { animation: beat 1.4s ease-in-out infinite; } }
   @keyframes beat { 50% { opacity: .35; } }
   .tab small { font-size: var(--font-size-12); font-weight: var(--weight-regular); color: var(--color-ink-subtle); }
   .tab:not([data-state=ended]):not([data-state=running]) small { display: none; }

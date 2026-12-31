@@ -36,7 +36,7 @@ main {display:block;background:var(--color-on-accent)}
 .lens :is(span,em) {position:absolute;bottom:13%;padding:2px 8px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--color-stage) 72%,transparent);font-style:normal;font-size:var(--font-size-create-compact)}
 .lens span {right:52%}
 .lens em {left:52%;color:var(--create-word)}
-.film {position:absolute;touch-action:none;--word:var(--create-word);--dark:var(--color-stage);--small:var(--font-size-create-compact);--caption:var(--font-size-create-how)}
+.film {position:absolute;touch-action:none;--dark:var(--color-stage);--small:var(--font-size-create-compact);--caption:var(--font-size-create-how)}
 .play {position:absolute;translate:0 -50%;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--create-paper) 9%,transparent);transition:background .2s,color .2s}
 .play:hover {background:color-mix(in srgb,var(--create-paper) 17%,transparent);color:var(--create-word)}
 .play svg {width:16px;fill:currentColor}

@@ -1,5 +1,4 @@
 #reminique-content{position:absolute;inset:0}
-body[data-workspace=reminique]{--workspace-content-padding:0}
 .rms{
   --ice:#a7f3e8;--muted:#b2bcd1;--rim:#bccfec30;--glass:rgba(14,20,37,.83);
   --side:clamp(24px,3.1vw,60px);--nav:calc(52px + var(--side));--bottom:clamp(18px,4vh,46px);

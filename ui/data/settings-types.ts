@@ -85,6 +85,8 @@ export type StorageCleanup = {
   caches: { key: string; labelEn: string; labelKo: string; capBytes: number; files: number; bytes: number }[];
   copies: { key: string; labelEn: string; labelKo: string; files: number; bytes: number }[];
   logs: { key: string; labelEn: string; labelKo: string; files: number; bytes: number }[];
+  /** What a work or a download still needs: shown, never cleaned up here. */
+  held: { key: string; labelEn: string; labelKo: string; files: number; bytes: number }[];
   keepDays: { logs: number; trash: number; copiesOlderThan: number };
   trash: { batches: { id: string; createdAt: string; deleteAfter: string; reason: string; items: number; bytes: number; unreadable?: true }[]; items: number; bytes: number };
   lastAuto: { at: string; caches: { removedBytes: number }[]; logs: { removedBytes: number }[]; trash?: { deletedBytes: number }; errors: string[] } | null;

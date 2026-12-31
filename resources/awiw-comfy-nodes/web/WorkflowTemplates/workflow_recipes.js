@@ -31,7 +31,6 @@ const CHECKPOINT_RECIPES = Object.freeze([
 // Only existing Model Studio bundles are admitted here. Qwen's non-Lightning branch is used; no LoRA is implied.
 const MOSS_ENCODERS = Object.freeze(["qwen3.5_9b_bf16.safetensors"]);
 const MOSS_VAES = Object.freeze(["flux2-vae_small.safetensors"]);
-const MOSS_ACCELERATORS = Object.freeze(["8-steps-dmd-lora.safetensors", "8-steps-dmd2-lora.safetensors"]);
 const basename = (name) => String(name ?? "").replace(/\\/g, "/").split("/").at(-1);
 const DIFFUSION_RECIPES = Object.freeze([
     { id: "moss-image-sft", ...official("moss-image-sft"), name: "MOSS-Image SFT", profileId: "builtin:moss-image-sft", folder: "MOSSImage",
@@ -344,20 +343,13 @@ export function listRecipes(snapshot) {
             && capability.clipTypes.includes(recipe.modelSelection ? "stable_diffusion" : loader.clipType)
             && capability.vaeModes.includes(recipe.modelSelection ? "embedded" : "external"));
         const profile = profileFor(snapshot, recipe.profileId);
-        const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipe.id);
         const samplingReady = (!options.samplers.length || options.samplers.includes(recipe.defaults.sampler))
             && (!options.schedulers.length || options.schedulers.includes(recipe.defaults.scheduler));
-        const acceleratorNames = definition?.accelerator ? options.loras.filter((name) => basename(name) === definition.accelerator) : [];
-        const accelerationReady = !definition?.accelerator || acceleratorNames.length === 1;
-        const manualReady = recipe.secondModel !== "" && loaderReady && samplingReady && accelerationReady && profile?.runtime_supported !== false
+        const manualReady = recipe.secondModel !== "" && loaderReady && samplingReady && profile?.runtime_supported !== false
             && fields.every((field) => field.choices.length > 0 || field.type === "embedded");
-        const defaultReady = recipe.available && loaderReady && accelerationReady && (recipe.modelSelection
+        const defaultReady = recipe.available && loaderReady && (recipe.modelSelection
             || fields.every((field) => field.selected && field.choices.includes(field.selected)));
         return { ...recipe, manualReady, defaultReady,
-            ...(definition?.accelerator ? { requiredLoras: [{ name: acceleratorNames.length === 1 ? acceleratorNames[0] : definition.accelerator, strengthModel: 1, strengthClip: 0 }],
-                accelerator: { file: definition.accelerator, available: accelerationReady, status: "local-execution-unverified" },
-                ...(!accelerationReady ? { available: false, reasonCode: acceleratorNames.length ? "ambiguous_files" : "missing_files",
-                    reason: `Install exactly one ${definition.accelerator} in the ComfyUI LoRA catalog, then refresh. This accelerator is not substituted or stacked automatically.` } : {}) } : {}),
             setupRequired: !recipe.modelSelection && !defaultReady,
             setupReason: !recipe.modelSelection && !defaultReady
                 ? "The preset bundle is incomplete. Choose every model, text encoder and VAE file for a compatible manual bundle." : "" };
@@ -626,22 +618,8 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     const options = workflowOptions(snapshot);
     const settings = { ...recipe.defaults, ...generation };
     const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipeId);
-    const requiredLora = recipe.requiredLoras?.[0];
-    let resolvedLoras = loras.map((row) => ({ ...row }));
-    if (definition?.clipType === "moss_image") {
-        const suppliedAccelerators = resolvedLoras.filter((row) => MOSS_ACCELERATORS.includes(basename(row.name)));
-        if (requiredLora) {
-            if (Object.entries(recipe.defaults).some(([key, value]) => key !== "seed" && Object.hasOwn(generation, key) && generation[key] !== value)) {
-                throw failure("invalid_generation", "The accelerator recipe requires its recorded 8-step, CFG 1, Euler/simple sampling contract. Choose ordinary Kromoss for custom sampling.");
-            }
-            if (suppliedAccelerators.length > 1 || suppliedAccelerators.some((row) => row.name !== requiredLora.name
-                || (row.strengthModel ?? 1) !== 1 || (row.strengthClip ?? 1) !== 0)) {
-                throw failure("invalid_loras", "Use only this recipe's exact accelerator at model strength 1 and text strength 0; do not stack DMD and DMD2.");
-            }
-            if (!suppliedAccelerators.length) resolvedLoras.unshift({ ...requiredLora });
-        }
-    }
-    if (resolvedLoras.length > 64) throw failure("invalid_loras", "Choose at most 64 LoRAs including the recipe's accelerator.");
+    const resolvedLoras = loras.map((row) => ({ ...row }));
+    if (resolvedLoras.length > 64) throw failure("invalid_loras", "Choose at most 64 LoRAs.");
     for (const [key, choices] of [["sampler", options.samplers], ["scheduler", options.schedulers]]) {
         // Older direct callers lack a schema snapshot; only the known recipe
         // defaults remain allowed, with native widgets checked below.

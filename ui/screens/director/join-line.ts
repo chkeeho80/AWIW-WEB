@@ -82,7 +82,7 @@ export class JoinLine extends DeskPart {
   disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); cancelAnimationFrame(this.#frame); removeEventListener('keydown', this.#keys); removeEventListener('pointerdown', this.#outside, true); }
   #outside = (event: Event) => { if (this.menu && !event.composedPath().some(at => at instanceof Element && at.matches('.menu, .seam'))) this.menu = ''; };
   willUpdate() {
-    this.clock.read();
+    this.clock.read(); this.clock.readWords();
     for (const { shown } of this.clock.cuts) if (shown && !this.films.has(shown.key)) { this.films.set(shown.key, { seconds: 0, strip: '', size: [16, 9] }); void filmOf(shown).then(film => { if (film) { this.films = new Map(this.films).set(shown.key, film); } }); }
   }
 
@@ -96,7 +96,7 @@ export class JoinLine extends DeskPart {
     return { u, px, placed, X, T, end: x, long };
   }
   #tick = () => {
-    this.#frame = requestAnimationFrame(this.#tick); if (!this.live) return; this.clock.tick();
+    this.#frame = requestAnimationFrame(this.#tick); if (!this.live) return; this.clock.tick(); this.clock.follow?.();
     const head = this.renderRoot.querySelector<HTMLElement>('.head'), now = this.renderRoot.querySelector('.now'); if (!head || !now) return;
     const { X, long } = this.#laid(), said = say('filmAt', { a: this.clock.t.toFixed(1), b: long.toFixed(1) }); head.style.left = X(this.clock.t) + 'px'; if (now.textContent !== said) now.textContent = said;
     const play = this.renderRoot.querySelector('.play'), does = say(this.clock.running ? 'pause' : 'play'); if (play && play.textContent !== does) play.textContent = does;

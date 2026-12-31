@@ -10,7 +10,7 @@ const change = (destructive, idempotent = false) => ({ readOnlyHint: false, dest
 export function createAppStorageTools(http) {
   return [
     createHttpTool(http, { name: 'app_storage_cleanup_read', title: 'Read storage use and cleanup',
-      description: 'Read how much space each kind of AWIW leftover takes (preview caches with their cap, working-copy stores, logs), the last automatic cleanup, the latest ownerless-copy search (found), the cleanup trash batches and any running step (task) or failure. Read again while task is set.',
+      description: 'Read how much space each kind of AWIW leftover takes (preview caches with their cap, working-copy stores, logs, and held: what Edit › Video works and unfinished downloads still need, which is not cleaned up here), the last automatic cleanup, the latest ownerless-copy search (found), the cleanup trash batches and any running step (task) or failure. Read again while task is set.',
       inputSchema: z.strictObject({}), request: () => ({ path: base }), annotations: readonlyHints, appEffect: effect('storage-read', 'none', 'Read storage use') }),
     createHttpTool(http, { name: 'app_storage_cleanup_find', title: 'Find ownerless working copies',
       description: 'Look for working copies (edit pictures, video start pictures and clips, finishing inputs, inputs sent to ComfyUI) that no work, project, canvas, job record, deleted-work archive or library item names and that are older than 7 days. Writes nothing. Takes up to a minute: read app_storage_cleanup_read until task is empty, then found lists counts and bytes per store and the findId.',

@@ -30,11 +30,10 @@ export class ComfyCanvas extends LitElement {
       mask: var(--mask-canvas-light); visibility: hidden; opacity: 0; transition: opacity .6s, visibility .6s; }
     .light.is-shown { visibility: visible; opacity: 1; }
     .light::before { content: ''; position: absolute; left: 50%; top: 50%; width: 125%; aspect-ratio: 1; margin: -62.5% 0 0 -62.5%; background: conic-gradient(var(--menu-round)); }
-    .is-shown::before { animation: round 9s linear infinite; }
+    @container style(--motion:full) { .is-shown::before { animation: round 9s linear infinite; } }
     @keyframes round { to { transform: rotate(360deg); } }
     :host-context([data-motion=reduced]) .light { --menu-round: var(--color-accent), var(--color-accent); transition: none; }
     :host-context([data-motion=reduced]) .light.is-shown { opacity: .45; }
-    :host-context([data-motion=reduced]) .light::before { animation: none; }
     ::slotted(iframe) { position: absolute; left: var(--canvas-left); top: var(--canvas-top); display: block; width: calc(100% - var(--canvas-left) - var(--canvas-edge)); height: calc(100% - var(--canvas-top) - var(--canvas-edge));
       border: 0; border-radius: var(--canvas-corner); transform-origin: 0 0; }
     ::slotted(iframe[hidden]) { display: none; }

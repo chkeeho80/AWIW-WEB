@@ -74,8 +74,10 @@ export function createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpe
   // Moments taken out of a video (its last frame, a strip of three) are kept for a while: the same one is asked for several times in a row.
   const frames = new Map(), kept = (key, make) => { if (!frames.has(key)) { frames.set(key, make().catch(error => { frames.delete(key); throw error; })); if (frames.size > 40) frames.delete(frames.keys().next().value); } return frames.get(key); };
   const ffmpegAt = async () => ffmpegPath ??= (await import('ffmpeg-static')).default;
+  // (One the app was closed in the middle of is left behind: it goes when the app starts.)
+  const swept = readdir(fileRoot).then(names => Promise.all(names.filter(name => /^work-[0-9a-f-]{36}$/.test(name)).map(name => rm(join(fileRoot, name), { recursive: true, force: true }))), () => {});
   /** Work done in a folder of its own, which goes when it is over: work({ folder, ffmpegPath, put }), where put(item, name) writes one of the canvas's things into it and says where. */
-  async function inFolder(board, work) { const folder = join(fileRoot, 'work-' + randomUUID()); await mkdir(folder, { recursive: true });
+  async function inFolder(board, work) { await swept; const folder = join(fileRoot, 'work-' + randomUUID()); await mkdir(folder, { recursive: true });
     const put = async (item, name) => { const bytes = await heldBytes(board, item), path = join(folder, typeof name === 'function' ? name(bytes) : name); await writeFile(path, bytes); return path; };
     try { return await work({ folder, ffmpegPath: await ffmpegAt(), put }); } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
   const fromVideo = (board, item, name, work) => inFolder(board, async ({ folder, ffmpegPath: ffmpeg, put }) => { const output = join(folder, name), more = await work(ffmpeg, await put(item, 'clip.mp4'), output); return { bytes: await readFile(output), ...(more || {}) }; });

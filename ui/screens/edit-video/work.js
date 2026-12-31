@@ -5,7 +5,8 @@ import {EditVideos} from '../../data/edit-video.js';
 import {EditImages} from '../../data/edit-image.js';
 import {environmentForNewWork} from '../../../shared/composer-execution-environment.js';
 import {createVideoEditHistory,videoEditFingerprint as fingerprint,videoEditIdentifier as valid,
- videoEditMediaUrl as mediaUrl} from '../../../shared/edit-video-state.js';
+ videoEditMediaUrl as mediaUrl,videoEditOutputSize} from '../../../shared/edit-video-state.js';
+import {captionsAtSize} from '../../../shared/caption-looks.js';
 import {videoEditUpscaleWithDefaults as upscale} from '../../../shared/edit-video-upscale.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {VideoOutput} from './output.js';
@@ -166,7 +167,10 @@ export class VideoWork {
   /** Several settings that belong to one act (one step back). */
   put(values,group){
     if(this.locked)return;
-    Object.assign(this.draft,values);this.changed(group);
+    const {source}=this.work,size=()=>videoEditOutputSize(source,this.draft),was=size();
+    Object.assign(this.draft,values);
+    if(values.canvas||values.crop)this.draft.subtitles=captionsAtSize(this.draft.subtitles,was,size());
+    this.changed(group);
   }
   patch(key,field,value){this.set(key,{...this.draft[key],[field]:value},key+'.'+field)}
   changed(key){

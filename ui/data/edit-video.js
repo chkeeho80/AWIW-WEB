@@ -30,6 +30,8 @@ export class EditVideos {
       !Array.isArray(row.peaks)||!row.peaks.length||row.peaks.length>512||row.peaks.some(n=>!Number.isFinite(n)||n<0||n>1))return [];
     return row.peaks;
   }
+  /** How loud a sound is, and the gain that makes it as loud as films usually are (gainDb null: nothing is heard). */
+  loudness(sourceId){return this.request('/sources/'+sourceId+'/loudness')}
   /** When the lines of a song are sung in this source; without words, the ones it was made with. */
   lyrics(sourceId,words,signal){return this.request('/sources/'+sourceId+'/lyrics',words,{signal})}
   async list(trash,signal=this.signal){

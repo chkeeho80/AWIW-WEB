@@ -166,14 +166,13 @@ class HomePlayer extends LitElement {
     .lyrics i{display:block;min-height:1.3em;font-style:normal;font-size:var(--font-size-home-section);letter-spacing:.16em;color:color-mix(in srgb,var(--light) 75%,transparent)}
     .lyrics p{line-height:1.45;min-height:1.45em;font-size:var(--font-size-home-lyric);color:color-mix(in srgb,var(--color-home-lyric) 30%,transparent)}
     .lyrics .now{--unsung:color-mix(in srgb,var(--color-home-lyric) 55%,transparent);font-size:var(--font-size-home-heard);font-weight:650;letter-spacing:-.02em;margin:calc(4px*var(--unit)) 0;color:var(--unsung)}
-    .moved p{animation:line .45s var(--ease-home)}
+    @container style(--motion:full) { .moved p { animation:line .45s var(--ease-home); } }
     .odd p{animation-name:line-again}
     @keyframes line{from{transform:translateY(.6em);opacity:.2}}
     @keyframes line-again{from{transform:translateY(.6em);opacity:.2}}
     .plain{max-height:calc(190px*var(--unit));overflow:auto;scrollbar-width:thin}
     .plain p{color:color-mix(in srgb,var(--color-home-lyric) 75%,transparent)}
     .plain i{margin-top:calc(10px*var(--unit))}
-    :host-context([data-motion=reduced]) .moved p{animation:none}
     :host-context([data-motion=reduced]) :is(.shade,.info){transition:none}
   `];
 }

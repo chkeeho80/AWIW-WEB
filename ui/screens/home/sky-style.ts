@@ -51,7 +51,7 @@ export const skyStyle=css`
   .sentence:focus-visible{outline:0}
   .sentence::placeholder{color:var(--color-home-hint)}
   .said{font-size:var(--font-size-home-said);color:var(--color-home-muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .welcomed>*{animation:welcomed .9s .1s cubic-bezier(.2,.7,.2,1) backwards}
+  @container style(--motion:full) { .welcomed>* { animation:welcomed .9s .1s cubic-bezier(.2,.7,.2,1) backwards; } }
   @keyframes welcomed{from{opacity:0;filter:blur(8px)}}
   .ideas{width:max-content;max-width:calc(100cqi - 140px);display:flex;flex-wrap:wrap;justify-content:center;gap:10px calc(28px*var(--unit));font-size:var(--font-size-home-word);color:var(--color-home-muted)}
   .ideas button{padding:4px 0;transition:color .25s}
@@ -125,5 +125,4 @@ export const skyStyle=css`
   .card img{box-shadow:var(--shadow-home-card)}
   .card .meta{font-size:var(--font-size-13)}
   :host-context([data-motion=reduced]) :is(.front,.result,.card,.galaxy){transition:none}
-  :host-context([data-motion=reduced]) .welcomed>*{animation:none}
 `;

@@ -4,12 +4,12 @@ import {keyed} from 'lit/directives/keyed.js';
 import {dropCarried,landPicture} from '../../parts/carried-picture.ts';
 import {motionReduced} from '../../parts/base.ts';
 import {signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
-import {videoEditAudioGain,videoEditColourTable,videoEditCutSize,videoEditPreviewGeometry,videoEditMediaUrl,videoEditShapeWindow,videoEditWindow,moveVideoEditCrop,videoEditCaptionCues,
+import {videoEditAudioGain,videoEditColourTable,videoEditCutSize,videoEditOutputSize,videoEditPreviewGeometry,videoEditMediaUrl,videoEditShapeWindow,videoEditWindow,moveVideoEditCrop,videoEditCaptionCues,
   COLORS,RATIOS,ratioOf} from '../../../shared/edit-video-state.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
-import {CAPTION_LOOKS,CAPTION_TINTS,captionLinger,captionLook,withCaptionLook} from '../../../shared/caption-looks.js';
+import {CAPTION_LOOKS,CAPTION_TINTS,captionLinger,captionLook,standingCaptions,withCaptionLook} from '../../../shared/caption-looks.js';
 import {Film} from './film.js';
-import {CaptionWords} from './caption-words.js';
+import {CaptionWords} from '../../parts/caption-words.js';
 import {clock,colourNames,pickShape,putStamp,removeCue,stampState,writeCue} from './rows.js';
 
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -158,33 +158,40 @@ export class Stage {
   say(){
     const el=this.root.querySelector('.caption');
     if(!el||this.writing)return;
-    const {time,cues,trying}=this,look=captionLook(this.captions);
+    const {time,standing,trying}=this,look=captionLook(this.captions),at=this.standingAt(time);
     if(look==='plain'){
-      const line=cues.filter(cue=>time>=cue.start&&time<cue.end).map(cue=>cue.text).join('\n')||(trying?this.sample.text:'');
+      const line=standing[at]?.text||(trying?this.sample.text:'');
       this.words.clear(el);
       if(el.textContent!==line)el.textContent=line;
       el.hidden=!line;return;
     }
-    const at=this.cueAt(time),cue=cues[at]||trying&&this.sample;
+    const cue=standing[at]||trying&&this.sample;
     el.hidden=!cue;
     if(!cue)return;
     // Tried: it is written once in front of the eyes. At rest every word is there, to be read, changed and moved; the film running, they come as they are sung.
     const long=cue.end-cue.start,quick=Math.min(long,2.6);
     if(trying)this.words.draw(el,look,cue.text,motionReduced()?Infinity:(performance.now()-trying.since)/1000,quick);
     else if(this.media.paused)this.words.draw(el,look,cue.text,Infinity,long);
-    else this.words.draw(el,look,cue.text,time-cue.start,long,captionLinger(cues,at));
+    else this.words.draw(el,look,cue.text,time-cue.start,long,captionLinger(standing,at));
   }
   /** Which caption stands in the picture at this time, one that lingers after its end too. */
-  cueAt(time){
-    const {cues}=this,said=cues.findLastIndex(cue=>time>=cue.start&&time<cue.end);
-    return said>=0||captionLook(this.captions)==='plain'?said:cues.findIndex((cue,i)=>time>=cue.start&&time<cue.end+captionLinger(cues,i));
+  cueAt(time){return this.standing[this.standingAt(time)]?.at??-1}
+  standingAt(time){
+    const {standing}=this,said=standing.findLastIndex(cue=>time>=cue.start&&time<cue.end);
+    return said>=0||captionLook(this.captions)==='plain'?said:standing.findIndex((cue,i)=>time>=cue.start&&time<cue.end+captionLinger(standing,i));
+  }
+  /** The captions as the export writes them, where two are said at once. */
+  get standing(){
+    const {cues}=this,plain=captionLook(this.captions)==='plain';
+    if(this.stood?.cues!==cues||this.stood.plain!==plain)this.stood={cues,plain,rows:standingCaptions(cues,plain)};
+    return this.stood.rows;
   }
   /** What a look is tried on where no caption stands: the nearest one, or a few words. */
   get sample(){return this.cues.findLast(cue=>cue.start<=this.time)||this.cues[0]||{start:0,end:2.6,text:tr('이렇게 써집니다','This is how it is written')}}
   /** The settings of the captions as they are shown, with the look being tried. */
   get captions(){const {subtitles}=this.draft;return this.trying?{...withCaptionLook(subtitles,this.trying.look,this.output),enabled:true}:subtitles}
   /** The size of the finished picture. */
-  get output(){const {frame}=videoEditPreviewGeometry(this.w.work.source,this.draft,{width:1,height:1});return {width:frame.outputWidth,height:frame.outputHeight}}
+  get output(){return videoEditOutputSize(this.w.work.source,this.draft)}
   /** Shows a look on the picture while the hand rests on its name ('' when it leaves). */
   tryLook(look){
     this.writing?.blur();

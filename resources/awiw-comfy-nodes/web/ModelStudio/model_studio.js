@@ -112,9 +112,9 @@ function chooseModel(state, file) {
                 sampler: way.sampler, scheduler: way.scheduler, loras: sameFamily ? now.loras ?? [] : [] });
         } else if (kind !== was) {
             write(node, filesOf({ ...files, source: kind, primary: file, second: "", shift: way?.shift ?? 0 }));
-        } else if (way && way !== wayOf(state.primary)) {
-            // The shift is the family's own: the one before would spoil another family's pictures.
-            write(node, { shift: way.shift ?? 0 });
+        } else if (way !== wayOf(state.primary)) {
+            // The shift and the second model are the family's own: the ones before would spoil another family's pictures.
+            write(node, { shift: way?.shift ?? 0, secondary_diffusion_name: way?.settings?.secondary_diffusion_name ?? "" });
         }
     });
 }

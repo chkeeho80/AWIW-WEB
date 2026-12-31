@@ -1,7 +1,7 @@
 import {html,nothing} from 'lit';
 import '../../parts/dialog/dialog.ts';
 import {koEn as tr} from '../../../shared/i18n.js';
-import {captionBreak,captionRoom,lyricRows} from '../../../shared/caption-looks.js';
+import {captionBreak,captionRoom,firstCaptions,lyricRows} from '../../../shared/caption-looks.js';
 import {videoEditCaptionSrt} from '../../../shared/edit-video-state.js';
 import {setSrt} from './rows.js';
 
@@ -40,7 +40,7 @@ export class LyricsWindow {
     try{
       const found=await w.api.lyrics(id,{sung,shown},AbortSignal.any([busy.signal,owner.signal]));
       if(!w.owns(owner)||this.busy!==busy)return;
-      const {width}=this.v.stage.output,{duration}=w.work.source,room=captionRoom(w.draft.subtitles,width);
+      const {output}=this.v.stage,{duration}=w.work.source,subs=w.draft.subtitles,room=captionRoom(subs.srt?subs:firstCaptions(subs,output),output.width);
       const cues=found.lines.map(line=>({start:Math.max(0,line.start+by),end:Math.min(duration,line.end+by),text:captionBreak(line.text,room)})).filter(cue=>cue.end-cue.start>.1);
       if(!cues.length)throw Error(tr('이 영상이 나오는 동안에는 그 줄들이 불리지 않아요.','None of these lines is sung while this film runs.'));
       setSrt(w,videoEditCaptionSrt(cues));

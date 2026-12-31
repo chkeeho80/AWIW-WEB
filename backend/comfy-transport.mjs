@@ -5,7 +5,6 @@ import { engineOffline } from './comfy-engine-state.mjs';
 const fail = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
 const forbidden = host => /^(169\.254\.|0\.|224\.|ff|fe[89ab]|::ffff:)/i.test(host) || ['169.254.169.254', 'metadata.google.internal', '0.0.0.0', '::'].includes(host);
-const RELAY_VIDEO_MAX_BYTES = 512 * 1024 ** 2;
 const UPSCALE_VIDEO_MAX_BYTES = 2 * 1024 ** 3;
 // Only the transport can establish that the native prompt endpoint refused a
 // workflow before queue admission. Caller-shaped errors and lost replies are
@@ -41,22 +40,12 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
     if (closing()) throw fail(503, 'ComfyUI services are shutting down.');
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Provide a valid ComfyUI request cancellation signal.');
     signal?.throwIfAborted();
-    if (uploadKind !== undefined && (!['relay-video', 'video-upscale'].includes(uploadKind) || !formData)) throw fail(400, 'Choose the supported internal ComfyUI upload kind.');
+    if (uploadKind !== undefined && (uploadKind !== 'video-upscale' || !formData)) throw fail(400, 'Choose the supported internal ComfyUI upload kind.');
     if (formData) {
       if (!(formData instanceof FormData) || path !== 'upload/image' || method !== 'POST' || body) throw fail(400, 'Only editing image uploads can use multipart requests.');
       let bytes = 0;
       for (const [key, value] of formData) { if (!['image', 'type', 'subfolder', 'overwrite'].includes(key)) throw fail(400, 'Unexpected editing upload field.'); bytes += typeof value === 'string' ? Buffer.byteLength(value) : value.size; }
-      if (uploadKind === 'relay-video') {
-        const video = formData.get('image');
-        const overwrite = formData.get('overwrite');
-        if (['image', 'type', 'subfolder', 'overwrite'].some(key => formData.getAll(key).length !== 1)
-          || formData.get('subfolder') !== 'awiw_relay_history' || formData.get('type') !== 'input'
-          || !['false', 'true'].includes(overwrite)
-          || !(video instanceof Blob) || !['video/mp4', 'video/webm', 'video/quicktime'].includes(video.type)
-          || !/^[a-zA-Z0-9_-]{1,128}\.(mp4|webm|mov)$/i.test(video.name || '')
-          || overwrite === 'true' && !/^accepted_[a-f0-9]{64}\.(mp4|webm|mov)$/.test(video.name || '')) throw fail(400, 'Upload one accepted video into the internal Relay history folder.');
-        if (video.size < 1 || video.size > RELAY_VIDEO_MAX_BYTES || bytes > RELAY_VIDEO_MAX_BYTES + 1024) throw fail(413, 'The Relay history video is too large to upload.');
-      } else if (uploadKind === 'video-upscale') {
+      if (uploadKind === 'video-upscale') {
         const video = formData.get('image');
         if (['image', 'type', 'subfolder', 'overwrite'].some(key => formData.getAll(key).length !== 1)
           || formData.get('subfolder') !== 'awiw_video_upscale_inputs' || formData.get('type') !== 'input' || formData.get('overwrite') !== 'true'

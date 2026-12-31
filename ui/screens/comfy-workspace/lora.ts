@@ -49,7 +49,8 @@ export class ComfyLora extends LitElement {
 
   static styles = [base, controls, css`
     :host { display: contents; }
-    section { padding: 18px 20px; border-radius: var(--radius-16); background: var(--color-raised-1); box-shadow: var(--shadow-sent); white-space: normal; animation: drop .4s var(--ease-out); }
+    section { padding: 18px 20px; border-radius: var(--radius-16); background: var(--color-raised-1); box-shadow: var(--shadow-sent); white-space: normal; }
+    @container style(--motion:full) { section { animation: drop .4s var(--ease-out); } }
     @keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
     .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .heading > div { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; }

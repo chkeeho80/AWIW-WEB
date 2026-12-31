@@ -13,8 +13,8 @@ export const workspaceStyles = css`
   .off::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--backdrop-workspace-off); }
   .art {
     position: absolute; right: 2cqw; top: 50%; width: min(66cqw, 1320px); height: auto; transform: translateY(-52%); fill: none;
-    -webkit-mask: var(--mask-workspace-art); mask: var(--mask-workspace-art); animation: rest 7s ease-in-out infinite;
-  }
+    -webkit-mask: var(--mask-workspace-art); mask: var(--mask-workspace-art); }
+  @container style(--motion:full) { .art { animation: rest 7s ease-in-out infinite; } }
   .node rect { stroke: var(--color-workspace-node-line); stroke-width: 1.2; fill: var(--color-workspace-node-fill); transition: stroke .5s, opacity .6s; }
   .node path { stroke: var(--color-workspace-node-head); stroke-width: 2.4; stroke-linecap: round; }
   .node .row { stroke: var(--color-workspace-node-row); stroke-width: 8; }
@@ -22,8 +22,8 @@ export const workspaceStyles = css`
   .wire { stroke: var(--color-workspace-wire); stroke-width: 1.5; }
   .light {
     stroke: var(--color-violet); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 16 84; stroke-dashoffset: 100; opacity: .34;
-    filter: drop-shadow(0 0 6px var(--color-violet)); animation: run 9s linear infinite; animation-delay: calc(var(--i) * -2.1s); transition: stroke .5s, opacity .6s;
-  }
+    filter: drop-shadow(0 0 6px var(--color-violet));   transition: stroke .5s, opacity .6s; }
+  @container style(--motion:full) { .light { animation: run 9s linear infinite; animation-delay: calc(var(--i) * -2.1s); } }
   .off[data-state=checking] .light { opacity: .8; animation-duration: 3.2s; }
   .off[data-state=checking] .pic { fill-opacity: .09; }
   .off:has(.start:is(:hover, :focus-visible)) .light { opacity: 1; stroke: var(--color-accent); filter: drop-shadow(0 0 8px var(--color-accent)); animation-duration: 2.2s; }
@@ -32,7 +32,8 @@ export const workspaceStyles = css`
   .off[data-state=starting] .art { animation: none; opacity: 1; }
   .off[data-state=starting] .light { opacity: 1; stroke: var(--color-accent); filter: drop-shadow(0 0 8px var(--color-accent)); animation-duration: 1.8s; }
   .off[data-state=starting] .node rect { stroke: var(--color-workspace-node-line-warm); }
-  .off[data-state=starting] .pic { fill: var(--color-accent); fill-opacity: .16; animation: warm 2.4s ease-in-out infinite; }
+  .off[data-state=starting] .pic { fill: var(--color-accent); fill-opacity: .16; }
+  @container style(--motion:full) { .off[data-state=starting] .pic { animation: warm 2.4s ease-in-out infinite; } }
 
   .words { position: absolute; left: clamp(44px, 8cqw, 170px); top: 50%; transform: translateY(-54%); display: block; width: min(600px, calc(100cqw - 88px)); }
   .words > * { display: block; box-sizing: border-box; margin: 0; }
@@ -66,14 +67,16 @@ export const workspaceStyles = css`
   .line button:disabled { opacity: .4; cursor: default; }
   .line .env { min-width: 0; font-weight: var(--weight-medium); color: var(--color-ink); }
   .env span { overflow: hidden; text-overflow: ellipsis; }
-  .env::before { content: ''; flex: none; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: var(--color-accent); box-shadow: var(--shadow-glow-accent); animation: lamp 3s ease-in-out infinite; }
+  .env::before { content: ''; flex: none; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: var(--color-accent); box-shadow: var(--shadow-glow-accent); }
+  @container style(--motion:full) { .env::before { animation: lamp 3s ease-in-out infinite; } }
   .env[data-lamp=off]::before { background: none; color: var(--color-ink-muted); box-shadow: var(--shadow-ring-current); animation: none; }
   .env::after { content: '↗'; color: var(--color-ink-subtle); transition: translate .3s var(--ease-out); }
   .env:hover::after { translate: 2px -2px; }
   .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-progress); }
   .status:empty { display: none; }
   .line .nodes { color: var(--color-progress); }
-  .timer { font-variant-numeric: tabular-nums; animation: said .4s var(--ease-out); }
+  .timer { font-variant-numeric: tabular-nums; }
+  @container style(--motion:full) { .timer { animation: said .4s var(--ease-out); } }
   .timer b { font-weight: var(--weight-regular); }
   .timer[data-state=running] { color: var(--color-accent); }
   .timer[data-state=error] { color: var(--color-danger); }

@@ -56,7 +56,7 @@ export class OpenSide extends DeskPart {
     .seed:hover b, .seed[aria-pressed=true] b { color: var(--canvas-accent); }
     .seed.differs b { color: var(--canvas-warm); }
     @keyframes lit { 0%, 55% { filter: drop-shadow(0 0 calc(var(--u) * .25) var(--canvas-accent)); } }
-    .lit { animation: lit 2s var(--ease-out); }
+    @container style(--motion:full) { .lit { animation: lit 2s var(--ease-out); } }
     .fine { display: flex; flex-direction: column; gap: calc(var(--u) * 1.1); }
     .loras { display: flex; flex-wrap: wrap; align-items: flex-end; gap: calc(var(--u) * .7) calc(var(--u) * 1.6); }
     .loras span { display: flex; align-items: flex-end; gap: calc(var(--u) * .5); }

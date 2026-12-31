@@ -1202,7 +1202,7 @@ async def _route_lora_preview(request: Any):
     return web.FileResponse(
         path=preview,
         headers={
-            "Cache-Control": "private, max-age=3600",
+            "Cache-Control": "private, no-cache",
             "Cross-Origin-Resource-Policy": "same-origin",
             "X-Content-Type-Options": "nosniff",
         },

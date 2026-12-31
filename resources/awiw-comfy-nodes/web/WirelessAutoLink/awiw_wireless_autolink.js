@@ -1,6 +1,5 @@
 import { api } from "/scripts/api.js";
 import { app } from "/scripts/app.js";
-import { registerGraphProvider } from "../_awiw_core/graph_context.js";
 import {
     currentImageSelection,
     imageSourceKey,
@@ -35,55 +34,8 @@ const QUEUE_PATCH_FLAG = Symbol.for("Anythingwhatiwant.wirelessAutoLink.queuePat
 const OUTPUT_NODE_TYPES = new Set([
     NODE_IDS.generationArchive,
 ]);
-const CONTEXT_HANDLES = new WeakMap();
-const CONTEXT_REMOVAL_FLAG = Symbol.for("Anythingwhatiwant.wirelessAutoLink.contextRemoval.v1");
 const SELECTION_MENU_FLAG = Symbol.for("Anythingwhatiwant.wirelessAutoLink.selectionMenu.v1");
 const NODE_INPUT_TYPES = new Map();
-const LORA_CONTEXT_DESCRIPTOR = Object.freeze({
-    type: "lora-studio",
-    label: "LoRA Studio",
-    capabilities: Object.freeze(["model", "clip", "lora_prompt"]),
-});
-const SEED_MEMORY_CONTEXT_DESCRIPTOR = Object.freeze({
-    type: "seed-memory",
-    label: "Seed Memory",
-    capabilities: Object.freeze(["seed"]),
-});
-const GENERATION_ARCHIVE_CONTEXT_DESCRIPTOR = Object.freeze({
-    type: "generation-archive",
-    label: "Generation Archive",
-    capabilities: Object.freeze(["image_archive"]),
-});
-const CONTEXT_DESCRIPTORS = Object.freeze({
-    [NODE_IDS.loraStudio]: LORA_CONTEXT_DESCRIPTOR,
-    [NODE_IDS.promptEncoder]: Object.freeze({
-        type: "prompt-encoder",
-        label: "Prompt Encoder",
-        capabilities: Object.freeze(["positive", "negative", "positive_text", "negative_text"]),
-    }),
-    [NODE_IDS.emptyLatentStudio]: Object.freeze({
-        type: "empty-latent",
-        label: "Empty Latent Studio",
-        capabilities: Object.freeze(["latent"]),
-    }),
-    [NODE_IDS.resolutionStudio]: Object.freeze({
-        type: "resolution-preset",
-        label: "Resolution Studio",
-        capabilities: Object.freeze(["width", "height", "resized_image"]),
-    }),
-    [NODE_IDS.seedMemory]: SEED_MEMORY_CONTEXT_DESCRIPTOR,
-    [NODE_IDS.samplerStudio]: Object.freeze({
-        type: "sampler-studio",
-        label: "Sampler Studio",
-        capabilities: Object.freeze(["latent"]),
-    }),
-    [NODE_IDS.vaeDecodeStudio]: Object.freeze({
-        type: "vae-decode",
-        label: "VAE Decode Studio",
-        capabilities: Object.freeze(["image"]),
-    }),
-    [NODE_IDS.generationArchive]: GENERATION_ARCHIVE_CONTEXT_DESCRIPTOR,
-});
 
 
 function nodeClass(node) {
@@ -238,33 +190,6 @@ function installSelectionMenu(node) {
 }
 
 
-function registerContext(node) {
-    const descriptor = CONTEXT_DESCRIPTORS[nodeClass(node)];
-    if (!descriptor) return null;
-    const existing = CONTEXT_HANDLES.get(node);
-    if (existing) {
-        existing.refreshGraph();
-        return existing;
-    }
-    const handle = registerGraphProvider(node, {
-        ...descriptor,
-        channel: "MAIN",
-        ready: true,
-    });
-    CONTEXT_HANDLES.set(node, handle);
-    if (!node[CONTEXT_REMOVAL_FLAG]) {
-        const previousRemoved = node.onRemoved;
-        node.onRemoved = function (...args) {
-            CONTEXT_HANDLES.get(this)?.unregister();
-            CONTEXT_HANDLES.delete(this);
-            return previousRemoved?.apply(this, args);
-        };
-        node[CONTEXT_REMOVAL_FLAG] = true;
-    }
-    return handle;
-}
-
-
 function installQueuePatch() {
     if (api?.[QUEUE_PATCH_FLAG] || typeof api?.queuePrompt !== "function") return false;
     const previousQueuePrompt = api.queuePrompt;
@@ -296,13 +221,11 @@ app.registerExtension({
     },
     nodeCreated(node) {
         installSelectionMenu(node);
-        registerContext(node);
     },
     loadedGraphNode(node) {
         installSelectionMenu(node);
-        registerContext(node)?.refreshGraph();
     },
 });
 
 
-export { installQueuePatch, installSelectionMenu, registerContext, setWirelessSelection };
+export { installQueuePatch, installSelectionMenu, setWirelessSelection };

@@ -644,7 +644,7 @@ def _normalize_bundle(value: Any) -> dict[str, Any]:
         raise ValueError("diffusion_name is required for diffusion source")
     if source_kind == "checkpoint" and secondary_diffusion_name:
         raise ValueError("secondary_diffusion_name is available only for diffusion sources")
-    if _requires_secondary_diffusion(diffusion_name) and not secondary_diffusion_name:
+    if source_kind == "diffusion" and _requires_secondary_diffusion(diffusion_name) and not secondary_diffusion_name:
         raise ValueError(
             "Ideogram 4 requires its secondary diffusion model"
         )

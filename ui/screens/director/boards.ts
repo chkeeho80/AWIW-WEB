@@ -36,12 +36,14 @@ export class CanvasBoards extends DeskPart {
   declare told: Told | null;
   declare leaving: boolean;
   static styles = [base, deskStyles, css`
-    :host { --f: max(.72px, var(--short)); position: absolute; z-index: var(--layer-canvas-window); inset: 0; overflow: hidden; background: var(--canvas-ground); user-select: none; animation: come .18s both; transition: opacity ${FADE}ms; }
+    :host { --f: max(.72px, var(--short)); position: absolute; z-index: var(--layer-canvas-window); inset: 0; overflow: hidden; background: var(--canvas-ground); user-select: none; transition: opacity ${FADE}ms; }
+    @container style(--motion:full) { :host { animation: come .18s both; } }
     :host([leaving]) { opacity: 0; pointer-events: none; }
     canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; outline: none; }
     canvas.on { cursor: pointer; }
     button { padding: 0; border: 0; background: none; cursor: pointer; }
-    header { position: absolute; z-index: var(--layer-canvas-2); inset: 0 0 auto; display: flex; align-items: center; gap: calc(var(--f) * 14); height: calc(var(--f) * 84); padding: 0 calc(var(--f) * 56) 0 calc(var(--f) * 48); font-size: var(--font-size-far-tool); animation: line .25s var(--ease-short) both; transition: opacity .2s; }
+    header { position: absolute; z-index: var(--layer-canvas-2); inset: 0 0 auto; display: flex; align-items: center; gap: calc(var(--f) * 14); height: calc(var(--f) * 84); padding: 0 calc(var(--f) * 56) 0 calc(var(--f) * 48); font-size: var(--font-size-far-tool); transition: opacity .2s; }
+    @container style(--motion:full) { header { animation: line .25s var(--ease-board) both; } }
     /* Clear of the floating menu, where the menu floats. */
     @media (min-width: 721px) and (min-height: 860px) { header { padding-left: max(88px, calc(var(--f) * 104)); } }
     header.off { opacity: 0; pointer-events: none; }
@@ -59,12 +61,15 @@ export class CanvasBoards extends DeskPart {
     input.name { width: 100%; min-width: calc(var(--f) * 230); margin: 0 calc(var(--f) * -10); padding: 0 calc(var(--f) * 10); border: 0; border-radius: var(--radius-8); outline: none; background: var(--canvas-field-lit); user-select: text; }
     .what, .acts { display: flex; align-items: center; height: calc(var(--f) * 30); color: var(--canvas-soft); font-size: var(--font-size-far-small); }
     .what.here { color: var(--canvas-accent); } .what.making { color: var(--color-accent); }
-    .acts { gap: calc(var(--f) * 16); animation: fade .2s both; }
+    .acts { gap: calc(var(--f) * 16); }
+    @container style(--motion:full) { .acts { animation: fade .2s both; } }
     .acts button { height: 100%; color: color-mix(in srgb, var(--canvas-ink) 82%, transparent); font-weight: var(--weight-bold); transition: color .15s; } .acts button:hover { color: var(--canvas-accent); } .acts .away:hover, .acts .sure, .acts .sure:hover { color: var(--canvas-bad); }
     .bare { position: absolute; left: 0; right: calc(var(--f) * 56); top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--f) * 8) calc(var(--f) * 20); color: var(--canvas-soft); font-size: var(--font-size-far-bare); }
     .bare button { color: color-mix(in srgb, var(--canvas-ink) 82%, transparent); font-weight: var(--weight-bold); } .bare button:not(.t):hover { color: var(--canvas-accent); }
-    .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--canvas-soft); font-size: var(--font-size-far-none); pointer-events: none; animation: fade .3s both; }
-    .told { position: absolute; z-index: var(--layer-canvas-3); left: 50%; bottom: calc(var(--f) * 40); display: flex; gap: calc(var(--f) * 18); max-width: 90%; padding: calc(var(--f) * 14) calc(var(--f) * 24); border-radius: var(--radius-pill); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-panel); font-size: var(--font-size-far-bare); transform: translateX(-50%); animation: told .4s var(--ease-short) both; }
+    .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--canvas-soft); font-size: var(--font-size-far-none); pointer-events: none; }
+    @container style(--motion:full) { .none { animation: fade .3s both; } }
+    .told { position: absolute; z-index: var(--layer-canvas-3); left: 50%; bottom: calc(var(--f) * 40); display: flex; gap: calc(var(--f) * 18); max-width: 90%; padding: calc(var(--f) * 14) calc(var(--f) * 24); border-radius: var(--radius-pill); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-panel); font-size: var(--font-size-far-bare); transform: translateX(-50%); }
+    @container style(--motion:full) { .told { animation: told .4s var(--ease-board) both; } }
     .told button { flex: none; color: var(--canvas-accent); font-weight: var(--weight-bold); }
     @keyframes come { from { opacity: 0; } }
     @keyframes fade { from { opacity: 0; } }

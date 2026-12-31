@@ -1,5 +1,4 @@
 import {
-    ancestorScopes,
     indexLiveGraph,
     liveGraphNodes,
     locateLiveNode,
@@ -25,12 +24,6 @@ function activeNode(node) {
 
 export function imageInput(node, inputName = "images") {
     return (node?.inputs ?? []).find((input) => input?.name === inputName) ?? null;
-}
-
-
-export function hasExplicitImageLink(node, inputName = "images") {
-    const link = imageInput(node, inputName)?.link;
-    return link !== null && link !== undefined;
 }
 
 
@@ -277,47 +270,4 @@ export function selectedImageSource(node, records, appObject, inputName = "image
         if (named.length === 1) return named[0];
     }
     return candidates.length === 1 ? candidates[0] : null;
-}
-
-
-export function automaticImageSourceState(node, records, appObject, options = {}) {
-    const target = locateLiveNode(node, appObject);
-    const scopes = target ? ancestorScopes(target.locator) : [""];
-    for (const scope of scopes) {
-        const candidates = records.filter((record) => String(record.scope ?? "") === scope);
-        if (candidates.length === 1) {
-            return { status: "resolved", record: candidates[0], candidates };
-        }
-        if (candidates.length > 1) {
-            return { status: "ambiguous", record: null, candidates };
-        }
-    }
-    if (options?.globalUnique === true) {
-        const ancestorScopeSet = new Set(scopes);
-        const candidates = records.filter(
-            (record) => !ancestorScopeSet.has(String(record.scope ?? "")),
-        );
-        if (candidates.length === 1) {
-            return { status: "resolved", record: candidates[0], candidates };
-        }
-        if (candidates.length > 1) {
-            return { status: "ambiguous", record: null, candidates };
-        }
-    }
-    return { status: "missing", record: null, candidates: [] };
-}
-
-
-export function resolvedImageSource(node, records, appObject, inputName = "images") {
-    if (hasExplicitImageLink(node, inputName)) {
-        return { status: "explicit", record: null, candidates: [] };
-    }
-    const selection = currentImageSelection(node, appObject, inputName);
-    if (selection) {
-        const selected = selectedImageSource(node, records, appObject, inputName);
-        return selected
-            ? { status: "selected", record: selected, candidates: [selected] }
-            : { status: "missing-selection", record: null, candidates: [] };
-    }
-    return automaticImageSourceState(node, records, appObject);
 }

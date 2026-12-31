@@ -102,24 +102,9 @@ def load_v3_api(*, force_reload: bool = False) -> V3API:
     )
 
 
-def v1_result_to_v3(result: Any, api: V3API | None = None):
-    """Convert a legacy node result into the standard V3 ``NodeOutput``."""
-
-    selected_api = api or load_v3_api()
-    node_output = selected_api.io.NodeOutput
-    if isinstance(result, node_output):
-        return result
-    if isinstance(result, dict):
-        return node_output.from_dict(result)
-    if isinstance(result, tuple):
-        return node_output(*result)
-    return node_output(result)
-
-
 __all__ = [
     "V3API",
     "V3APIUnavailableError",
     "V3_API_CANDIDATES",
     "load_v3_api",
-    "v1_result_to_v3",
 ]

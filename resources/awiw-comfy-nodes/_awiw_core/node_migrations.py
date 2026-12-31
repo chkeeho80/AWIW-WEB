@@ -578,7 +578,7 @@ def _migrate_sampler_widgets(node: dict[str, Any]) -> None:
             denoise,
         ) = _sampler_preset_snapshot(preset_name)
         node["widgets_values"] = [
-            *padded[:2],
+            padded[0], "fixed", padded[1],
             preset_id,
             steps,
             cfg,
@@ -591,7 +591,7 @@ def _migrate_sampler_widgets(node: dict[str, Any]) -> None:
         return
     preset_id, preset_name = _sampler_preset_identity(preset_name)
     node["widgets_values"] = [
-        *padded[:2],
+        padded[0], "fixed", padded[1],
         preset_id,
         *padded[3:],
         preset_name,

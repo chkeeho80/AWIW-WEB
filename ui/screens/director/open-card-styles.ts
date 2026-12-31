@@ -78,6 +78,15 @@ export const openStyles = css`
   .big > video { cursor: pointer; }
   .big > .cut { background: var(--canvas-black); opacity: 0; object-fit: contain; }
   .big > .cut.see { opacity: 1; }
+  :is(.told, .titled) { position: absolute; left: 50%; width: max-content; max-width: 100%; margin: 0; font-weight: var(--weight-medium); line-height: 1.22; text-align: center; white-space: pre-wrap; pointer-events: none; }
+  .told[data-look=plain] { -webkit-text-stroke: .17em var(--color-stage); paint-order: stroke fill; }
+  .told:is([data-look=film], [data-look=light]) { line-height: 1.345; }
+  .told:not([data-look=plain]) { font-weight: var(--weight-regular); filter: drop-shadow(0 0 .06em color-mix(in srgb, var(--color-stage) 65%, transparent)) drop-shadow(0 0 .14em color-mix(in srgb, var(--color-stage) 55%, transparent)); }
+  .told[data-look=film] { font-style: italic; font-synthesis: style; }
+  .told[data-look=hand] { line-height: 1.3; text-shadow: 0 0 .22em color-mix(in srgb, var(--tint) 85%, transparent), 0 0 .4em color-mix(in srgb, var(--tint) 45%, transparent); }
+  .told span { display: inline-block; }
+  .told span span { display: inline; }
+  .titled { color: var(--color-title-steam); font-weight: var(--weight-regular); letter-spacing: .08em; text-shadow: 0 0 .3em currentColor; }
   .unfolding > :is(img, video) { opacity: 0; }
   .half { position: absolute; inset: 0 0 0 50%; }
   .glow { position: absolute; inset: 0; background: radial-gradient(60% 45% at 50% 100%, color-mix(in srgb, var(--canvas-accent) 34%, transparent), transparent); }

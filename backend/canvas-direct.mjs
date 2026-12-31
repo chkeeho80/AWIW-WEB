@@ -6,7 +6,7 @@ import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
 import { cleanView, EDITOR, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
 import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
-import { planJoin, makeJoin } from './canvas-direct-join.mjs';
+import { joinWords, planJoin, makeJoin } from './canvas-direct-join.mjs';
 import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
 import { FACES } from '../shared/canvas-direct-person.js';
 import { samplingProfileLoras } from '../shared/composer-video-sampling.js';
@@ -270,7 +270,13 @@ export function createDirectMaking(on) {
     const found = await on.linesHeard(board, on.media(board, card), lines, song, signal);
     await on.update(board.id, next => { const row = next.takes?.[id]?.find(one => one.id === take.id); if (row) row.lines = found; });
   }
-  return { check, make, choose, times };
+  /** The words of a film before it is joined: nothing is measured for them that takes the engine, so a song's lines stand once it was listened to. */
+  async function filmWords(board, id, signal) {
+    let plan; try { ({ plan } = await planned(board, id, 0)); } catch (error) { if (['canvas_few_clips', 'canvas_input_empty'].includes(error.code)) return null; throw error; }
+    if (plan.way !== 'join') return null; for (const sound of plan.sounds) { const known = board.songs?.[sound.from]; if (sound.role === 'song' && known?.key === sound.item.key) sound.sung = known.lines; }
+    return on.workIn(board, ({ ffmpegPath, put }) => joinWords(plan, { ffmpegPath, write: put, signal }));
+  }
+  return { check, make, choose, times, filmWords };
 }
 /** Shows another take of a card, or its build; keeps the stretch of it that is used; or puts one away. */
 export function chooseTake(next, body, making) {

@@ -154,8 +154,10 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     await file.assertCurrent(); const handle = await fs.open(file.path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
     try { await file.assertCurrent(); return { handle, mime: file.mimeType, cacheKey: source.revision }; } catch (error) { await handle.close(); throw error; }
   }
-  async function putSource(body) {
-    if (!plain(body) || Object.keys(body).some(key => !['name', 'dataUrl', 'assetId', 'presetId', 'runId'].includes(key))) throw fail(400, 'Choose an audio file, registered audio asset, finished speech or bundled voice preset.');
+  async function putSource(given) {
+    // onlyHeard: put in to be listened to once; one the app was closed on goes at the next start.
+    const { onlyHeard, ...body } = plain(given) ? given : { given };
+    if ( Object.keys(body).some(key => !['name', 'dataUrl', 'assetId', 'presetId', 'runId'].includes(key))) throw fail(400, 'Choose an audio file, registered audio asset, finished speech or bundled voice preset.');
     let uploadBody = body, assetId, preset, spoken;
     if (body.presetId !== undefined) {
       if (Object.keys(body).some(key => key !== 'presetId')) throw fail(400, 'Choose a bundled voice preset without another audio source or file path.');
@@ -184,7 +186,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       } finally { await handle.close(); }
       uploadBody = { name: resolved.filename, dataUrl: `data:${resolved.mimeType};base64,${bytes.toString('base64')}` }; assetId = body.assetId;
     }
-    const uploaded = await uploads.put('voice', uploadBody), source = { id: randomUUID(), uploadId: uploaded.source.uploadId, name: uploaded.filename, mimeType: uploaded.mimeType, size: uploaded.size, revision: uploaded.revision, createdAt: stamp(), ...(assetId ? { assetId } : {}), ...(spoken ? { runId: spoken.id, referenceText: spoken.settings.text, duration: spoken.result.duration } : {}),
+    const uploaded = await uploads.put('voice', uploadBody), source = { id: randomUUID(), uploadId: uploaded.source.uploadId, name: uploaded.filename, mimeType: uploaded.mimeType, size: uploaded.size, revision: uploaded.revision, createdAt: stamp(), ...(onlyHeard === true ? { onlyHeard } : {}), ...(assetId ? { assetId } : {}), ...(spoken ? { runId: spoken.id, referenceText: spoken.settings.text, duration: spoken.result.duration } : {}),
       ...(preset ? { presetId: preset.id, presetLabel: preset.name, referenceText: preset.referenceText, language: preset.language, gender: preset.gender, duration: preset.duration, sha256: preset.sha256, attribution: structuredClone(preset.attribution) } : {}) };
     state.sources.push(source);
     try { await persist(); } catch (error) { state.sources.splice(state.sources.indexOf(source), 1); await uploads.discard('voice', source.uploadId).catch(() => {}); throw error; }
@@ -461,6 +463,8 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     await forgetRuns(state.runs.filter(run => run.sourceId === id).map(run => run.id));
     await dropUnused(state.sources.filter(source => source.id === id));
   }
+  // The app was closed while it listened.
+  for (const { id } of state.sources.filter(source => source.onlyHeard)) void track(() => forgetSource(id)).catch(error => console.error('AWIW could not remove a sound it had only listened to:', error.message));
   works?.followDeletedWorkRuns('voice', ids => track(() => forgetRuns(ids)));
   function saveOnce(id, body) {
     if (saves.has(id)) return saves.get(id);

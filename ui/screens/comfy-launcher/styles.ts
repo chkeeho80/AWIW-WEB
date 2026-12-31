@@ -42,8 +42,8 @@ export const launcherStyles = css`
       radial-gradient(30% 34% at 58% 40%, var(--glow-3) 0, transparent 75%);
     opacity: calc(.35 + .65 * var(--heat, 1));
   }
-  :host(:is([power=on], [power=justOn])) .room { animation: room 28s ease-in-out infinite alternate; }
-  :host(:is([power=starting], [power=slow])) .room { animation: room 9s ease-in-out infinite alternate; }
+  @container style(--motion:full) { :host(:is([power=on], [power=justOn])) .room { animation: room 28s ease-in-out infinite alternate; } }
+  @container style(--motion:full) { :host(:is([power=starting], [power=slow])) .room { animation: room 9s ease-in-out infinite alternate; } }
   .grain {
     inset: 0; opacity: .07; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -99,8 +99,8 @@ export const launcherStyles = css`
     filter: drop-shadow(0 0 .25em color-mix(in srgb, var(--state) 70%, transparent));
   }
   :host(:is([power=off], [power=loading], [power=interrupted])) h1::before { background: transparent; outline: 0; filter: none; border: .035em solid var(--state); }
-  :host(:is([power=on], [power=justOn])) h1::before { animation: lamp 3.6s ease-in-out infinite; }
-  :host(:is([power=starting], [power=slow], [power=stopping])) h1::before { animation: lamp 1s ease-in-out infinite; }
+  @container style(--motion:full) { :host(:is([power=on], [power=justOn])) h1::before { animation: lamp 3.6s ease-in-out infinite; } }
+  @container style(--motion:full) { :host(:is([power=starting], [power=slow], [power=stopping])) h1::before { animation: lamp 1s ease-in-out infinite; } }
   .sec { margin-left: 14px; font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; font-size: var(--font-size-28); letter-spacing: 0; color: var(--state); }
   .since { margin-top: 14px; min-height: 25px; font-size: var(--font-size-16); line-height: 1.5; color: var(--color-ink-muted); }
   .facts { margin-top: 0; min-height: 20px; font: var(--font-size-12) var(--font-family-mono); line-height: 1.6; color: var(--color-ink-faint); text-wrap: balance; }

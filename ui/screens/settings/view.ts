@@ -35,8 +35,8 @@ function from<T>(reading: Reading<T>, state: (data: T) => { tone: Tone; word: Ph
   return reading.data ? { status: null, ...state(reading.data) } : { tone: 'off', word: say('reading'), status: null };
 }
 const sum = (items: readonly { bytes: number }[]) => items.reduce((total, item) => total + item.bytes, 0);
-/** What the data folder keeps for its own use: previews, logs and working copies (the cleanup trash is said beside it). */
-const storedBytes = (data: StorageCleanup) => sum([...data.caches, ...data.logs, ...data.copies]);
+/** What the data folder keeps for its own use: previews, logs, working copies and what works still need (the cleanup trash is said beside it). */
+const storedBytes = (data: StorageCleanup) => sum([...data.caches, ...data.logs, ...data.copies, ...data.held]);
 
 export function linesOf(input: LinesInput): Line[][] {
   const { screen, updates } = input, node = input.node.data;
@@ -148,7 +148,7 @@ export function storageView({ reading, busy, asking }: StorageInput) {
     state: 'ready' as const, error: reading.error,
     task: data.task ? say(`task-${data.task.kind}`, data.task.progress ? { done: data.task.progress.done, total: data.task.progress.total } : undefined) : null,
     failure: data.failure?.error ?? null,
-    caches: data.caches, logs: data.logs, keepDays: data.keepDays,
+    caches: data.caches, logs: data.logs, held: data.held, keepDays: data.keepDays,
     lastAuto: data.lastAuto ? { at: data.lastAuto.at, freed: bytesFreed(data.lastAuto), errors: data.lastAuto.errors } : null,
     copies: data.copies.map(store => ({ ...store, found: store.files ? byStore.get(store.key) ?? null : null })),
     found: found ? { at: found.at, count: found.count, bytes: found.bytes } : null,

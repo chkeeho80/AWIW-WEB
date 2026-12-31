@@ -95,6 +95,8 @@ export function videoEditPreviewGeometry(source,settings,bounds,{cropMode=false,
 }
 
 const WHOLE={x:0,y:0,width:1,height:1};
+/** The size of the finished picture. */
+export function videoEditOutputSize(source,settings){const {frame}=videoEditPreviewGeometry(source,settings,{width:1,height:1});return {width:frame.outputWidth,height:frame.outputHeight}}
 /** The largest part of `crop` that has the shape `ratio`, from its middle. */
 export function videoEditShapeWindow(source,ratio,crop=WHOLE){
   const across=crop.width*source.width/(crop.height*source.height);

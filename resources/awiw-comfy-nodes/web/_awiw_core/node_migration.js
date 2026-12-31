@@ -291,7 +291,7 @@ function migrateSamplerStudioWidgets(node, options) {
             );
         }
         node.widgets_values = [
-            ...values.slice(0, 2),
+            values[0], "fixed", values[1],
             presetId,
             steps,
             cfg,
@@ -306,7 +306,7 @@ function migrateSamplerStudioWidgets(node, options) {
     const presetId = String(record?.id ?? "").trim() || legacySamplerPresetId(name);
     const presetName = normalizedPresetName(record?.name) || name;
     node.widgets_values = [
-        ...values.slice(0, 2),
+        values[0], "fixed", values[1],
         presetId,
         ...values.slice(3, 9),
         presetName,

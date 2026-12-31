@@ -243,6 +243,3 @@ export function rootHostForLocator(rootGraph, locator) {
     if (!rootId) return null;
     return liveGraphNodes(rootGraph).find((node) => String(node?.id) === rootId) ?? null;
 }
-
-
-export const AWIW_LIVE_GRAPH_VERSION = 3;

@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
-import { copyTokens, findReferences, sqliteRecords } from './storage-cleanup.mjs';
+import { copyTokens, findReferences, folderUsage, sqliteRecords } from './storage-cleanup.mjs';
 import { ownBytes } from './shared-files.mjs';
 
 const GB = 1e9;
@@ -69,6 +69,15 @@ function hdrStore({ input, output }) {
     } };
 }
 
+// A download that was cut keeps what it had (download-transfer.mjs), beside the place the model goes to.
+async function halfDownloads(database) {
+  const found = { files: 0, bytes: 0 }; if (!await fileFacts(database)) return found;
+  const db = new DatabaseSync(database, { readOnly: true }); let rows;
+  try { db.exec('PRAGMA busy_timeout=5000'); rows = db.prepare("SELECT json_extract(data,'$.staging.path') AS file FROM jobs WHERE json_extract(data,'$.staging.path') IS NOT NULL").all(); } finally { db.close(); }
+  for (const { file } of rows) { const info = await fileFacts(file).catch(() => null); if (info) { found.files += 1; found.bytes += info.blocks ? Math.min(info.size, info.blocks * 512) : info.size; } }
+  return found;
+}
+
 /**
  * The cleanup layout of one AWIW installation. dataDir is the app data folder; appRoot the installation (its built-in
  * ComfyUI keeps the uploaded inputs). Only folders AWIW itself fills are listed; nothing else is touched.
@@ -101,7 +110,13 @@ export function storageCleanupLayout({ dataDir, appRoot }) {
   const own = { 'image-edits': ['comfy/image-edits/assets.sqlite3'], 'video-source-images': ['comfy/video-sources/assets.sqlite3'], postprocessing: ['image-postprocessing/postprocessing.sqlite3:sources', 'image-postprocessing/postprocessing.sqlite3:results', 'gallery.sqlite3'],
     'comfy-input-edits': [FINISHED_JOBS], 'comfy-input-video': [FINISHED_JOBS], 'hdr-exports': [FINISHED_JOBS] };
   for (const store of stores) store.ownRecords = own[store.key] || [];
-  return { caches, logs, stores, sharedDirectory: data('comfy', 'shared-files'), owners: () => ownerSources(dataDir), trashDirectory: data('storage-cleanup', 'trash'), stateFile: data('storage-cleanup', 'state.json') };
+  // What a work or a download still needs: never cleaned up here, only shown. It goes with its work, or when the download ends.
+  const held = [
+    { key: 'edit-video-sources', label: ['Clips and sounds brought into Edit › Video', '편집 › 영상에 가져온 영상·소리'], measure: () => folderUsage(data('edit-video', 'sources')) },
+    { key: 'edit-video-renders', label: ['Results of Edit › Video, before and after upscaling', '편집 › 영상 결과(업스케일 전 것도)'], measure: () => folderUsage(data('edit-video', 'jobs')) },
+    { key: 'half-downloads', label: ['Half-downloaded model files', '받다 만 모델 파일'], measure: () => halfDownloads(data('civitai.sqlite3')) },
+  ];
+  return { caches, logs, stores, held, sharedDirectory: data('comfy', 'shared-files'), owners: () => ownerSources(dataDir), trashDirectory: data('storage-cleanup', 'trash'), stateFile: data('storage-cleanup', 'state.json') };
 }
 
 // Records that are logs, receipts, catalogs of models and settings never own a working copy.

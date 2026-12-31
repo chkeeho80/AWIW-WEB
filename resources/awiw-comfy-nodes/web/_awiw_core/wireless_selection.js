@@ -156,6 +156,3 @@ export function wirelessProviderChoices(node, sourceRules, app) {
             return String(left.locator).localeCompare(String(right.locator));
         });
 }
-
-
-export const AWIW_WIRELESS_SELECTION_VERSION = 1;

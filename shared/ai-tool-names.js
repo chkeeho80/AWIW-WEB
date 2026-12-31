@@ -323,6 +323,7 @@ export const toolNamesKo = {
   awiw_app_video_edit_capabilities: '영상 편집 기능 보기',
   awiw_app_video_edit_sources_put: '편집할 영상 준비',
   awiw_app_video_edit_sounds_put: '영상에 넣을 소리 준비',
+  awiw_app_video_edit_source_loudness: '소리 크기 재기',
   awiw_app_video_edit_source_waveform: '소리 모양 읽기',
   awiw_app_video_edit_song_captions: '노래 가사가 불리는 때 찾기',
   awiw_app_video_edit_upscale_catalog: '영상 업스케일 방식 보기',

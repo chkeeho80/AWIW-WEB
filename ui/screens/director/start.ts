@@ -13,9 +13,11 @@ const KEY = 'awiw.canvas.addMode', KEPT = 200;
 class CanvasStart extends DeskPart {
   static styles = [base, deskStyles, css`
     :host { position: absolute; z-index: var(--layer-canvas-3); inset: 0; display: grid; place-items: center; pointer-events: none; }
-    .in { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; animation: in .6s var(--ease-out) both; }
+    .in { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    @container style(--motion:full) { .in { animation: in .6s var(--ease-out) both; } }
     .ai { width: min(680px, calc(100% - 64px)); margin-top: -4vh; pointer-events: auto; }
-    .glow { position: absolute; left: 50%; top: 46%; width: 150%; height: 260px; transform: translate(-50%, -50%); background: radial-gradient(closest-side, color-mix(in srgb, var(--canvas-accent) 13%, transparent), transparent); pointer-events: none; animation: breathe 7s ease-in-out infinite; }
+    .glow { position: absolute; left: 50%; top: 46%; width: 150%; height: 260px; transform: translate(-50%, -50%); background: radial-gradient(closest-side, color-mix(in srgb, var(--canvas-accent) 13%, transparent), transparent); pointer-events: none; }
+    @container style(--motion:full) { .glow { animation: breathe 7s ease-in-out infinite; } }
     h2 { margin: 0 0 10px; font-size: var(--font-size-canvas-title); font-weight: var(--weight-bold); letter-spacing: -.02em; }
     .lead { margin-bottom: 26px; text-wrap: balance; color: var(--canvas-soft); font-size: var(--font-size-canvas-lead); }
     .field { display: flex; align-items: flex-end; gap: 12px; width: 100%; padding: 18px 12px 12px 20px; border: 1px solid var(--canvas-line); border-radius: var(--radius-18); background: color-mix(in srgb, var(--canvas-panel) 88%, transparent); box-shadow: var(--shadow-canvas-panel); transition: border-color .25s, transform .25s; }
@@ -31,7 +33,8 @@ class CanvasStart extends DeskPart {
     .other:hover { background: color-mix(in srgb, var(--canvas-ink) 6%, transparent); }
     .ring { position: relative; width: 64px; height: 64px; margin-bottom: 22px; }
     .ring::before { content: ''; position: absolute; inset: 24px; border-radius: var(--radius-50pct); background: var(--canvas-accent); box-shadow: var(--shadow-canvas-glow); }
-    .ring i { position: absolute; inset: 0; border: 1.5px solid var(--canvas-accent); border-radius: var(--radius-50pct); opacity: 0; animation: tap 2.4s cubic-bezier(.2, .7, .3, 1) infinite; }
+    .ring i { position: absolute; inset: 0; border: 1.5px solid var(--canvas-accent); border-radius: var(--radius-50pct); opacity: 0; }
+    @container style(--motion:full) { .ring i { animation: tap 2.4s cubic-bezier(.2, .7, .3, 1) infinite; } }
     .ring i + i { animation-delay: .28s; }
     .hand p { margin-bottom: 8px; font-size: var(--font-size-canvas-hand); font-weight: var(--weight-bold); }
     .hand small { color: var(--canvas-soft); font-size: var(--font-size-13); }

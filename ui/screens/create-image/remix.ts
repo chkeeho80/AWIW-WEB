@@ -48,6 +48,8 @@ export class ImageRemix extends LitElement{
   private near=false;
   private keys=0;
   private turnShown='';
+  /** An earlier six that is looked at again: of which picture, and which time. */
+  private back={of:'',turn:0};
   private large?:{id:string;job?:string};
   private made=new Set<string>();
   private aspects=new Map<string,number>();
@@ -116,7 +118,7 @@ export class ImageRemix extends LitElement{
     this.airs=this.airs.filter(air=>!air.until||air.until>now);
   }
   private grow(at:Shown,now:number){
-    const {s}=this,{spread}=this.host,busy=spread.busy&&spread.from===at.job,grown=grownFrom(s.work.branch,at.job),turn=busy?spread.turn:grown.turn;
+    const {s}=this,{spread}=this.host,busy=spread.busy&&spread.from===at.job,grown=grownFrom(s.work.branch,at.job,this.back.of===at.job?this.back.turn:0),turn=busy?spread.turn:grown.turn;
     const rows=turn===grown.turn?grown.rows:[],shown=at.job+' '+turn;
     if(this.turnShown!==shown){
       for(const pic of this.sides)this.leave(pic,this.start);
@@ -173,12 +175,15 @@ export class ImageRemix extends LitElement{
   }
   private async spread(){
     const {spread}=this.host;
-    if(this.free)await spread.start(this.at,this.idea.trim());
+    if(!this.free)return;
+    this.back={of:'',turn:0};await spread.start(this.at,this.idea.trim());
   }
   private async go(id:string,grow:boolean){
     const {s}=this,{spread}=this.host;
     if(!this.free||id===this.at)return;
     if(spread.busy)spread.stop();
+    // Back where it came from, among the six it was one of.
+    const way=s.work.branch.ways[this.at];this.back={of:id,turn:way?.from===id?way.turn:0};
     s.work.selectedId=id;s.work.file=0;s.error='';spread.needs='';this.host.save();
     if(grow&&!grownFrom(s.work.branch,id).rows.length)await this.spread();
   }
@@ -229,6 +234,13 @@ export class ImageRemix extends LitElement{
         ${isCore?repeat(melts,melt=>melt.key,melt=>html`<img class="melt" ?data-on=${melt.on} src=${melt.url} alt="" style=${styleMap({'--mx':melt.x,'--my':melt.y})}>`):nothing}</span>
       ${side?html`<span class="name">${pic.name}</span>`:nothing}</button>`;
   }
+  /** Every six that grew from this picture, one time after another. */
+  private times(){
+    const {turn,turns}=grownFrom(this.s.work.branch,this.at,this.back.of===this.at?this.back.turn:0),n=turns.indexOf(turn);
+    if(turns.length<2||this.growing)return nothing;
+    const step=(to:number,sign:string,label:string)=>html`<button type="button" aria-label=${label} title=${label} ?disabled=${turns[to]===undefined} @click=${()=>{this.back={of:this.at,turn:turns[to]};this.requestUpdate()}}>${sign}</button>`;
+    return html`<div class="times">${step(n-1,'‹',k('앞서 나온 변주','The variations before'))}<span role="status">${n+1} / ${turns.length}</span>${step(n+1,'›',k('다음에 나온 변주','The variations after'))}</div>`;
+  }
   private tools(shown:Shown){
     const {core}=this.place,{large}=this,mine=large?.id===shown.url,{video}=this.host,made=this.made.has(shown.url);
     const still=!this.growing&&!this.sides.length;
@@ -268,7 +280,7 @@ export class ImageRemix extends LitElement{
             @keydown=${(e:KeyboardEvent)=>{if(e.key==='Enter'&&!e.isComposing&&!growing){e.preventDefault();void this.spread()}}}>
           <span role="status">${this.idea?status:''}</span></div>
         <button type="button" class="go" ?data-stop=${growing} ?disabled=${growing?this.s.canceling:!this.free} @click=${()=>void this.press().catch(this.host.report)}>${growing?k('멈추기','Stop'):this.sides.length?k('다시 변주','Vary again'):k('변주하기','Vary')}</button>
-        <button type="button" class="fold" @click=${()=>this.host.fold()}>${k('접기','Fold')}</button></div>
+        <button type="button" class="fold" @click=${()=>this.host.fold()}>${k('접기','Fold')}</button>${this.times()}</div>
       <awiw-large-picture @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape')e.stopPropagation()}}></awiw-large-picture>`;
   }
   static styles=[base,css`
@@ -316,6 +328,10 @@ export class ImageRemix extends LitElement{
     .foot>.go:hover:enabled {filter:brightness(1.08)}
     .foot>.go[data-stop] {background:color-mix(in srgb,var(--create-paper) 14%,transparent);color:var(--create-paper)}
     .foot>.go:disabled {opacity:.45}
+    .times {display:flex;align-items:center;color:var(--create-muted);font-size:var(--font-size-16);font-variant-numeric:tabular-nums;white-space:nowrap}
+    .times button {width:36px;height:50px;border-radius:var(--radius-pill);font-size:var(--font-size-20);transition:color .2s,background .2s}
+    .times button:hover:enabled {color:var(--create-paper);background:color-mix(in srgb,var(--create-paper) 9%,transparent)}
+    .times button:disabled {opacity:.35}
     .foot>.fold {color:var(--create-muted)}
     .foot>.fold:hover {color:var(--create-paper);background:color-mix(in srgb,var(--create-paper) 9%,transparent)}
     .notice,::slotted(.notice) {position:absolute;left:50%;bottom:calc(100% + 10px);translate:-50% 0;margin:0;width:max-content;max-width:min(680px,80cqw);padding:9px 18px;border-radius:var(--radius-18);background:color-mix(in srgb,var(--create-panel) 90%,transparent);backdrop-filter:var(--backdrop-menu);color:var(--create-warning);font-size:var(--font-size-14);line-height:1.5}

@@ -16,7 +16,8 @@ export const motionStyles=css`
   .scene,.light {position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;opacity:0;transition:opacity var(--motion-scene) ease}
   .is-on {opacity:1}
   .wash {position:absolute;inset:0;overflow:hidden;pointer-events:none;mask-image:radial-gradient(130% 95% at 50% 118%,transparent 36%,var(--create-paper) 72%)}
-  .wash img {position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(90px) saturate(1.4) brightness(.42);opacity:.85;animation:light var(--motion-shift) var(--ease-motion)}
+  .wash img {position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(90px) saturate(1.4) brightness(.42);opacity:.85;}
+  @container style(--motion:full) { .wash img { animation:light var(--motion-shift) var(--ease-motion); } }
   @keyframes light {from {opacity:0}}
   [data-beam] {position:absolute;left:-260px;top:-40px;width:520px;height:70%;filter:blur(18px);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);
     background:radial-gradient(50% 100% at 50% 0,color-mix(in srgb,var(--beam) 20%,transparent),color-mix(in srgb,var(--beam) 5%,transparent) 55%,transparent 75%);transition:opacity var(--duration-slow)}

@@ -253,21 +253,8 @@ def workflow_contract_mismatches(
     return mismatches
 
 
-def assert_workflow_contract(
-    actual: Mapping[str, Any],
-    expected: Mapping[str, Any],
-) -> None:
-    mismatches = workflow_contract_mismatches(actual, expected)
-    if mismatches:
-        node_id = expected.get("id", actual.get("id", "<unknown>"))
-        raise NodeContractError(
-            f"workflow contract mismatch for {node_id!r}: " + "; ".join(mismatches)
-        )
-
-
 __all__ = [
     "NodeContractError",
-    "assert_workflow_contract",
     "canonical_node_contract",
     "input_options",
     "node_id_from_v3_class",

@@ -38,7 +38,8 @@ export class ComfyImport extends LitElement {
   static styles = [base, controls, css`
     :host { display: contents; }
     .strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 20px; border-radius: var(--radius-16);
-      background: var(--color-raised-1); box-shadow: var(--shadow-sent); font-size: var(--font-size-13); animation: drop .4s var(--ease-out); }
+      background: var(--color-raised-1); box-shadow: var(--shadow-sent); font-size: var(--font-size-13); }
+    @container style(--motion:full) { .strip { animation: drop .4s var(--ease-out); } }
     @keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
     span { min-width: 0; overflow-wrap: anywhere; }
     span[role=alert] { color: var(--color-danger); }

@@ -32,7 +32,6 @@ export const stageStyles=css`
   .stage>.work-strip {left:calc(var(--work-inset) - min(172px,10vw))}
   .wash {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(78px);opacity:.28;pointer-events:none}
   .result-frame {max-width:86%;max-height:calc(100% - 100px)}
-  .tiles img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--radius-8)}
   main:has(>awiw-comfy-off[data-on])>awiw-image-remix {--foot-up:42px}
   .dock[data-away] {visibility:hidden}
   .result-actions .remix {color:var(--color-accent)}

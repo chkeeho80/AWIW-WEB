@@ -153,7 +153,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   }
 
   // --- making ---------------------------------------------------------------
-  const direct = createDirectMaking({ assertNotice, doing: jobs.doing, startAgain: restartComfy, inEnglish: createCardEnglish({ ask: ai?.ask }), film: files.filmByHand, ownVoice: async card => { const file = card.characterId && await sounds.ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: sounds.musicByHand, songTimes: sounds.measure, speech: sounds.speechByHand, linesHeard: sounds.linesHeard, owned, update, media: canvasMedia, mark, wait: jobs.wait, fileIndex, seed: () => Math.floor(random() * 2147483647), binding, now: stamp, newId: randomUUID, enlarged: pictures.upscaled, making: (id, nodeId) => making(id, nodeId),
+  const direct = createDirectMaking({ workIn: files.inFolder, assertNotice, doing: jobs.doing, startAgain: restartComfy, inEnglish: createCardEnglish({ ask: ai?.ask }), film: files.filmByHand, ownVoice: async card => { const file = card.characterId && await sounds.ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: sounds.musicByHand, songTimes: sounds.measure, speech: sounds.speechByHand, linesHeard: sounds.linesHeard, owned, update, media: canvasMedia, mark, wait: jobs.wait, fileIndex, seed: () => Math.floor(random() * 2147483647), binding, now: stamp, newId: randomUUID, enlarged: pictures.upscaled, making: (id, nodeId) => making(id, nodeId),
     facts: async (board, item) => item.kind === 'image' ? { size: await sizeOf(board, item) || canvasImageSize(await readAsset(item.assetId)) } : await factsOf(board, item) || {},
     videoRecipes: async env => (await videoCatalog(env)).recipes || [], videoPreset: async id => typeof videoModelPreset === 'function' ? videoModelPreset(id) : null, videoSource: videos.handToVideo, video: videos.videoByHand, motion: videos.motionByHand,
     source: pictures.forEdit, sizeOf: (board, item) => sizeOf(board, item).catch(() => null), whole: async (board, item) => 'data:image/png;base64,' + canvasWhitePng(...await sizeOf(board, item.assetId ? { ...item, assetId: undefined, size: canvasImageSize(await readAsset(item.assetId)) } : item)).toString('base64'),
@@ -244,7 +244,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     if (moment && ['GET', 'HEAD'].includes(method)) { const asked = key => query?.get?.(key) || ''; return { file: await files.openMoment(moment[1], moment[2], cleanView({ ...(asked('at') ? { at: Number(asked('at')) } : {}), ...(asked('box') ? { box: asked('box').split(',').map(Number) } : {}) })) }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await files.openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask-hand|ask-wait|ask))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|film-words|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask-hand|ask-wait|ask))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') { const lost = await unreadNow(); return { data: { ...lost, items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } }; }
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -264,6 +264,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'take' && method === 'POST') { if (!plain(body)) throw fail(400, 'Say which take of which card.'); await direct.choose(owned(id), body); return { data: view(owned(id)) }; }
+    if (id && action === 'film-words' && method === 'POST') return { data: { words: await direct.filmWords(owned(id), String(body?.nodeId || '')) } };
     if (id && action === 'times' && method === 'POST') { await direct.times(owned(id), String(body?.nodeId || '')); return { data: view(owned(id)) }; }
     if (id && action === 'stop' && method === 'POST') { return { data: await stop(id, body) }; }
     if (id && action === 'own' && method === 'POST') return { data: await sounds.own(id, body) };
