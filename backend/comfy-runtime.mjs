@@ -24,7 +24,8 @@ const exec = promisify(execFile);
 const copy = value => structuredClone(value);
 const liveStates = new Set(['starting', 'starting-slow', 'running', 'stopping']);
 const memoryArgs = { automatic: [], normal_vram: ['--normalvram'], high_vram: ['--highvram'], conserve_vram: ['--disable-dynamic-vram', '--lowvram'], no_vram: ['--novram'], cpu: ['--cpu'], gpu_only: ['--gpu-only'], dynamic_off: ['--disable-dynamic-vram'] };
-// dynamic_off: models are loaded and unloaded the classic way. With dynamic VRAM a 15 GB text encoder stayed resident when a 21 GB
+// dynamic_off: models are loaded and unloaded the classic way. A person swap then filled 62 GB of RAM (0.4 GB left) where dynamic VRAM left
+// 26 GB and was faster (ComfyUI 0.50.0, 2026-12-31). Kept for the case it was made for: a 15 GB text encoder stayed resident when a 21 GB
 // video model was loaded ("0 models unloaded"), and the two were paged in and out of VRAM over PCIe at every step.
 const managerArgs = { disabled: [], enabled: ['--enable-manager'], background: ['--enable-manager', '--disable-manager-ui'], legacy: ['--enable-manager-legacy-ui'] };
 const attentionArgs = { automatic: [], sage: ['--use-sage-attention'], flash: ['--use-flash-attention'], pytorch: ['--use-pytorch-cross-attention'], split: ['--use-split-cross-attention'], quad: ['--use-quad-cross-attention'], ck: ['--use-ck-attention'] };
