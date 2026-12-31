@@ -3,12 +3,12 @@
 
 /** The items that open a page (language, size and motion change on their own line and have none). */
 export type ItemId = 'home' | 'storage' | 'updates' | 'openai' | 'remote' | 'grok' | 'gemini-web' | 'json' | 'toml' | 'gemini' | 'generic'
-  | 'civitai' | 'youtube' | 'downloads';
+  | 'civitai' | 'youtube' | 'downloads' | 'reminique';
 /** Which page element draws an open item: the web services share one, the four apps on this PC share one. */
-export type PageKind = 'home' | 'storage' | 'updates' | 'openai' | 'remote' | 'local-app' | 'civitai' | 'youtube' | 'downloads';
+export type PageKind = 'home' | 'storage' | 'updates' | 'openai' | 'remote' | 'local-app' | 'civitai' | 'youtube' | 'downloads' | 'reminique';
 export type Place = { mode: 'list'; open: null } | { mode: 'page'; open: ItemId; page: PageKind; youtubeResult: string };
 
-const OWN_ITEMS = ['home', 'storage'] as const;
+const OWN_ITEMS = ['home', 'storage', 'reminique'] as const;
 const REMOTE_ITEMS = ['remote', 'grok', 'gemini-web'] as const;
 const LOCAL_APP_ITEMS = ['json', 'toml', 'gemini', 'generic'] as const;
 const AI_ITEMS: readonly string[] = ['openai', ...REMOTE_ITEMS, ...LOCAL_APP_ITEMS];
@@ -22,7 +22,7 @@ function pageOf(open: ItemId): PageKind {
 const page = (open: ItemId, youtubeResult = ''): Place => ({ mode: 'page', open, page: pageOf(open), youtubeResult });
 
 /**
- * general: the list, or ?open=home|storage (?open=screen is the list too: its choices stand there; another ?open= opens This AWIW);
+ * general: the list, or ?open=home|storage|reminique (?open=screen is the list too: its choices stand there; another ?open= opens This AWIW);
  * ai-connections: ?show=<one of the 8 AIs>, nothing or another value opens ChatGPT · Codex;
  * updates, civitai, youtube (?youtube=<result code from Google>), downloads: their page; any other leaf: the list.
  */

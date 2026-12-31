@@ -17,6 +17,8 @@
 /* The first-run welcome has the window for itself; the menu slides in when it is over. */
 [data-ui-scale][data-alone] { --sidebar-width: 0px; }
 [data-alone] .side-menu { translate: -100px; }
+/* The star steps back while something has the whole window. */
+:is(body:has(dialog:modal), [data-shadow-modal], [data-alone], html:fullscreen) awiw-star-corner { display: none; }
 @container style(--motion: full) { .side-menu { transition: translate 1.4s cubic-bezier(.2, .8, .2, 1); } }
 
 .app {

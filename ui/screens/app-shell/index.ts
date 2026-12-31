@@ -1,5 +1,6 @@
 // The app shell: which page is on show, how it changes, the side menu's sections, the search, the notices and what AI
 // apps ask for. index.html holds the places; page.css draws them. src/app.js starts it.
+import { mountStar } from '../../parts/star/corner.ts';
 import { getLocale, koEn } from '../../../shared/i18n.js';
 import { mountCivitaiVisitLinks } from '../../../shared/civitai-visit-links.js';
 import { activeWork } from '../../data/active-work.ts';
@@ -151,5 +152,5 @@ export function startApp(guests: Guests) {
   mountCivitaiVisitLinks();
   followServerLanguage();
   void tellSetAside();
-  guests.companion();
+  mountStar();
 }

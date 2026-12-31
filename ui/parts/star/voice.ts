@@ -12,7 +12,7 @@ import { base, motionReduced } from '../base.ts';
 
 type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
-export type Taken = { from: DOMRect; shape: number[]; back: () => void };
+export type Taken = { from: DOMRect; back: () => void };
 export type Answer = { label: string; run: () => void; lively?: boolean; plain?: boolean; /** What it is about is shown on the screen while it is pointed at. */ point?: (on: boolean) => void };
 /** What the person said, and the words of it that it keeps. */
 type Mine = { text: string; hold?: string; lit?: boolean };
@@ -275,7 +275,7 @@ export class StarVoice extends LitElement {
     if (dt < 30 || still && this.#drawn && this.#scale === fine) return; this.#drawn = now;
     const pen = canvas.getContext('2d')!; this.#draw ||= starBody(pen, this.#showing);
     if (Math.abs(this.#scale - fine) > .001) { this.#scale = fine; canvas.width = WIDE * fine; canvas.height = HIGH * fine; pen.setTransform(3 * fine, 0, 0, 3 * fine, WIDE * fine / 2, HIGH * fine / 2); }
-    this.#shape = this.#shape.map((value, at) => value + (Math.max(-1, Math.min(1, this.taken.shape[at] * .5 + this.#want[at])) - value) * (still ? 1 : .07));
+    this.#shape = this.#shape.map((value, at) => value + (this.#want[at] - value) * (still ? 1 : .07));
     this.#flash *= .94; this.#energy += (this.#busy - this.#energy) * .12; for (const key of ['x', 'y'] as const) this.#lean[key] += (this.#toward[key] - this.#lean[key]) * .1; this.#clock += dt * (this.#busy ? .0022 : .001);
     this.#draw!(this.#clock, this.#energy, still ? 0 : this.#lean.x, still ? 0 : this.#lean.y, own ? Math.min(1, Math.max(0, (.5 - star.r) / .35)) : Number(star.r < .4), 0, this.#shape, this.#flash);
   }

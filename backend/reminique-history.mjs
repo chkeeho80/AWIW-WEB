@@ -13,7 +13,6 @@ import { independentEvents, setupContextualPicks } from './reminique-choice-orig
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
-import { createWorkSignals } from './reminique-signals.mjs';
 import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
@@ -119,7 +118,6 @@ function changes(kind, previous, current, started, resolve, madeFrom) {
 export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   let db, closed=false;
   const recovery=createHistoryRecovery(dataDir);
-  const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
   const started=new Date().toISOString();
   function open() {
@@ -234,7 +232,6 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
         saved=historyTransaction(db,()=>append(entries,{kind}));
     }catch{ /* Retain only facts from a successfully projected save below. */ }
     if(saved){
-      if(kind)try{signals.observe(kind,saved);}catch{ /* Already committed. */ }
       return saved;
     }
     if(entries){
@@ -247,10 +244,10 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     recovery.retain(settings?.started,at,entries);
   }
   // Invalidate in-flight work reads even on an unrecorded or failed save.
-  let workVersion=0,forecastCommit;
+  let workVersion=0;
   function commit(kind,before,after,resolve,madeFrom) {
     workVersion++;
-    const events=record(since=>{
+    record(since=>{
       const previous=project(kind,before,resolve),current=project(kind,after,resolve);
       for(const [key,prior] of previous){
         if(!prior.deleted&&(!current.has(key)||current.get(key).deleted)){
@@ -259,8 +256,6 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
       }
       return changes(kind,previous,current,since,resolve,madeFrom);
     },kind);
-    if(events)try { forecastCommit?.(kind,before,after,events); }
-    catch { /* A missing cue must never change the saved work or its journal. */ }
     try { modelExperience.commitControls(kind,before,after,resolve); }
     catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
@@ -295,7 +290,6 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   }
   // Counts only what the person takes back (an exclusion, recording off or on),
   // not saved work: an observation still belongs to the time the user spoke.
-  let consentVersion=0;
   function acknowledgeGap({started,missing}){
     const current=status();
     if(!current.recording||current.started!==started||!recovery.acknowledge(missing))
@@ -305,41 +299,17 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
-    consentVersion++;
     workVersion++;
     modelExperience.discardControls();
-    signals.reset();
     for(const worker of [modelExperience.resultReviews,modelExperience.voiceReviews]){
       if(value)worker.wake();else worker.cancel();
     }
     return status(true);
   }
-  function allowSituationAssets(ids){
-    return !open().prepare(`SELECT 1 FROM json_each(?) WHERE value IN (SELECT asset FROM excluded)
-      OR value IN (SELECT asset FROM memory_omitted) LIMIT 1`).get(JSON.stringify(ids));
-  }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
-    consentVersion++;
     workVersion++;
     modelExperience.discardControls();
-    signals.reset();
-    // A library exclusion also removes snapshots tied to that asset, even
-    // after its work changes. Keep the user's own decision or veto intact.
-    if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get()){
-      connection.prepare(`UPDATE companion_memories SET content=json_remove(content,'$.situation')
-        WHERE kind IN ('pending','plan','solution','remedy','trial') AND json_type(content,'$.situation.assets')='array'
-          AND EXISTS (SELECT 1 FROM json_each(content,'$.situation.assets') WHERE value=?)`)
-        .run(keyOf('situation-asset',asset));
-    }
-    if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_forecasts'").get()){
-      connection.prepare('DELETE FROM companion_forecasts WHERE ? IN (SELECT value FROM json_each(assets))')
-        .run(keyOf('situation-asset',asset));
-    }
-    if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_forecast_readings'").get()){
-      connection.prepare('DELETE FROM companion_forecast_readings WHERE ? IN (SELECT value FROM json_each(assets))')
-        .run(keyOf('situation-asset',asset));
-    }
     const condition=" WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)";
     connection.prepare("DELETE FROM memory_events"+condition).run(asset,'a:'+asset,asset);
     recovery.purge(connection,condition,asset);
@@ -483,24 +453,8 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     return prefs.enabled && prefs.revision===revision && (!question || prefs.style==='suggest') &&
       !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
   }
-  // A Synavique correction may address an earlier companion statement.
-  // Only touch the matching fixed labels, never notes or work decisions.
-  function clarifyCompanion({topic,value},at) {
-    const connection=open();
-    if(!connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get())return;
-    connection.exec('BEGIN IMMEDIATE');
-    try {
-      const {changes}=connection.prepare("UPDATE companion_memories SET content=json_set(content,'$.cause','corrected') "+
-        "WHERE kind='reason' AND at<=? AND json_extract(content,'$.topic')=? AND json_extract(content,'$.value')=? "+
-        "AND json_extract(content,'$.cause') IN ('avoid','mismatch') AND (SELECT enabled FROM companion_control WHERE id=1)=1")
-        .run(at,topic,value);
-      if(changes)connection.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1').run();
-      connection.exec('COMMIT');
-    }catch(error){connection.exec('ROLLBACK');throw error;}
-  }
-  return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
-    forecastAsset:resultAsset,forecastMedia:workMedia,onForecastCommit(fn){forecastCommit=fn;},
-    allowSituationAssets,consentVersion:()=>consentVersion,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
+  return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason,
+    workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted)=>recentChanges(open(),work,members,resolve,omitted),
     withPending:recovery.withPending,
     allowChoiceReview:allowPictureSuggestion,modelExperience,
     close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); recovery.close(); db?.close(); } };

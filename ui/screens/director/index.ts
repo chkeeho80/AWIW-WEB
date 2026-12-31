@@ -2,11 +2,11 @@
 // What the hands do is in desk.ts; each thing seen on or over the board is a piece of its own.
 import { css, html, LitElement } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import type { Card, Kind } from '../../data/director-types.ts';
+import type { Card } from '../../data/director-types.ts';
 import { base, deepFocus, motionReduced } from '../../parts/base.ts';
 import { readUiScale } from '../../../shared/ui-rect.js';
 import { libraryPicker } from './bringing.ts';
-import { startingCard, unitOf } from './direct.ts';
+import { unitOf } from './direct.ts';
 import { DirectCard } from './direct-card.ts';
 import { pointOn } from './hand.ts';
 import { OpenCard } from './open-card.ts';
@@ -266,25 +266,6 @@ class DirectorCanvas extends LitElement {
     else if (mod && key === 'a') does(() => desk.pick(desk.standing.map(card => card.id)));
   };
 
-  // --- the companion -------------------------------------------------------
-  /** A card the person confirmed in Reminique, put down here: nothing is connected, made or replaced. Its id, or nothing. */
-  async takeCard(boardId: string, given: { kind: Kind; text?: string; assetId?: string; title?: string }, mode?: string) {
-    const { desk } = this, { boards, surface } = desk, { kind, text = '', assetId = '', title = '' } = given;
-    const free = () => boards.open && desk.board?.id === boardId && !desk.dragging && !boards.asks.running.length && !desk.board.state?.active && !desk.board.state?.queued?.length && !boards.outdated;
-    const sound = kind === 'audio' && { mode: mode === 'voice' ? 'voice' : 'music' }, media = ['audio', 'image', 'video'].includes(kind) && /^[\w-]+$/.test(assetId);
-    if (!free() || !(kind === 'text' ? text.trim() && text.length <= 300 : media)) return;
-    await boards.flush();
-    if (!free() || boards.unsettled || boards.saveError) return;
-    // (An idea is put down as a picture still to be made, its words in it.)
-    const idea = kind === 'text', there = desk.board!.nodes.find(card => idea ? card.kind === 'image' && card.settings?.prompt === text : card.kind === kind && card.assetId === assetId);
-    if (there) { desk.show(there.id); return; }
-    const as = idea ? 'image' : kind, props: Partial<Card> = idea ? startingCard('image', { prompt: text }) : { assetId, title: title.slice(0, 80), ...sound };
-    const card = desk.add(as, surface.freeSpot(...surface.centre(), WIDTH[as], 380), { props });
-    if (!card) return;
-    await boards.flush();
-    if (desk.board?.id === boardId && desk.show(card.id)) return card.id;
-  }
-
   #marquee() {
     const drag = this.#drag;
     if (drag?.kind !== 'marquee' || !drag.moved) return '';
@@ -320,25 +301,13 @@ class DirectorCanvas extends LitElement {
 customElements.define('awiw-director-canvas', DirectorCanvas);
 
 export function createDirectorCanvas(options: DeskOptions) {
-  let canvas: DirectorCanvas | null = null, events: AbortController | null = null;
+  let events: AbortController | null = null;
   function mount(host: HTMLElement) {
-    const desk = new Desk(options), page = canvas = new DirectorCanvas(desk), { signal } = events = new AbortController();
-    host.addEventListener('awiw:reminique-card', event => {
-      const { detail } = event as CustomEvent;
-      if (event.target === host && detail?.card && detail.board === desk.board?.id) detail.saved = page.takeCard(detail.board, detail.card, detail.mode);
-    }, { signal });
-    host.addEventListener('awiw:reminique-focus', event => {
-      const { detail } = event as CustomEvent;
-      if (event.target === host && detail?.focus && desk.board && detail.board === desk.board.id && desk.show(detail.focus.node, detail.focus.to)) detail.shown = true;
-    }, { signal });
-    desk.follow(() => {
-      if (canvas !== page) return;
-      if (desk.board) host.dataset.reminiqueBoard = desk.board.id; else delete host.dataset.reminiqueBoard;
-    });
-    signal.addEventListener('abort', () => { delete host.dataset.reminiqueBoard; desk.stop(); page.remove(); });
+    const desk = new Desk(options), page = new DirectorCanvas(desk), { signal } = events = new AbortController();
+    signal.addEventListener('abort', () => { desk.stop(); page.remove(); });
     host.replaceChildren(page);
     void desk.start(new URLSearchParams(location.hash.split('?')[1]));
   }
-  function unmount() { const ending = events; canvas = events = null; ending?.abort(); }
+  function unmount() { events?.abort(); events = null; }
   return { mount, unmount };
 }

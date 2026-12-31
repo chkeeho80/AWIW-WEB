@@ -54,58 +54,15 @@ function evidence({assessment:a,stated,topic}){
 export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,title,back,highlight}) {
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const $=selector=>panel.querySelector(selector);
-  let request,active=false,topic='',date='',data,sharingRequest,sharing;
+  let request,active=false,topic='',date='',data;
   const label=L('창작 흐름','Creative patterns');
   function hide() {
     if (!active) return;
     active=false;
     request?.abort();data=null;
-    sharingRequest?.abort();sharing=null;
     panel.classList.remove('rms-patterns');
     trigger.setAttribute('aria-expanded','false');
     highlight(null);
-  }
-  async function syncSharing(change='') {
-    if (change && !sharing) return;
-    const automatic=change==='automatic';
-    const next=!change?null:automatic?{...sharing.prefs,enabled:!sharing.prefs.enabled}
-      :{revision:sharing.revision,enabled:!sharing.enabled};
-    sharingRequest?.abort();sharingRequest=new AbortController();
-    const req=sharingRequest.signal,box=$('.rmp-sharing');
-    const restore=change || (box.querySelector('[data-reload-sharing]')?'automatic':'');
-    sharing=null;
-    for(const button of box.querySelectorAll('button')) button.disabled=true;
-    try {
-      const auto=await memoryData.reference(automatic?next:null,req);
-      const state=await memoryData.sharing(automatic?null:next,req);
-      if (req.aborted) return;
-      if (!Number.isSafeInteger(state.revision) || !Number.isSafeInteger(auto.reference?.revision) ||
-          state.automatic!==auto.reference.enabled || ![state.enabled,state.automatic,state.recording].every(v=>typeof v==='boolean')) throw new Error();
-      sharing={...state,prefs:auto.reference};
-      const detail=!state.recording?L('기록이 멈춰 있어 앱과 외부 AI 모두 새 요약을 받지 않아요.','Recording is paused. No new summaries go to any AI.'):
-        !state.automatic?L('앱 전체의 자동 참고와 외부 공유가 멈췄어요.','Automatic references and external sharing are paused across the app.'):
-        state.enabled?L('시나비크·홈·캔버스·만들기와 전체 앱 권한이 있는 외부 AI가 관련 요약만 참고해요. 숨기거나 제외한 항목은 빼요.',
-          'Synavique, Home, Canvas, Create and external AI with full app access can use relevant summaries. Hidden and excluded topics stay out.'):
-        L('앱에서 선택한 AI만 관련 요약을 받아요. 구독 AI도 포함돼요. 이미 보낸 요약은 대화에 남을 수 있어요.',
-          'Only AI used in the app receives summaries, including subscription AI. Earlier summaries may remain in chats.');
-      const rows=[['automatic',L('앱 AI 자동 참고','Automatic AI references'),state.automatic],
-        ['sharing',L('외부 AI와 공유 · MCP','Share with external AI via MCP'),state.enabled]];
-      if (!box.querySelector('[data-sharing]'))
-        box.innerHTML=rows.map(([key,title])=>`<button type="button" role="switch" data-${key} aria-label="${title}" aria-describedby="rmp-scope">
-          ${title}<span aria-hidden="true"></span></button>`).join('')+'<small id="rmp-scope"></small>';
-      for (const [key,,on] of rows) {
-        const toggle=box.querySelector('[data-'+key+']');
-        toggle.setAttribute('aria-checked',String(on));
-        toggle.querySelector('span').textContent=on?L('켜짐','On'):L('꺼짐','Off');
-        toggle.disabled=false;
-      }
-      box.querySelector('small').textContent=detail;
-    } catch {
-      if (req.aborted) return;
-      box.innerHTML=`<button type="button" data-reload-sharing>${L('AI 참고 설정을 확인하지 못했어요. 다시 읽기','Could not confirm AI settings. Reload')}</button>`;
-    }
-    if (restore && (!document.activeElement || document.activeElement===document.body))
-      (box.querySelector('[data-'+restore+']')||box.querySelector('button')).focus({preventScroll:true});
   }
   function styleList(){
     if(!data.styleCombinations?.length)return '';
@@ -291,9 +248,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     panel.innerHTML=`<div class="rms-head"><h2>${symbol('patterns')}${label}</h2>
         ${button('patternsBack',L('닫기','Close'),'close')}</div>
       <small class="rmp-hint">${L('점을 누르면 그날의 결과가 빛나요.','Pick an active day to light up its results.')}</small>
-      <div class="rmp-state" role="status"></div><div class="rmp-body"><div class="rmp-sharing" aria-live="polite"></div>
-      <button type="button" class="rmc-call" data-call-companion>✦　${L('레미니크 부르기','Call Reminique')}</button><div class="rmp-list"></div></div>`;
-    void syncSharing();
+      <div class="rmp-state" role="status"></div><div class="rmp-body"><div class="rmp-calls"><button type="button" data-call-companion>✦　${L('레미니크 부르기','Call Reminique')}</button>
+      <a href="#settings/general?open=reminique">${L('AI가 참고하는 범위','What AIs may use')}</a></div><div class="rmp-list"></div></div>`;
     void load(null,restore);
   }
   panel.addEventListener('click',event=>{
@@ -302,8 +258,6 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (!el) return;
     const d=el.dataset;
     if (d.callCompanion!==undefined) { window.dispatchEvent(new Event('awiw:call-companion'));return; }
-    if (d.automatic!==undefined) { void syncSharing('automatic');return; }
-    if (d.sharing!==undefined || d.reloadSharing!==undefined) { void syncSharing(d.sharing!==undefined?'sharing':'');return; }
     if (d.do==='patternsBack') back();
     if (el.hasAttribute('data-try')) void load();
     if (!data) return;
@@ -336,7 +290,6 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   signal.addEventListener('abort',hide,{once:true});
   return {open,hide,snapshot,get active(){return active;},refresh(){
     if (!active) return;
-    if (sharing) void syncSharing();
     void load(null,snapshot());
   }};
 }

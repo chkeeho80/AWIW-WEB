@@ -1,4 +1,3 @@
-import { stepLabel } from '../../../shared/reminique-work-steps.js';
 import { activityLabel } from '../../../shared/reminique-work-activity.js';
 import { getLocale, koEn as L } from '../../../shared/i18n.js';
 
@@ -21,8 +20,6 @@ export function handoffReceipt(context,esc){
   if(!info)return '';
   const sent=['submitted','returned'].includes(context.deliveryState);
   const text={
-    saved:L('작품 기억에 기록했어요','Saved to work memory'),
-    full:L('기억 공간이 가득 차서 기록하지 못했어요','Work memory is full. This choice was not saved.'),
     empty:L('참고할 작품 기록이 없어요','No matching work records'),
     missing:L('작품을 찾지 못해 참고하지 않았어요','Work unavailable. Skipped.'),
     paused:L('작품 기억이 멈춰 있어요','Work memory paused'),
@@ -70,9 +67,8 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
     const $=s=>box.querySelector(s),stage=$('.syw-stage'),actions=$('.sym-actions'),alert=$('.syw-alert');
     let items=[],selected=null,saving=false,filter='',version=0;
     const alive=()=>dialog===box&&box.open;
-    const label=type=>stepLabel(type,L)??L('결정','Decision');
     const waiting=L('작품을 확인하고 있어요…','Checking saved work…');
-    const paused=L('기록과 자동 참고, 레미니크 대화 기억이 모두 켜져 있어야 이어갈 수 있어요.','Enable recording, automatic references and conversation memory to continue.');
+    const paused=L('기억 지도의 기록과, 설정 › 레미니크의 ‘기억하기’와 ‘앱 안의 AI가 내 흐름 참고’가 모두 켜져 있어야 이어갈 수 있어요.','Recording on the memory map, and “Remembers” and “AIs in the app may use my patterns” in Settings › Reminique, must all be on to continue.');
     const details=w=>[kindName(w.kind),w.at?new Date(w.at).toLocaleString(getLocale(),{dateStyle:'medium',timeStyle:'short'}):'',w.key.slice(0,6)].filter(Boolean).join(' · ');
     function list(){
       selected=null;actions.hidden=true;alert.textContent='';
@@ -98,18 +94,16 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
       selected=data?.work;
       alert.textContent='';
       const enabled=link?.enabled,active=auto()&&data?.active;
-      const rows=data?.rows||[];
       const changes=(data?.activity||[]).map(item=>
         `<div data-type="activity"><b>${L('변경','Edit')}</b><span>${esc(activityLabel(item,L))}</span></div>`).join('');
       const back=link?'':`<button type="button" data-back>‹ ${L('작품 목록','All works')}</button>`;
       stage.innerHTML=back+(selected?`
         <header><small>${esc(details(selected))}</small><h3>${esc(titleOf(selected))}</h3><small>${esc(progress(selected))}</small></header>
-        <div class="syw-track">${changes+rows.map(row=>`<div data-type="${row.type}"><b>${label(row.type)}</b><span>${esc(row.text)}</span></div>`).join('')||
-         (active?L('아직 기록이 없어요. 연결한 뒤 “엔딩 음악은 빼자”처럼 정한 내용을 말해 보세요.','No decisions yet. Once connected, try “We decided to remove the ending music.”'):'')}</div>
-        <p class="syw-note">${active?L('관련 요청 때 이 방의 AI에 작품의 결정과 작업 수량을 보내요. 작업을 이어가거나 변경 내역을 물으면 저장된 변경도 오래된 순으로 요약해 보내요. 요약에는 파일명과 초안 원문이 들어가지 않아요. 비슷한 문제에는 다른 작품에서 도움이 됐던 방법 하나와 이번에 피할 방법을 원문 없이 보낼 수 있어요. 제안 직후 알려 준 실패는 이 작품에만 기억해요. 모든 작품에서 빼 달라고 하면 전체에 적용해요.',
-          'Relevant requests share decisions and counts with this chat’s AI. Resuming work or asking about edits also shares a summary of saved changes, oldest first, without filenames or draft text. For similar problems this can include one technique that helped across works and methods to avoid, without quotes. Feedback on the last suggestion stays with this work unless you explicitly rule it out for all works.'):paused}</p>`:
+        <div class="syw-track">${changes||(active?L('아직 기록된 변경이 없어요.','No changes recorded yet.'):'')}</div>
+        <p class="syw-note">${active?L('만들기에 관한 말을 하면 이 방의 AI에 작업 수량과 최근 변경 몇 가지를 함께 보내요. 파일명과 초안 원문은 보내지 않아요.',
+          'When you talk about making something, this chat’s AI also gets the counts and the last few changes. No filenames or draft text.'):paused}</p>`:
         `<p>${L('연결했던 작품이 없거나 읽을 수 없어요.','The linked work is missing or unavailable.')}</p>`)+
-        `<small>${L('다른 작품은 새 방에서 연결해 주세요. 연결을 끊어도 저장된 기억과 이미 보낸 대화는 남아요.','Start a new conversation for a different work. Disconnecting keeps saved memories and earlier messages.')}</small>`;
+        `<small>${L('다른 작품은 새 방에서 연결해 주세요. 연결을 끊어도 이미 보낸 대화는 남아요.','Start a new conversation for a different work. Disconnecting keeps earlier messages.')}</small>`;
       actions.hidden=false;
       actions.innerHTML=enabled?
         `<button type="button" data-off>${L('연결 끊기','Disconnect')}</button>

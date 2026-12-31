@@ -1,4 +1,3 @@
-import {bindCreationWork} from '../../../shared/active-creation.js';
 import {LitElement,html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {koEn as k} from '../../../shared/i18n.js';
@@ -53,10 +52,6 @@ class CreateCharacter extends LitElement{
   session!:CharacterSession;
   async start(ctx:CharacterContext,options:{characterId?:string;restoreCurrent?:boolean}){
     const signal=this.events.signal,s=this.session=new CharacterSession(ctx,signal,()=>{if(this.isConnected)this.requestUpdate()});
-    bindCreationWork(this.ownerDocument,'character',signal,()=>{
-      const id=s.cs.collection.activeId;
-      return s.cs.sharedReady&&!s.cs.home&&!s.p.transientIds.has(id)?s.draft?.id:'';
-    });
     this.deck=new SettingsDeck(this.root,()=>{if(this.deck.open)this.box.open='';this.requestUpdate();return this.updateComplete});
     this.library=new Characters(s,this.root);
     this.voice=new RoomVoice(this.root,()=>this.requestUpdate());

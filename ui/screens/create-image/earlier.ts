@@ -216,7 +216,7 @@ export class EarlierPictures{
     if(!canvas.dataset.lit&&!motionReduced()){canvas.dataset.lit='';this.light(main,canvas)}
   }
   private star(main:HTMLElement){
-    const star=document.querySelector('.rmc-star'),o=main.getBoundingClientRect(),z=o.width/main.offsetWidth,r=star?.getBoundingClientRect();
+    const star=document.querySelector('awiw-star-corner'),o=main.getBoundingClientRect(),z=o.width/main.offsetWidth,r=star?.getBoundingClientRect();
     return r?.width?{x:(r.x+r.width/2-o.x)/z,y:(r.y+r.height/2-o.y)/z,r:r.width/2/z}:{x:main.offsetWidth-45,y:main.offsetHeight*.62,r:40};
   }
   /** One picture on the left and two on the right, in the room the sheet or the result leaves. A wide result steps back a little. */

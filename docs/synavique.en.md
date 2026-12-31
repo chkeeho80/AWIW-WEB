@@ -65,20 +65,22 @@ Talks are stored in the app data folder on this PC. Attached files are kept as c
 <a name="reminique"></a>
 ## Reminique
 
-**Reminique** is the small star at the edge of the screen. It also has its own menu with two tabs: **Memory map** shows what you made and tend to make as a map of light and holds the switches below, and **AI review** decides whether an AI double-checks its suggestions.
+**Reminique** is the small star at the edge of the screen. It also has its own menu with two tabs: **Memory map** shows what you made and tend to make as a map of light, and **AI review** decides whether an AI double-checks its suggestions.
 
 ### When the star speaks first
 
 - **You come back** after two days or more: it remembers what you were making.
 - **You pause while writing** in Create → Image or on an open canvas card: it recalls a similar picture you made and may suggest something.
 - **A second picture comes from the same words:** it says which one it likes. You can agree, disagree and say why.
+- **You make the same words a third time:** it asks once what is not right.
+- **Nothing is going on:** when you have not touched anything for a minute and nothing is being made, it may bring up a work it looked at or a dream it had while you were away. Twice a day at most.
 - Now and then it offers to make one picture to its own taste. It makes it only when you press **Go on**.
 
-Type or press anything and it steps back. **Stay quiet for now** stops it from speaking first until you press **You can speak up again**.
+Type or press anything and it steps back. **Stay quiet for now** stops it from speaking first until you press **You can speak up again**. Drag the star to move it.
 
 ### Ask the star
 
-Press the star, or **Alt+Shift+R**. In Create → Image and on an open canvas card it answers right there: it sees the words, picture and values you are working on, finds earlier pictures, and can change your words, with **Undo**. You see what is shown to the AI and can turn each part off. On other screens a chat opens instead.
+Press the star, or **Alt+Shift+R**. It talks right there, on any screen. Where you make things and on an open canvas card it sees the words, picture and values you are working on, finds earlier pictures, and can change your words, with **Undo**. It also sees the picture or video you have open in the library. You see what is shown to the AI and can turn each part off.
 
 - **What do you know about me?** tells what it noticed, season by season, with the pictures it saw that in. Say **That is right** or **That is not so**.
 - **What do you like?** shows its own taste. Drag a picture to it to hear what it thinks.
@@ -86,9 +88,13 @@ Press the star, or **Alt+Shift+R**. In Create → Image and on an open canvas ca
 
 **What is sent.** Reminique speaks through an AI you are signed in to, or the small AI on this PC if there is none. The signed-in AI gets words only: what you wrote and the prompts of earlier pictures. Pictures are looked at by the AI on this PC, and only its description is passed on.
 
-### Automatic AI references
+### Settings › Reminique
 
-With **Memory map → Creative patterns → Automatic AI references** on (the default), AI features in SYNAVIQUE, Home, the Director and Create can take a short summary of your patterns into account. For example, when you did not choose a video shape on Home, recent videos can guide it. It never changes settings or works by itself, and it is not used for reading pictures, translating or checking. To skip it once, add "don't use Reminique this time" to your request.
+Choose here whether the star is shown, speaks first and remembers. With **Looks and dreams while you are away** on, the AI on this PC looks at a new work or dreams when nothing has been touched for three minutes. It stops as soon as you are back, and sends nothing out. **Forget everything** clears only what Reminique remembers; your works stay.
+
+### AIs in the app
+
+With **Settings › Reminique → AIs in the app may use my patterns** on (the default), AI features in SYNAVIQUE, Home, the Director and Create can take a short summary of your patterns into account. For example, when you did not choose a video shape on Home, recent videos can guide it. It never changes settings or works by itself, and it is not used for reading pictures, translating or checking. To skip it once, add "don't use Reminique this time" to your request.
 
 ### Reasons
 
@@ -104,4 +110,4 @@ When a pattern clearly changes, Reminique may now and then ask why, below an ans
 
 ### Share with an outside AI
 
-**Share with external AI via MCP** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read the same summary with `awiw_reminique_context`, one area at a time (video, image, music, character or medium). It never includes conversation text, work titles, files or paths, and hidden or excluded items are left out. Turn this switch off to keep the summary inside AWIW only. Search **Records** for `Reminique` to see whether an outside AI actually read it.
+**Settings › Reminique → AIs from outside may ask for them** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read the same summary with `awiw_reminique_context`, one area at a time (video, image, music, character or medium). It never includes conversation text, work titles, files or paths, and hidden or excluded items are left out. Turn this switch off to keep the summary inside AWIW only. Search **Records** for `Reminique` to see whether an outside AI actually read it.

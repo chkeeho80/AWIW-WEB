@@ -62,12 +62,12 @@ export function relationshipPanel(data,esc) {
     ${trace(days,esc)}
     <div class="rmp-sharing">
       ${toggle('adaptive',L('반응에 맞춰 조절','Adapt to my responses'),enabled)}
-      <small>${L('별에서 대화를 열거나 미룬 날과 먼저 대화한 날도 따로 살펴봐요. 각각 90일 안에 반응한 최근 5일 중 3일이 같을 때만 조절해요. 무응답은 세지 않아요.',
-        'Opening or declining a check-in and starting a chat count separately from Synavique. Each adapts after three similar days among the last five active days within 90 days. Silence doesn’t count.')}</small>
+      <small>${L('90일 안에 반응한 최근 5일 중 3일이 같을 때만 조절해요. 무응답은 세지 않아요.',
+        'It adapts after three similar days among the last five active days within 90 days. Silence doesn’t count.')}</small>
       ${toggle('quietToday',L('오늘은 질문 쉬기','No questions today'),quiet)}
       <small>${quiet?L('이 기기의 자정까지 쉬어요. 원래 설정은 유지해요.','Paused until local midnight. Other settings stay as they are.'):
-        L('시나비크에 “오늘은 묻지 마”라고 말해도 돼요. 별의 말 걸기 빈도는 ‘별에 남긴 기억’에서 바꿔요.',
-          'You can also say “No questions today” in Synavique. Set the star’s check-in frequency in Memories.')}</small>
+        L('시나비크에 “오늘은 묻지 마”라고 말해도 돼요. 별이 먼저 말할지는 설정 › 레미니크에서 바꿔요.',
+          'You can also say “No questions today” in Synavique. Whether the star speaks first is in Settings › Reminique.')}</small>
     </div>
     <button type="button" class="rmr-reset" data-reset-reactions>${L('반응 기록 초기화','Reset reaction history')}</button>
     <div class="rmr-confirm" hidden><small>${L('휴지통의 대화까지 반응 기록만 지워요. 대화와 선택 이유, 기본 대기 시간은 유지돼요.',

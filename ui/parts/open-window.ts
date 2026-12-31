@@ -2,7 +2,7 @@
 // middle of the page answers to lies inside it. Opening one moves the focus, which is heard inside every shadow root the
 // focus has been in. A window can also go with its screen, or open while the app is not the active program, without a word:
 // so it is looked for again and again while one is open, and while the one who asked wants it.
-// Reminique's orb hides by the mark this leaves on the page (src/reminique-companion.css).
+// Reminique's star hides by the mark this leaves on the page (ui/screens/app-shell/page.css).
 let front: HTMLDialogElement | null = null, tell = () => {}, wanted = false, soon = 0, again = 0;
 
 export const windowInFront = () => front;

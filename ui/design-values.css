@@ -1188,7 +1188,7 @@ awiw-home-first-run {
 }
 /* The star (ui/parts/star): asked, and speaking first. Its light, and what stands in it. */
 :root {
-  --layer-star-back: 1; --layer-star-light: 2; --layer-star-front: 3; --layer-star-held: 4; --layer-star-voice: 989; --font-size-star-voice: clamp(18px, 1.25vw, 36px); --font-size-star-known: clamp(21px, 1.7vw, 49px); --font-size-star-answer: clamp(15px, .84vw, 24px); --font-size-star-foot: clamp(14px, .77vw, 22px); --shadow-star-kept: 0 0 12px var(--star-kept);
+  --layer-star-back: 1; --layer-star-light: 2; --layer-star-front: 3; --layer-star-held: 4; --layer-star-voice: 989; --layer-star: 990; --star-small-glow: 0 0 8px rgb(71 121 234 / .53); --font-size-star-voice: clamp(18px, 1.25vw, 36px); --font-size-star-known: clamp(21px, 1.7vw, 49px); --font-size-star-answer: clamp(15px, .84vw, 24px); --font-size-star-foot: clamp(14px, .77vw, 22px); --shadow-star-kept: 0 0 12px var(--star-kept);
   --star-ink: #f4f1ea; --star-soft: #aeb4c4; --star-off: #6f7484; --star-lit: #c5e6ff; --star-look: #9fd8ff; --star-gold: #ffe0b0;
   --star-ground: #0b0d14;
   --star-hush: rgb(9 11 18 / .84); --star-dusk: rgb(24 38 92 / .5); --star-answer: rgb(35 42 66 / .94); --star-rose: rgb(92 24 74 / .5); --star-kept: #ffd58a; --star-dream: #e3bfff; --star-dream-off: #8a6fa8; --star-dream-night: rgb(70 34 92 / .55); --star-far: rgb(9 10 14 / .93);

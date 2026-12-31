@@ -46,6 +46,21 @@ const noticeSystem=[friend,
 ].join('\n');
 const noticeSchema=answer({n:{type:'integer',minimum:0},first:string(120),then:string(160),back:string(40),once:string(40),now:string(40),text:string(160)});
 
+const mullSystem=[friend,
+  'Nobody called you. They have not touched anything for a little while, and something has been on your mind. `things` are what you may bring up, numbered by `n`: a `dream` you had of their works, a `wonder` you ask yourself about them, two of them you found `alike`, a `thought` you had looking at one. The pictures it is about are shown beside your words.',
+  'Pick the one a friend would really bring up now, or none: then `n` is 0 and everything else is empty.',
+  'first: how you come to it, at most 40 characters. then: the thing itself, concrete and in your own words, at most 60 characters, with [ ] once around the one to three words that name what can be seen. It is a remark you leave with them, not a task and not advice.',
+  'go: two to five words they would press to hear more.',
+].join('\n');
+const mullSchema=answer({n:{type:'integer',minimum:0},first:string(120),then:string(200),go:string(40)});
+
+const stuckSystem=[friend,
+  'Nobody called you. They have just made it for the `times`th time from the same `words`: something about it is not right for them yet, and you do not know what. `values` is what it is made with.',
+  'first: you notice it, lightly, never as a reproach, at most 35 characters. then: you ask what it is that bothers them, at most 40 characters, with [ ] once around the thing of `words` you would guess at first.',
+  'replies: three things that could be wrong with it, as they would say them to you, two to six words each, about what can be seen (or heard), each a different one, the likeliest first.',
+].join('\n');
+const stuckSchema=answer({first:string(120),then:string(160),replies:{type:'array',minItems:2,maxItems:3,items:string(50,1)}});
+
 const daysSystem=[friend,
   'They look back with you at the days you two have had. For every day in `days` say what the two of you did or what you thought, as you would tell an old friend.',
   'Each day is numbered by `n`. `made` is what they made that day, `told` what they told you, `thought` what you thought of a picture or film of theirs then. When `dream` is there it is a night and not a day: what you dreamt, made of their works.',
@@ -74,6 +89,11 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
   const remembered=()=>all().map(({n,at,text,was})=>({n,day:dayOf(at),text,...(was?{before:was}:{})}));
   const recent=()=>db.prepare('SELECT at,message,reply FROM companion_talk ORDER BY at DESC,rowid DESC LIMIT 10').all().reverse();
 
+  function write(message,reply) {
+    db.prepare('INSERT INTO companion_talk VALUES(?,?,?)').run(Date.now(),message,bare(reply));
+    db.prepare('DELETE FROM companion_talk WHERE rowid NOT IN (SELECT rowid FROM companion_talk ORDER BY at DESC,rowid DESC LIMIT ?)').run(lines);
+  }
+
   async function talk({message,screen,seen={},language},signal) {
     const may=asked(),last=recent(),now=Date.now(),{found=[],near=[],canvas=''}=seen;
     const [rows,made]=may?await Promise.all([pictures({found,near,canvas}),works(told)]):[[],[]];
@@ -81,7 +101,7 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
     const {words,values,picture}=seen,list=[...rows.map(({id,...one})=>({id,one})),...made.map(({picture:id,work,...one})=>({id,work,one}))];
     const say=shown=>ask(talkSystem,talkSchema,{today:dayOf(now),screen:{at:screen,...(words?{words}:{}),...(values?{values}:{}),...(shown?{picture:shown}:{})},...(may?{told:remembered(),...knowing(language)}:{}),
       pictures:rows.map(({id:_,...one},at)=>({n:at+1,...one})),works:made.map(({picture:_,work:__,...one},at)=>({n:rows.length+at+1,...one})),
-      recent:last.filter(({at})=>now-at<awhile).map(({message,reply})=>({them:message,you:reply})),said:last.map(({reply})=>reply),message},language,signal,{alone:true});
+      recent:last.filter(({at})=>now-at<awhile).map(({message,reply})=>({...(message?{them:message}:{}),you:reply})),said:last.map(({reply})=>reply),message},language,signal,{alone:true});
     let data=await say(picture && 'not looked at yet');
     signal?.throwIfAborted();
     if (data?.look && picture) data=await say(await see(picture,signal) || 'could not be looked at now: say so');
@@ -92,13 +112,26 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
     const allowed=may && asked()===may,forgot=allowed?[...new Set(data.forget)].filter(drop):[];
     // The first of the two is told of beside the star; it keeps no more in silence.
     const kept=allowed?data.keep.map(one=>({...one,...keep({...one,replaces:forgot.includes(one.replaces)?0:one.replaces})})).filter(one=>one.n):[];
-    if (allowed && !isIntimate(message)) {
-      db.prepare('INSERT INTO companion_talk VALUES(?,?,?)').run(now,message,bare(reply.join(' ')));
-      db.prepare('DELETE FROM companion_talk WHERE rowid NOT IN (SELECT rowid FROM companion_talk ORDER BY at DESC,rowid DESC LIMIT ?)').run(lines);
-    }
+    if (allowed && !isIntimate(message)) write(message,reply.join(' '));
     const show=[...new Map(data.show.map(n=>list[n-1]).filter(one=>one?.id).map(({id,work})=>[id,{id,...(work?{work}:{})}])).values()];
     return {lines:reply,show,...(show.length && data.spot.trim()?{spot:data.spot.trim()}:{}),changes:data.changes.map(one=>validChange(one,seen)).filter(Boolean),
       kept:kept.map(({n,short,words})=>({n,short,...(words && message.includes(words)?{words}:{})})),...(forgot.length?{forgot}:{}),...(data.quiet==='no'?{}:{hush:data.quiet})};
+  }
+  // Something on its own mind, out of what it saw, dreamt or wondered while nobody needed the computer.
+  async function mull({language},things,signal) {
+    const known=knowing(language);
+    const data=await ask(mullSystem,mullSchema,{things:things.map(({kind,text,at},n)=>({n:n+1,kind,day:dayOf(at),text:text.slice(0,500)})),told:remembered(),...known},language,signal);
+    signal?.throwIfAborted();
+    const thing=data && things[data.n-1],[first,then]=data?spoken([data.first,data.then],2):[],go=data && bare(data.go);
+    if (!thing || !first || !then || !go) return {quiet:true,...(data?{}:{why:'no-ai'})};
+    return {first,then,go,pictures:thing.pictures.slice(0,2)};
+  }
+  // They make the same thing again and again: something about it is not right yet.
+  async function stuck({words:written,times,values,language},signal) {
+    const data=await ask(stuckSystem,stuckSchema,{words:written.slice(0,2000),times,...(values?{values}:{}),told:asked()?remembered():[],...knowing(language)},language,signal);
+    signal?.throwIfAborted();
+    const [first,then]=data?spoken([data.first,data.then],2):[],replies=[...new Set((data?.replies||[]).map(bare).filter(Boolean))];
+    return !first || !then || replies.length<2?{quiet:true,...(data?{}:{why:'no-ai'})}:{first,then,replies};
   }
   async function notice({making,before,after,language},signal) {
     const known=asked()?remembered():[];
@@ -171,7 +204,9 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
     const now=found.get(today);
     return {...(more?{more}:{}),days:[...out,{day:today,now:true,...(today===first?{first:true}:{}),lines:[],of:[],pictures:[...new Set((now?.made||[]).map(row=>row.picture).filter(id=>id && may(id)))].slice(0,2),told:now?.told||[],made:(now?.made||[]).slice(0,2).map(({title})=>title)}]};
   }
-  return {talk,notice,mind,days,last,remembered,keep,
+  /** What it said by itself is part of the talk when they answer to it. */
+  const said=({first,then})=>write('',first+' '+then);
+  return {talk,mull,stuck,said,notice,mind,days,last,remembered,keep,
     forget() {begun++;db.exec('DELETE FROM companion_told;DELETE FROM companion_talk;DELETE FROM companion_days');}};
 }
 
@@ -183,6 +218,8 @@ export const friendForms={
   talk:b=>only(b,['moment','message','screen','seen','language']) && words(b.message,2000) && words(b.screen,60) && (b.seen===undefined || validSeen(b.seen)),
   notice:b=>only(b,['moment','making','before','after','language']) && ['image','video','music'].includes(b.making) && setting(b.before) && setting(b.after),
   mind:b=>only(b,['moment','act','n','text','language']) && Number.isInteger(b.n) && b.n>0 && (b.act==='changed'?words(b.text,160):['forget','no-more'].includes(b.act) && b.text===undefined),
+  mull:b=>only(b,['moment','language']),
+  stuck:b=>only(b,['moment','words','times','values','language']) && words(b.words,6000) && Number.isInteger(b.times) && b.times>2 && b.times<100 && (b.values===undefined || setting(b.values)),
   days:b=>only(b,['moment','language']),
   last:b=>only(b,['moment','language']),
 };

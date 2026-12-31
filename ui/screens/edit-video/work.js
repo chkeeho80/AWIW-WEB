@@ -1,5 +1,5 @@
 import {html} from 'lit';
-import {bindCreationWork,linkedWork,consumeWorkLink,updateLinkedWork} from '../../../shared/active-creation.js';
+import {linkedWork,consumeWorkLink,updateLinkedWork} from '../../../shared/active-creation.js';
 import {workGestures} from '../../data/creation-context.ts';
 import {EditVideos} from '../../data/edit-video.js';
 import {EditImages} from '../../data/edit-image.js';
@@ -42,7 +42,6 @@ export class VideoWork {
     this.images=new EditImages(ctx.fetcher,signal);
     this.gestures=workGestures(ctx,()=>this.work);
     this.gestures.connect(view.shadowRoot,()=>!this.closed,()=>this.work&&!this.conflict?{work:this.work.transient?'new':this.work.id}:null);
-    bindCreationWork(document,'edit',signal,()=>this.work?.transient?'':this.work?.id,view.shadowRoot);
   }
   get closed(){return this.scope.signal.aborted}
   owns(token){return !this.closed&&this.owner===token}

@@ -7,7 +7,7 @@ import { createKnown, isIntimate } from './reminique-known.mjs';
 import { createLooks } from './reminique-looks.mjs';
 import { createOwn } from './reminique-own.mjs';
 
-const day=86400000,away=2*day,repeat=14*day,kept=60,ownRest=20*3_600_000;
+const day=86400000,halfDay=day/2,away=2*day,repeat=14*day,kept=60,ownRest=20*3_600_000;
 const ids=/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const exact=(value,...keys)=>value && typeof value==='object' && !Array.isArray(value) && Object.keys(value).every(key=>keys.includes(key));
 const text=(value,most)=>typeof value==='string' && value.trim().length>0 && value.length<=most;
@@ -103,7 +103,7 @@ export function readChanges(data,words) {
   return {first,then,changes,why,taken,kept,...(mark && words.includes(mark)?{mark}:{}),...(data.spot.trim()?{spot:data.spot.trim()}:{})};
 }
 
-export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told,preview,lastWork,works,pictures,journal,met,readWords,showable}) {
+export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told,preview,lastWork,works,pictures,journal,met,musings,readWords,showable}) {
   db.exec(`CREATE TABLE IF NOT EXISTS companion_said(at INTEGER NOT NULL,moment TEXT NOT NULL,picture TEXT,line TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS companion_seen(id INTEGER PRIMARY KEY CHECK(id=1),at INTEGER NOT NULL)`);
   const recent=()=>db.prepare("SELECT line FROM companion_said WHERE line<>'' ORDER BY at DESC,rowid DESC LIMIT 8").all().map(row=>row.line);
@@ -218,6 +218,23 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     if (!said.quiet) keep('notice',plain(said.first)+' '+plain(said.then));
     return said;
   }
+  // Twice a day at most, and never the same thing again.
+  async function mull(body,signal) {
+    if (!await unasked(signal) || own.way() || db.prepare("SELECT 1 FROM companion_said WHERE moment='mull' AND at>?").get(Date.now()-halfDay)) return quiet();
+    const old=brought(),things=(await musings(signal)).filter(({pictures,text})=>!old.has(pictures[0]) && !isIntimate(text));
+    if (!things.length) return quiet();
+    const said=await friend.mull(body,things,signal);
+    if (!said.quiet) {keep('mull',plain(said.first)+' '+plain(said.then),said.pictures[0]);friend.said(said);}
+    // Nothing worth a word in it: it does not ask itself the same again and again.
+    else if (!said.why) db.prepare("INSERT INTO companion_said VALUES(?,'mull',NULL,'')").run(Date.now()-halfDay+7_200_000);
+    return said;
+  }
+  async function stuck(body,signal) {
+    if (!await unasked(signal)) return quiet('paused');
+    const said=await friend.stuck(body,signal);
+    if (!said.quiet) {keep('stuck',plain(said.first)+' '+plain(said.then));friend.said(said);}
+    return said;
+  }
   // Every visit is noted. Only one after days away is greeted, and only with the work that was really left.
   async function hello({language},signal) {
     const seen=db.prepare('SELECT at FROM companion_seen WHERE id=1').get()?.at,now=Date.now();
@@ -301,6 +318,8 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     hello:[hello,b=>exact(b,'moment','language') && spoken(b)],
     talk:[friend.talk,b=>friendForms.talk(b) && spoken(b)],
     notice:[notice,b=>friendForms.notice(b) && spoken(b)],
+    mull:[mull,b=>friendForms.mull(b) && spoken(b)],
+    stuck:[stuck,b=>friendForms.stuck(b) && spoken(b)],
     mind:[friend.mind,b=>friendForms.mind(b) && spoken(b)],
     last:[friend.last,b=>friendForms.last(b) && spoken(b)],
     days:[friend.days,b=>friendForms.days(b) && spoken(b)],

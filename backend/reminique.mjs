@@ -14,9 +14,8 @@ import { creativeBrief, referenceControls, externalReferences, knownDomain, exte
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
 import { applyReasons } from './reminique-reasons.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
-import { createCompanion } from './reminique-companion.mjs';
 import { createDreams, nameless } from './reminique-dreams.mjs';
-import { createConnections } from './reminique-connections.mjs';
+import { createMeaning } from './reminique-meaning.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
 import { createEditMemory } from './reminique-edit-memory.mjs';
@@ -53,9 +52,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS links_by_image ON links(asset,at DESC);
   `);
+  // What the talk window of before 2027 reckoned for itself. What the person had it write down (companion_memories) stays.
+  const gone=/\b(?:companion_forecast\w*|dream_visits|dream_cards|dream_reflections|reflection_skip|personality_\w+|proposal_\w+|hidden_connections|star_reactions)\b/;
+  const left=db.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND type IN ('trigger','table')").all().filter(({name,sql,type})=>gone.test(type==='table'?name:sql));
+  for (const kind of ['trigger','table']) for (const {type,name} of left) if (type===kind) db.exec(`DROP ${kind} IF EXISTS "${name}"`);
   const controls = patternControls(db);
   const reference = referenceControls(db);
-  const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
+  const works=createWorkReader({films,creations,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,making:dreamHost?.making,
     creatorAI:pairHost?.creatorPage && {
@@ -71,12 +74,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }),
     recording:memoryHistory?.recording});
   const editMemory=createEditMemory(db);
-  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource,
-    selections:(scope,signal)=>editMemory.selections(scope,async()=>
-      gallery.reminiqueImageGroups({excluded,tests:await verifiedTests(dataDir),signal}),ids=>memoryHistory.allowSituationAssets(ids))});
-  const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets,likes:()=>speak.likes()});
-  const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
-  const companion=createCompanion(aiBrain,continuity,connections);
+  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations});
+  const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,likes:()=>speak.likes()});
+  const meaning=dreams && createMeaning({db,discover:dreams.discover,continuity,impressions:dreams.impressions});
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   const reviews=creationPolicy(db,advisor,conversations);
@@ -287,7 +287,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const shown=id=>['image','video'].includes(image(id,false).media);
   // The newest works, with what the star may say of each and its newest picture here.
   async function lastWorks(count,signal) {
-    const named=new Map(),rows=[...(await works.catalog(undefined,(key,_,{id})=>named.set(key,id))).values()].filter(row=>row.title && !nameless.test(row.title) && row.at).sort((a,b)=>b.at-a.at).slice(0,count);
+    const named=new Map(),rows=[...(await works.catalog((key,_,{id})=>named.set(key,id))).values()].filter(row=>row.title && !nameless.test(row.title) && row.at).sort((a,b)=>b.at-a.at).slice(0,count);
     signal?.throwIfAborted();
     const tests=await verifiedTests(dataDir),linked=db.prepare("SELECT DISTINCT asset FROM links WHERE kind='work' AND owner=? ORDER BY at DESC LIMIT 12");
     return rows.map(row=>({...row,work:{kind:row.kind,id:named.get(row.key)},picture:linked.all(row.key).map(({asset})=>asset).find(asset=>{
@@ -321,9 +321,33 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       dreams:db.prepare('SELECT id,stamp,refs,thought,idea FROM dream_journal ORDER BY stamp').all().map(({id,stamp,refs,thought,idea})=>({id,at:stamp,text:thought+' '+idea,
         pictures:JSON.parse(refs).map(({key})=>key.startsWith('s:')?key.slice(2):owners.get(key)).filter(Boolean)}))};
   }
+  // What it could bring up by itself, the newest of each kind first, each with pictures that may be shown.
+  async function musings(signal) {
+    const state=await continuity.snapshot();
+    if (!state.active) return [];
+    const list=dreams.impressions.list(state),{reasons,questions}=dreams.impressions.profile(list),{thoughts,dreams:nights}=await journal(),tests=await verifiedTests(dataDir);
+    signal?.throwIfAborted();
+    const may=id=>{try {return shown(id) && !excluded.has(id) && !tests.has(revisionKey(id,gallery.getDeletionAsset(id).signature));} catch {return false;}};
+    const why=new Map(reasons.map(row=>[row.id,row.reason])),known=new Set(list.map(row=>row.id));
+    return [
+      ...nights.slice(-3).reverse().map(({at,text,pictures})=>({kind:'dream',at,text,pictures})),
+      ...questions.filter(row=>row.question).slice(0,2).map(row=>({kind:'wonder',at:row.start.when,text:[row.question,row.thought].filter(Boolean).join(' '),pictures:[row.later,row.exception,row.start].filter(Boolean).map(({id})=>id)})),
+      ...meaning.list(state).slice(0,2).map(({at,title,reason,pictures})=>({kind:'alike',at,text:title+': '+reason,pictures})),
+      ...thoughts.filter(({asset})=>known.has(asset)).slice(0,3).map(({asset,at,text})=>({kind:'thought',at,text:[text,why.get(asset)].filter(Boolean).join(' '),pictures:[asset]})),
+    ].map(row=>({...row,pictures:row.pictures.filter(may)})).filter(({pictures})=>pictures.length);
+  }
+  // While nobody needs the computer: one thing at a time, and the next one when it is quiet again.
+  async function quietTime(language,signal) {
+    const steps=[()=>dreams.dream(language,signal),()=>dreams.impressions.look(language,signal),()=>dreams.impressions.wonder(language,signal),()=>meaning.search(language,signal)];
+    for (const step of steps) {
+      const {result}=await step();
+      if (!['rest','empty','same'].includes(result)) return {result};
+    }
+    return {result:'empty'};
+  }
   /** Since when they have known each other. */
   const met=()=>Math.min(statSync(join(dataDir,'reminique.sqlite')).birthtimeMs,db.prepare('SELECT min(stamp) at FROM dream_journal').get().at??Infinity,db.prepare('SELECT min(stamp) at FROM impressions').get().at??Infinity);
-  const speak=continuity && createSpeaker({journal,met,pictures:askedPictures,
+  const speak=continuity && createSpeaker({journal,met,musings,pictures:askedPictures,
     works:async count=>(await lastWorks(count)).flatMap(({title,at,kind,cards,done,clips,picture,work})=>{
       const name=title.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[[\]]/g,'');
       return name && !isIntimate(name)?[{day:dayOf(at),at,kind,title:name,...(cards?{cards,done}:{}),...(clips?{clips}:{}),picture,work}]:[];
@@ -348,7 +372,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       reviews.cancel();
       evaluations.close();
       const released=assets.close();
-      continuity?.close();dreams?.close();db.close();
+      dreams?.close();db.close();
       return released;
     },
     async pairRecipes(text,revision,signal) {
@@ -517,7 +541,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           const info={hidden:controls.hidden(),items:[]};
           const reasons=talks.reasons?.read(info.hidden);
           if(!automaticRelationship(reasons))return null;
-          applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
+          applyReasons(info,reasons);
           return info.preferences||{};
         };
         if(body?.action==='reviewSettings'||body?.action==='reviewSave'){
@@ -581,21 +605,23 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const data=await memoryHistory.modelExperience.report(body,signal,readEdits);
         return {data};
       }
-      if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
-      if (path==='/api/reminique/personality' && dreams) {
-        const response=await continuity.character({method,body},dreams.experiences);
-        if(body.action!=='read')dreams.yieldWork();
-        return response;
+      if (path==='/api/reminique/quiet-time' && dreams) {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
+        if (!body || Object.keys(body).length!==1 || !['ko','en'].includes(body.language)) throw fail(400,'Choose a language.');
+        return {data:await quietTime(body.language,signal)};
       }
-      if (path==='/api/reminique/impressions' && dreams) return dreams.impressions.handle({method,body,signal});
-      if (path==='/api/reminique/dreams' && dreams) return dreams.handle({method,body,signal});
-      if (method!=='GET' && !['invite','recent','read'].includes(body?.action)) dreams?.yieldWork();
-      if (path==='/api/reminique/companion') return companion({method,body,signal});
       if (path==='/api/reminique/continuity' && continuity) {
-        const response=await continuity.handle({method,body,signal});
-        if(body.action==='clear'||body.action==='forget'){dreams.forget(body.id);connections.reset(body.id);}
-        if(body.action==='clear')speak.forget();
-        return response;
+        const dreaming=()=>({dreaming:dreams.impressions.automatic()});
+        if (method==='POST' && isWorkspaceRequest() && body?.action==='dreaming' && typeof body.on==='boolean' && Object.keys(body).length===2) {
+          dreams.impressions.turn(body.on);
+          if (!body.on) dreams.yieldWork();
+          return {data:dreaming()};
+        }
+        const data=await continuity.handle({method,body,signal});
+        if (body.action==='clear') {dreams.forget();dreams.impressions.forget();speak.forget();}
+        if (body.action==='toggle' && !data.enabled) dreams.yieldWork();
+        return {data:{...data,...dreaming()}};
       }
       if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
         if (method!=='PUT') throw fail(405,'Unsupported method.');
@@ -603,7 +629,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const talks=await conversations();
         signal?.throwIfAborted();
         const data=path==='/api/reminique/relationship'?talks.reasons.updateRelationship(body):talks.reasons.update(body);
-        memoryHistory.signals?.reset();
         return {data};
       }
       if (path==='/api/reminique/video-choice' && memoryHistory && videoWorks) {
@@ -626,7 +651,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (method!=='GET' && method!=='PUT') throw fail(405, 'Unsupported method.');
         const {recording}=memoryHistory.status();
         const result=method==='PUT'?reference.save(body):reference.read();
-        if (method==='PUT') memoryHistory.signals?.reset();
         return {data:{recording,reference:result}};
       }
       if (path==='/api/reminique/sharing' && sharing) {
@@ -746,7 +770,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         }
         if (patterns && talks.reasons) {
           const reasons=talks.reasons.read(data.hidden,!brief);
-          applyReasons(data,reasons,reasons.enabled?continuity?.preferenceSignals():[]);
+          applyReasons(data,reasons);
           if (!brief) data.reasons=reasons;
         }
         if (external) {

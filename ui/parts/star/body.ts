@@ -109,10 +109,10 @@ const smooth = (t: number) => { const at = Math.min(1, Math.max(0, t)); return a
 /** The star, 360 by 220 round the middle of `pen`: drawn as shared/star-nebula.js draws, in whatever look it has. `small` 1: as in its corner. `first`: how much of the look it began with is shown instead. */
 export function starBody(pen: CanvasRenderingContext2D, showing: () => Shown = () => now) {
   const ball = nebula(pen), layer = document.createElement('canvas');
-  return (time: number, energy: number, x: number, y: number, small: number, dream: number, shape: number[], flash: number, first = 0) => {
+  return (time: number, energy: number, x: number, y: number, small: number, dream: number, shape: number[], flash: number) => {
     const { from, to, at, held = 0 } = showing(), s = pen.getTransform().a, W = Math.round(WIDE * s), H = Math.round(HIGH * s), rows: [Look | null, number, number][] = [];
     const add = (look: Look | null, made: number, seen: number) => { if (made <= .004 || seen <= .004) return; const same = rows.find(row => row[0] === look && row[1] === made); if (same) same[2] = Math.min(1, same[2] + seen); else rows.push([look, made, seen]); };
-    if (at < 1) { add(from, 1 - smooth(at / .52), 1 - held); add(to, smooth((at - .3) / .7), 1 - held); add(from, 1, held); } else { add(to, 1, (1 - held) * (1 - first)); add(from, 1, held * (1 - first)); add(null, 1, first); }
+    if (at < 1) { add(from, 1 - smooth(at / .52), 1 - held); add(to, smooth((at - .3) / .7), 1 - held); add(from, 1, held); } else { add(to, 1, 1 - held); add(from, 1, held); }
     if (rows.length === 1 && !rows[0][0] && rows[0][1] === 1 && rows[0][2] > .996) return ball(time, energy, x, y, small > .5, dream, shape, flash);
     if (layer.width !== W || layer.height !== H) { layer.width = W; layer.height = H; }
     const back = layer.getContext('2d')!; back.setTransform(1, 0, 0, 1, 0, 0); back.clearRect(0, 0, W, H); back.globalCompositeOperation = 'lighter';

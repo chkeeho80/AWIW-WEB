@@ -1,26 +1,29 @@
-// When the star speaks first, and what the person can answer. It has four moments: they are back after days away, they stopped writing and
-// something made before (or something they told it) is like it, two results came out of the same words, and it was asked to be quiet and is called. In a pause it may also
-// want to make one by its own taste. What it knows of the person and what it likes itself are told when they ask (known.ts, taste.ts). It never speaks
+// When the star speaks first, and what the person can answer. Its moments: they are back after days away, they stopped writing and
+// something made before (or something they told it) is like it, two results came out of the same words, the same is made again and again, nobody has touched anything for a
+// while and something is on its mind, and it was asked to be quiet and is called. In a pause it may also want to make one by its own taste. What it knows of the person and what it likes itself are told when they ask (known.ts, taste.ts). It never speaks
 // into writing: as soon as they go on with anything it steps aside. It also speaks up when what they choose goes against what they told it. Every
 // time it is passed over it waits twice as long. The talk is talk.ts, the days gone by days.ts, the star itself and its light voice.ts.
 import { koEn } from '../../../shared/i18n.js';
-import { be, compare, find, greet, learn, mind as keepInMind, notice, ownLook, remember, StarMind, tell } from '../../data/star-voice.ts';
+import { be, compare, find, greet, learn, mind as keepInMind, mull, notice, ownLook, remember, StarMind, stuck, tell } from '../../data/star-voice.ts';
 import type { Chosen, Played, Way, Wish } from '../../data/star-voice.ts';
 import { smallPicture, StarTalk } from '../../data/ask-star.ts';
 import { mediaFile, thumbnail } from '../../data/reminique.js';
+import { starPlace } from '../../data/star-place.ts';
 import { deepFocus } from '../base.ts';
 import { StarHost } from './host.ts';
 import type { Making } from './host.ts';
 import { askDays, StarDays } from './days.ts';
 import { aboutMe, StarKnown } from './known.ts';
 import { askLooks, dress, newLook, StarLooks } from './looks.ts';
-import { address, StarTalking } from './talk.ts';
+import { address, besideWords, StarTalking } from './talk.ts';
 import { askTaste, forToday, StarTaste } from './taste.ts';
 import { phraseBox, StarVoice, wait } from './voice.ts';
 import type { Answer, Box, Seat, Shown, Taken } from './voice.ts';
 
 /** Writing has stopped this long; after it spoke, or had nothing to say, it leaves them be this long. */
 const PAUSE = 2500, REST = 180_000, NOTHING = 45_000, UNANSWERED = 45_000, IDLE = 30_000, AGAIN = 6 * 3_600_000, SETTLED = 1400, HUSHED = 3_600_000;
+/** Hands off this long it may say what is on its mind, and asks itself again after a while. Made this often from the same words in a short time, something is not right. */
+const STILL = 60_000, MULLING = 1_800_000, OFTEN = 3, SOON = 20 * 60_000;
 const HERE = ['input', 'textarea', 'select', '[contenteditable]:not([contenteditable=false])'].join();
 
 /** The page is in front of the person and nothing else has it; called, it comes also while something plays or a notice is passing. */
@@ -46,19 +49,18 @@ class StarFriend {
     for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, this.#watch, { capture: true, passive: true });
     window.addEventListener('focus', () => void this.#hello());
     window.addEventListener('awiw:languagechange', () => void this.#leave(true));
-    await wait(1800, new AbortController().signal); await this.#hello();
+    await wait(1800, new AbortController().signal); await this.#hello(); void this.#mulling();
   }
   get speaking() { return Boolean(this.#voice); }
   /** Pictures stand where it would speak. */
   crowded = false;
-  /** Something it wants to bring up would be heard now. */
-  get heard() { return !this.crowded && !this.mind.quiet && !this.speaking && !this.#resting; }
+  /** Something it says by itself would be heard now. */
+  get #heard() { return !this.crowded && !this.mind.quiet && !this.speaking && !this.#resting; }
   get #resting() { return Date.now() < Math.max(this.#wait, this.#hushed); }
   /** It steps aside for something else the star is wanted for. */
   aside() { return this.#leave(true); }
   /** Whether it speaks first, set somewhere else. */
   async be(quiet: boolean) { await this.mind.turn(quiet); this.#dim(); }
-  async look() { await this.mind.meet(); this.#dim(); }
   #dim() { window.dispatchEvent(new CustomEvent('awiw:star-quiet', { detail: { quiet: this.mind.quiet } })); }
   /** They went on with something: it steps aside at once. */
   #aside = (event: Event) => { if (event.type === 'input' || event.type === 'pointerdown') this.#used = Date.now(); if (event.type === 'blur' && (event.target !== window || this.#scene)) return; if ((this.#making || this.#scene instanceof StarTalking && this.#scene.thinking) && (event.type === 'blur' || event.type === 'pointerdown')) return; this.#asking?.abort(); if (this.#voice && !event.composedPath().includes(this.#voice)) void this.#leave(true); };
@@ -121,7 +123,7 @@ class StarFriend {
     if (this.#mirroring) return; this.#mirroring = true;
     try {
       let told = await ownLook({ act: 'state' }); if (told && (told.due || told.making || told.see)) told = await newLook(told.due); if (!told?.offer?.rested) return;
-      const never = new AbortController().signal; while (!this.heard || !open() || Date.now() - this.#used < IDLE) { if (this.mind.quiet) return; await wait(5000, never); }
+      const never = new AbortController().signal; while (!this.#heard || !open() || Date.now() - this.#used < IDLE) { if (this.mind.quiet) return; await wait(5000, never); }
       const { offer } = await ownLook({ act: 'state' }) || {}; if (!offer?.rested) return; await this.#looking((scene, signal) => scene.offer(offer, signal));
     } finally { this.#mirroring = false; }
   }
@@ -197,6 +199,8 @@ class StarFriend {
   // --- two results --------------------------------------------------------------------------
   /** Two pictures came out of the same words; `choose` puts one of them up on the screen. */
   async made(host: StarHost, before: string, now: string, choose: (side: 'left' | 'right') => void) {
+    const written = host.words().trim(), tries = this.#tries = this.#tries?.words === written && Date.now() - this.#tries.since < SOON ? { ...this.#tries, times: this.#tries.times + 1 } : { words: written, times: 2, since: Date.now() };
+    if (tries.times >= OFTEN && !tries.asked && written && this.#heard) return this.#stuck(host, tries);
     if (this.mind.quiet || this.#resting || this.speaking) return; this.#asking?.abort(); clearTimeout(this.#pausing);
     const { signal } = this.#asking = new AbortController(), words = host.words(), [left, right] = await Promise.all([before, now].map(pictured)); if (signal.aborted || !left || !right) return; const said = await compare(words, [left, right], signal); if (signal.aborted || !said || !host.free) { if (!said) this.#wait = Date.now() + NOTHING; return; }
     const best = 'way' in said ? '' : said.prefer === 'left' ? left : right, spot = 'spot' in said && said.spot ? find(best, said.spot, signal) : undefined, on = await this.#out(host); if (!on) return;
@@ -212,6 +216,34 @@ class StarFriend {
       this.#reply(voice, now, [...said.whys.map(why => ({ label: why, run: () => { void learn({ about: 'choice', line: favourite, answer: 'other', why }); voice.gladly(-1); void this.#end([koEn(`${why}, 그렇구나.`, `${why[0].toUpperCase()}${why.slice(1)}, I see.`), koEn('기억할게.', 'I will remember.')], { stay: 1900 }); } })), { label: koEn('그냥 느낌', 'Just a feeling'), run: () => void this.#end(koEn('ㅋㅋ 그것도 이유지.', 'Haha, that is a reason too.')) }], '');
     }, sides = [koEn('왼쪽', 'left'), koEn('오른쪽', 'right')], mine = liked === a ? 0 : 1;
     this.#reply(voice, run, [{ label: koEn(`나도 ${sides[mine]}`, `Me too, the ${sides[mine]}`), run: () => void answer(true) }, { label: koEn(`난 ${sides[1 - mine]}인데?`, `I like the ${sides[1 - mine]} one`), run: () => void answer(false) }]);
+  }
+
+  /** How often the same words were made of late. */
+  #tries?: { words: string; times: number; since: number; asked?: true };
+  /** The same again and again: it asks what it is about it. */
+  async #stuck(host: StarHost, tries: { words: string; times: number; asked?: true }) {
+    this.#asking?.abort(); clearTimeout(this.#pausing); tries.asked = true; const { signal } = this.#asking = new AbortController(), said = await stuck(tries.words, tries.times, this.#chosen(host), signal);
+    if (!said || signal.aborted || !host.free || host.words().trim() !== tries.words) return; const on = await this.#out(host); if (!on) return;
+    const { voice, signal: run } = on, { room } = host.place(), field = host.marks().words, meant = /\[(.+?)\]/.exec(said.then)?.[1]; voice.mood('looking'); voice.sit(this.#seat(voice, room && voice.onLayer(room))); await wait(620, run);
+    if (!await voice.say([said.first, said.then], run, () => { const phrase = meant && field instanceof HTMLTextAreaElement && phraseBox(field, meant); if (phrase) { const box = voice.onLayer(phrase); voice.link({ x: box.x + box.w / 2, y: box.y }, box); } })) return;
+    this.#reply(voice, run, [...said.replies.map(label => ({ label, run: () => void this.talk(label) })), { label: koEn('그냥 더 보려고', 'Just looking for more'), plain: true, run: () => void this.#leave() }]);
+  }
+
+  // --- something on its mind -----------------------------------------------------------------
+  /** Nobody has touched anything for a while, and nothing is on its way: it may say what it thought of meanwhile. The server lets it twice a day at most. */
+  async #mulling() {
+    const never = new AbortController().signal;
+    for (;;) {
+      await wait(5000, never); if (Date.now() - this.#used < STILL || !this.#heard || !open() || starPlace().hidden || [...StarHost.here].some(host => !host.free)) continue;
+      const { signal } = this.#asking = new AbortController(), said = await mull(signal); if (said && !signal.aborted && this.#heard) await this.#mull(said); await wait(MULLING, never);
+    }
+  }
+  async #mull({ first, then, go, pictures }: { first: string; then: string; go: string; pictures: string[] }) {
+    const on = await this.#out(); if (!on) return; const { voice, signal } = on; voice.mood('seeking'); voice.sit(this.#seat(voice)); await wait(620, signal); if (signal.aborted) return;
+    const places = besideWords(voice, pictures.length); voice.back = Boolean(places); const shown = await Promise.all(places ? pictures.map((id, at) => voice.bring(thumbnail(id), places[at], signal)) : []); if (signal.aborted) return;
+    for (const [at, picture] of shown.entries()) if (picture) void voice.sharpen(picture, mediaFile(pictures[at])); voice.mood('warm');
+    if (!await voice.say([first, then], signal, () => { const last = shown.at(-1); if (last) voice.link(last.at(.92, .5)); })) return;
+    this.#reply(voice, signal, [{ label: go, run: () => void this.talk(go) }, { label: koEn('지금은 괜찮아', 'Not now'), plain: true, run: () => void this.#leave() }]);
   }
 
   /** For today it takes the other side, or theirs: they choose first. */
@@ -252,12 +284,12 @@ class StarFriend {
 
   // --- talked to ---------------------------------------------------------------------------
   readonly #talk = new StarTalk();
-  /** Called on any screen. `old`: the window it was talked to in before. */
-  async talk(old: () => void) {
+  /** Called on any screen. `first`: their answer to what it has just said. */
+  async talk(first = '') {
     await this.#leave(true); const host = [...StarHost.here].find(host => host.on), on = await this.#out(host || null, true); if (!on) return; const { voice, signal } = on;
     const seat = () => { const { room } = host?.place() || {}, seat = this.#seat(voice, room && voice.onLayer(room)); voice.sit({ ...seat, w: Math.max(seat.w, 330) }); };
-    const scene = this.#scene = new StarTalking({ voice, host, talk: this.#talk, again: () => this.#again(), close: () => void this.#leave(), seat, hears: text => this.hears(text), quiet: () => this.mind.quiet, days: () => void this.days(), old: () => void this.#still.then(old),
-      later: how => { if (how === 'now') this.#hushed = Date.now() + HUSHED; else this.#save(how === 'until'); } }); await scene.begin(signal);
+    const scene = this.#scene = new StarTalking({ voice, host, talk: this.#talk, again: () => this.#again(), close: () => void this.#leave(), seat, hears: text => this.hears(text), quiet: () => this.mind.quiet, days: () => void this.days(),
+      later: how => { if (how === 'now') this.#hushed = Date.now() + HUSHED; else this.#save(how === 'until'); } }); await scene.begin(signal, first);
   }
   #hushed = 0;
   /** The days they have had. */
@@ -293,12 +325,6 @@ class StarFriend {
       this.mind.notes = []; voice.mood('warm'); if (await voice.say(said.lines, run)) this.#reply(voice, run, [{ label: koEn('고마워', 'Thanks'), run: back }, question], 'lively');
     } }, question], 'lively');
     return true;
-  }
-  /** Something else it wants to bring up (a dream, a question, an idea). False when this is not the time. */
-  async bringUp(line: string, answer: Answer, passed: () => void) {
-    if (!this.heard) return false; const on = await this.#out(); if (!on) return false; const { voice, signal } = on;
-    voice.mood('seeking'); voice.sit(this.#seat(voice)); await wait(620, signal); if (!await voice.say([line], signal)) return true;
-    this.#reply(voice, signal, [{ label: answer.label, run: () => void this.#leave(true).then(answer.run) }, { label: koEn('지금은 괜찮아', 'Not now'), plain: true, run: () => { passed(); void this.#leave(); } }]); return true;
   }
 }
 export const starFriend = new StarFriend();

@@ -329,14 +329,16 @@
 .rms aside.rms-patterns{width:min(407px,45vw);padding:14px 19px 12px;background:linear-gradient(145deg,#151f39f5,#090f20f5 69%)}
 .rms-patterns h2{font-size:16px;color:#e3ebfd;gap:10px}
 /* This panel has its own call button. Keep the movable star off its controls. */
-body:has(.rms-patterns:not([hidden])) .rmc:not(.rmc-left) .rmc-star{visibility:hidden}
+body:has(.rms-patterns:not([hidden])) awiw-star-corner:not([data-left]){visibility:hidden}
 @media(max-width:760px){
-  body:has(.rms-patterns:not([hidden])) .rmc.rmc-left .rmc-star{visibility:hidden}
+  body:has(.rms-patterns:not([hidden])) awiw-star-corner[data-left]{visibility:hidden}
 }
 .rms-patterns h2 svg{color:#9ec9ff}
 .rms-patterns .rmp-hint{display:block;margin:3px 4px 12px;font-size:13px}
 .rmp-state:not(:empty){padding:8px 5px;font-size:13px;color:var(--ice)}
 .rmp-body{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1cee82b transparent;min-height:0}
+.rmp-calls{display:flex;justify-content:space-between;margin:0 0 8px}
+.rmp-calls :is(button,a){font-size:13px;min-height:38px;padding:4px 10px;color:#a7d6ff}
 .rmp-sharing{margin:0 5px 12px}
 .rms .rmp-sharing button{width:100%;min-height:36px;justify-content:space-between;font-size:13px;text-align:left;font-weight:550}
 .rmp-sharing button:focus-visible{outline:2px solid var(--ice);outline-offset:1px}

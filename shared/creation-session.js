@@ -1,4 +1,4 @@
-import {bindCreationWork,linkedWork,consumeWorkLink,updateLinkedWork} from './active-creation.js';
+import {linkedWork,consumeWorkLink,updateLinkedWork} from './active-creation.js';
 import {imageWorkSupportsWorkspace} from './image-workspace-kind.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted, COMPOSER_WORK_LIMIT } from './composer-work-merge.js';
 import {workText,isDefaultWorkTitle} from './creation-text.js';
@@ -45,8 +45,6 @@ function requestedEntry(root,kind){
 // explicit return. current() already excludes deleted and incompatible works.
 export async function mountCreationScreen(session,root,restoreCurrent,signal){
   if(signal.aborted)return;
-  bindCreationWork(root.ownerDocument,session.kind,signal,()=>
-    session.waiting||session.isTransient()?'':session.getActiveId());
   await session.mount(root,{restoreCurrent});
   if(signal.aborted)return;
   const current=session.current();

@@ -1,4 +1,4 @@
-// The settings screen: eleven names down one line, what each is now beside it. A few words to choose from are changed right
+// The settings screen: twelve names down one line, what each is now beside it. A few words to choose from are changed right
 // there; anything longer opens beside the names, which stay where they are. The element is made once and keeps the values
 // its lines read (each by its own live value, shared with the pages) while show() moves between the addresses.
 import { LitElement, html, nothing } from 'lit';
@@ -13,6 +13,8 @@ import { civitaiSettings } from '../../data/civitai-settings.ts';
 import { downloadSettings, saveDownloads } from '../../data/download-settings.ts';
 import { failureOf } from '../../data/live.ts';
 import type { DownloadTransfer, Locale } from '../../data/settings-types.ts';
+import { reminiqueSettings } from '../../data/reminique-settings.ts';
+import { starPlace, watchStarPlace } from '../../data/star-place.ts';
 import { storageCleanup } from '../../data/storage-cleanup.ts';
 import { youtubeStatus } from '../../data/youtube.ts';
 import { getLocale } from '../../../shared/i18n.js';
@@ -24,6 +26,7 @@ import { say, tr } from './text.ts';
 import type { Leaf } from './rows.ts';
 import { HomePage } from './leaves/home.ts';
 import { StoragePage } from './leaves/storage.ts';
+import { ReminiquePage } from './leaves/reminique.ts';
 import { UpdatesPage } from './leaves/updates.ts';
 import { CivitaiPage } from './leaves/civitai.ts';
 import { YoutubePage } from './youtube/youtube.ts';
@@ -36,7 +39,7 @@ import { serviceOf, type LocalApp } from './ai/view.ts';
 /** Every page. A page is made for the open item: the web
  *  connection page learns which service, an app-on-this-PC page which app. */
 const PAGES: Record<PageKind, (open: string, youtubeResult: string) => Leaf> = {
-  home: () => new HomePage(), storage: () => new StoragePage(), updates: () => new UpdatesPage(),
+  home: () => new HomePage(), storage: () => new StoragePage(), updates: () => new UpdatesPage(), reminique: () => new ReminiquePage(),
   civitai: () => new CivitaiPage(), downloads: () => new DownloadsPage(), youtube: (_, youtubeResult) => Object.assign(new YoutubePage(), { youtubeResult }), openai: () => new OpenAiPage(),
   remote: open => Object.assign(new RemotePage(), { service: serviceOf(open as 'remote' | 'grok' | 'gemini-web') }),
   'local-app': open => Object.assign(new LocalAppPage(), { app: open as LocalApp }),
@@ -77,7 +80,8 @@ export class Settings extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     const redraw = () => this.requestUpdate();
-    this.#watching = [aiConnections, remoteConnection, civitaiSettings, youtubeStatus, downloadSettings, appUpdates, nodeUpdates, storageCleanup].map(live => (live as { subscribe(watch: () => void): () => void }).subscribe(redraw));
+    this.#watching = [aiConnections, remoteConnection, civitaiSettings, youtubeStatus, downloadSettings, appUpdates, nodeUpdates, storageCleanup, reminiqueSettings].map(live => (live as { subscribe(watch: () => void): () => void }).subscribe(redraw));
+    this.#watching.push(watchStarPlace(redraw));
     for (const event of ['awiw:languagechange', 'awiw:uiscalechange', 'awiw:motionchange']) {
       window.addEventListener(event, redraw);
       this.#watching.push(() => window.removeEventListener(event, redraw));
@@ -138,7 +142,8 @@ export class Settings extends LitElement {
     const updates = appUpdates.get(), prefs = this.context.screen, open = this.#place.open;
     const groups = linesOf({ screen: screenView({ scale: prefs.scale(), locale: getLocale() === 'ko' ? 'ko' : 'en', reducedMotion: prefs.reducedMotion(), motionNotSaved: this.#motionNotSaved }),
       ai: aiConnections.get(), remote: remoteConnection.get(), civitai: civitaiSettings.get(), youtube: youtubeStatus.get(),
-      downloads: downloadSettings.get(), updates: { data: updates.data, error: updates.error }, node: nodeUpdates.get(), storage: storageCleanup.get() });
+      downloads: downloadSettings.get(), updates: { data: updates.data, error: updates.error }, node: nodeUpdates.get(), storage: storageCleanup.get(),
+      reminique: reminiqueSettings.get(), starShown: !starPlace().hidden, now: Date.now() });
     const lines = groups.flat();
     return html`<nav aria-label=${tr('title')}>${groups.map(group => html`<div class="g">${group.map(line => this.#line(line, lines.indexOf(line)))}</div>`)}</nav>
       <div class="pane">${open ? this.#title(lines.find(line => line.id === lineOfItem(open))!) : ''}<div class="in">${this.#page ?? nothing}</div></div>

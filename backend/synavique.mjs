@@ -455,7 +455,6 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         mediaPreviews: synaviqueMediaPreviewView(room.id, message.id, completed.mediaPreviews) });
       if (!freshSession && result.sessionId) store.saveSession(room.id, provider, fingerprint, result.sessionId, completed.seq);
       if (result.permissionDenials?.length) notice(room.id, `${synaviqueProviderName(provider)}가 일부 도구의 실행 승인을 받지 못했습니다. 설정에서 필요한 작업 권한을 확인해 주세요.`);
-      handoff.completed(run.handoff,provider,completed.content);
       run.completionOrder.set(completed.id, completionOrder);
       return completed;
     } catch (error) {
@@ -550,7 +549,6 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     if (missing.length) throw synaviqueError(`${missing.join(', ')} CLI의 구독 로그인을 확인해 주세요. 시나비크는 API 키로 자동 전환하지 않습니다.`, 409, 'CLI_NOT_READY');
     const user = again || store.addMessage(roomId, { role: 'user', content, attachments,
       execution: { runId: run.id, followupVersion: 3, target, requestedProviders: requested, taskScope: task.scope } });
-    handoff.accepted(workLink);
     let explanation;
     questions.drop(roomId);
     if (!again && isWorkspaceRequest() && run.reminique?.mode==='auto') {

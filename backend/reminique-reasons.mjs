@@ -163,7 +163,6 @@ export function createReasonJournal(db) {
     db.exec('BEGIN IMMEDIATE');
     try {
       const result=write(message,row,false);
-      if(row.clarified)history.clarifyCompanion?.(row.clarified,Date.parse(message.createdAt));
       db.exec('COMMIT');
       return result;
     } catch (error) {db.exec('ROLLBACK');throw error;}
@@ -235,15 +234,15 @@ export function createReasonJournal(db) {
       return explanation?{ok:true,explanation}:{ok:true};
     } catch (error) {db.exec('ROLLBACK');throw error;}
   }
-  return {read,save,clarify,update,latest,claim,respond,updateRelationship:relationship.update,recordStar:relationship.recordStar};
+  return {read,save,update,latest,claim,respond,updateRelationship:relationship.update};
 }
 
 // Merge only fixed labels. The evidence counts always describe behaviour,
 // never the user's words. No statement or reason is exported through MCP.
-export function applyReasons(data,settings,companion=[]) {
+export function applyReasons(data,settings) {
   if (!settings?.enabled) return;
   const time=row=>typeof row.at==='number'?row.at:Date.parse(row.at)||0;
-  const rows=[...settings.items,...companion].sort((a,b)=>time(b)-time(a));
+  const rows=[...settings.items].sort((a,b)=>time(b)-time(a));
   const latest=new Map();
   for(const row of rows){
     if(!row.topic||row.cause==='corrected'||data.hidden.includes(row.topic))continue;

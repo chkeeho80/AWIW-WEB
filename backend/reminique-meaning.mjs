@@ -1,7 +1,7 @@
 import { receiptKey as hash } from './reminique-keys.mjs';
 import { permitsMemory } from './reminique-dreams.mjs';
 
-const origin=source=>source.info.origin==='impression'?'a:'+source.info.id:source.token;
+const origin=source=>'a:'+source.id;
 const identity=({source,line})=>hash([source.token,line.text,line.time]);
 const interval=6*3600000;
 const cap=10;
@@ -44,19 +44,26 @@ async function compareMeaning(runtime,options,batch,language,current){
   if(verdict?.verdict==='unrelated')return {pair:'NONE'};
   return {...verdict,pair:['same_technique','same_story_role','same_action'].includes(verdict?.verdict)?proposal.pair:''};
 }
+// Nothing said of what is missing or was changed. Only what is there can be alike.
+const uncertain=/[?？]|(?:빼[고자줘기야]|쓰지|빼는|금하|피하|넣지|제치|하지\s*마|빼\s*줘|뺀|제외|없[는이다어게애]|싫|말고|말자|말아|말기|제거|지 말|않[아는고을게기]|아니|그만|대신|아닌|안\s*(?:쓰|넣|쓸|할|하|써|보기)|금지|삭제|취소|버리|고민|보류)|\b(?:no|not|never|without|remove|avoid|instead|drop|skip|exclude|omit|discard|rather than|maybe|unsure|don['’]t)\b/i;
+const normalized=text=>text.toLowerCase().replace(/[\s\p{P}]+/gu,'');
+const idOf=(left,right)=>hash([left.token,right.token].sort());
+/** Two different works, not one made from the other nor the same thing seen twice. */
+function canPair(left,right,a,b){
+  return left.key!==right.key&&![...left.owners].some(owner=>right.owners.has(owner))&&
+    !(left.sample&&left.sample===right.sample)&&normalized(a)!==normalized(b);
+}
 const letter=i=>String.fromCharCode(65+i);
-function candidates(sources,scope,cursor,blocked,canPair,idOf){
+function candidates(sources,cursor,blocked){
   const buckets=new Map();
   for(const source of sources)for(const line of source.lines){
     if(unsafe.test(line.text)||/^(?:I heard speech in the sampled audio\.|들어본 구간에서 말소리가 들려\.)$/.test(line.text))continue;
     if(!buckets.has(source.key))buckets.set(source.key,[]);
     buckets.get(source.key).push({source,line});
   }
-  if(buckets.size<2||(scope&&!buckets.has(scope)))return;
-  const groups=[...buckets.values()].filter(rows=>rows[0].source.key!==scope);
-  if(!groups.length)return;
+  if(buckets.size<2)return;
+  const groups=[...buckets.values()];
   const entries=[],pairs=new Map();
-  if(scope)entries.push(buckets.get(scope)[cursor%buckets.get(scope).length]);
   const offset=cursor%groups.length;
   for(let i=0;i<groups.length&&entries.length<cap;i++){
     const rows=groups[(offset+i)%groups.length];
@@ -64,22 +71,18 @@ function candidates(sources,scope,cursor,blocked,canPair,idOf){
     const before=pairs.size;
     for(let n=0;n<rows.length;n++){
       const row=rows[(cursor+n)%rows.length];
-      for(let k=0;k<(scope?1:j);k++){
+      for(let k=0;k<j;k++){
         const left=entries[k];
         if(!canPair(left.source,row.source,left.line.text,row.line.text))continue;
         const id=idOf(left.source,row.source);
         if(!blocked.has(id))pairs.set(letter(k)+letter(j),{left,right:row,id});
       }
-      if(!j||pairs.size>before||(!scope&&n===rows.length-1)){
+      if(!j||pairs.size>before||n===rows.length-1){
         entries.push(row);break;
       }
     }
   }
   if(pairs.size)return {entries,pairs};
-}
-function quote(row,start,end){
-  const {source,line}=row;
-  return {...source.info,text:line.text,time:line.time,start,end};
 }
 function span({line},part){
   if(typeof part!=='string'||part.length>100||part.trim().length<2||!/[\p{L}\p{N}]/u.test(part))return;
@@ -119,63 +122,64 @@ function accept(answer,batch,language,omitted){
   return {id,left,right,content:{a:identity(left),b:identity(right),first:a,second:b,title,reason}};
 }
 
-// Persist the interpretation and offsets only. Resolve every quotation
-// again through the same live eligibility checks as the literal matches.
-export function createMeaning({db,discover,impressions,canPair,idOf}){
+// What it found alike between two works it has looked at. Only the reading and its places are kept: the words are looked up
+// again among what may still be read.
+export function createMeaning({db,discover,continuity,impressions}){
   db.exec("CREATE TABLE IF NOT EXISTS meaning_control(id INTEGER PRIMARY KEY CHECK(id=1),automatic INTEGER NOT NULL,revision INTEGER NOT NULL,last_at INTEGER NOT NULL,fingerprint TEXT NOT NULL,cursor INTEGER NOT NULL);"+
     "INSERT OR IGNORE INTO meaning_control VALUES(1,1,0,0,'',0);"+
     "CREATE TABLE IF NOT EXISTS meaning_pairs(id TEXT PRIMARY KEY,origin_a TEXT NOT NULL,origin_b TEXT NOT NULL,content TEXT NOT NULL);"+
-    "CREATE TRIGGER IF NOT EXISTS meaning_forget_note AFTER DELETE ON companion_memories BEGIN DELETE FROM meaning_pairs WHERE origin_a='m:'||OLD.id OR origin_b='m:'||OLD.id; END;"+
     "CREATE TRIGGER IF NOT EXISTS meaning_forget_art AFTER DELETE ON impressions BEGIN DELETE FROM meaning_pairs WHERE origin_a='a:'||OLD.asset OR origin_b='a:'||OLD.asset; END;"+
     "CREATE TRIGGER IF NOT EXISTS meaning_replace_art AFTER INSERT ON impressions BEGIN DELETE FROM meaning_pairs WHERE origin_a='a:'||NEW.asset OR origin_b='a:'||NEW.asset; END;");
   const prefs=db.prepare('SELECT * FROM meaning_control WHERE id=1');
   const all=db.prepare('SELECT id,content FROM meaning_pairs ORDER BY rowid DESC');
-  const control=()=>{
-    const {automatic,revision}=prefs.get();
-    return {automatic:!!automatic,revision};
-  };
-  function toggle(automatic,revision){
-    return db.prepare('UPDATE meaning_control SET automatic=?,revision=revision+1 WHERE id=1 AND revision=?').run(+automatic,revision).changes;
+  // (The records of the works begin with the first of them.)
+  let owners;
+  const ownersOf=()=>owners??=db.prepare("SELECT owner AS ref FROM links WHERE asset=? AND kind='work' UNION SELECT substr(owner,3) AS ref FROM memory_events WHERE asset=? AND owner LIKE 'w:%'");
+  const sample=db.prepare("SELECT sample_key FROM taste_choices WHERE asset=? AND observed=? AND origin=''");
+  /** What it saw and heard in the works it knows, as far as it may be read. */
+  function collect(state){
+    return impressions.list(state).filter(({kind,name})=>permitsMemory(state.omitted,kind,name)).map(({id,kind,content,stamp,version})=>({
+      id,key:'a:'+id,token:hash([id,version,stamp]),stamp,
+      lines:[{text:content.scene},...(content.timeline||[]).map(f=>({text:f.scene,time:f.at})),{text:content.sound}].filter(line=>permitsMemory(state.omitted,kind,line.text)&&!uncertain.test(line.text)),
+      owners:new Set(ownersOf().all(id,id).map(row=>row.ref)),sample:sample.get(id,stamp)?.sample_key,
+    }));
   }
-  function list(sources,scope,omitted){
-    const rows=all.all();
-    if(!rows.length)return [];
+  function read(sources,omitted){
     const lookup=new Map();
     for(const source of sources)for(const line of source.lines){
       const entry={source,line};
       lookup.set(identity(entry),entry);
     }
-    const results=[];
-    for(const row of rows){
-      const {a,b,first,second,title,reason}=JSON.parse(row.content);
-      const x=lookup.get(a),y=lookup.get(b);
-      if(!x||!y||!canPair(x.source,y.source,x.line.text,y.line.text))continue;
-      if(scope&&x.source.key!==scope&&y.source.key!==scope)continue;
-      if(![title,reason].every(t=>permitsMemory(omitted,'meaning',t)))continue;
-      const quotes=[quote(x,...first),quote(y,...second)];
-      if(scope&&y.source.key===scope)quotes.reverse();
-      results.push({id:row.id,meaning:{title,reason},first:quotes[0],second:quotes[1]});
-    }
-    return results;
+    return all.all().flatMap(row=>{
+      const {a,b,title,reason}=JSON.parse(row.content),x=lookup.get(a),y=lookup.get(b);
+      if(!x||!y||!canPair(x.source,y.source,x.line.text,y.line.text)||![title,reason].every(t=>permitsMemory(omitted,'meaning',t)))return [];
+      return [{id:row.id,title,reason,at:Math.max(x.source.stamp,y.source.stamp),pictures:[x.source.id,y.source.id]}];
+    });
   }
-  async function search({auto,language,signal,scope,collect}){
+  const list=state=>all.all().length?read(collect(state),state.omitted):[];
+  async function look(){
+    const state=await continuity.snapshot();
+    if(!state.active||state.omitted.has('medium'))return;
+    const sources=collect(state);
+    return {sources,omitted:state.omitted,blocked:new Set(read(sources,state.omitted).map(pair=>pair.id)),
+      fingerprint:hash([state.revision,[...state.omitted].sort(),sources.map(s=>[s.key,s.token,s.lines,s.sample,[...s.owners].sort()])])};
+  }
+  async function search(language,signal){
     const settings=prefs.get();
-    const allowed=()=>!auto||(settings.automatic&&impressions.automatic());
-    if(!allowed())return {result:'paused'};
-    if(auto&&Date.now()-settings.last_at<interval)return {result:'rest'};
-    const snapshot=await collect();
-    if(!snapshot.enabled)return {result:'paused'};
+    if(!impressions.automatic())return {result:'paused'};
+    if(Date.now()-settings.last_at<interval)return {result:'rest'};
+    const snapshot=await look();
+    if(!snapshot)return {result:'paused'};
     const {sources,blocked,omitted,fingerprint}=snapshot;
-    if(auto&&fingerprint===settings.fingerprint)return {result:'rest'};
-    const batch=candidates(sources,scope,settings.cursor,blocked,canPair,idOf);
+    if(fingerprint===settings.fingerprint)return {result:'rest'};
+    const batch=candidates(sources,settings.cursor,blocked);
     if(!batch)return {result:'empty'};
     return discover(signal,async(runtime,options)=>{
       const current=async()=>{
         options.signal.throwIfAborted();
-        const latest=await collect();
+        const latest=await look();
         options.signal.throwIfAborted();
-        const prefsNow=prefs.get();
-        return latest.enabled&&allowed()&&latest.fingerprint===fingerprint&&prefsNow.revision===settings.revision&&prefsNow.cursor===settings.cursor;
+        return latest?.fingerprint===fingerprint&&impressions.automatic()&&prefs.get().cursor===settings.cursor;
       };
       if(!await current())return {result:'changed'};
       const answer=await compareMeaning(runtime,options,batch,language,current);
@@ -192,5 +196,5 @@ export function createMeaning({db,discover,impressions,canPair,idOf}){
       return match?{result:'found',id:match.id}:{result:answer?.pair==='NONE'?'none':'unverified'};
     });
   }
-  return {control,toggle,list,search};
+  return {list,search};
 }

@@ -1,6 +1,5 @@
 import { invalidateSuggestions } from '../../shared/image-pair.js';
 import { appRequest } from '../../shared/app-request.js';
-import { episodeQuestion, reportReference, solutionReference } from '../../shared/reminique-episodes.js';
 
 // Private answers must always reflect the current exclusions and work revision.
 // Embedded editors can supply their own transport without changing the protocol.
@@ -19,47 +18,20 @@ const picturePath = id => '/api/gallery/images/' + encodeURIComponent(id);
 export const thumbnail = id => picturePath(id) + '/thumbnail';
 export const mediaFile = id => picturePath(id) + '/file';
 
-export const connections = post('connections');
-const requestContinuity = post('continuity');
-let earlier;
-let turn = 0;
-function endRecall() {
-  earlier = undefined;
-  turn++;
-}
-export async function continuity(body, signal, fetcher) {
-  if(['pace','pause','style','toggle','forget','clear'].includes(body.action)){
-    const result=await requestContinuity(body,signal,fetcher);
-    invalidateSuggestions();
-    return result;
-  }
-  const namedRead = body.action === 'read' && body.work && body.subject;
-  if (!body.episode && !namedRead) return requestContinuity(body, signal, fetcher);
-  // Keep one opaque reference per tab. A later submission or a cleared
-  // conversation invalidates even a response that is still in flight.
-  const question = episodeQuestion(body.episode);
-  const before = (question?.mode === 'older' || question?.relative || question?.repeatTask) && earlier;
-  endRecall();
-  const current = turn;
-  const data = await requestContinuity(before ? { ...body, before } : body, signal, fetcher);
-  if (current === turn && !signal?.aborted) earlier = data.next || data.anchor;
-  return data;
-}
-export const dreams = post('dreams');
-export const impressions = post('impressions');
+/** Whether it may remember, dream and speak up by itself. */
+const continuity = post('continuity');
 
 export const memoryData = {
-  endRecall,
+  async continuity(body, signal) {
+    const data = await continuity(body, signal);
+    if (body.action !== 'read') invalidateSuggestions();
+    return data;
+  },
+  quietTime: post('quiet-time'),
   space: signal => read(root + 'space', signal),
   flashback: signal => read(root + 'flashback', signal),
   brief: signal => read(root + 'brief?' + new URLSearchParams({timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}), signal),
   brain: (force, signal) => read('/api/ai/brain' + (force ? '?refresh=1' : ''), signal),
-  companion(body, signal, fetcher) {
-    const before = body.work && (solutionReference(body.message) || reportReference(body.message)) && earlier;
-    endRecall();
-    return send(root + 'companion', before ? { ...body, before } : body, signal, fetcher);
-  },
-  personality: post('personality'),
   history: (params, body, signal) => setting('history?' + params, body, signal),
   assets(id, params, body, signal) {
     const path = 'assets' + (id ? '/' + encodeURIComponent(id) : '');

@@ -1,4 +1,3 @@
-import { localDay } from '../shared/local-day.js';
 import { cardReader } from './reminique-canvas-activity.mjs';
 import { roleTerms } from '../shared/reminique-work-activity.js';
 import { linkRoles } from './reminique-references.mjs';
@@ -27,77 +26,41 @@ function edit(row,kind,card){
   if(now)return {action:'edited',now};
 }
 
-// Even outside the requested dates, a creation or restore ends the history
-// of this instance. Page by sequence so newer saves cannot crowd out a date.
-function* visibleEvents(db,owner,members,resolve,range){
-  const batchSize=96;
-  const dates=range?[new Date(range.since).toISOString(),new Date(range.until).toISOString()]:[];
-  const page=db.prepare(`SELECT seq,at,owner,action,asset,was,now,anchor FROM memory_events
-    WHERE owner=? AND seq<? ${range?"AND (action IN ('created','restored') OR (at>=? AND at<?))":''}
-    ORDER BY seq DESC LIMIT ?`);
-  const allowed=db.prepare(`SELECT value FROM json_each(?)
-    WHERE value NOT IN (SELECT asset FROM excluded) AND value NOT IN (SELECT asset FROM memory_omitted)`);
-  let before=range?.page?.before,first=true;
-  const ids=new Set(members.keys());
-  do{
-    const rows=page.all(owner,before??Number.MAX_SAFE_INTEGER,...dates,batchSize);
-    if(!rows.length)return;
-    for(const row of rows)if(row.asset)ids.add(row.asset);
-    const eligible=allowed.all(JSON.stringify([...ids])).map(row=>row.value);
-    const visible=eligible.length?resolve(eligible):new Map();
-    if(first&&members.size&&!eligible.some(id=>members.has(id)&&visible.has(id)))return;
-    first=false;
-    for(const row of rows){
-      if(row.action==='created'||row.action==='restored')return;
-      if(!row.asset||visible.has(row.asset))yield row;
-    }
-    if(rows.length<batchSize)return;
-    before=rows.at(-1).seq;
-    ids.clear();
-  }while(range);
+// The newest first, back to where this instance of the work began.
+function* visibleEvents(db,owner,members,resolve){
+  const rows=db.prepare(`SELECT seq,at,owner,action,asset,was,now,anchor FROM memory_events WHERE owner=? ORDER BY seq DESC LIMIT 96`).all(owner);
+  const ids=[...new Set([...members.keys(),...rows.map(row=>row.asset).filter(Boolean)])];
+  const eligible=db.prepare(`SELECT value FROM json_each(?)
+    WHERE value NOT IN (SELECT asset FROM excluded) AND value NOT IN (SELECT asset FROM memory_omitted)`).all(JSON.stringify(ids)).map(row=>row.value);
+  const visible=eligible.length?resolve(eligible):new Map();
+  if(members.size&&!eligible.some(id=>members.has(id)&&visible.has(id)))return;
+  for(const row of rows){
+    if(row.action==='created'||row.action==='restored')return;
+    if(!row.asset||visible.has(row.asset))yield row;
+  }
 }
 
 function linkChange({action,asset,was,now},members,seen){
   if(!['added','removed','role'].includes(action))return;
-  // A continuation only reports the latest link consistent with the current
-  // work. A dated event describes the saved transition, even after an undo.
-  if(seen){
-    if(seen.has(asset))return;
-    seen.add(asset);
-    const current=linkRoles(members.get(asset));
-    if(current!==(action==='removed'?'':now))return;
-  }
+  // Only the latest link that is still so in the current work.
+  if(seen.has(asset))return;
+  seen.add(asset);
+  if(linkRoles(members.get(asset))!==(action==='removed'?'':now))return;
   if(action==='removed')return shareable(was)?{action,was}:undefined;
   if(!shareable(now))return;
   if(action==='added')return {action,now};
   if(shareable(was))return {action,was,now};
 }
 
-export const editPageSize=16;
-
-export function recentChanges(db,work,members,resolve,omitted,range){
+/** The last few changes that were saved in it, the oldest first. */
+export function recentChanges(db,work,members,resolve,omitted){
   if(omitted.has('medium')||!allowsWorkSignal(work.kind,omitted)||
     (omitted.has('sound')&&['voice','music','edit','canvas'].includes(work.kind)))return [];
-  const seen=range?null:new Set(),changes=new Map(),card=cardReader(db,omitted);
-  const limit=range?editPageSize+Number(!!range.page):4;
-  for(const row of visibleEvents(db,'w:'+work.key,members,resolve,range)){
+  const seen=new Set(),changes=new Map(),card=cardReader(db,omitted);
+  for(const row of visibleEvents(db,'w:'+work.key,members,resolve)){
     const item=row.asset&&row.action!=='canvasResult'?linkChange(row,members,seen):edit(row,work.kind,card);
-    if(!item)continue;
-    const distinct=row.asset||item.card||item.now==='wires';
-    if(range){
-      const at=Date.parse(row.at);
-      if(!(at>=range.since&&at<range.until))continue;
-      // Keep asset IDs inside the local selection lookup. Even a burst
-      // larger than one page must not hide an earlier direct link.
-      if(range.links&&row.asset&&item.action!=='removed'&&item.action!=='edited')range.links.set(row.asset,{at,now:item.now});
-      if(changes.size===limit)continue;
-      // Preserve successive links and saved card transitions. The
-      // journal key stays local, including when two events share a timestamp.
-      const key=distinct?row.seq:localDay(at)+JSON.stringify(item);
-      if(range.page?.skipped?.has(key))continue;
-      if(!changes.has(key))changes.set(key,{...item,at,...(range.page?{seq:row.seq,field:distinct?undefined:key}:{})});
-    }else changes.set(item.card?row.seq:JSON.stringify(item),item);
-    if(changes.size===limit&&!range?.links)break;
+    if(item)changes.set(item.card?row.seq:JSON.stringify(item),item);
+    if(changes.size===4)break;
   }
   return [...changes.values()].reverse();
 }

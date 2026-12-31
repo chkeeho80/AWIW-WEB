@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { creationMedia } from './reminique-choice-domains.mjs';
 import { receiptKey as digest } from './reminique-keys.mjs';
 
 const day=86400000;
@@ -27,12 +26,6 @@ export function createCuriosity(db){
     CREATE TRIGGER IF NOT EXISTS taste_replace_sample AFTER INSERT ON impressions BEGIN
       DELETE FROM taste_choices WHERE asset=new.asset AND observed<>new.stamp;
     END;
-    CREATE TRIGGER IF NOT EXISTS taste_remove_review AFTER DELETE ON dream_reflections BEGIN
-      DELETE FROM taste_choices WHERE origin=old.dream;
-    END;
-    CREATE TRIGGER IF NOT EXISTS taste_replace_review AFTER INSERT ON dream_reflections BEGIN
-      DELETE FROM taste_choices WHERE origin=new.dream;
-    END;
     DROP TABLE IF EXISTS taste_control;
     CREATE TABLE IF NOT EXISTS curiosity_journal(
       id TEXT PRIMARY KEY,anchor TEXT NOT NULL,peer TEXT NOT NULL,question TEXT NOT NULL DEFAULT '',
@@ -48,16 +41,10 @@ export function createCuriosity(db){
       UPDATE curiosity_journal SET later='',evidence='',thought='',outlook='' WHERE later=new.asset;
     END;
   `);
-  const get=db.prepare('SELECT offered FROM curiosity_journal WHERE id=?');
-  const choices=db.prepare('SELECT asset,observed,origin,stamp AS "when",sample_key AS key,lean,reason FROM taste_choices');
-  const initial=db.prepare("SELECT sample_key FROM taste_choices WHERE asset=? AND observed=? AND origin=''");
-  const insert=db.prepare('INSERT OR REPLACE INTO taste_choices VALUES(?,?,?,?,?,?,?)');
+  const choices=db.prepare('SELECT asset,observed,stamp AS "when",sample_key AS key,lean,reason FROM taste_choices ORDER BY stamp DESC,observed DESC');
+  const insert=db.prepare("INSERT OR REPLACE INTO taste_choices VALUES(?,?,'',?,?,?,?)");
   const ready=db.prepare('INSERT OR IGNORE INTO curiosity_journal(id,anchor,peer) VALUES(?,?,?)');
-  const ensure=t=>ready.run(t.id,t.start.id,t.exception?.id||'');
   const update=db.prepare('UPDATE curiosity_journal SET question=?,later=?,evidence=?,thought=?,outlook=? WHERE id=? AND hidden=0');
-  const hide=db.prepare("UPDATE curiosity_journal SET hidden=1,question='',later='',evidence='',thought='',outlook='' WHERE id=?");
-  const offer=db.prepare('UPDATE curiosity_journal SET offered=1 WHERE id=? AND offered=0');
-  const pending=db.prepare("SELECT 1 FROM curiosity_journal WHERE hidden=0 AND offered=0 AND peer<>'' AND question<>'' LIMIT 1");
   const journal=db.prepare('SELECT * FROM curiosity_journal ORDER BY rowid'),deferred=new Map();
   // A question already asked stands on its works for as long as they are here. A new one comes from a work that drew it in
   // although it is nothing like its taste.
@@ -82,47 +69,20 @@ export function createCuriosity(db){
   }
   const at=t=>(t.later||t.exception||t.start).when;
   // What each work was to it. The newest look counts, and copies of one work count once.
-  async function profile(items,getDreams){
-    const byId=new Map(items.map(row=>[row.id,row])),rows=choices.all().filter(row=>byId.get(row.asset)?.stamp===row.observed);
-    const reviews=rows.some(row=>row.origin)?new Map((await getDreams()).map(dream=>[dream.id,dream.reflection])):new Map(),latest=new Map();
-    for(const row of rows){
-      const review=row.origin&&reviews.get(row.origin);
-      if(row.origin&&(!review||review.when!==row.when||review.asset!==row.asset||review.stamp!==row.observed))continue;
-      const before=latest.get(row.asset);
-      if(!before||before.when<row.when||(!before.origin&&row.origin&&before.when===row.when))latest.set(row.asset,row);
-    }
-    const seen=new Set(),points=[...latest.values()].sort((a,b)=>b.when-a.when||b.observed-a.observed)
-      .filter(row=>!seen.has(row.key)&&seen.add(row.key)&&row.lean!=='pass');
-    return {reasons:points.map(row=>({...point(row),revisited:!!row.origin})),questions:threads(points)};
+  function profile(items){
+    const byId=new Map(items.map(row=>[row.id,row])),seen=new Set();
+    const points=choices.all().filter(row=>byId.get(row.asset)?.stamp===row.observed&&!seen.has(row.key)&&seen.add(row.key)&&row.lean!=='pass');
+    return {reasons:points.map(point),questions:threads(points)};
   }
-  function choose(item,choice,origin='',when=Date.now(),key){
-    // Earlier versions did not store a sample fingerprint. Those are told apart by their original, bounded observations.
-    const {scene,timeline,sound}=item.content;
-    insert.run(item.id,item.stamp,origin,when,key||initial.get(item.id,item.stamp)?.sample_key||
-      createHash('sha256').update(JSON.stringify([item.kind,scene,timeline,sound,item.sample.frames,item.sample.wave])).digest('hex'),choice.lean,choice.reason);
-  }
+  const choose=(id,stamp,key,{lean,reason})=>insert.run(id,stamp,stamp,key,lean,reason);
   function save(t,{question,thought='',outlook=''}){
-    ensure(t);
+    ready.run(t.id,t.start.id,t.exception?.id||'');
     if(!update.run(question,t.later?.id||'',t.later?digest(t.later):'',thought,outlook,t.id).changes)throw changed();
-  }
-  function forget(t){
-    if(!t)throw changed();
-    ensure(t);hide.run(t.id);
   }
   function next(list){
     const now=Date.now();
     for(const [key,until] of deferred)if(until<=now)deferred.delete(key);
     return list.find(t=>at(t)>now-90*day&&!deferred.has(t.version)&&(!t.question||(t.later&&!t.thought)));
   }
-  function invite(list,kind,items,claim){
-    const media=creationMedia[kind];
-    const t=list.find(t=>t.strong&&t.question&&!get.get(t.id)?.offered&&t.exception.when>Date.now()-7*day&&
-      items.some(item=>item.id===t.exception.id&&item.kind===media));
-    const turn=t&&claim?.();
-    if(!turn)return {invite:false};
-    offer.run(t.id);
-    return {invite:true,...turn,curiosity:t.id};
-  }
-  return {profile,choose,save,forget,next,invite,waiting:()=>!!pending.get(),
-    defer:t=>deferred.set(t.version,Date.now()+day)};
+  return {profile,choose,save,next,defer:t=>deferred.set(t.version,Date.now()+day)};
 }

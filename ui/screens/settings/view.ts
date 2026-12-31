@@ -2,6 +2,7 @@
 // No document, clock or server here: the drawing reads these results and never weighs a condition again.
 import type { Reading } from '../../data/live.ts';
 import type { UpdatesValue } from '../../data/app-updates.ts';
+import type { ReminiqueSettings } from '../../data/reminique-settings.ts';
 import type { NodeReading, NodeUpdates } from '../../data/node-updates.ts';
 import type { AiConnections, AppRuntime, AppUpdates, CivitaiSettings, ContentRatings, DownloadSettings, Locale, RatingLevel, RemoteConnection,
   ResourceProfile, StorageCleanup, YoutubeStatus } from '../../data/settings-types.ts';
@@ -14,13 +15,14 @@ import { hrefOf, type ItemId } from './route.ts';
 type Tone = 'ok' | 'off' | 'bad' | 'unread';
 /** One thing on a line that opens a page: the word it stands as, and its state in words where the word does not say it. */
 export type Entry = { id: ItemId; href: string; word: Phrase; tone: Tone; status: Phrase | null };
-type LineId = 'language' | 'size' | 'motion' | 'server' | 'version' | 'storage' | 'far' | 'near' | 'civitai' | 'youtube' | 'downloads';
+type LineId = 'language' | 'size' | 'motion' | 'reminique' | 'server' | 'version' | 'storage' | 'far' | 'near' | 'civitai' | 'youtube' | 'downloads';
 /** A line: its name, then either words to choose from (changed there) or what is so now (opens a page). `href` is where its name goes. */
 export type Line = { id: LineId; name: Phrase; entries: Entry[]; choice: { value: string; options: { id: string; label: Phrase }[] } | null; note: Phrase | null; bad: boolean };
 type LinesInput = {
   screen: ReturnType<typeof screenView>;
   ai: Reading<AiConnections>; remote: Reading<RemoteConnection>; civitai: Reading<CivitaiSettings>; youtube: Reading<YoutubeStatus>;
   downloads: Reading<DownloadSettings>; updates: Reading<AppUpdates>; node: Reading<NodeUpdates>; storage: Reading<StorageCleanup>;
+  reminique: Reading<ReminiqueSettings>; starShown: boolean; now: number;
 };
 
 const say = (key: string, values?: Phrase['values']): Phrase => values ? { key, values } : { key };
@@ -53,6 +55,8 @@ export function linesOf(input: LinesInput): Line[][] {
     line('size', [], { choice: { value: screen.scale.value, options: [{ id: 'auto', label: say('scaleAuto') }, ...['100', '125', '150'].map(id => ({ id, label: say('percentOf', { percent: id }) }))] },
       note: screen.scale.notSaved ? say('scaleNotSaved') : screen.scale.now, bad: screen.scale.notSaved }),
     line('motion', [], { choice: { value: screen.motion.value, options: [{ id: 'full', label: say('motionFull') }, { id: 'less', label: say('motionLess') }] }, note: screen.motion.notSaved ? say('motionNotSaved') : null, bad: screen.motion.notSaved }),
+    line('reminique', [entry('reminique', from(input.reminique, data => ({ tone: 'ok', word: say(!input.starShown ? 'starIsHidden' : data.pace === 'manual' ? 'starIsQuiet' : data.quietUntil > input.now ? 'starRests' : 'starSpeaksUp') })))],
+      { note: input.reminique.data && !input.reminique.data.enabled ? say('starRemembersNothing') : null }),
     line('server', [entry('home', from(updates, () => ({ tone: 'ok', word: say('serverOn') })))]),
     line('version', [entry('updates', from(updates, data => ({ tone: 'ok', word: say('versionOf', { version: data.current.version }) })))], { note: updates.error || !updates.data ? null
       : updates.data.available ? say('statusUpdateReady', { version: updates.data.release?.version ?? '' }) : updates.data.status === 'error' ? say('statusUpdateUnchecked')
@@ -209,6 +213,16 @@ export function nodeView({ value }: { value: NodeReading }) {
     look: Boolean(data?.supported) && !moving ? { disabled: looking } : null,
     apply: data?.supported && latest && !moving ? { disabled: looking || !data.canApply } : null,
     busy: Boolean(latest && data?.supported && !moving && data.activeTaskCount),
+  };
+}
+
+/* ---------- Reminique ---------- */
+
+export function reminiqueView({ reading: { data, error }, shown, busy }: { reading: Reading<ReminiqueSettings>; shown: boolean; busy: boolean }) {
+  return {
+    shown, disabled: busy, status: say(error ? 'starUnread' : 'reading'),
+    data: data && !error ? { speaks: data.pace !== 'manual', enabled: data.enabled, dreaming: data.dreaming, reference: data.reference.enabled, sharing: data.sharing.enabled,
+      remembersNote: say(!data.recording ? 'starNoRecords' : !data.reference.enabled ? 'starNeedsReference' : 'starRemembersNote') } : null,
   };
 }
 

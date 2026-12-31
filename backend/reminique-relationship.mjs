@@ -36,41 +36,16 @@ export function createRelationship(db) {
   db.exec("CREATE TABLE IF NOT EXISTS conversation_adjustment(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL,quiet_until INTEGER NOT NULL);"+
     "INSERT OR IGNORE INTO conversation_adjustment VALUES(1,1,0,0);"+
     "CREATE TABLE IF NOT EXISTS conversation_reactions(message TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,at INTEGER NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('told','answered','skipped')));"+
-    "CREATE INDEX IF NOT EXISTS conversation_reactions_by_time ON conversation_reactions(at DESC);"+
-    "CREATE TABLE IF NOT EXISTS star_reactions(date TEXT PRIMARY KEY,at INTEGER NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('opened','later','started','mixed')))");
+    "CREATE INDEX IF NOT EXISTS conversation_reactions_by_time ON conversation_reactions(at DESC)");
   const prefs=db.prepare('SELECT enabled,revision,quiet_until quietUntil FROM conversation_adjustment WHERE id=1');
   const select=db.prepare("SELECT a.at,a.kind FROM conversation_reactions a JOIN messages m ON m.id=a.message JOIN rooms r ON r.id=m.room_id "+
     "WHERE a.at>? AND a.at<=? AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' ORDER BY a.at DESC");
   const prune=db.prepare('DELETE FROM conversation_reactions WHERE at<=?');
   prune.run(Date.now()-90*day);
-  // A check-in is not a Synavique answer. Keep a single anonymous vote per
-  // local day and never infer a reaction from a timeout or an open window.
-  const pruneStar=db.prepare('DELETE FROM star_reactions WHERE at<=?');
-  const recentStar=db.prepare('SELECT at,kind FROM star_reactions WHERE at>? AND at<=? ORDER BY at DESC LIMIT 5');
-  pruneStar.run(Date.now()-90*day);
-  function checkIns(now) {
-    const rows=recentStar.all(now-90*day,now);
-    const pattern=['opened','later','started'].find(kind=>rows.filter(r=>r.kind===kind).length>=3);
-    if(!pattern)return {pattern:'usual',until:0};
-    const last=rows.find(r=>r.kind===pattern).at;
-    const until=last+(pattern==='later'?3:pattern==='started'?2:0)*day;
-    return {pattern,until:until>now?until:0};
-  }
-  function recordStar(kind,revision) {
-    const current=prefs.get();
-    if(!current.enabled||current.revision!==revision)return false;
-    const now=Date.now();
-    pruneStar.run(now-90*day);
-    const result=db.prepare("INSERT INTO star_reactions VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET kind='mixed',at=excluded.at "+
-      "WHERE star_reactions.kind<>excluded.kind AND star_reactions.kind<>'mixed'").run(localDateKey(now),now,kind);
-    if(result.changes)changed.run();
-    return true;
-  }
   function read() {
     const now=Date.now(),{revision,enabled,quietUntil}=prefs.get();
     const pattern=conversationPattern(select.iterate(now-90*day,now),now);
     return {revision,enabled:!!enabled,quietUntil:quietUntil>now?quietUntil:0,
-      checkIns:enabled?checkIns(now):{pattern:'usual',until:0},
       ...pattern,...(!enabled?{mode:'usual',until:0}:{})};
   }
   const changed=db.prepare('UPDATE conversation_adjustment SET revision=revision+1 WHERE id=1');
@@ -101,12 +76,12 @@ export function createRelationship(db) {
       db.exec('BEGIN IMMEDIATE');
       try {
         result=db.prepare('UPDATE conversation_adjustment SET revision=revision+1 WHERE revision=? AND id=1').run(revision);
-        if (result.changes) db.exec('DELETE FROM conversation_reactions; DELETE FROM star_reactions');
+        if (result.changes) db.exec('DELETE FROM conversation_reactions');
         db.exec('COMMIT');
       } catch (error) {db.exec('ROLLBACK');throw error;}
     } else throw failure(400,'Choose a known conversation setting.');
     if (!result.changes) throw failure(409,'Conversation settings changed.');
     return {ok:true};
   }
-  return {read,record,recordStar,forget,update};
+  return {read,record,forget,update};
 }

@@ -1,6 +1,6 @@
 // What the star has to say first, from the server, and whether it may: it is lively until it is asked to be quiet.
 import { getLocale } from '../../shared/i18n.js';
-import { continuity, memoryData } from './reminique.js';
+import { memoryData } from './reminique.js';
 
 type Remembered = { picture?: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string; knows?: number };
 /** It would make one by its own taste: what it would change in the words, and what it says when both are there. */
@@ -31,6 +31,10 @@ export type Told = { n: number; short: string; changed?: true };
 export type Day = { day: string; first?: true; now?: true; dream?: string; make?: string; lines: string[]; of: string[]; pictures: string[]; told: Told[]; made?: string[] };
 /** What they told it goes against what they just chose. */
 type Noticed = { n: number; first: string; then: string; back: string; once: string; now: string; text: string };
+/** Something on its own mind, with the pictures it is about; `go`: what they press to hear more. */
+type Mulled = { first: string; then: string; go: string; pictures: string[] };
+/** They make the same again and again: what may be wrong with it, as they would say it. */
+type Stuck = { first: string; then: string; replies: string[] };
 export type Chosen = { model?: string; size?: string; seconds?: number };
 type Quiet = { quiet: true; why?: string };
 const MOST = 3;
@@ -44,6 +48,8 @@ async function heard<T>(asked: Promise<T | Quiet>): Promise<T | undefined> { try
 export const remember = (words: string, canvas: string, make: boolean, signal: AbortSignal) => heard<Remembered | Wish>(speak({ moment: 'pause', words: words.slice(0, 6000), language: language(), ...(canvas ? { canvas } : {}), ...(make ? { make } : {}) }, signal));
 export const compare = (words: string, pictures: [string, string], signal: AbortSignal) => heard<Opinion | Played>(speak({ moment: 'result', words: words.slice(0, 6000), pictures, language: language() }, signal));
 export const greet = (signal: AbortSignal) => heard<Greeting>(speak({ moment: 'hello', language: language() }, signal));
+export const mull = (signal: AbortSignal) => heard<Mulled>(speak({ moment: 'mull', language: language() }, signal));
+export const stuck = (words: string, times: number, values: Chosen, signal: AbortSignal) => heard<Stuck>(speak({ moment: 'stuck', words: words.slice(0, 6000), times: Math.min(99, times), values, language: language() }, signal));
 export const tell = (notes: Note[], signal: AbortSignal) => heard<{ lines: string[] }>(speak({ moment: 'notes', notes, language: language() }, signal));
 /** All it knows, the newest first; or why it says nothing. */
 export async function knows(): Promise<Season[] | 'little' | 'paused' | 'lost'> { try { const said = await speak<{ seasons: Season[] }>({ moment: 'known', language: language() }); return 'seasons' in said ? said.seasons : said.why === 'little' || said.why === 'paused' ? said.why : 'lost'; } catch { return 'lost'; } }
@@ -82,11 +88,11 @@ export class StarMind {
   get quiet() { return this.#silent || this.#until > Date.now(); }
   /** What it kept to itself while it was quiet. */
   notes: Note[] = [];
-  async meet() { try { const { pace, quietUntil } = await continuity({ action: 'pace' }); this.#silent = pace === 'manual'; this.#until = quietUntil || 0; } catch { this.#silent = true; } }
+  async meet() { try { const { pace, quietUntil } = await memoryData.continuity({ action: 'pace' }); this.#silent = pace === 'manual'; this.#until = quietUntil || 0; } catch { this.#silent = true; } }
   async turn(quiet: boolean) {
     this.#silent = quiet; this.#until = 0; if (!quiet) this.notes = [];
-    const { paceRevision, relationshipRevision } = await continuity({ action: 'pace' });
-    await continuity({ action: 'pace', mode: quiet ? 'manual' : 'active', revision: paceRevision, relationshipRevision });
+    const { paceRevision, relationshipRevision } = await memoryData.continuity({ action: 'pace' });
+    await memoryData.continuity({ action: 'pace', mode: quiet ? 'manual' : 'active', revision: paceRevision, relationshipRevision });
   }
   async note(words: string, canvas: string, signal: AbortSignal) {
     const found = await heard<{ picture: string }>(speak({ moment: 'note', words: words.slice(0, 6000), ...(canvas ? { canvas } : {}) }, signal));

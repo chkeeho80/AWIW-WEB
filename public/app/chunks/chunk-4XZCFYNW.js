@@ -1,1 +1,0 @@
-var n=()=>document.documentElement.dataset.motion==="reduced";function r(t,o){let e=new MutationObserver(t);e.observe(document.documentElement,{attributes:!0,attributeFilter:["data-motion"]}),o?.addEventListener("abort",()=>e.disconnect(),{once:!0})}export{n as a,r as b};

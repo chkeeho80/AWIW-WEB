@@ -69,9 +69,8 @@ function evidence(item){
   const {scene,timeline,sound}=item.content;
   return {medium:item.kind,scene,timeline,sound,nearSilence:item.sample.silent,amplitudePulseSeconds:item.sample.pulse};
 }
-// Curiosity is downstream of a choice. Nothing from this conversation can
-// participate in the next independent ballot or become a user preference.
-export async function ponder(runtime,options,thread,items,ko,reply,likes){
+// What it wonders about the works that drew it in. Never a preference of the user.
+export async function ponder(runtime,options,thread,items,ko,likes){
   const source=p=>{
     const item=items.find(row=>row.id===p.id&&row.stamp===p.stamp);
     return {...evidence(item),myReason:p.reason};
@@ -99,12 +98,6 @@ export async function ponder(runtime,options,thread,items,ko,reply,likes){
     if(!/^[^?？]+[?？]$/u.test(question)||/사용자|너는|너라면|네가|니가|당신|\byou(r)?\b/i.test(question))throw new Error('Not a self-question');
   }
   const context={...initial,question,...(thread.later?{later:source(thread.later)}:{})};
-  if(reply){
-    const fields={answer:320};
-    const raw=await ask('Respond briefly to this voluntary comment in light of my question. Acknowledge a specific idea. Do not solicit another answer or update my opinion.',
-      {...context,myThought:thread.thought,comment:reply},texts(fields),380);
-    return validate(raw,fields,ko,likes);
-  }
   if(!thread.later)return {question};
   await options.beforeLoad();
   const fields={thought:240},schema=texts(fields);
@@ -118,17 +111,6 @@ export async function ponder(runtime,options,thread,items,ko,reply,likes){
   return {question,...validate(raw,fields,ko,likes),outlook:raw.outlook};
 }
 
-export async function compareImpressions(runtime,options,first,second,ko,likes){
-  const schema=texts({reason:250});
-  schema.properties.pick={type:'string',enum:['first','second','undecided']};schema.required.push('pick');
-  const messages=[{role:'system',content:[rules,language(ko),tasteInstruction(likes),
-    'Which of two sampled pieces personally draws you more? Contrast a specific observed detail from each in reason. Choose first, second or undecided in pick. Do not guess which the user likes. Mention no filenames or keys.',
-    ko?'둘을 첫 번째와 두 번째라고 불러. 근거가 부족할 땐 판단을 미뤄.':''].join(' ')},
-    {role:'user',content:JSON.stringify({first:evidence(first),second:evidence(second)})}];
-  const data=await runtime.generate({...options,messages,schema,maxTokens:360});
-  if(!['first','second','undecided'].includes(data?.pick))throw new Error('Invalid comparison');
-  return {pick:data.pick,...validate(data,{reason:250},ko,likes)};
-}
 export async function interpretSample(runtime,options,kind,{images,pcm,sample},ko,save,likes) {
   const observations={};
   // Separate passes prevent visible objects from biasing the listening pass.
@@ -184,32 +166,4 @@ export async function interpretSample(runtime,options,kind,{images,pcm,sample},k
   if(frames.length===1)content.scene=frames[0].scene;
   if(frames.length>1)content.timeline=frames;
   return content;
-}
-export async function reconsider(runtime,options,dream,item,ko,save,likes){
-  const fields={opinion:230,next:160};
-  const observed=evidence(item);
-  const task=[
-    rules,language(ko),
-    'Revisit YOUR earlier creative proposal in light of a later comparison. Only the sampled observations are evidence.',
-    'In opinion compare one specific choice you proposed with a concrete detail in the observations. Say in first person what you would change or keep and why. Admit if the sample cannot settle it.',
-    'In next suggest one practical experiment that follows from that comparison. Each field is 1 or 2 short sentences.',
-    'Never claim your suggestion was used or caused the result. Do not judge the creator, invent missing events, or infer silence from missing audio. No headings.',
-    ...(item.kind==='image'?['Only a still image was sampled. No sound, motion or timing can be verified. If the proposal needs those, make the limitation explicit.']:[]),
-    ko?'내가 제안했던 것 중 뭘 다시 생각하게 됐는지 구체적으로 말해 줘. 반말로 써.':'',
-  ].join(' ');
-  const messages=[{role:'system',content:task},{role:'user',content:JSON.stringify({proposal:dream.idea,observed})}];
-  const answer=await runtime.generate({...options,unloadAfter:!save&&options.unloadAfter,messages,schema:texts(fields),maxTokens:510});
-  const result=validate(answer,fields,ko);
-  if(result.opinion===result.next||result.opinion===dream.idea)throw new Error('No comparison');
-  await vote(runtime,options,observed,likes,ko,save);
-  return result;
-}
-export async function discussImpression(runtime,options,record,peer,question,ko,reflection,likes) {
-  const fields={answer:420};
-  const messages=[{role:'system',content:rules+' '+language(ko)+' Discuss a work using only the supplied observations from selected samples. Give an independent opinion. "view" is a creative suggestion, not a fact. If comparing, say which detail connects the works. Explain any uncertainty. Never claim to have perceived an entire work. Never mention internal data keys.'},
-    {role:'user',content:JSON.stringify({observations:record,otherWork:peer,question,
-      ...(reflection?{myPreviousSuggestionForThisPiece:reflection.next}:{})})}];
-  messages[0].content+=' '+tasteInstruction(likes);
-  const answer=await runtime.generate({...options,messages,schema:texts(fields),maxTokens:480});
-  return validate(answer,fields,ko,likes).answer;
 }

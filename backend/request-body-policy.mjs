@@ -26,8 +26,7 @@ export function requestJsonBodyLimit(pathname, { voiceUploadJsonLimit, postproce
   if (pathname === '/api/composer/works/music/mcp/work') return 256 * 1024;
   if (pathname === '/api/voice/sources') return voiceUploadJsonLimit;
   if (pathname.startsWith('/api/voice/') || pathname.startsWith('/api/mcp-composers/') || pathname.startsWith('/api/mcp-characters/')) return 256 * 1024;
-  // A question asked from a screen may bring the picture on it, made small.
-  if (pathname === '/api/reminique/companion') return 2 * 1024 * 1024;
+  // What is said to the star may bring the picture on the screen, made small.
   if (pathname === '/api/reminique/speak') return 4 * 1024 * 1024;
   if (pathname.startsWith('/api/image-postprocessing/')) return postprocessingJsonLimit;
   if (/^\/api\/composer\/works\/(image|music|voice|motion|video)$/.test(pathname)) return 32 * 1024 * 1024 + 4096;

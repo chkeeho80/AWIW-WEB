@@ -1,26 +1,3 @@
-// The active screen owns the work id. Read it live, including during tab changes.
-const screens=new WeakMap();
-
-export function bindCreationWork(document,kind,signal,read,root=document){
-  if(signal.aborted)return;
-  const owner={kind,read,root};
-  screens.set(document,owner);
-  signal.addEventListener('abort',()=>{
-    if(screens.get(document)===owner)screens.delete(document);
-  },{once:true});
-}
-
-export function activeCreationWork(document,kind){
-  const owner=screens.get(document);
-  if(owner?.kind===kind)return owner.read()||'';
-}
-
-// Existing screens render in the document. Component screens own a shadow root.
-export function activeCreationRoot(document,kind){
-  const owner=screens.get(document);
-  return owner?.kind===kind?owner.root:document;
-}
-
 // Only an explicitly opened work belongs to a browser entry. Imports and ideas are one-shot.
 export function updateLinkedWork(win,previous,id){
   if(previous&&previous!==id&&linkedWork(win)===previous)consumeWorkLink(win,[],id);
