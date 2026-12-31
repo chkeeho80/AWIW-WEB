@@ -168,14 +168,15 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         '-c:v', 'ffv1', '-level', '3', '-pix_fmt', 'yuv420p', '-threads', '2', '-fs', String(normalizedBudget), '-n', segment], own, undefined, part.frames / fps);
       requireShape(await inspect(segment, own), { width: sourceWidth, height: sourceHeight, fps, frames: part.frames }, 'A normalized upscale window');
       await original.assertCurrent();
-      const done = part.start;
-      await onProgress({ stage: 'upscaling', clipIndex: index, index: k, windows: plan.length, frames, frameCount: frames, completedFrames: done });
+      // Each window takes about as long, however much of it the one before already covered.
+      const reached = share => Math.round(frames * (k + share) / plan.length);
+      await onProgress({ stage: 'upscaling', clipIndex: index, index: k, windows: plan.length, frames, frameCount: frames, completedFrames: reached(0) });
       let result;
       try {
         result = await processWindow(environmentId, { inputPath: segment, width: targetWidth, height: targetHeight, sourceWidth, sourceHeight,
           frameCount: part.frames, fps, settings: { ...settings }, index: k, clipIndex: index, signal: own,
           onProgress: progress => onProgress({ stage: 'upscaling', clipIndex: index, index: k, windows: plan.length, frames, frameCount: frames,
-            ...(progress?.part ? { part: progress.part } : {}), completedFrames: done + Math.min(part.frames, Number(progress?.completedFrames) || 0) }) });
+            ...(progress?.part ? { part: progress.part } : {}), completedFrames: reached(Math.min(1, (Number(progress?.completedFrames) || 0) / part.frames)) }) });
         check(own); await guard();
         const processed = await file(result?.path, own, outputBudget, result?.assertCurrent);
         requireShape(await inspect(processed.path, own), { width: targetWidth, height: targetHeight, fps, frames: part.frames }, 'An upscaled window');
