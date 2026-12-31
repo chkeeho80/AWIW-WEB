@@ -96,7 +96,7 @@ export function planVideo(card, inputs, seed, { recipes = [], preset = null } = 
   if (settings.samplingProfileId && !quick) throw fail(409, 'The quick way chosen on this card is not ready with this model.', 'canvas_model_unfit');
   const loras = (settings.loras || []).map(row => ({ phase: 'both', ...row }));
   return { way: 'video', maker, words, frames, fps, parts: all, opening, end: inputs.find(row => row.role === 'end'), song: song && { ...song, from: settings.songAt || 0, to: Math.min((settings.songAt || 0) + Math.min(frames / fps, 15), song.seconds || Infinity) }, size: [width, height],
-    settings: { ...settings, seconds, seed: own }, loadedAs: maker + '|' + (saved.models?.primary || ''),
+    settings: { ...settings, seconds, seed: own },
     body: { ...recipe.defaults, ...saved, recipeId: maker, mode: omni ? 'reference' : opening ? 'image' : 'text', width, height, frames, fps, seed: own, prompt: words, ...(recipe.supportsNegativePrompt && settings.negativePrompt ? { negativePrompt: settings.negativePrompt } : {}),
       ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : min < max && settings.steps ? { steps: Math.min(max, Math.max(min, settings.steps)) } : {}), loras: quick ? samplingProfileLoras(recipe, loras, quick.id) : loras, ...(recipe.audio ? { generateAudio: Boolean(song) || settings.generateAudio !== false } : {}) } };
 }

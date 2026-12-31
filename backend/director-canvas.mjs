@@ -36,7 +36,7 @@ const FULL = 'This canvas holds the most cards it can (2000). Remove cards you n
 const stamp = () => new Date().toISOString();
 const clone = value => structuredClone(value);
 
-export async function createDirectorCanvas({ assertNotice = null, onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, recycleFile = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, songLines, songHeard, songWords, voice, readSpeech, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, assetKnown = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ assertNotice = null, onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, recycleFile = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, restartComfy = null, songLines, songHeard, songWords, voice, readSpeech, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, assetKnown = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   await convertOldCanvases([boardRoot, trashRoot], join(directory, 'before-one-kind'));
@@ -74,7 +74,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   const files = createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }), { bringFile, bytesOf, dropUnusedFile, factsOf, filePath, lastOf, sizeOf, stripOf } = files;
   const pictures = createCanvasPictures({ owned, files, jobs, imageEdit });
   const sounds = createCanvasSounds({ owned, update, files, jobs, directory, pollMs, lipsync, voice, readSpeech, songLines, songHeard, songWords, songLength, musicGenerate, musicJob, videoSource, assetOf, characterAssets, recycleFile });
-  const videos = createCanvasVideos({ owned, files, jobs, sounds, pollMs, videoSource, videoGenerate, videoJob, motion, memoryOf, releaseMemory, restartComfy, readAsset });
+  const videos = createCanvasVideos({ owned, files, jobs, sounds, videoSource, videoGenerate, videoJob, motion, readAsset });
   const library = createCanvasLibrary({ boards, owned, update, filePath, keepVideo, assetOf, assetsOf, assetsAt, forgetAssets });
   const tidying = createCanvasTidying({ boards, unread, persist, owned, update, locked, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
@@ -161,7 +161,6 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     finished: (way, env, promptId, signal) => jobs.wait(() => way === 'edit' ? imageEdit.getJob(env, promptId) : imageJob(env, promptId), null, signal, 15 * 60000, () => jobs.stopPrompt(env, promptId)),
     ports: { generate: (env, body) => imageGenerate(env, body), edit: (env, body) => imageEdit.generate(env, body), english: (env, body) => editAssist(env, body) } });
   async function make(job) {
-    const board = owned(job.boardId); if (board.nodes.find(row => row.id === job.nodeId)?.kind !== 'video') videos.otherModels(board.environmentId);
     await direct.make(job); await update(job.boardId, next => noted(next, job));
   }
   // What a canvas starts says which canvas it is for, and is saved in that canvas's own folder.
@@ -178,7 +177,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw stopped(); } } } }
       catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active);
         if (active.controller.signal.aborted) { if (!backToTake(next, job.nodeId)) delete next.results[job.nodeId]; }
-        else if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(troubleText(error) || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), ...(error?.memory ? { memory: error.memory } : {}), at: stamp() }; }).catch(() => {}); }
+        else if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(troubleText(error) || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp() }; }).catch(() => {}); }
       finally { active = null; }
     }
   }

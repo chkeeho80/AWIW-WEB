@@ -533,9 +533,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.generate(id,body)),upscale:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.upscale(id,body)),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
     assertNotice:()=>comfy.assertH3Notice(),videoModelPreset:id=>modelPresets.get(id),modelChoices:(id,kind)=>modelChoices.list(id,kind),videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
-    videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:(id,reason)=>comfy.memory.release(id,{kind:'make-room',by:'canvas',reason}),memoryOf:id=>comfy.systemStats(id),
-    // A real reset before a large model when RAM is short: the ComfyUI that AWIW started is restarted (freed in-process, Windows did
-    // not hand the memory back and loading the video model crashed it). Only when nothing else is queued there; true when restarted.
+    videoSource:(id,body)=>comfy.videoSources.source(id,body),
+    // For work that got stuck: the ComfyUI that AWIW started is restarted. Only when nothing else is queued there; true when restarted.
     restartComfy:async id=>{const read=async()=>(await comfy.runtime.readRuntime({environmentId:id}))?.runtime||null,run=await read().catch(()=>null),no=reason=>({restarted:false,reason});
       if(!run)return no('runtime unreadable');if(!run.owned)return no('not started by AWIW');if(run.state!=='running'||!run.id)return no(`runtime ${run.state||'unknown'}`);
       // Work already queued there (pictures from another screen) is let finish first, up to ten minutes, then ComfyUI is restarted.

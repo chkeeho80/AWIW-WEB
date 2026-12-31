@@ -1382,8 +1382,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     // Whether AWIW has something queued or being made in any engine (storage cleanup waits for it).
     hasActiveJobs: () => state.jobs.some(job => ['queued', 'running'].includes(job.status) && !job.activityUnverified),
     queueBusy: async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); },
-    systemStats: async id => { const value = await request(env(id), 'system_stats', { reportErrors: false }); const device = Array.isArray(value?.devices) ? value.devices[0] : null;
-      return { ramTotal: value?.system?.ram_total ?? null, ramFree: value?.system?.ram_free ?? null, vramTotal: device?.vram_total ?? null, vramFree: device?.vram_free ?? null }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
     assertH3Notice, images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, signatureMaker, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,
