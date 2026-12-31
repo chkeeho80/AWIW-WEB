@@ -57,8 +57,8 @@ export const SPARKS = {
   'distance or viewpoint': [
     ['아주 멀리서', 'From far away', 'seen from very far, tiny and alone in an immense empty landscape that fills almost the whole frame'],
     ['하늘에서', 'From the sky', 'seen straight down from high above, small on the ground with a long shadow, patterns of the land around'],
-    ['코앞에서', 'Right up close', 'seen from a hand away, the head filling the whole frame, every fibre and pore sharp, the rest melted away'],
-    ['발밑에서', 'From below', 'seen from the ground looking steeply up, towering against an open sky full of clouds'],
+    ['코앞에서', 'Right up close', 'in an extreme close-up, the camera a hand away: only the face or front of it fits, running out of the frame on every side, every fibre and pore sharp, the rest melted away'],
+    ['발밑에서', 'From below', 'in a worm\'s-eye view, standing upright in the open, the camera flat on the ground right in front with a very wide lens: what touches the ground is huge and near, the top is small and far above, only a sky full of clouds behind'],
     ['열쇠 구멍으로', 'Through a keyhole', 'seen through an old keyhole, a small bright view in the middle of a wide black frame'],
     ['물웅덩이에 비친', 'In a puddle', 'seen as an upside-down reflection in a street puddle, ripples crossing it, wet asphalt around'],
   ],

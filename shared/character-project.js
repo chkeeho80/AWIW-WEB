@@ -297,11 +297,13 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   }
   // The tries of one view: every picture made for it (the earlier ones kept in its history and the one in use), newest first,
   // numbered in the order they were made. One is chosen here by looking at it large first — never by a single click.
+  /** The chosen face still standing in for the upper body, in clothes: the pictures of the room are one bare body, so it is taken anew. */
+  const dressed=(draft,role)=>role==='front'&&draft.references.front?.approved===false&&draft.references.front.assetId===draft.canonicalId;
   function roomReview(role){
     const draft=currentView(),row=draft.references[role],tries=triesFor(role);
     const look=(cs.looking.role===role&&tries.find(item=>item.row.assetId===cs.looking.assetId))||tries.find(item=>item.current);
-    const other=Boolean(look&&!look.current),needed=ROOM_NEEDED.filter(name=>!draft.references[name]);
-    return {row,tries,look,other,needed,all:!cs.autoRun&&!other&&needed.length>1&&(!row||row.approved)};
+    const other=Boolean(look&&!look.current),needed=ROOM_NEEDED.filter(name=>!draft.references[name]||dressed(draft,name));
+    return {row,tries,look,other,needed,all:!cs.autoRun&&!other&&needed.length>1&&(!row||row.approved||needed.includes(role))};
   }
   function triesFor(role){
     const draft=currentView(),now=draft.references[role],seen=new Set(),rows=[];
@@ -540,7 +542,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     if(!row||busy()||draft.canonicalId||!draft.candidates.includes(row))return;
     cs.selectedAsset=row.assetId;
     if(row.appearance)draft.appearance={...row.appearance};
-    draft.canonicalId=row.assetId;draft.references.front={...row,approved:true};
+    draft.canonicalId=row.assetId;draft.references.front={...row,approved:!row.appearance||row.appearance.outfit==='swimwear'};
     cs.viewStep=2;cs.reviewRole='';persist();paint();
   }
   async function batch(roles,resume=false,retry=false){

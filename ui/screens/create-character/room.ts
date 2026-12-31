@@ -64,7 +64,7 @@ export class Room{
     const {p,role,ctx,draft:d}=s,{row,look,other,needed,all}=p.roomReview(role),wish=this.wishes[role]?.trim()||'',off=!s.referenceReady,rows:Deed[]=[];
     // The words stay in the box until the picture has really been asked for.
     const took=(asked?:{status:string}|null)=>{if(asked&&asked.status!=='failed'){this.wishes[role]='';this.deed='';this.box.repaint()}};
-    if(look&&(other||!row?.approved))rows.push({id:'use',word:other?k('이걸로 바꿔요','use this one instead'):k('이걸로 정해요','use this one'),run:k('이 사진으로','Use it'),act:()=>this.adopt(s,look.row)});
+    if(look&&(other||!row?.approved)&&!all)rows.push({id:'use',word:other?k('이걸로 바꿔요','use this one instead'):k('이걸로 정해요','use this one'),run:k('이 사진으로','Use it'),act:()=>this.adopt(s,look.row)});
     if(all)rows.push({id:'all',word:k(`빠진 ${needed.length}장을 찍어요`,`take the ${needed.length} missing`),run:k(`${needed.length}장 찍기`,`Take ${needed.length}`),off,act:async()=>{await p.autoReferences(p.ROOM_NEEDED,wish);took(d.jobs.at(-1))}});
     rows.push({id:'take',word:row?k('다시 찍어요','take it again'):k('찍어요','take it'),run:k('찍기','Take it'),off,act:async()=>took(await p.submitReference(role,{wish}))});
     if(ctx.chooseAsset)rows.push({id:'replace',word:k('내 사진으로 바꿔요','use my own'),run:k('고르기','Choose'),act:()=>s.choose()});

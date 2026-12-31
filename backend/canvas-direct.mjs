@@ -156,6 +156,7 @@ export const useOf = (board, card) => chosenTake(board, card.id)?.use || (board.
 /** One moment of a video, or a part of it, as a picture. */
 export const momentOf = (item, view, use, key) => ({ kind: 'image', frame: true, of: item, ...(view?.at !== undefined ? { at: view.at } : use ? { at: use[1] - 1 } : {}), ...(view?.box ? { box: view.box } : {}), key });
 
+const nothingYet = () => fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.', 'canvas_input_empty');
 /** The making of these cards. `on` is the canvas they stand on: its store, its files, its queue marks and the app's services. */
 export function createDirectMaking(on) {
   /** What the wires bring, each with what is known of it: its size, and a video's frames. */
@@ -164,7 +165,7 @@ export function createDirectMaking(on) {
       const from = board.nodes.find(node => node.id === wire.from), take = chosenTake(board, from.id), person = kindOf(from) === 'person' && personPictures(from, take), use = useOf(board, from), own = person && await on.ownVoice(from);
       const item = wire.role === 'voice' && person ? own : person ? person.item : on.media(board, from), row = { role: wire.role, name: from.title || '', from: from.id, key: item && inputKey(wire.role, item.key + (person?.body ? '+' + person.body.key : ''), joins ? undefined : use, wire.view), item, ...(from.kind === 'image' ? { worn: wornIn(take?.settings?.prompt) } : {}), ...(person ? { body: person.body, voice: own } : {}), ...(wire.role === 'voice' && kindOf(from) === 'voice' && take?.sent ? { said: take.sent } : {}) };
       // (A film is joined of what is there already; a video still to be made keeps its place.)
-      if (!item) { if (joins) continue; if (wire.role === 'voice' && person) throw fail(409, 'This character has no voice of their own yet.', 'canvas_no_voice'); throw fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.', 'canvas_input_empty'); }
+      if (!item) { if (joins) continue; if (wire.role === 'voice' && person) throw fail(409, 'This character has no voice of their own yet.', 'canvas_no_voice'); throw nothingYet(); }
       const facts = card.kind === 'image' ? {} : await on.facts(board, item);
       rows.push({ ...row, ...facts, ...(use ? { use } : {}), ...(joins ? { wire, made: Boolean(take?.promptId), lines: take?.kind === 'video' ? spoken(take.settings?.prompt || '').lines.map(line => line.line) : [], follows: take?.inputs?.find(input => input.role === 'from')?.from } : {}),
         // (A video goes on from one moment of another, and a picture is made from one: its last, unless the wire says which.)
@@ -174,7 +175,9 @@ export function createDirectMaking(on) {
   const PLAN = {
     image: async (board, card, inputs, seed) => planPicture(card, inputs, seed),
     song: async (board, card, inputs, seed) => planSong(card, seed), sound: async (board, card, inputs, seed) => planSound(card, seed), voice: async (board, card, inputs, seed) => planSpeech(card, inputs, seed),
-    join: async (board, card, inputs) => planJoin(card, inputs), person: async (board, card, inputs, seed, at) => planFace(card, seed, at),
+    // (Enough videos are wired, but not made yet: said as that.)
+    join: async (board, card, inputs) => { const clips = rows => rows.filter(row => row.role === 'clip').length; if (clips(inputs) < 2 && clips(board.wires.filter(wire => wire.to === card.id)) > 1) throw nothingYet(); return planJoin(card, inputs); },
+    person: async (board, card, inputs, seed, at) => planFace(card, seed, at),
     video: async (board, card, inputs, seed) => planVideo(card, inputs, seed, { recipes: await on.videoRecipes(board.environmentId), preset: card.settings?.videoModel ? await on.videoPreset(card.settings.videoModel) : null }),
   };
   async function planned(board, id, seed, at = 0) {

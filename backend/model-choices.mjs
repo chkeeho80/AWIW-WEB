@@ -35,8 +35,8 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
   const told = ({ group, code, purposes, ...row }) => row;
   const saved = async (kind, build) => (await presets.list(kind)).items.flatMap(row => { const made = build(row); return made ? [{ ...made, id: 'preset:' + row.id, preset: row.id, name: row.name }] : []; });
 
-  /** A way whose model file is not here yet: shown with what is missing, and in Create it can be opened to choose its files. */
-  const unready = (recipe, create) => ({ id: 'recipe:' + recipe.id, file: '', name: called(recipe), version: '', family: '', bytes: 0, picture: '', standard: true, why: 'not-ready', reason: recipe.reason || recipe.setupReason || '', ...(create ? { open: true } : {}) });
+  /** A way without its model file yet, or whose files are here but not chosen: shown with why, and in Create it can be opened to choose them. */
+  const unready = (recipe, create) => ({ id: 'recipe:' + recipe.id, file: '', name: called(recipe), version: '', family: '', bytes: 0, picture: '', standard: true, why: recipe.available && recipe.missingSelections?.length && recipe.suggestedModels?.length ? 'choose-files' : 'not-ready', reason: recipe.reason || recipe.setupReason || '', ...(create ? { open: true } : {}) });
 
   async function pictures(env, create) {
     const [catalog, find] = await Promise.all([imageCatalog(env), shelf()]), recipes = new Map(catalog.recipes.map(row => [row.id, row]));
