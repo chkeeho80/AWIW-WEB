@@ -89,6 +89,9 @@ import{c as ai,d as ni}from"./chunk-X44I744B.js";import{a as ht,b as si}from"./c
   .act:hover:not(:disabled) { background: var(--color-line-strong); }
   .act.main:not(:disabled) { color: var(--color-stage); background: var(--color-ink); }
   .act.main:hover:not(:disabled) { background: color-mix(in srgb, var(--color-ink) 86%, transparent); }
+  /* Someone is waiting for this answer: the one lime button of the page. */
+  .act.approve:not(:disabled) { color: var(--color-on-accent); background: var(--color-accent); font-weight: var(--weight-medium); }
+  .act.approve:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink)); }
   .act.danger { color: var(--color-danger); }
   ul.tasks { margin: calc(var(--credit) * 12) 0 0; padding-left: 18px; font-size: var(--font-size-credit-note); color: var(--color-ink-muted); }
   awiw-question { margin-top: 12px; }
@@ -380,7 +383,7 @@ import{c as ai,d as ni}from"./chunk-X44I744B.js";import{a as ht,b as si}from"./c
         <dl data-arguments>${Object.entries(t).map(([d,u])=>r`<div><dt>${n(d)}</dt><dd>${a(d,u)}</dd></div>`)}</dl>
         ${e.review?r`<details><summary>${c("verifiedRaw")}</summary><pre>${JSON.stringify(e.review,null,2)}</pre></details>`:""}
         <footer><button type="button" class="act" data-review-action="deny" ?disabled=${!i} @click=${()=>{this.#H("deny")}}>${c("deny")}</button>
-          <button type="button" class="act main" data-review-action="approve" ?disabled=${!i} @click=${()=>{this.#H("approve")}}>${c("approve")}</button></footer></div>
+          <button type="button" class="act approve" data-review-action="approve" ?disabled=${!i} @click=${()=>{this.#H("approve")}}>${c("approve")}</button></footer></div>
     </awiw-dialog>`}#ye(e){let t=e;if(!t)return"";let i=t.target??{},a=[];i.channel?.title&&a.push([c("arg-channelId"),i.channel.title]),t.asset?.filename&&a.push([c("videoFile"),`${t.asset.filename} · ${new Intl.NumberFormat().format(t.asset.bytes??0)} B`]),i.before?.status?.publishAt&&a.push([c("currentRelease"),St(i.before.status.publishAt)]),i.before?.snippet?.title&&a.push([c("currentVideo"),i.before.snippet.title]),i.title&&a.push([c("arg-playlistId"),i.title]);let n=i.item?.title||i.video?.title;return n&&a.push([c("video"),n]),i.authorDisplayName&&a.push([c("replyTo"),i.authorDisplayName]),i.text&&a.push([c("originalComment"),i.text]),a.length?r`<h3>${c("verifiedTarget")}</h3><dl data-verified>${a.map(([d,u])=>r`<div><dt>${d}</dt><dd>${u}</dd></div>`)}</dl>`:""}};var fa=32768,Tt=o=>/^\d{1,24}$/.test(String(o??""))?new Intl.NumberFormat(Y()).format(BigInt(String(o))):"—",va=(o="")=>{let e=Date.parse(o);return Number.isFinite(e)?new Intl.DateTimeFormat(Y(),{dateStyle:"medium"}).format(e):"—"},ya=["pending","queued","running","complete","failed","uncertain","unknown","denied","expired","canceled"],ba=(o="")=>{let e=["completed","succeeded"].includes(o)?"complete":o;return c(`job-${ya.includes(e)?e:"other"}`)},wa=o=>c(Xe(o?.code).key),Re=class extends S{static styles=[...S.styles,$o,D`
     .client { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-12); }
     .client > :is(.good, .bad) { font-size: var(--font-size-credit-choice); font-weight: var(--weight-credit); letter-spacing: -.025em; }
@@ -654,7 +657,7 @@ import{c as ai,d as ni}from"./chunk-X44I744B.js";import{a as ht,b as si}from"./c
       ${this.#i?r`<p class=${this.#i.bad?"warn":"tell"} role="status">${this.#i.text}</p>`:""}
       ${i.oauth.pending.length?b(s("oauthRow"),i.oauth.pending.map(A=>r`<div class="line" data-oauth=${A.id}>
           <span>${s("oauthClient",{name:A.clientName??"—"})}${A.createdAt?r` <span class="dim">· ${I(A.createdAt)}</span>`:""}</span>
-          <button type="button" class="act main" data-action="approve" ?disabled=${i.oauth.answerDisabled} @click=${()=>this.#f(A.id,!0)}>${s("approve")}</button>
+          <button type="button" class="act approve" data-action="approve" ?disabled=${i.oauth.answerDisabled} @click=${()=>this.#f(A.id,!0)}>${s("approve")}</button>
           <button type="button" class="act danger" data-action="deny" ?disabled=${i.oauth.answerDisabled} @click=${()=>this.#f(A.id,!1)}>${s("deny")}</button></div>`)):b(s("oauthRow"),r`<span class="dim" data-oauth-none>${s("oauthNone")}</span>`)}
       ${g?"":E("consent",s("consentRow"),`${s($?"consent":"consentPlanning")} · ${s("consentBrief")}`,n.consent,u||i.settings.changed,A=>this.#r({consent:A}),[s("consentYes"),s("consentNo")])}
       ${b(s("addresses"),r`${ne(s("mcpAddress"),i.addresses.mcp,s("copyUrl"),"mcp")}

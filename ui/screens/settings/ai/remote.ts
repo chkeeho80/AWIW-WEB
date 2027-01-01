@@ -179,7 +179,7 @@ export class RemotePage extends Leaf {
       ${this.#feedback ? html`<p class=${this.#feedback.bad ? 'warn' : 'tell'} role="status">${this.#feedback.text}</p>` : ''}
       ${view.oauth.pending.length ? row(tra('oauthRow'), view.oauth.pending.map(request => html`<div class="line" data-oauth=${request.id}>
           <span>${tra('oauthClient', { name: request.clientName ?? '—' })}${request.createdAt ? html` <span class="dim">· ${when(request.createdAt)}</span>` : ''}</span>
-          <button type="button" class="act main" data-action="approve" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, true)}>${tra('approve')}</button>
+          <button type="button" class="act approve" data-action="approve" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, true)}>${tra('approve')}</button>
           <button type="button" class="act danger" data-action="deny" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, false)}>${tra('deny')}</button></div>`))
         : row(tra('oauthRow'), html`<span class="dim" data-oauth-none>${tra('oauthNone')}</span>`)}
       ${running ? '' : toggle('consent', tra('consentRow'), `${tra(full ? 'consent' : 'consentPlanning')} · ${tra('consentBrief')}`, draft.consent, working || view.settings.changed, on => this.#edit({ consent: on }), [tra('consentYes'), tra('consentNo')])}

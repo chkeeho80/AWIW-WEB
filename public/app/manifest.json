@@ -3081,7 +3081,7 @@
     },
     {
       "path": "ui/screens/settings/ai/remote.ts",
-      "sha256": "81f18b5aeb10b85c185c94ea59be5ba8202401020c05646f4bc8945ae3bad1af"
+      "sha256": "71976d642fd2f0df7e400b4f8917a04ea65055b739df4a21edc379b798cb96a5"
     },
     {
       "path": "ui/screens/settings/ai/text.ts",
@@ -3137,7 +3137,7 @@
     },
     {
       "path": "ui/screens/settings/styles.ts",
-      "sha256": "24faec4e733b96c66c70195a1f8156ee10e79a857314ff82e3b8a4d8b157edff"
+      "sha256": "59d6072ce72c7a80d62426427b096297291d9661f3a0a7637f91ee0244b6469a"
     },
     {
       "path": "ui/screens/settings/text.ts",
@@ -3149,7 +3149,7 @@
     },
     {
       "path": "ui/screens/settings/youtube/channel.ts",
-      "sha256": "f188a3c681e24fb00977ca92b865d214b4a6d71040d54872f870156abd4fb3cb"
+      "sha256": "c8072c4095cc62b9282bc4450fcdfdabe594657f6e771966b320582d47d7166d"
     },
     {
       "path": "ui/screens/settings/youtube/text.ts",
@@ -3978,9 +3978,9 @@
       "sha256": "9bc821ddff8ef1a4b9e1a982577ac16e61c75a9ed4e328ba744f6b3d945139d3"
     },
     {
-      "path": "public/app/chunks/settings-UOF2M6YO.js",
-      "size": 291566,
-      "sha256": "89998b71601a2ccaf50107702f59eaf5158510bdcb1c1f64fb68766323297275"
+      "path": "public/app/chunks/settings-VGEMLIY4.js",
+      "size": 291897,
+      "sha256": "3948f5b2ee8f32f1dca9b54ff527c17d38f0e7d4a455aed93af9552df7bc11a5"
     },
     {
       "path": "public/app/chunks/stage-V6QTY2EH.js",
@@ -4005,7 +4005,7 @@
     {
       "path": "public/app/ui.js",
       "size": 92141,
-      "sha256": "624369f9191738d5b6acc08db320e48a2a17ccfa39181aec9af23fe3d1453767"
+      "sha256": "f729588ab26daf3cbbf9b1a22b3bb6a525b085dfd754b370e8307cb804f6656f"
     }
   ],
   "initialJs": [
@@ -4086,7 +4086,7 @@
     "/ui/screens/library-videos/index.ts": "/public/app/chunks/library-videos-5ORFKO33.js",
     "/ui/screens/records/index.ts": "/public/app/chunks/records-OVSEEUFD.js",
     "/ui/screens/reminique/index.ts": "/public/app/chunks/reminique-LLFWER2S.js",
-    "/ui/screens/settings/index.ts": "/public/app/chunks/settings-UOF2M6YO.js",
+    "/ui/screens/settings/index.ts": "/public/app/chunks/settings-VGEMLIY4.js",
     "/ui/screens/synavique/index.ts": "/public/app/chunks/synavique-W3QOGIAO.js"
   }
 }

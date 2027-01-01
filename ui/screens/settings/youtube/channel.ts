@@ -539,7 +539,7 @@ export class ChannelTools implements ReactiveController {
         <dl data-arguments>${Object.entries(input).map(([key, item]) => html`<div><dt>${label(key)}</dt><dd>${value(key, item)}</dd></div>`)}</dl>
         ${receipt.review ? html`<details><summary>${tyt('verifiedRaw')}</summary><pre>${JSON.stringify(receipt.review, null, 2)}</pre></details>` : ''}
         <footer><button type="button" class="act" data-review-action="deny" ?disabled=${!ready} @click=${() => void this.#decide('deny')}>${tyt('deny')}</button>
-          <button type="button" class="act main" data-review-action="approve" ?disabled=${!ready} @click=${() => void this.#decide('approve')}>${tyt('approve')}</button></footer></div>
+          <button type="button" class="act approve" data-review-action="approve" ?disabled=${!ready} @click=${() => void this.#decide('approve')}>${tyt('approve')}</button></footer></div>
     </awiw-dialog>`;
   }
   #verified(review: unknown) {

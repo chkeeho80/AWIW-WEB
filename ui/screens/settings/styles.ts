@@ -100,6 +100,9 @@ export const pageStyles = css`
   .act:hover:not(:disabled) { background: var(--color-line-strong); }
   .act.main:not(:disabled) { color: var(--color-stage); background: var(--color-ink); }
   .act.main:hover:not(:disabled) { background: color-mix(in srgb, var(--color-ink) 86%, transparent); }
+  /* Someone is waiting for this answer: the one lime button of the page. */
+  .act.approve:not(:disabled) { color: var(--color-on-accent); background: var(--color-accent); font-weight: var(--weight-medium); }
+  .act.approve:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-ink)); }
   .act.danger { color: var(--color-danger); }
   ul.tasks { margin: calc(var(--credit) * 12) 0 0; padding-left: 18px; font-size: var(--font-size-credit-note); color: var(--color-ink-muted); }
   awiw-question { margin-top: 12px; }
