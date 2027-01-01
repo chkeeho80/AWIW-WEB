@@ -259,6 +259,8 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     if(!job||jobId!==undefined&&job.jobId!==jobId)return null;
     return (await jobRead(job.jobId,{signal})).job;
   }
+  /** Which library video each uploaded one came from. A new sign-in keeps this: the channel is the same. */
+  const assetsOfVideos=channelId=>new Map(state.links.filter(row=>row.channelId===channelId).map(row=>[row.videoId,row.assetId]));
   function commentSummary(value){return {id:clean(value.id,128),etag:clean(value.etag,512),text:clean(value.snippet?.textOriginal||value.snippet?.textDisplay,4000),authorDisplayName:clean(value.snippet?.authorDisplayName,200),publishedAt:clean(value.snippet?.publishedAt,40),updatedAt:clean(value.snippet?.updatedAt,40)};}
   async function handle({method,path,query:params,signal}) {
     if(!['GET','HEAD'].includes(method))return null;requireOpen();
@@ -275,5 +277,5 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     return null;
   }
   await pruneSessions().catch(()=>{});
-  return {handle,prepareMutation,executeMutation,readUploadCardJob,readActionCardJob,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));clearTimeout(retry);await tail;if(unsaved)await edit(()=>{}).catch(()=>{});}};
+  return {handle,assetsOfVideos,prepareMutation,executeMutation,readUploadCardJob,readActionCardJob,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));clearTimeout(retry);await tail;if(unsaved)await edit(()=>{}).catch(()=>{});}};
 }

@@ -17,6 +17,7 @@ import type { MenuItem, SideMenu } from '../side-menu/menu.ts';
 import '../side-menu/index.ts';
 import { Address, type Asked, type Way } from './address.ts';
 import { changeKind, changePage } from './page-change.ts';
+import { youtubeStatus } from '../../data/youtube.ts';
 import { createPages } from './pages.ts';
 import { startMotion } from './preferences.ts';
 import { openAiRequests } from './requests-window.ts';
@@ -81,8 +82,12 @@ export function startApp() {
     skip.textContent = koEn('작업 공간으로 건너뛰기', 'Skip to workspace');
     menuButton.ariaLabel = koEn('메뉴 열기', 'Open navigation');
     menu.sections = menuItems(false, page);
-    menu.tools = [...waiting(), ...menuItems(true, page)];
+    menu.tools = [...waiting(), ...menuItems(true, page, onYoutube)];
   }
+
+  // My channel has its place in the menu while YouTube is connected.
+  let onYoutube = false;
+  youtubeStatus.subscribe(({ data }) => { if (data && data.connected !== onYoutube) { onYoutube = data.connected; if (shown) name(shown); } });
 
   // ---------- what AI apps ask for ----------
   let told = new Set<string>();
@@ -128,7 +133,7 @@ export function startApp() {
   };
   menuButton.onclick = () => { menu.open = !menu.open; };
   skip.onclick = event => { event.preventDefault(); main.focus(); };
-  search.shell = { go: route => address.go(route), openMedia: pages.showMedia, places };
+  search.shell = { go: route => address.go(route), openMedia: pages.showMedia, places: () => places(onYoutube) };
   // A Create page's composer floats above the window's bottom edge: notices stand clear of it, while it is on show.
   notices.floor = () => document.querySelector('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock:not([data-away])');
 

@@ -128,6 +128,14 @@ function uploadSummary(value) {
   return {id:value.id,videoId,title:clean(snippet.title,200),description:clean(snippet.description,1000),publishedAt:iso(snippet.publishedAt),videoPublishedAt:iso(value.contentDetails?.videoPublishedAt),
     thumbnailUrl:thumbnail(snippet),privacyStatus:['public','private','unlisted'].includes(value.status?.privacyStatus) ? value.status.privacyStatus : null,url:'https://www.youtube.com/watch?v='+encodeURIComponent(videoId)};
 }
+// What YouTube says of a listed video beyond its name: how it was seen, how long and what shape it is, and when it opens.
+function videoFacts(video) {
+  const {statistics = {},status = {},contentDetails = {},snippet = {},player = {}} = video || {}, side = value => Number(value) > 0 ? Number(value) : null;
+  const length = /^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(contentDetails.duration || '');
+  return {viewCount:countValue(statistics.viewCount),likeCount:countValue(statistics.likeCount),publishAt:status.privacyStatus === 'private' ? canonicalPublishAt(status.publishAt) : null,
+    duration:length ? length.slice(1).reduce((sum,part,index)=>sum+Number(part || 0)*[86400,3600,60,1][index],0) : null,categoryId:/^\d{1,3}$/.test(snippet.categoryId) ? snippet.categoryId : null,
+    width:side(player.embedWidth),height:side(player.embedHeight)};
+}
 function nextToken(value) { if (value === undefined) return undefined; if (!secretText(value,2048)) throw fail('youtube_api_error'); return value; }
 function readCookies(value) {
   const matches = String(value || '').split(';').map(part => part.trim()).filter(part => part.startsWith(COOKIE+'='));
@@ -385,7 +393,20 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     const selected = values.channelId ? owned.items.find(row=>row.id===values.channelId) : owned.items[0];
     if (!selected || !validId(selected.id) || !validId(selected.contentDetails?.relatedPlaylists?.uploads)) throw fail('youtube_channel_not_owned');
     const data = await api('playlistItems',{part:'snippet,contentDetails,status',playlistId:selected.contentDetails.relatedPlaylists.uploads,maxResults:values.maxResults,...(values.pageToken?{pageToken:values.pageToken}:{})},expected,signal);
-    return {channelId:selected.id,items:data.items.map(uploadSummary),...(data.nextPageToken?{nextPageToken:nextToken(data.nextPageToken)}:{}),pageInfo:{totalResults:Number.isSafeInteger(data.pageInfo?.totalResults)?data.pageInfo.totalResults:null,resultsPerPage:data.items.length}};
+    const items = data.items.map(uploadSummary), seen = items.length ? (await api('videos',{part:'snippet,status,statistics,contentDetails,player',id:items.map(item=>item.videoId).join(','),maxHeight:'1000'},expected,signal)).items : [];
+    const sources = management.assetsOfVideos(selected.id);
+    return {channelId:selected.id,items:items.map(item=>({...item,...videoFacts(seen.find(video=>video?.id===item.videoId)),assetId:sources.get(item.videoId)??null})),...(data.nextPageToken?{nextPageToken:nextToken(data.nextPageToken)}:{}),pageInfo:{totalResults:Number.isSafeInteger(data.pageInfo?.totalResults)?data.pageInfo.totalResults:null,resultsPerPage:data.items.length}};
+  }
+  // The still YouTube shows for a video, at its largest: a tall film has one of its own shape. Public addresses, read without the account.
+  async function picture(videoId, query, signal) {
+    const {tall} = queryValues(query,['tall']); if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw fail('youtube_invalid_request');
+    for (const name of [...(tall === '1' ? ['oar2'] : []),'maxresdefault','hqdefault']) {
+      let response; try { response = await fetchImpl(`https://i.ytimg.com/vi/${videoId}/${name}.jpg`,{redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(requestTimeoutMs),...(signal?[signal]:[])])}); } catch { throw fail('youtube_network'); }
+      if (!response.ok || Number(response.headers.get('content-length')) > 8388608) { await response.body?.cancel(); continue; }
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (buffer.length <= 8388608 && buffer[0] === 0xff && buffer[1] === 0xd8) return {buffer,mime:'image/jpeg',headers:{'Cache-Control':'private, max-age=86400'}};
+    }
+    throw fail('youtube_not_found');
   }
   async function begin(requestHeaders,body) {
     if (controlBusy) throw fail('youtube_connection_busy');
@@ -456,6 +477,7 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
         if (path === PREFIX+'/status') { queryValues(query,[]); return {data:status(),headers:noStore}; }
         if (path === PREFIX+'/channels') return {data:await channels(query,signal),headers:noStore};
         if (path === PREFIX+'/uploads') return {data:await uploads(query,signal),headers:noStore};
+        const still=/^\/api\/youtube\/videos\/([^/]+)\/picture$/.exec(path); if (still) return await picture(still[1],query,signal);
         const result=await management.handle({method,path,query,body,signal});if(result)return {...result,headers:noStore};
         throw fail('youtube_invalid_request');
       }

@@ -12,6 +12,9 @@
 @property --tint { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 
 :root {
+  /* My channel: a film’s title beside it, and what lies over what. */
+  --font-size-channel-title: 42px; --font-size-channel-title-wide: 32px;
+  --layer-channel-small: 2; --layer-channel-door: 3; --layer-channel-band: 4;
   --layer-edit-print:1;
   --layer-edit-notice:3;
   --layer-carried:80;

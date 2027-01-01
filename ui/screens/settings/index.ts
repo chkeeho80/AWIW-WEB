@@ -28,9 +28,7 @@ export type SettingsContext = {
   goTo(address: string): void;
   /** The app's asset window (shared with the ComfyUI workspace): YouTube's upload chooses a registered video there (null
    *  when closed). `words` gives the window its text for this use. */
-  chooseAsset(request: { mediaType: 'video'; words: (key: string, values?: Record<string, string | number>) => string }): Promise<ChosenAsset | null>;
 };
-export type ChosenAsset = { assetId: string; name?: string; asset?: unknown };
 
 let screen: Settings | null = null;
 

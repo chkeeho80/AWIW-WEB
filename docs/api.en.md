@@ -21,9 +21,10 @@ Authorization verifies a ten-minute single-use state, browser-bound HttpOnly Sam
 | `POST /api/youtube/connect` | Begin authorization; optional `{features:["analytics","upload","manage"]}` |
 | `GET /api/auth/google/callback` | Validate and exchange the code |
 | `GET /api/youtube/channels` | Read own channels using `mine=true` |
-| `GET /api/youtube/uploads` | Page through an owned channel's uploads |
+| `GET /api/youtube/uploads` | Page through an owned channel's uploads, each with its views, likes, length, picture size, release time and the AWIW asset it was uploaded from |
 | `GET /api/youtube/analytics` | Named report, dates, optional owned `channelId` and `videoIds` |
 | `GET /api/youtube/videos/:videoId` | Editable metadata of an owned video |
+| `GET /api/youtube/videos/:videoId/picture` | The still YouTube shows of a video (JPEG); `tall=1` for the upright one of an upright video |
 | `GET /api/youtube/videos/:videoId/processing` | Owned-video YouTube processing state, estimated progress and input dimensions in `data.processing` |
 | `GET /api/youtube/playlists`, `/playlist-items` | Owned playlists and their entries |
 | `GET /api/youtube/comments`, `/comment-replies` | Comments/replies on owned videos |

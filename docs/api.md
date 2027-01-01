@@ -21,9 +21,10 @@
 | `POST /api/youtube/connect` | 선택적 `{features:["analytics","upload","manage"]}`에 맞는 인증 시작 URL·브라우저 쿠키 발급 |
 | `GET /api/auth/google/callback` | 인증 코드 검증·교환 |
 | `GET /api/youtube/channels` | `mine=true`인 본인 채널 조회 |
-| `GET /api/youtube/uploads` | 본인 채널의 업로드 목록·페이지 조회 |
+| `GET /api/youtube/uploads` | 본인 채널의 업로드 목록·페이지 조회. 영상마다 조회수·좋아요·길이·화면 크기·예약 시각·올릴 때 쓴 AWIW 자산 ID 포함 |
 | `GET /api/youtube/analytics` | `report`, `startDate`, `endDate`, 선택적 `channelId`·`videoIds`로 기간 통계 조회 |
 | `GET /api/youtube/videos/:videoId` | 소유한 영상의 수정 가능한 정보 조회 |
+| `GET /api/youtube/videos/:videoId/picture` | YouTube가 보여 주는 영상의 대표 그림(JPEG). `tall=1`이면 세로 영상의 세로 그림 |
 | `GET /api/youtube/videos/:videoId/processing` | 소유 영상의 YouTube 처리 상태·추정 진행률·입력 해상도 조회. `data.processing` 응답 |
 | `GET /api/youtube/playlists`, `/playlist-items` | 본인 재생목록·선택 목록의 항목 조회 |
 | `GET /api/youtube/comments`, `/comment-replies` | 본인 영상의 댓글·답글 조회 |

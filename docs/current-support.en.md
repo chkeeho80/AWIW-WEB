@@ -70,7 +70,7 @@ The NVIDIA runtime has its own licence and is not shipped with AWIW. If RTX is n
 
 ## YouTube
 
-**Settings → YouTube** connects your Google account to read your channel, uploads, Analytics, playlists and comments, and to upload, edit details and visibility, manage playlists and reply to comments. Each feature asks for its own Google permission. Deleting videos, comments or playlists is not offered. With the ChatGPT full-app connection, each change is approved on a card in the chat (see [AI partners and MCP](local-mcp.en.md#youtube)). Upload progress counts only bytes Google confirmed, and 4K playback readiness cannot be read from YouTube's API. Setup and limits: [API reference](api.en.md#youtube-account-and-channel-management).
+**Settings → YouTube** connects your Google account and adds **My channel** to the menu on the left. There your uploaded videos stand in one row: change their titles, descriptions, visibility and release time, see how often they were viewed, and upload videos from the library. What will be sent is shown for your approval first. Playlists, reading and answering comments, and detailed Analytics are done through a connected AI. Each feature asks for its own Google permission. Deleting videos, comments or playlists is not offered. With the ChatGPT full-app connection, each change is approved on a card in the chat (see [AI partners and MCP](local-mcp.en.md#youtube)). Upload progress counts only bytes Google confirmed, and 4K playback readiness cannot be read from YouTube's API. Setup and limits: [API reference](api.en.md#youtube-account-and-channel-management).
 
 ## Saved work and files
 

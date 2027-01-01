@@ -1,4 +1,4 @@
-// What the YouTube page shows: the connection, what AWIW may do, why something failed, and My channel's tabs.
+// What the YouTube page shows: the connection, what AWIW may do and why something failed.
 // No document, clock or server here.
 import type { Reading } from '../../../data/live.ts';
 import type { YoutubeFeature, YoutubeStatus } from '../../../data/settings-types.ts';
@@ -24,8 +24,8 @@ export const youtubeError = (code: string | null | undefined) => say(`error-${ER
 /** The ?youtube= value Google's return carries: 'connected' is no error. */
 const resultError = (result: string) => result && result !== 'connected' ? youtubeError(result) : null;
 
-type YoutubeInput = { reading: Reading<YoutubeStatus>; origin: string; requested: readonly YoutubeFeature[]; busy: string; result: string; writeBusy: boolean };
-export function youtubeView({ reading, origin, requested, busy, result, writeBusy }: YoutubeInput) {
+type YoutubeInput = { reading: Reading<YoutubeStatus>; origin: string; requested: readonly YoutubeFeature[]; busy: string; result: string };
+export function youtubeView({ reading, origin, requested, busy, result }: YoutubeInput) {
   const status = reading.data, loaded = Boolean(status), ready = status?.configured === true, connected = status?.connected === true;
   const canonical = origin === APP_ORIGIN, granted = (feature: YoutubeFeature) => Boolean(status?.capabilities?.[feature]);
   const locked = Boolean(busy) || status?.busy === true;
@@ -36,35 +36,12 @@ export function youtubeView({ reading, origin, requested, busy, result, writeBus
     tone: connected ? 'ok' : status?.reauthorizationRequired ? 'bad' : 'off',
     error: resultError(result),
     client: { ready, source: status?.credentialSource === 'environment' ? 'environment' : status?.credentialSource === 'secure-store' ? 'secure-store' : 'none',
-      storage: status?.storage === 'windows-dpapi' ? 'windows' : 'session', importDisabled: locked || writeBusy || !loaded || status?.credentialSource === 'environment' },
+      storage: status?.storage === 'windows-dpapi' ? 'windows' : 'session', importDisabled: locked || !loaded || status?.credentialSource === 'environment' },
     /** Reading is always included; a granted permission is locked on; a newly lit one is asked for on the next connect. */
     features: FEATURES.map(id => ({ id, on: granted(id) || requested.includes(id), locked: granted(id) })),
     askFor: FEATURES.filter(id => granted(id) || requested.includes(id)),
-    connect: { label: connected ? 'connectAgain' : 'connect', primary: !connected, disabled: locked || writeBusy || !ready || !canonical, otherAddress: !canonical ? `${APP_ORIGIN}/#settings/youtube` : null },
-    disconnect: connected ? { disabled: locked || writeBusy } : null,
-    channelOpen: connected,
-  };
-}
-
-/* ---------- My channel ---------- */
-
-export type ChannelTab = 'overview' | 'analytics' | 'videos' | 'playlists' | 'comments';
-type TabPage = { loaded: boolean; busy: boolean; error: string | null; items: readonly unknown[]; next: string; previous: readonly string[] };
-type Operation = { receipt: { status: string } | null; job: { status: string } | null } | null;
-const FINISHED = ['complete', 'completed', 'succeeded', 'denied', 'expired'];
-
-/** Each tab: reading, empty, failed or a page of items with the way to the next and back; the write waiting for approval. */
-export function channelView({ tab, pages, operation, can }: { tab: ChannelTab; pages: Partial<Record<ChannelTab, TabPage>>; operation: Operation; can: Partial<Record<YoutubeFeature, boolean>> }) {
-  const page = pages[tab];
-  const state = !page || (!page.loaded && page.busy) ? 'reading' : page.error ? 'failed' : page.items.length ? 'items' : page.loaded ? 'empty' : 'unread';
-  const status = operation?.job?.status ?? operation?.receipt?.status ?? '';
-  return {
-    tabs: (['overview', 'analytics', 'videos', 'playlists', 'comments'] as ChannelTab[]).map(id => ({ id, current: id === tab,
-      disabled: id === 'analytics' && !can.analytics })),
-    state, error: page?.error ?? null,
-    paging: page ? { next: Boolean(page.next) && !page.busy, previous: page.previous.length > 0 && !page.busy } : { next: false, previous: false },
-    writes: { upload: Boolean(can.upload), manage: Boolean(can.manage) },
-    operation: operation?.receipt ? { status, waiting: status === 'pending' || status === 'requested', clearable: FINISHED.includes(status) } : null,
+    connect: { label: connected ? 'connectAgain' : 'connect', primary: !connected, disabled: locked || !ready || !canonical, otherAddress: !canonical ? `${APP_ORIGIN}/#settings/youtube` : null },
+    disconnect: connected ? { disabled: locked } : null,
   };
 }
 
@@ -85,24 +62,3 @@ export function googleAddress(value: string) {
   return ok ? url.href : null;
 }
 export const CALLBACK = REDIRECT_URI;
-
-/* ---------- My channel's tools ---------- */
-
-// A tool's failure → the words' key. Reads and writes share the codes that say what to do; any other failed read says
-// "read again", any other failed write says "check this request before another" (nothing is repeated by itself).
-const TOOL_ERRORS = new Set(['youtube_schedule_invalid', 'youtube_schedule_expired', 'youtube_schedule_ineligible', 'youtube_schedule_separate',
-  'youtube_schedule_missing', 'youtube_schedule_rejected', 'youtube_auth_required', 'youtube_scope_mismatch', 'youtube_scope_required',
-  'youtube_permission_denied', 'youtube_quota_exceeded', 'youtube_upload_expired', 'youtube_comments_disabled', 'youtube_analytics_unsupported',
-  'youtube_analytics_disabled', 'youtube_api_disabled', 'youtube_connection_busy', 'youtube_job_capacity']);
-const READ_ERRORS = new Set(['youtube_network', 'youtube_api_error', 'youtube_read_timeout', 'youtube_channel_not_owned']);
-export function toolError(code: string | null | undefined, read: boolean) {
-  if (code && TOOL_ERRORS.has(code)) return `tool-${code}`;
-  if (read) return code && READ_ERRORS.has(code) ? `tool-${code}` : 'tool-read';
-  return 'tool-write';
-}
-
-/** A time as the value of a Korea-time date-and-time field (YouTube's scheduled release is shown and chosen in KST). */
-export function kstInput(value: string) {
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, -1).replace(/\.000$/, '') : '';
-}

@@ -161,7 +161,7 @@ export function createPages({ slot, address, toast }: Shell) {
 
   const settings = new Page(async () => {
     const module = await import('../settings/index.ts');
-    const context = { ...tools, chooseAsset, chooseFolder: folder, screen: screenPreferences, origin: () => location.origin, goTo: (to: string) => location.assign(to) } as ContextOf<typeof module>;
+    const context = { ...tools, chooseFolder: folder, screen: screenPreferences, origin: () => location.origin, goTo: (to: string) => location.assign(to) } as ContextOf<typeof module>;
     // Made once: another leaf only opens beside the names.
     return (host, { leaf, params }) => { module.mount(host, context, leaf, params); return { close: module.unmount, turn: next => module.show(next.leaf, next.params) }; };
   });
@@ -199,6 +199,7 @@ export function createPages({ slot, address, toast }: Shell) {
     'civitai/studio': plain(studioModule, () => ({ toast, chooseAsset, openGallery: (id: string, mediaType: string) => { void showMedia(id, { mediaType }); }, makePictures: () => go('composer', 'image') })),
     'civitai/updates': plain(() => import('../civitai-updates/index.ts'), () => ({})),
     'reminique/space': plain(() => import('../reminique/index.ts'), () => ({})), 'synavique/chat': synavique,
+    'channel/films': plain(() => import('../my-channel/index.ts'), () => ({ chooseAsset })),
     'activity/all': records('history'), 'tasks/all': records('tasks'),
   };
   return {

@@ -13,6 +13,8 @@ type Section = {
   first?: boolean;
   /** Under the menu's line, with the tools. */
   tool?: boolean;
+  /** In the menu and the search only while YouTube is connected. */
+  youtube?: boolean;
 };
 
 const leaf = (id: string, ko: string, en: string, quiet = false): Leaf => ({ id, name: [ko, en], quiet });
@@ -37,6 +39,7 @@ const sections: readonly Section[] = [
     leaf('custom-nodes', '커스텀 노드', 'Custom Nodes'), leaf('console', '콘솔', 'Console')] },
   { id: 'synavique', name: ['시나비크', 'SYNAVIQUE'], icon: 'command', leaves: [leaf('chat', 'SYNAVIQUE', 'SYNAVIQUE')] },
   { id: 'reminique', name: ['레미니크', 'Reminique'], icon: 'reminique', leaves: [leaf('space', '별의 집', 'The star’s home')] },
+  { id: 'channel', name: ['내 채널', 'My channel'], icon: 'youtube', tool: true, youtube: true, leaves: [{ ...leaf('films', '내 채널', 'My channel'), also: '유튜브 youtube 올리기 upload' }] },
   // Tasks and Activity are the two halves of the one records page.
   { id: 'activity', name: records, icon: 'history', tool: true, leaves: [leaf('all', '활동 기록', 'Activity')] },
   { id: 'tasks', name: records, icon: 'history', tool: true, leaves: [leaf('all', '작업', 'Tasks')] },
@@ -83,8 +86,8 @@ export function titleOf({ section, leaf: found }: PageName) {
 }
 
 /** The menu's sections, the ones above its line or the tools under it. */
-export function menuItems(tools: boolean, page: PageName) {
-  return sections.filter(section => !!section.tool === tools && section.id !== 'tasks').map(section => {
+export function menuItems(tools: boolean, page: PageName, youtube = false) {
+  return sections.filter(section => !!section.tool === tools && section.id !== 'tasks' && (!section.youtube || youtube || section === page.section)).map(section => {
     const current = section === page.section || section.name === page.section.name;
     const pages = section.first && tools || section.leaves.length < 2 ? [] : section.leaves.filter(item => !item.quiet);
     return {
@@ -96,4 +99,4 @@ export function menuItems(tools: boolean, page: PageName) {
 }
 
 /** Every page, for the search window. */
-export const places = (): Place[] => sections.flatMap(section => section.leaves.map(item => ({ route: `${section.id}/${item.id}`, title: nameOf(item), section: nameOf(section), also: item.also })));
+export const places = (youtube = false): Place[] => sections.filter(section => !section.youtube || youtube).flatMap(section => section.leaves.map(item => ({ route: `${section.id}/${item.id}`, title: nameOf(item), section: nameOf(section), also: item.also })));
