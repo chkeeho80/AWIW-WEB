@@ -182,8 +182,8 @@ export function createCreativeChoice({root,trigger,esc,provider,fail,onChange}) 
         el.setAttribute('aria-pressed',String(el.dataset.mode===mode || el.dataset.style===style));
       $('.sym-help').textContent=mode==='once'
         ? L('앱 전체의 자동 참고와 외부 공유를 끄고 다음 메시지 한 번에만 선택한 요약을 보내요.','Pauses automatic references and external sharing. Only your next message includes these summaries.')
-        : L('시나비크·홈·필름·만들기에서 요청과 관련된 흐름만 참고해요. 외부 AI 공유는 기억 지도의 창작 흐름에서 조절해요.',
-          'Synavique, Home, Film and Create use relevant patterns. Control external sharing in Creative patterns on the memory map.');
+        : L('시나비크·홈·필름·만들기에서 요청과 관련된 흐름만 참고해요. 밖의 AI에게 알려 줄지는 설정 › 레미니크에서 정해요.',
+          'Synavique, Home, Film and Create use relevant patterns. Choose in Settings > Reminique whether AIs from outside may ask for them.');
       if (mode==='auto' && items.length && !$('input:checked'))
         $('.sym-help').textContent=L('지금 보이는 흐름은 모두 제외해요. 앞으로 생길 흐름도 제외하려면 자동 참고를 꺼 주세요.',
           'All listed patterns are excluded. Turn off auto to exclude future patterns too.');
