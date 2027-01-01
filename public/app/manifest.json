@@ -1444,6 +1444,10 @@
       "sha256": "3109c8f914638b5cdf87c87c5524a4c8cd057e17dfa36efcb7dbd20440de6e69"
     },
     {
+      "path": "ui/data/old-storage.ts",
+      "sha256": "cdead6fefdd5b10497c85d5d3da49b933aeb330c858b507d35d4b51ac81b4be4"
+    },
+    {
       "path": "ui/data/pc-folders.ts",
       "sha256": "4bcf3dc7cc66ff08e0c1229c4d33465ffebfb01e48c9ac3d228ef94c42146f65"
     },
@@ -1513,7 +1517,7 @@
     },
     {
       "path": "ui/main.ts",
-      "sha256": "4c75f16e578ecdb5f7dcaab44633253cff0604ea9eeed0c296c0ba2ea0456c07"
+      "sha256": "606d44d595ad317640af9b6ad06dd75dbda70c3f0a03f8b212ab59a625ca326e"
     },
     {
       "path": "ui/parts/ask-window.ts",
@@ -4280,8 +4284,8 @@
     },
     {
       "path": "public/app/ui.js",
-      "size": 91528,
-      "sha256": "56f02ac62e495e18e762e7fec13ca97694f805c59c63a49b4cbbed5455e456a7"
+      "size": 92141,
+      "sha256": "14e10032b69f8c694721237ba63f8385f70b77b814ff7956bb581b2037c5e834"
     }
   ],
   "initialJs": [
