@@ -9,7 +9,7 @@ import { changedText, habitText, StarHost, swapped } from '../../parts/star/host
 import { starFriend } from '../../parts/star/friend.ts';
 import type { Done, Use } from '../../parts/star/host.ts';
 import type { Desk } from './desk.ts';
-import { editorOf, fromPictures, modelIn, say, sizeFor } from './direct.ts';
+import { editorOf, fromPictures, modelIn, say, shapeOf, sizeFor } from './direct.ts';
 import type { EarlierHere } from './earlier.ts';
 import { fileStem } from './form.ts';
 
@@ -60,7 +60,7 @@ export class CardStar extends StarHost {
   settle(habit: Habit) {
     const desk = this.#at.desk(), card = this.#card, { id } = card, own = card.settings || {}, { what, value, item } = habit; if (desk.view.working(card)) return;
     if (what === 'model' || what === 'lora') { const earlier = this.#at.earlier(); return item && earlier.uses(item).includes('set') ? () => earlier.useThere('set', item) : undefined; }
-    const next: Partial<Settings> = what === 'seconds' ? { seconds: Number(value) } : sizeFor(card, String(value), Math.max(own.width || 1024, own.height || 1024)), was = Object.fromEntries(Object.keys(next).map(key => [key, own[key as keyof Settings]]));
+    const next: Partial<Settings> = what === 'seconds' ? { seconds: Number(value) } : sizeFor(card, shapeOf(habit), Math.max(own.width || 1024, own.height || 1024)), was = Object.fromEntries(Object.keys(next).map(key => [key, own[key as keyof Settings]]));
     return () => { desk.setValues(card, next); return { text: habitText(habit), undo: () => { const now = desk.view.card(id); if (now) desk.setValues(now, was); } }; };
   }
   settled() { const desk = this.#at.desk(), { id } = this.#card, { prompt: _, ...was } = structuredClone(this.#card.settings || {}); return () => { const card = desk.view.card(id); if (card) desk.setValues(card, was); }; }
