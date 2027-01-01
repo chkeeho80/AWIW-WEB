@@ -1,3 +1,4 @@
+import { keepChoice } from './app-choices.js';
 export const preference='awiw.composer.image.reminique.pairs';
 export const starPreference='awiw.reminique.star';
 export function pairEnabled(storage){
@@ -15,7 +16,7 @@ export function watchSuggestions(win,signal,clear,pairs=false){
         if(event.key===null||event.key===starPreference||(pairs&&event.key===preference))clear();
     },{signal});
 }
-export function setPairEnabled(storage,value){storage?.setItem(preference,value?'on':'off')}
+export function setPairEnabled(storage,value){keepChoice(storage,preference,value?'on':'off')}
 export function pairText(prompt){
     const text=prompt.trim().replace(/\s+/g,' ');
     if (text.length<2 || text.length>2000 || !/[\p{L}\p{N}]/u.test(text) || /<[|_]|<embedding>|[\p{Cc}\p{Cf}]/u.test(text)) return '';

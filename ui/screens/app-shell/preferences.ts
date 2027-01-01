@@ -1,5 +1,6 @@
-// The size of the app's text and buttons, and whether it moves: kept in each browser, because screens differ.
+// The size of the app's text and buttons: kept in each browser, because screens differ. Whether it moves: the same in every browser.
 // The size is measured before the page draws (public/ui-scale.js, a script of its own in index.html).
+import { keepChoice } from '../../../shared/app-choices.js';
 import type { SettingsContext } from '../settings/index.ts';
 
 type Size = ReturnType<SettingsContext['screen']['scale']>;
@@ -24,6 +25,6 @@ export const screenPreferences: SettingsContext['screen'] = {
   reducedMotion: reduced,
   setReducedMotion(value) {
     apply(value);
-    try { localStorage.setItem(MOTION, String(value)); return true; } catch { return false; }
+    try { keepChoice(localStorage, MOTION, String(value)); return true; } catch { return false; }
   },
 };

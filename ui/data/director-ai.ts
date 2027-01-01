@@ -1,4 +1,5 @@
 // Which AI works on the canvas, with which model and how deeply it thinks. What the person chose themselves wins.
+import { keepChoice } from '../../shared/app-choices.js';
 import { appRequest } from '../../shared/app-request.js';
 import type { Who } from './director-board.ts';
 
@@ -53,7 +54,7 @@ export class DirectorAi {
     const on = this.provider;
     if (what === 'provider') this.#choice.provider = value;
     else if (on) (this.#choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[on.id] = value;
-    try { this.#storage?.setItem(KEY, JSON.stringify(this.#choice)); } catch { /* for this visit */ }
+    try { keepChoice(this.#storage, KEY, JSON.stringify(this.#choice)); } catch { /* for this visit */ }
   }
   /** The chosen AI as a request names it, or null when none is connected. */
   who(): Who | null { const on = this.provider; return on ? { provider: on.id, model: this.model?.id, reasoning: this.depth?.id } : null; }

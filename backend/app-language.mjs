@@ -1,6 +1,6 @@
 // The language AWIW's screens are shown in. The server keeps it so an AI can read and change it as a person can
-// (MCP settings_language_read / settings_language_update). Screen size and reduced motion differ from
-// device to device and stay in each browser.
+// (MCP settings_language_read / settings_language_update). The text size differs from device to
+// device and stays in each browser; the other choices are in app-choices.mjs.
 import { readFileSync } from 'node:fs';
 import { fail } from './app-error.mjs';
 import { createAtomicStateStore } from './atomic-state-store.mjs';

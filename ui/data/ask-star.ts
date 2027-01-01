@@ -1,4 +1,5 @@
 // What is said to the star, and what the AI is given of the screen with it.
+import { keepChoice } from '../../shared/app-choices.js';
 import { getLocale } from '../../shared/i18n.js';
 import { memoryData } from './reminique.js';
 import type { Earlier } from './image-assistance.ts';
@@ -24,7 +25,7 @@ export class StarTalk {
     this.#off = new Set(PARTS.filter(part => off.includes(part)));
   }
   sees(part: Part) { return !this.#off.has(part); }
-  turn(part: Part) { if (!this.#off.delete(part)) this.#off.add(part); try { localStorage.setItem(KEY, JSON.stringify([...this.#off])); } catch { /* Kept for this visit. */ } }
+  turn(part: Part) { if (!this.#off.delete(part)) this.#off.add(part); try { keepChoice(localStorage, KEY, JSON.stringify([...this.#off])); } catch { /* Kept for this visit. */ } }
   /** The first search is slow while the comparing model sleeps: calling the star wakes it. */
   wake() { void memoryData.earlierWorks({ soon: true }).catch(() => {}); }
   async meet(signal: AbortSignal, force = false) {

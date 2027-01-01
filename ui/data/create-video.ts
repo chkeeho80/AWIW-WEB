@@ -1,3 +1,4 @@
+import { keepChoice } from '../../shared/app-choices.js';
 import type {ChooseAsset,CreationContext} from './creation-context.ts';
 import {recentPictures} from './creation-context.ts';
 import {appRequest} from '../../shared/app-request.js';
@@ -563,7 +564,7 @@ export class VideoSession {
   }
   chooseWriter(id:string){
     this.writer=id;
-    try{this.ctx.storage?.setItem(writerKey,id)}catch{this.storageError=true}
+    try{keepChoice(this.ctx.storage,writerKey,id)}catch{this.storageError=true}
     this.repaint();
   }
   get moves(){return this.work.moves as {line?:string;pictureText?:string;given?:string;plan?:MovePlan|null}|undefined}

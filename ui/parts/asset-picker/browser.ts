@@ -1,3 +1,4 @@
+import { keepChoice } from '../../../shared/app-choices.js';
 import {LitElement,html,nothing} from 'lit';
 import {base} from '../base.ts';
 import {catalogue,folderTree,recent,safeThumb,supportedAsset,type Branch,type Media,type Rail,type Asset,type Scope} from '../../data/asset-picker.ts';
@@ -182,7 +183,7 @@ export class AssetBrowser extends LitElement{
       if(d.iesMedia!==this.setup.media)this.open(d.iesMedia as Media);
     }else if(d.iesSize){
       this.size=d.iesSize as Size;
-      try{localStorage.setItem(sizeKey,this.size);}catch{/* Storage is optional. */}
+      try{keepChoice(localStorage,sizeKey,this.size);}catch{/* Storage is optional. */}
     }else if(d.iesAction==='favorite')return void this.favorite();
     else if(d.iesAction==='retry')return void this.load();
     else if(d.iesAction==='next')return void this.load(true);

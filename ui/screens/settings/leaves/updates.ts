@@ -1,5 +1,5 @@
 // ⑤ New version: which version this is and whether a newer one waits, look for one, update and restart (its six
-// stages and how far it is), what happens to the work, looking by itself when AWIW starts (this browser's choice), the
+// stages and how far it is), what happens to the work, looking by itself when AWIW starts (the person's choice), the
 // last update and the release notes. Under it the Node.js AWIW runs on, looked for and changed apart from AWIW. The value is the one the shell watches too; this page only makes it read every 15 s.
 import { css, html } from 'lit';
 import '../../../parts/progress/progress.ts';

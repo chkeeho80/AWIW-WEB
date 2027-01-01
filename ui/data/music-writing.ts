@@ -1,3 +1,4 @@
+import { keepChoice } from '../../shared/app-choices.js';
 import {requestRefused} from './creation-jobs.ts';
 import {appRequest} from '../../shared/app-request.js';
 import {inputTooLong,isActive,source,hasDraftBrief,ideaBundle,candidateReady,hasLyrics} from '../../shared/music-writing-rules.js';
@@ -46,7 +47,7 @@ export class MusicWriting{
   get writerName(){return this.writers.find(x=>x.id===this.writer)?.name||koEn('이 PC의 AI','Local AI')}
   chooseWriter(id:string){
     this.writer=id;
-    try{this.s.ctx.storage?.setItem(writerKey,id)}catch{this.s.storageError=true}
+    try{keepChoice(this.s.ctx.storage,writerKey,id)}catch{this.s.storageError=true}
     this.s.repaint();
   }
   /** Who wrote a request that came back. */

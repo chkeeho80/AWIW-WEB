@@ -3,6 +3,7 @@
 // check or an update runs or AWIW is reconnecting after one.
 // An update's request id is kept in sessionStorage so a reload during the restart picks the same update up again; a
 // request whose reply was lost is never sent again by itself.
+import { keepChoice } from '../../shared/app-choices.js';
 import { appRequest } from '../../shared/app-request.js';
 import { closeWatchers, createLive, failureOf, isAbort, type Failure } from './live.ts';
 import type { AppUpdates } from './settings-types.ts';
@@ -34,10 +35,10 @@ function savedPending(): Pending | null {
 function keepPending(pending: Pending | null) {
   try { if (pending) storage('sessionStorage')?.setItem(REQUEST_KEY, JSON.stringify(pending)); else storage('sessionStorage')?.removeItem(REQUEST_KEY); } catch { /* the reload just will not pick it up */ }
 }
-/** "When AWIW starts: look for a new version" — this browser's choice (not one the AI changes). */
+/** "When AWIW starts: look for a new version" — the person's choice (not one the AI changes). */
 export const checkOnStart = () => storage('localStorage')?.getItem(CHECK_ON_START_KEY) !== 'false';
 export function setCheckOnStart(on: boolean) {
-  try { storage('localStorage')?.setItem(CHECK_ON_START_KEY, String(on)); return true; } catch { return false; }
+  try { keepChoice(storage('localStorage'), CHECK_ON_START_KEY, String(on)); return true; } catch { return false; }
 }
 
 const updateRunning = (data: AppUpdates | null) => ACTIVE.includes(data?.status ?? '') || data?.status === 'checking';

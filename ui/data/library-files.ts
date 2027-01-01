@@ -1,3 +1,4 @@
+import { keepChoice } from '../../shared/app-choices.js';
 import {appRequest} from '../../shared/app-request.js';
 
 export type Item={kind:'image'|'model';assetId:string;name:string;file?:string;path?:string;thumbnailUrl?:string};
@@ -43,7 +44,7 @@ const key='awiw.assetDelete.records';
 export function deleteRecords(value?:boolean){
   try{
     if(value===undefined)return localStorage.getItem(key)!=='0';
-    localStorage.setItem(key,value?'1':'0');
+    keepChoice(localStorage,key,value?'1':'0');
   }catch{ /* Storage may be disabled. */ }
   return value??true;
 }

@@ -50,5 +50,5 @@ export function settingsSummary(value) {
         categoryRules: Object.keys(value.downloads?.downloadRouting?.categories ?? {}).length,
         hubRules: Object.keys(value.downloads?.downloadRouting?.hub ?? {}).length } },
     language: { scope: 'computer', ...settingsLanguageSummary(value.language) },
-    general: { scope: 'browser', serverReadable: false, fields: ['theme', 'reducedMotion'] } };
+    general: { scope: 'browser', serverReadable: false, fields: ['textSize'] } };
 }

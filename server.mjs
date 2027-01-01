@@ -3,6 +3,7 @@ import { createActivityService } from './backend/activity.mjs';
 import { createTaskController } from './backend/task-control.mjs';
 import { createSettingsService } from './backend/settings.mjs';
 import { createAppLanguage } from './backend/app-language.mjs';
+import { createAppChoices } from './backend/app-choices.mjs';
 import { comfyDownloadDefaults } from './backend/comfy-download-defaults.mjs';
 import { createAiConnections } from './backend/ai-connections.mjs';
 import { createMcpOperations } from './backend/mcp-operations.mjs';
@@ -604,7 +605,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
   civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
-  const settings=await start('settings',createSettingsService,{civitai,language:createAppLanguage({file:resolve(dataDir,'app-language.json')})});
+  const settings=await start('settings',createSettingsService,{civitai,language:createAppLanguage({file:resolve(dataDir,'app-language.json')}),choices:createAppChoices({file:resolve(dataDir,'app-choices.json')})});
   // App features ask the AI picker: a signed-in paid AI first, else the small local AI.
   const aiBrain=createAiBrain({
     providerHealth:async force=>{const store=await synavique.directorConversationStore(),defaults=store.getDefaults();return synavique.health(force,defaults.commands,defaults.projectPath||resolve(appRoot));},

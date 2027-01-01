@@ -25,7 +25,7 @@ This guide explains how to keep a manual copy and its limits.
 | Engines, custom nodes and model files | `APP/runtimes`, ComfyUI `models` and other model folders | Note versions and needed files. Downloading the app again does not recreate the same engine, nodes and models. |
 | Recovery and quarantine material | `DATA/recovery`, `model-quarantine` and environment backups | These can hold real files needed for recovery. Do not throw them away as cache. |
 | Civitai and other keys | Encrypted values in `DATA/civitai.sqlite3` together with `DATA/.credentials-key` | Anyone with both can recover the key. Keep the backup private. A `CIVITAI_API_KEY` set in the environment is not part of DATA. |
-| Browser state | Each browser's local storage | Language, view choices and unsent drafts are not saved by copying server folders. Save your edits first. |
+| Browser state | Each browser's local storage | The text size, the place last open and unsent drafts are not saved by copying server folders. Save your edits first. |
 
 This is a map of the important parts, not a complete file list. Copying the whole DATA folder avoids depending on a list that changes as features are added.
 

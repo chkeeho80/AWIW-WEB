@@ -72,5 +72,5 @@ export function settingsSummary(value) {
       categoryRules: routing ? Object.keys(routing.categories ?? {}).length : count(summary?.categoryRules),
       hubRules: routing ? Object.keys(routing.hub ?? {}).length : count(summary?.hubRules) } },
   language: { scope: 'computer', locale: ['en', 'ko'].includes(value.language?.locale) ? value.language.locale : null },
-  general: { scope: 'browser', serverReadable: false, fields: ['theme', 'reducedMotion'] } };
+  general: { scope: 'browser', serverReadable: false, fields: ['textSize'] } };
 }

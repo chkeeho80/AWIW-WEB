@@ -1,6 +1,7 @@
 // The island below the menu: this PC (memory in use as a ring), ComfyUI on or off, and the work going on when there is some.
 // Pointing at it opens the rest. When work starts the island opens by itself as far as the work line for a moment (from there
 // only the icon column opens it further), then a light goes round its edge until the work is done.
+import { keepChoice } from '../../../shared/app-choices.js';
 import { LitElement, html, nothing } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { enKo as tr, getLocale } from '../../../shared/i18n.js';
@@ -17,7 +18,7 @@ import { number, workWords } from './words.ts';
 
 const GPU_KEY = 'awiw.resources-gpu', ICON_COLUMN = 56, MOMENT = 5000, RING = 2 * Math.PI * 15;
 const saved = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
-const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* kept for this visit only */ } };
+const save = (key: string, value: string) => { try { keepChoice(localStorage, key, value); } catch { /* kept for this visit only */ } };
 
 type Amount = number | null | undefined;
 const known = (value: Amount): value is number => Number.isFinite(value) && (value as number) >= 0;

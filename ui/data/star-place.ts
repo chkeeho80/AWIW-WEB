@@ -1,4 +1,5 @@
-// Where the star stands at the edge of the window, and whether it is shown at all. Kept in this browser (devices differ).
+// Where the star stands at the edge of the window, and whether it is shown at all. The same in every browser.
+import { keepChoice } from '../../shared/app-choices.js';
 import { invalidateSuggestions, starPreference } from '../../shared/image-pair.js';
 
 /** `y`: how far down, in parts of the window's height. */
@@ -13,7 +14,7 @@ export function starPlace(): StarPlace {
 /** False when this browser could not keep it. */
 export function placeStar(change: Partial<StarPlace>) {
   const was = starPlace();
-  try { localStorage.setItem(starPreference, JSON.stringify({ ...was, ...change })); } catch { return false; }
+  try { keepChoice(localStorage, starPreference, JSON.stringify({ ...was, ...change })); } catch { return false; }
   window.dispatchEvent(new Event(CHANGED));
   if (change.hidden !== undefined && change.hidden !== was.hidden) invalidateSuggestions();
   return true;

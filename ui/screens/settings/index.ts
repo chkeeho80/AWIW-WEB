@@ -4,7 +4,7 @@
 import { Settings } from './settings.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
 
-/** The size of text and buttons and the motion stay in each browser (devices differ — decision 4'):
+/** The size of text and buttons stays in each browser (devices differ — decision 4'):
  *  the shell owns them (public/ui-scale.js, ui/screens/app-shell/preferences.ts) and hands over these. */
 type ScreenPreferences = {
   /** The size now; a change is announced on window as `awiw:uiscalechange`. */

@@ -1,3 +1,4 @@
+import { keepChoice } from './app-choices.js';
 import { escapeHtml } from './html-escape.js';
 
 const sectionLine = /^[ \t]*\[[^\[\]\r\n]+\][ \t]*$/;
@@ -157,7 +158,7 @@ export function mountMusicLyricsEditor({ isMotionReduced = () => false, textarea
     if (!font && !sound) return;
     if (font) preferences.font = font.dataset.cmNotebookFont === 'plain' ? 'plain' : 'pen';
     else preferences.sound = !preferences.sound;
-    try { storage?.setItem(PREFERENCES, JSON.stringify(preferences)); } catch { /* preference stays for this visit */ }
+    try { keepChoice(storage, PREFERENCES, JSON.stringify(preferences)); } catch { /* preference stays for this visit */ }
     paintPreferences(); if (font) textarea.focus({ preventScroll:true });
   }
   const Observer = view?.ResizeObserver;

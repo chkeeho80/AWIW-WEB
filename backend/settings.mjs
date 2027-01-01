@@ -61,8 +61,8 @@ function summaryQuery(query) {
 }
 
 // Settings is a projection of existing owners, never a second preference store.
-// The screen language has its owner in app-language.mjs; the other appearance settings stay in each browser.
-export function createSettingsService({ civitai, language }) {
+// The screen language has its owner in app-language.mjs, the person's other choices theirs in app-choices.mjs; the text size stays in each browser.
+export function createSettingsService({ civitai, language, choices }) {
   let stopped = false, closing;
   const pending = new Set();
   function operation(fields, work, project, summaryFields = fields, requireSummaryChange = false) {
@@ -88,7 +88,7 @@ export function createSettingsService({ civitai, language }) {
       const value = await civitai.operations.readSettings({}, options);
       return { scope: 'computer', civitai: connection(value), downloads: downloads(value),
         language: { scope: 'computer', ...language.read() },
-        general: { scope: 'browser', serverReadable: false, fields: ['theme', 'reducedMotion'] } };
+        general: { scope: 'browser', serverReadable: false, fields: ['textSize'] } };
     }, settingsSummary),
     readCivitaiSettings: operation([], async (_, options) => connection(await civitai.operations.readSettings({}, options)), settingsCivitaiSummary),
     saveCivitaiSettings: operation(CONNECTION_FIELDS, async (value, options) => connection(await civitai.operations.saveSettings(value, options)), settingsCivitaiSummary, CONNECTION_FIELDS, true),
@@ -99,6 +99,8 @@ export function createSettingsService({ civitai, language }) {
     saveContentRatings: operation(['levels'], (value, options) => civitai.operations.saveContentRatings(value, options), settingsContentRatingsSummary),
     readLanguage: operation([], () => language.read(), settingsLanguageSummary),
     saveLanguage: operation(['locale'], value => language.save(value), settingsLanguageSummary, ['locale'], true),
+    readChoices: operation([], () => choices.read()),
+    saveChoices: operation(['choices'], value => choices.save(value)),
   });
   const routes = {
     '/api/settings': ['readSettings'],
@@ -107,6 +109,7 @@ export function createSettingsService({ civitai, language }) {
     '/api/settings/content-ratings': ['readContentRatings', 'saveContentRatings'],
     '/api/settings/civitai/check': [null, 'checkCivitaiConnection'],
     '/api/settings/language': ['readLanguage', 'saveLanguage'],
+    '/api/settings/choices': ['readChoices', 'saveChoices'],
   };
   async function handle({ method, path, body = {}, query, signal }) {
     const route = routes[path]; if (!route) return null;

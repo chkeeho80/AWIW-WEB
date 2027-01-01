@@ -1,3 +1,4 @@
+import { keepChoice } from '../../../shared/app-choices.js';
 import type {Board,Work,FilmItem} from '../../data/library-film.ts';
 
 const KINDS = ['film', 'cut', 'person', 'place', 'prop', 'picture', 'sound', 'take'];
@@ -12,7 +13,7 @@ export const keyOf = (item:FilmItem) => item.nodeId ? item.nodeId + (item.part ?
 export type Order=keyof typeof ORDERS;
 export function order(next?:Order):Order{
   try{
-    if(next)localStorage.setItem(ORDER_KEY,next);
+    if(next)keepChoice(localStorage,ORDER_KEY,next);
     const key=next||localStorage.getItem(ORDER_KEY);
     if(key&&Object.hasOwn(ORDERS,key))return key as Order;
   }catch{ /* Browsing still works without storage. */ }
