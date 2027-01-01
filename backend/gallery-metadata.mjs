@@ -207,8 +207,20 @@ const unwrap = value => object(value) && Object.hasOwn(value, '__value__') ? val
 // regex programs, wildcard expansion, or arbitrary custom-node code from an image.
 // Node semantics: bradsec/ComfyUI_StringEssentials (string_strip_node.py and
 // string_multi_replace_node.py), moonwhaler/comfyui-moonpack, and
-// willmiao/ComfyUI-Lora-Manager/py/nodes/{prompt,trigger_word_toggle,lora_loader}.py.
-function comfyValues(nodes) {
+// willmiao/ComfyUI-Lora-Manager/py/nodes/{prompt,trigger_word_toggle,lora_loader}.py,
+// yolain/ComfyUI-Easy-Use (prompt.py, logic.py), kijai/ComfyUI-KJNodes (nodes.py), Impact Pack (util_nodes.py).
+// What a switch lets through: the input's name.
+const switched = {
+  'easy textSwitch': get => get('input') === 1 ? 'text1' : 'text2',
+  ImpactSwitch: get => 'input' + get('select'),
+  LazySwitchKJ: get => get('switch') ? 'on_true' : 'on_false',
+};
+// Where a text is gathered past a node that is not known: what is no wording of the picture, and the nodes that hold none.
+const noWording = /^__|^(?:clip|model|vae|noise|sigmas|seed|options|connectivity|control_net|format|category|tags|url|task|title)$|image|latent|samples|mask|negative|system|instruct|separat|delimit|prefix|suffix|template|replace|remove|find|search|rules|mode|weights|name|path|lora/i;
+const noText = /loader|sampler|seed|resolution|latent|image|options|connectivity|library/i;
+const wording = /text|prompt|string|value|caption|positive|content|populated|append|prepend|^input|message/i;
+
+function comfyValues(nodes, workflow) {
   const cache = new Map(), visiting = new Set(); let budget = 8192;
   const isLink = value => Array.isArray(value) && value.length === 2 && Number.isInteger(value[1]) && value[1] >= 0 && object(nodes[String(value[0])]);
   const resolve = (value, depth = 0) => {
@@ -223,7 +235,30 @@ function comfyValues(nodes) {
     const get = field => resolve(unwrap(input[field]), depth + 1);
     const join = values => values.every(v => typeof v === 'string') ? [...new Set(values)].filter(Boolean).join('\n') : undefined;
     let output;
-    if (port === 0 && /^(PrimitiveString(?:Multiline)?|PrimitiveInt|PrimitiveFloat|PrimitiveBoolean)$/.test(type)) output = get('value');
+    if (port === 0 && switched[type]) output = get(switched[type](get));
+    else if (port === 0 && type === 'StringConcatenate') { const parts = [get('string_a'), get('string_b')], between = get('delimiter') ?? ''; if ([...parts, between].every(v => typeof v === 'string')) output = parts.join(between); }
+    else if (port === 0 && type === 'easy promptConcat') {
+      const parts = ['prompt1', 'separator', 'prompt2'].map(k => Object.hasOwn(input, k) ? get(k) : '');
+      if (parts.every(v => v !== undefined)) output = parts.join('');
+    } else if (port === 0 && type === 'easy promptReplace') {
+      output = get('prompt');
+      for (const n of [1, 2, 3]) {
+        const find = get('find' + n) ?? '', put = get('replace' + n) ?? '';
+        if (typeof output !== 'string' || typeof find !== 'string' || typeof put !== 'string' || !find && put) { output = undefined; break; }
+        if (find) output = output.replaceAll(find, () => put);
+      }
+    } else if (port === 0 && type === 'JoinStringMulti' && input.return_list === false) {
+      const count = get('inputcount'), parts = Array.from({ length: Math.min(count, 64) || 0 }, (_, n) => input['string_' + (n + 1)] === undefined ? '' : get('string_' + (n + 1)));
+      if (count <= 64 && parts.every(v => typeof v === 'string')) output = parts.filter((v, n) => !n || v).join(get('delimiter') ?? '');
+    } else if (port === 0 && type === 'CR Text') output = get('text');
+    // These write what they showed into the workflow that is saved with the picture: it is what came out of the nodes before them.
+    else if (port === 0 && /^(?:easy showAnything|ShowText\|pysssss)$/.test(type)) {
+      output = get(type === 'easy showAnything' ? 'anything' : 'text');
+      const shown = workflow?.nodes?.find?.(n => String(n?.id) === String(value[0]))?.widgets_values;
+      const text = Array.isArray(shown) ? shown.flat(2) : [];
+      if (output === undefined && text.length === 1 && typeof text[0] === 'string' && text[0]) output = text[0];
+    }
+    else if (port === 0 && /^(PrimitiveString(?:Multiline)?|PrimitiveInt|PrimitiveFloat|PrimitiveBoolean)$/.test(type)) output = get('value');
     else if (port === 0 && type === 'Seed (rgthree)') { const seed = get('seed'); if (Number.isSafeInteger(seed) && seed >= 0) output = seed; }
     else if (port === 0 && /^(Int|Float|Cfg|Seed) Literal \(Image Saver\)$/.test(type)) output = get(type.split(' ')[0].toLowerCase());
     else if (port === 0 && /^(Sampler|Scheduler) Selector \(Image Saver\)$/.test(type)) output = get(type.startsWith('Sampler') ? 'sampler_name' : 'scheduler');
@@ -250,9 +285,8 @@ function comfyValues(nodes) {
     // encoded caption. The third output is an empty latent, never text.
     else if ((port === 0 || port === 1) && type === 'ReferenceMultiLatent') output = get(port === 0 || input.negative == null ? 'positive' : 'negative');
     else if (port === 0 && type === 'ConditioningZeroOut') output = '';
-    else if ((port === 0 || port === 1) && type === 'ControlNetApplyAdvanced') output = get(port === 0 ? 'positive' : 'negative');
-    else if (port === 0 && ['ControlNetApply', 'ConditioningSetArea', 'ConditioningSetAreaPercentage', 'ConditioningSetMask', 'ConditioningSetTimestepRange'].includes(type)) output = get('conditioning');
     else if (port === 0 && type === 'ConditioningCombine') output = join([get('conditioning_1'), get('conditioning_2')]);
+    else if (port === 0 && type === 'ConditioningConcat') output = join([get('conditioning_to'), get('conditioning_from')]);
     else if (port === 0 && ['StringStrip', 'StringMultiReplace'].includes(type)) {
       const source = get('input_string'), strip = type === 'StringStrip', rules = get(strip ? 'strings_to_remove' : 'replacement_pairs'), delimiter = get('replacement_delimiter') ?? '::';
       const flagsKnown = ['match_case','match_whole_string','preserve_punctuation','remove_extra_spaces','sort_by_length','use_regex'].every(k => input[k] === undefined || typeof input[k] === 'boolean');
@@ -298,14 +332,43 @@ function comfyValues(nodes) {
       const text = get('text'), triggers = Object.keys(input).filter(k => /^trigger_words(?:_?\d+)?$/.test(k)).map(get);
       if (typeof text === 'string' && !/__[^\n]*?__|\{[^\n}]*\|/.test(text) && triggers.every(v => typeof v === 'string')) output = [...triggers.filter(Boolean), text].join(', ');
     }
+    // Whatever else is done to an encoded text (an area, a reference, noise), its words stay as they are.
+    else if (port < 2 && !Object.keys(input).some(name => /text|prompt/i.test(name))) {
+      const through = port === 1 ? 'negative' : isLink(input.positive) ? 'positive' : 'conditioning';
+      if (isLink(input[through])) output = get(through);
+    }
     if (typeof output === 'string' && output.length > 32768) output = undefined;
     visiting.delete(key); cache.set(key, output); return output;
   };
-  return { resolve, isLink };
+  // Past a node that is not known its wording is still there, in what goes into it: every piece in order. Not word for word what was used.
+  const gather = value => {
+    const seen = new Set(), pieces = new Set();
+    const walk = (link, depth) => {
+      const known = resolve(link);
+      if (typeof known === 'string') { if (known.trim()) pieces.add(known.trim()); return; }
+      if (!isLink(link) || depth > 64 || seen.has(link.join())) return;
+      seen.add(link.join());
+      const { class_type: type = '', inputs: input = {} } = nodes[String(link[0])];
+      const through = ['positive', 'conditioning'].find(name => isLink(input[name]));
+      if (through && !Object.keys(input).some(name => /text|prompt/i.test(name))) { if (link[1] < 2) walk(input[through], depth + 1); return; }
+      if (noText.test(type)) return;
+      if (switched[type]) { walk(input[switched[type](k => resolve(unwrap(input[k])))], depth + 1); return; }
+      if (typeof input.populated_text === 'string' && input.populated_text.trim()) { pieces.add(input.populated_text.trim()); return; }
+      for (const [name, held] of Object.entries(input)) {
+        if (noWording.test(name) || name === 'positive_prompt' && isLink(input.positive_in)) continue;
+        const own = unwrap(held);
+        if (isLink(own)) walk(own, depth + 1);
+        else if (typeof own === 'string' && own.length <= 32768 && /\p{L}{2}/u.test(own) && (wording.test(name) || own.length > 11 && /\s/.test(own.trim()))) pieces.add(own.trim());
+      }
+    };
+    walk(value, 0);
+    return [...pieces].join('\n');
+  };
+  return { resolve, isLink, gather };
 }
 
-export function comfySelection(nodes, filename) {
-  const { resolve, isLink } = comfyValues(nodes);
+export function comfySelection(nodes, filename, workflow) {
+  const { resolve, isLink, gather } = comfyValues(nodes, workflow);
   const upstream = (value, seen = new Set(), depth = 0) => {
     if (depth > 64 || !isLink(value)) return seen;
     const id = String(value[0]); if (seen.has(id) || seen.size >= 4096) return seen;
@@ -334,7 +397,16 @@ export function comfySelection(nodes, filename) {
   // Multiple output branches must agree on the generation node. Downstream
   // depth/segmentation samplers never replace a text-conditioned generation.
   const selected = terminals.length && terminals.every(t => t.length === 1 && t[0][0] === terminals[0][0]?.[0]) ? terminals[0][0] : null;
-  return { entries, selected, resolve };
+  // The wording where it cannot be read for certain: of the chosen generation, or else of the one that the others start from.
+  const gathered = () => {
+    if (selected) return gather(selected[1].inputs.positive);
+    const said = entries.map(([id, n]) => [id, n.inputs?.positive ?? (/guider/i.test(n.class_type || '') ? n.inputs?.conditioning : undefined)]).filter(([, v]) => isLink(v));
+    const ids = new Set(said.map(([id]) => id)), texts = new Set();
+    for (const [id, v] of said) if (![...Object.values(nodes[id].inputs)].some(link => [...upstream(link)].some(from => ids.has(from)))) texts.add(gather(v));
+    texts.delete('');
+    return texts.size === 1 ? [...texts][0] : '';
+  };
+  return { entries, selected, resolve, gathered };
 }
 
 function manualSigmaSteps(nodes, link, resolve) {
@@ -421,7 +493,7 @@ export function normalizeGeneration(raw, options = {}) {
   if(object(graph)&&Object.keys(graph).length<=4096&&Object.values(graph).some(n=>object(n)&&n.class_type)){
     result.promptGraph=graph;result.source='ComfyUI API graph';result.metadataFormat='comfy-api';
     const nodes=graph;
-    const { entries, selected, resolve } = comfySelection(nodes, options.filename);
+    const saved = parse(folded.workflow), { entries, selected, resolve, gathered } = comfySelection(nodes, options.filename, object(saved) ? saved : undefined);
     if(selected){
       const inputs=selected[1].inputs||{},positive=resolve(inputs.positive),negative=resolve(inputs.negative);
       // Unsupported graph nodes cannot erase text already saved in the file.
@@ -432,6 +504,10 @@ export function normalizeGeneration(raw, options = {}) {
         const steps=manualSigmaSteps(nodes,inputs.sigmas,resolve);
         if(steps!==null){addParam('steps',steps);addParam('scheduler','Manual sigmas');}
       }
+    }
+    if(!nativeParameters&&!result.positive.trim()&&!(selected&&typeof resolve(selected[1].inputs?.positive)==='string')){
+      const words=bounded(gathered());
+      if(words){result.positive=words;result.gathered=true;}
     }
     const loraNames=(value,depth=0)=>{
       if(depth>8)return;
@@ -481,11 +557,12 @@ const FORMAT_LABELS={'parameters-text':'Generation parameters','comfy-api':'Comf
 function repairCachedComfyGeneration(metadata, raw, options, reparsed) {
   const embedded=Object.entries(raw).find(([key])=>key.toLowerCase()==='prompt')?.[1];
   const graph=metadata.promptGraph||(typeof embedded==='string'&&embedded.length>MAX_TEXT?null:parse(embedded));
-  if(!object(graph)||Object.keys(graph).length>4096||!Object.values(graph).some(node=>object(node)&&['TextEncodeQwenImage21','Anythingwhatiwant_PromptEncoder','ReferenceMultiLatent'].includes(node.class_type)))return metadata;
+  if(!object(graph)||Object.keys(graph).length>4096||!(typeof metadata.positive!=='string'||!metadata.positive.trim()||Object.values(graph).some(node=>object(node)&&['TextEncodeQwenImage21','Anythingwhatiwant_PromptEncoder','ReferenceMultiLatent'].includes(node.class_type))))return metadata;
   const fresh=reparsed||normalizeGeneration({...raw,prompt:graph,...(metadata.workflow?{workflow:metadata.workflow}:{})},options);
   const empty=value=>value===undefined||value===null||typeof value==='string'&&!value.trim();
   const patch={};
   for(const key of ['positive','negative'])if(empty(metadata[key])&&!empty(fresh[key]))patch[key]=fresh[key];
+  if(patch.positive&&fresh.gathered)patch.gathered=true;
   const parameters=Array.isArray(metadata.parameters)?[...metadata.parameters]:[];
   let newParameters=false;
   for(const fact of fresh.parameters){

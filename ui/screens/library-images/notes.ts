@@ -52,10 +52,11 @@ export class Notes {
     return {...this.record.annotation,tags,notes};
   }
   get text(){return (this.record.annotation?.positive||this.record.metadata?.positive||'').trim();}
+  /** Its wording for certain: written by the person, or read whole. Else it is the pieces found in its workflow. */
+  get own(){return !!this.record.annotation?.positive||!this.record.metadata?.gathered;}
   get negative(){return (this.record.annotation?.negative||this.record.metadata?.negative||'').trim();}
   private fail(e:unknown){this.notify(L('저장하지 못했어요: ','Could not save: ')+(e as Error).message,true);}
 
-  /** `text`: its own words, or those recovered from its workflow. */
   prompt(reload:()=>void,text:string){
     const d=this.record;
     const changed=(['positive','negative'] as const).some(k=>d.annotation?.[k]&&d.annotation[k]!==d.originalMetadata?.[k]);

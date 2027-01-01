@@ -34,12 +34,14 @@ export function setupPromptIndex(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS prompt_asset(asset TEXT PRIMARY KEY,revision TEXT NOT NULL,digest TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS prompt_asset_digest ON prompt_asset(digest);
     CREATE TABLE IF NOT EXISTS prompt_vector(model TEXT NOT NULL,digest TEXT NOT NULL,vector BLOB NOT NULL,
-      PRIMARY KEY(model,digest));`);
+      PRIMARY KEY(model,digest));
+    CREATE TABLE IF NOT EXISTS prompt_reader(version TEXT NOT NULL);`);
 }
 
 export function promptIndex({writer,reader}) {
   let loaded,catalog,waiting,pass;
   const ready=reader.prepare("SELECT count(*) AS n FROM pragma_table_info('images','catalog') WHERE name IN ('metadata','metadata_revision')").get().n===2;
+  const wordsRead=reader.prepare("SELECT 1 FROM catalog.sqlite_master WHERE name='gallery_maintenance'").get() && reader.prepare("SELECT value FROM catalog.gallery_maintenance WHERE name='words-read'");
   function transaction(work) {
     writer.exec('BEGIN');
     try {work();writer.exec('COMMIT');}
@@ -53,6 +55,12 @@ export function promptIndex({writer,reader}) {
       const now=reader.prepare('PRAGMA catalog.data_version').get().data_version;
       if (catalog===now) return false;
       pass={version:now,after:-1};
+      // The library has found wording in pictures that had none (gallery-words): those are looked at once more.
+      const read=wordsRead?.get()?.value;
+      if (read && writer.prepare('SELECT version FROM prompt_reader').get()?.version!==read) transaction(()=>{
+        writer.exec("DELETE FROM prompt_asset WHERE digest='';DELETE FROM prompt_reader");
+        writer.prepare('INSERT INTO prompt_reader(version) VALUES(?)').run(read);
+      });
     }
     const page=reader.prepare(`SELECT i.rowid AS pos FROM catalog.images i WHERE i.rowid>? ORDER BY i.rowid LIMIT 1 OFFSET 511`).get(pass.after);
     const rows=reader.prepare(`SELECT i.id,${version} AS revision,CASE WHEN json_valid(i.metadata) THEN ${words} END AS words

@@ -282,7 +282,7 @@ export class Detail {
   private body(v:Visit){
     const c=this.desk.camera,{data}=c,i=v.unit.i,{x,y,w,h}=this.box(v.unit);
     const left=x+w+96,day=pictureDay(data.t[i]),name=modelLabel(data,i);
-    const n=v.notes,own=n?.text||'',text=own||(n?v.way.words:''),words=(text||data.files[i].replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ')).trim().split(/\s+/);
+    const n=v.notes,text=n?.text||'',words=(text||data.files[i].replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ')).trim().split(/\s+/);
     const rows=Number(!!v.sameDay.length)+Number(!!v.sameModel.length);
     const space=clamp((c.height-276-50-84-114*rows)/Math.max(1,rows),20,50);
     return html`<img class="lt-hero" alt=${data.files[i]} draggable="false" src=${original(v.id)}
@@ -294,7 +294,7 @@ export class Detail {
           this.desk.tiles.selected.has(i),this.app,this.pick,this.files,this.closeMore,this.life,this.unseen):nothing}</div></div>
       <div class=${n?.editing?'lt-about is-rewriting':n?.full?'lt-about is-full':'lt-about'}
         style=${`left:${left}px;width:${Math.max(260,c.width-left-60)}px`}>
-        <div class="lt-file">${data.folders[data.folder[i]]} · ${data.files[i]}${text?html`<b> · ${own?L('프롬프트','Prompt'):L('되살린 글 · 저장된 워크플로에서','Recovered · from its workflow')}</b>`:nothing}</div>
+        <div class="lt-file">${data.folders[data.folder[i]]} · ${data.files[i]}${text?html`<b> · ${n?.own?L('프롬프트','Prompt'):L('모은 글 · 저장된 워크플로에서','Gathered · from its workflow')}</b>`:nothing}</div>
         <div class="lt-facts"><span><b>${L('크기','Size')}</b>${data.w[i]} × ${data.h[i]}</span><span><b>${L('만든 날','Made')}</b>${day}</span></div>
         <h1 class=${text?'is-said':''} title=${text}>${n?.full?text:words.slice(0,text?30:14).map((word,j)=>html`<span
           style=${'transition-delay:'+(text?j*.02:.1+j*.04)+'s'}>${word}&nbsp;</span>`)}${!n?.full&&text&&words.length>30?html`<span>…</span>`:nothing}</h1>
@@ -340,7 +340,7 @@ export class Detail {
     const v=this.visit,kin=this.anchor,about=kin?.previousElementSibling as HTMLElement;
     if(!v||!kin||!about)return;
     const box=this.box(v.unit),height=this.desk.camera.height,n=v.notes;
-    const base=n?.editing?about.offsetHeight+124:(n?.text||v.way.words)?n?.full?366:306:Math.max(276,about.offsetHeight+120);
+    const base=n?.editing?about.offsetHeight+124:n?.text?n?.full?366:306:Math.max(276,about.offsetHeight+120);
     kin.style.maxHeight='none';
     const total=base-96+kin.scrollHeight,room=height-112;
     const shift=total<room?Math.round(clamp(box.y+box.h/2-(96+total/2),0,room-total)):0;

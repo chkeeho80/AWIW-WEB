@@ -14,7 +14,6 @@ import path from 'node:path';
 import { blendOfPrompt } from '../shared/model-blend.js';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
-import { savedGeneration } from './reminique-recovery.mjs';
 import { generationArchive } from './reminique-knowledge.mjs';
 import { productionCandidate, editReceipts, recordedEdits } from './reminique-production.mjs';
 import { fileSignature as signature, pathKey as key } from './file-paths.mjs';
@@ -74,8 +73,6 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
     const cached=decodeGalleryMetadata(current.metadata);
     if(!Array.isArray(cached?.references)||!Array.isArray(cached?.parameters))return found;
     const metadata=normalizeCachedGeneration(cached,{filename:current.file});
-    const recovered=savedGeneration(metadata,current.file,json(current.annotation,null));
-    if(recovered)found.prompt=recovered.prompt;
     try {
       const post=db.prepare('SELECT 1 FROM gallery_image_postprocessing WHERE image_id=? AND signature=?').get(id,current.signature);
       const archive=!post && generationArchive(metadata);

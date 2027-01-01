@@ -5,7 +5,7 @@
 import { decodeGalleryMetadata, encodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { workflowPresence } from './gallery-workflow-flags.mjs';
 
-const DONE = 'metadata-compacted', CURSOR = 'metadata-packing-cursor', SHRINK = 'shrink-wanted';
+const DONE = 'metadata-compacted', SHRINK = 'shrink-wanted';
 const PACKED = '2'; // the codec's newest storage version; '1' kept each graph once, unpacked
 const SHRINK_MIN_BYTES = 256 * 1024 * 1024;
 
@@ -40,7 +40,7 @@ export function shrinkGalleryFileIfWanted(db, log = () => {}) {
 export function compactStoredMetadataBatch(db, { afterRowid = 0, limit = 4 } = {}) {
   const rows = db.prepare(`SELECT rowid AS r,id,metadata,summary FROM images WHERE rowid>? AND metadata IS NOT NULL
     AND length(metadata)>4096 AND instr(metadata,'"__awiwGalleryMetadata":{"version":${PACKED}')=0 ORDER BY rowid LIMIT ?`).all(afterRowid, limit);
-  let rewritten = 0, saved = 0;
+  let rewritten = 0, count = 0;
   const queued = (table, id) => !!db.prepare(`SELECT 1 FROM ${table} WHERE image_id=?`).get(id);
   const update = db.prepare('UPDATE images SET metadata=?,summary=? WHERE id=? AND metadata=?');
   db.exec('BEGIN IMMEDIATE');
@@ -61,36 +61,43 @@ export function compactStoredMetadataBatch(db, { afterRowid = 0, limit = 4 } = {
       if (!update.run(compact, summary, row.id, row.metadata).changes) continue;
       if (!waiting.search) db.prepare('DELETE FROM gallery_search_queue WHERE image_id=?').run(row.id);
       if (!waiting.relation) db.prepare('DELETE FROM gallery_relation_queue WHERE image_id=?').run(row.id);
-      rewritten++; saved += row.metadata.length - compact.length;
+      rewritten++; count += row.metadata.length - compact.length;
     }
     db.exec('COMMIT');
   } catch (error) { db.exec('ROLLBACK'); throw error; }
-  return { done: rows.length < limit, lastRowid: rows.at(-1)?.r ?? afterRowid, rewritten, saved };
+  return { done: rows.length < limit, lastRowid: rows.at(-1)?.r ?? afterRowid, rewritten, count };
 }
 
-/** Background loop: one small batch per tick so the server stays responsive. Returns a stop function. */
-export function startMetadataCompaction(db, { log = () => {}, startMs = 5000, delayMs = 40, isBusy = () => false } = {}) {
-  if (getFlag(db, DONE) === PACKED) return () => {};
-  let afterRowid = Number(getFlag(db, CURSOR) || 0), timer = null, stopped = false, total = 0;
+/** Background loop over the library, once for a `version`: one small batch per tick so the server stays responsive. Returns a stop function. */
+export function startGalleryPass(db, { name, version, batch, finish, cursor = name + '-cursor', log = () => {}, startMs = 5000, delayMs = 40, isBusy = () => false }) {
+  if (getFlag(db, name) === version) return () => {};
+  let afterRowid = Number(getFlag(db, cursor) || 0), timer = null, stopped = false, total = 0;
   const tick = () => {
     timer = null;
     if (stopped) return;
     if (isBusy()) { timer = setTimeout(tick, 1000); timer.unref?.(); return; }
     try {
-      const step = compactStoredMetadataBatch(db, { afterRowid });
-      afterRowid = step.lastRowid; total += step.saved;
-      setFlag(db, CURSOR, String(afterRowid));
+      const step = batch(db, { afterRowid });
+      afterRowid = step.lastRowid; total += step.count;
+      setFlag(db, cursor, String(afterRowid));
       if (step.done) {
-        setFlag(db, DONE, PACKED); setFlag(db, SHRINK, '1');
-        db.prepare("DELETE FROM gallery_maintenance WHERE name IN (?,'metadata-compaction-cursor')").run(CURSOR);
-        log(`Gallery: stored generation data compacted (${Math.round(total / 1048576)} MB this run); the next start gives the space back.`);
+        setFlag(db, name, version);
+        db.prepare('DELETE FROM gallery_maintenance WHERE name=?').run(cursor);
+        log(finish(total));
         return;
       }
     } catch (error) {
-      if (!/busy|locked/i.test(String(error?.message))) { log(`Gallery: compacting stored generation data stopped: ${error.message}`); return; }
+      if (!/busy|locked/i.test(String(error?.message))) { log(`Gallery: ${name} stopped: ${error.message}`); return; }
     }
     timer = setTimeout(tick, delayMs); timer.unref?.();
   };
   timer = setTimeout(tick, startMs); timer.unref?.();
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
+
+export const startMetadataCompaction = (db, options = {}) => startGalleryPass(db, { ...options, name: DONE, version: PACKED, cursor: 'metadata-packing-cursor', batch: compactStoredMetadataBatch,
+  finish: saved => {
+    setFlag(db, SHRINK, '1');
+    db.exec("DELETE FROM gallery_maintenance WHERE name='metadata-compaction-cursor'");
+    return `Gallery: stored generation data compacted (${Math.round(saved / 1048576)} MB this run); the next start gives the space back.`;
+  } });

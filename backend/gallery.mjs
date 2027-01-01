@@ -36,6 +36,7 @@ import { indexEditSources } from './reminique-production.mjs';
 import { createGalleryFileOperations } from './gallery-file-operations.mjs';
 import { createGalleryRoutes } from './gallery-routes.mjs';
 import { initializeGalleryMaintenance, shrinkGalleryFileIfWanted, startMetadataCompaction } from './gallery-metadata-compaction.mjs';
+import { startReadingWordsAgain } from './gallery-words.mjs';
 
 export async function createGalleryService({dataDir,memoryHistory,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},readFoldersAfter=Promise.resolve(),onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
@@ -198,6 +199,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   const routes=createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail:details.detail,facetReader,listCollections,listDays,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord:fileOperations.removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live});
   // Old rows still hold each ComfyUI graph twice; rewrite them compactly while nothing else is busy.
   const stopCompaction=startMetadataCompaction(db,{log:message=>console.log(message),isBusy:()=>!!(preparing||searching||relating||deletionSources.size)});
+  const stopReadingWords=startReadingWordsAgain(db,{log:message=>console.log(message),delayMs:90,isBusy:()=>!!(preparing||deletionSources.size)});
   // Stop producers before HTTP drains their consumers. In particular, waiting
   // for prepareOne() before terminating its metadata worker can deadlock close.
   // This phase deliberately leaves SQLite open for admitted requests to unwind.
@@ -205,7 +207,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(stopPromise)return stopPromise;
     const cleanup=[];
     const attempt=work=>{try{cleanup.push(Promise.resolve(work()));}catch(error){cleanup.push(Promise.reject(error));}};
-    closed=true;stopping.resolve();stopCompaction();attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
+    closed=true;stopping.resolve();stopCompaction();stopReadingWords();attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
     if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
     for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();
     clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}

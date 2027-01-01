@@ -13,7 +13,7 @@ const STEPS:Record<string,[string,string]>={
 const MOST=3;
 type Edit={role:'original'|'processed';peer:string;steps:string[];recorded?:boolean};
 type Used={kind:string;id:string;title:string};
-type Found={edits:Edit[];used:Used[];prompt?:string};
+type Found={edits:Edit[];used:Used[]};
 type Hooks={update:()=>void;show:(id:string)=>void;/** The picture it came from, large in place of this one, while it is pointed at. */look:(id:string)=>void};
 
 export class PictureWay {
@@ -25,7 +25,6 @@ export class PictureWay {
     try{this.found=await memoryData.path(this.id,signal);if(!signal.aborted)this.at.update();}catch{/* The picture shows without its way. */}
   }
   /** The words of its own workflow, where the picture does not say them. */
-  get words(){return this.found?.prompt||'';}
 
   private leg(edit:Edit){
     const names=edit.steps.map(step=>L(...(STEPS[step]||STEPS.edit)));

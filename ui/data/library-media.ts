@@ -55,7 +55,8 @@ export async function readBitmap(id:string, full:boolean, signal:AbortSignal) {
 interface Metadata {
   workflow?:{extra?:{awiw_composer?:unknown}}; promptGraph?:unknown;
   references?:Reference[];
-  positive?:string; negative?:string; tags?:string[];
+  /** `gathered`: the wording is the pieces found in its workflow, not word for word what was used. */
+  positive?:string; gathered?:boolean; negative?:string; tags?:string[];
   parameters?:Array<{label:string;value:string|number}>;
 }
 export interface ImageDetail {
