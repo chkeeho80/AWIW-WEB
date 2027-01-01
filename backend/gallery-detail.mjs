@@ -69,7 +69,7 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
     signal?.throwIfAborted();
     if(live.closed)throw failure(503,'Gallery is closed.');
     const current=row(id),found={edits:[]};
-    if(current.availability!=='available'||current.source_status!=='ready'||current.metadata_signature!==current.signature||
+    if(current.availability!=='available'||!['ready','scanning'].includes(current.source_status)||current.metadata_signature!==current.signature||
       current.metadata_revision!==galleryMetadataRevision(current.format))return found;
     const cached=decodeGalleryMetadata(current.metadata);
     if(!Array.isArray(cached?.references)||!Array.isArray(cached?.parameters))return found;
