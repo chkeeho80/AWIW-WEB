@@ -2993,11 +2993,11 @@
     },
     {
       "path": "ui/screens/my-channel/draft.ts",
-      "sha256": "d1df2790e6aaadd339f1114bce5cdf0caa636c4106c627f15421cbec115e485e"
+      "sha256": "5fa21e97fba9794560020defa69ab8425890708ded301404b969ae106bcdd315"
     },
     {
       "path": "ui/screens/my-channel/film.ts",
-      "sha256": "5f19df600b41ef0f6568186279253f9966ee735711aef094e98b313bb63d6a3b"
+      "sha256": "e69fd95944b3f38c0e0f9d40b0a102b2bddd2ecbc05a4baafc6676cea4113c2d"
     },
     {
       "path": "ui/screens/my-channel/index.ts",
@@ -3017,7 +3017,7 @@
     },
     {
       "path": "ui/screens/my-channel/styles.ts",
-      "sha256": "ea8b99f78dab184e27cf32b6b235c507498e017184d7296c59d33fee800e0c62"
+      "sha256": "908e7de06c5216f0f224c7b48e290e99b9211f334338d5c02b1d997aef2ca942"
     },
     {
       "path": "ui/screens/my-channel/words.ts",
@@ -4000,9 +4000,9 @@
       "sha256": "e2c37cb04c00143fff7fa3e625ce0232a52c33220033de16c1d672da1a6e9069"
     },
     {
-      "path": "public/app/chunks/my-channel-J5KDGFSU.js",
-      "size": 44700,
-      "sha256": "5046d48d948da279fd4023a157d65937c444a0a1999dd03e5cff2fae01251e14"
+      "path": "public/app/chunks/my-channel-JPWMTJVE.js",
+      "size": 45119,
+      "sha256": "c019dd3012828515aff7380bb9c94a7a0988dc345d78aac33ecbb9c325761333"
     },
     {
       "path": "public/app/chunks/NOTICE",
@@ -4047,7 +4047,7 @@
     {
       "path": "public/app/ui.js",
       "size": 92591,
-      "sha256": "5bcb4a87e155492449c8e79230a11a5fef4b9bea7fd01483c12fc67995d7c426"
+      "sha256": "8850a9c4b6097ce5585b89a8635cb0aad2a578553fcd5752fe8e0400384db8f8"
     }
   ],
   "initialJs": [
@@ -4127,7 +4127,7 @@
     "/ui/screens/library-models/index.ts": "/public/app/chunks/library-models-XU5BQFQ7.js",
     "/ui/screens/library-music/index.ts": "/public/app/chunks/library-music-LICCBKLN.js",
     "/ui/screens/library-videos/index.ts": "/public/app/chunks/library-videos-5ORFKO33.js",
-    "/ui/screens/my-channel/index.ts": "/public/app/chunks/my-channel-J5KDGFSU.js",
+    "/ui/screens/my-channel/index.ts": "/public/app/chunks/my-channel-JPWMTJVE.js",
     "/ui/screens/records/index.ts": "/public/app/chunks/records-OVSEEUFD.js",
     "/ui/screens/reminique/index.ts": "/public/app/chunks/reminique-LLFWER2S.js",
     "/ui/screens/settings/index.ts": "/public/app/chunks/settings-DMR5EEXV.js",

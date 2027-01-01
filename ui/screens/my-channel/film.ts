@@ -8,7 +8,7 @@ import type { YoutubeFeature } from '../../data/settings-types.ts';
 import { base } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import '../../parts/word-menu/word-menu.ts';
-import { CATEGORIES, changes, draftOf, missing, newDraft, tagsIn, upload, type Draft } from './draft.ts';
+import { CATEGORIES, changes, draftOf, lacksAi, missing, newDraft, tagsIn, upload, type Draft } from './draft.ts';
 import { isBusy, send, sending, type Sending } from './sending.ts';
 import { categoryName, dayOf, momentOf, number, privacyName, whyOf } from './words.ts';
 
@@ -105,7 +105,7 @@ export class ChannelFilmPage extends LitElement {
           ${draft.privacy === 'scheduled' ? html`<input type="datetime-local" aria-label=${L('공개되는 때', 'Goes public')} .value=${draft.time} ?disabled=${!open} @input=${(event: Event) => this.#set({ time: (event.target as HTMLInputElement).value })}>` : nothing}</div>
         <div class="print">${[
           film || !open ? categoryName(draft.category) : this.#word(draft.category, CATEGORIES.map(id => [id, categoryName(id)]), category => this.#set({ category })),
-          this.#word(draft.ai ? 'yes' : 'no', [['yes', L('AI로 만든 작품', 'made with AI')], ['no', L('AI 표시 없음', 'no AI label')]], value => this.#set({ ai: value === 'yes' }), open),
+          this.#word(draft.ai === null ? '' : draft.ai ? 'yes' : 'no', [['yes', L('AI로 만든 작품', 'made with AI')], ['no', L('AI 표시 없음', 'no AI label')]], value => this.#set({ ai: value === 'yes' }), open, L('AI 표시는 YouTube에서 확인', 'AI label: see YouTube')),
           this.#word(draft.kids ? 'yes' : 'no', [['no', L('아동용 아님', 'not for kids')], ['yes', L('아동용', 'made for kids')]], value => this.#set({ kids: value === 'yes' }), open),
           html`<button type="button" data-tags aria-expanded=${String(this.tagging)} @click=${() => { this.tagging = !this.tagging; }}>${draft.tags.length ? L(`태그 ${draft.tags.length}개`, `${draft.tags.length} tags`) : L('태그 없음', 'no tags')}</button>`,
         ].filter(Boolean).map((part, index) => html`${index ? ', ' : ''}${part}`)}
@@ -114,8 +114,8 @@ export class ChannelFilmPage extends LitElement {
         ${this.days.length > 2 ? html`<svg viewBox="0 0 100 92" preserveAspectRatio="none" role="img" aria-label=${L('날마다 본 횟수', 'Views each day')}><path d=${'M' + this.days.map((views, index) => `${(index / (this.days.length - 1) * 100).toFixed(2)} ${(88 - views / most * 84).toFixed(1)}`).join('L')}></path></svg>` : nothing}` : nothing}
       <div class="end">${this.#end(mine, Boolean(may))}</div>`;
   }
-  #word(value: string, options: string[][], pick: (value: string) => void, open = true) {
-    const label = options.find(([id]) => id === value)?.[1] ?? '';
+  #word(value: string, options: string[][], pick: (value: string) => void, open = true, unknown = '') {
+    const label = options.find(([id]) => id === value)?.[1] ?? unknown;
     return open ? html`<awiw-word-menu .value=${value} .label=${label} .options=${options.map(([id, name]) => ({ id: id!, label: name! }))} @awiw-pick=${(event: CustomEvent<{ value: string }>) => pick(event.detail.value)}></awiw-word-menu>` : label;
   }
   /** The one thing to press, and how the last sending went. */
@@ -137,7 +137,8 @@ export class ChannelFilmPage extends LitElement {
     if (!may) return html`<span>${L('올리려면 영상 올리기를 허용해 주세요:', 'To upload, allow uploading videos:')}</span>${settings}`;
     const lacks = draft && missing(draft), other = !mine && isBusy();
     const why = other ? L('먼저 보낸 것이 끝나야 해요.', 'What was sent before has to finish first.') : lacks === 'title' ? L('제목을 적어 주세요.', 'Write a title.') : lacks === 'signs' ? L('YouTube는 < 와 > 를 받지 않아요.', 'YouTube does not take < and >.')
-      : lacks === 'long' ? L('제목은 100자, 설명은 5,000바이트까지예요.', 'A title takes 100 letters, a description 5,000 bytes.') : lacks === 'tags' ? L('태그가 너무 길어요.', 'The tags are too long.') : lacks === 'time' ? L('앞으로 올 시각을 골라 주세요.', 'Choose a time to come.') : '';
+      : lacks === 'long' ? L('제목은 100자, 설명은 5,000바이트까지예요.', 'A title takes 100 letters, a description 5,000 bytes.') : lacks === 'tags' ? L('태그가 너무 길어요.', 'The tags are too long.') : lacks === 'time' ? L('앞으로 올 시각을 골라 주세요.', 'Choose a time to come.')
+      : lacksAi(steps, draft!) ? L('AI로 만든 작품인지도 골라 주세요. YouTube가 지금 표시를 알려 주지 않아서 함께 보내야 해요.', 'Choose the AI label too: YouTube does not tell the present one, so it has to be sent along.') : '';
     const label = film ? L('바꾼 것 보내기', 'Send the changes') : { public: L('공개로 올리기', 'Upload as public'), unlisted: L('일부 공개로 올리기', 'Upload as unlisted'), private: L('비공개로 올리기', 'Upload as private'), scheduled: L('예약해서 올리기', 'Upload with a release time') }[draft!.privacy];
     return html`<button type="button" class="primary" data-send ?disabled=${Boolean(why)} @click=${() => send(shown.id, steps)}>${label}</button>
       ${film ? html`<button type="button" class="quiet" data-undo @click=${() => { waiting.delete(shown.id); this.draft = this.was; this.was = { ...this.was! }; }}>${L('되돌리기', 'Undo')}</button>` : nothing}${why ? html`<span>${why}</span>` : ended}`;

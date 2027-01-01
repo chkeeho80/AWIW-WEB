@@ -25,7 +25,7 @@ export const styles = css`
   .door { position: absolute; left: 0; display: grid; place-items: center; overflow: hidden; background: var(--color-base); z-index: var(--layer-channel-door); transition: width var(--change) var(--curve), height var(--change) var(--curve), bottom var(--change) var(--curve), background var(--soft); }
   .door i { position: relative; width: 22px; height: 22px; color: var(--color-ink-muted); transition: rotate calc(var(--soft) * 1.6) var(--curve), color var(--soft); } .door i::before, .door i::after { content: ''; position: absolute; background: currentcolor; }
   .door i::before { inset: 10px 0; } .door i::after { inset: 0 10px; } .door:hover { background: var(--color-raised-2); } .door:hover i { color: var(--color-accent); rotate: 90deg; } .door:focus-visible { outline-offset: -2px; }
-  awiw-channel-film { position: absolute; top: 0; right: 34px; animation: words calc(var(--change) * .8) var(--soft) backwards; } @keyframes words { from { opacity: 0; } }
+  awiw-channel-film { position: absolute; top: 0; right: 34px; animation: words calc(var(--change) * .7) calc(var(--soft) * .6) backwards; } @keyframes words { from { opacity: 0; } }
 
   .band { position: absolute; left: 0; right: 34px; bottom: 8px; height: 34px; display: flex; align-items: center; gap: 22px; white-space: nowrap; color: var(--color-ink-muted); z-index: var(--layer-channel-band); }
   .band b { font-weight: var(--weight-medium); color: var(--color-ink); } .band button { transition: color var(--duration-fast); } .band button:is(:hover, [aria-pressed=true]) { color: var(--color-accent); }
