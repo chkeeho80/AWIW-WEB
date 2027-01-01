@@ -81,7 +81,7 @@ async function runtimeReady(python,kind) {
   for(const link of ['awiw_gpu_runtime.pth','awiw_comfy_runtime.pth']){
     try { for(const value of (await fs.readFile(path.join(site,link),'utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(value=>value.trim()).filter(Boolean))if(path.isAbsolute(value))search.push(value); } catch {}
   }
-  const versions=kind==='tts'?{'voxcpm':VOXCPM,'transformers':'4.57.6','librosa':'0.11.0','soundfile':'0.14.0'}:{'qwen_asr':'0.0.6','transformers':'4.57.6','accelerate':'1.12.0'};
+  const versions=kind==='tts'?{'voxcpm':VOXCPM,'transformers':'5.27.1','librosa':'0.11.0','soundfile':'0.14.0'}:{'qwen_asr':'0.0.6','transformers':'4.57.6','accelerate':'1.12.0'};
   const inventories=await Promise.all(search.map(async folder=>{try{return await fs.readdir(folder);}catch{return [];}}));
   for (const [name,version] of Object.entries(versions)) {
     let found=false;

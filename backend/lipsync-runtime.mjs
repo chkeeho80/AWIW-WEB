@@ -10,7 +10,7 @@ import { replaceAtomicFile } from './atomic-file-replace.mjs';
 // ComfyUI's), and borrows the built-in ComfyUI's torch the way the Voice runtime does.
 export const LIPSYNC_SOURCE = 'https://github.com/bytedance/LatentSync.git';
 export const LIPSYNC_SOURCE_COMMIT = 'a229c3948406bc2cf6eaf4873e662e70c6a04746';
-export const LIPSYNC_VERSION = 'latentsync-1.6+htdemucs_ft-awiw1';
+export const LIPSYNC_VERSION = 'latentsync-1.6+htdemucs_ft-awiw2';
 // What a person is told before they say yes: roughly what is downloaded, once.
 export const LIPSYNC_DOWNLOAD_GB = 7;
 const fail = (message, statusCode = 503, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
