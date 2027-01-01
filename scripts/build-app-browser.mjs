@@ -10,8 +10,7 @@ import { collectBrowserNotices } from './browser-notices.mjs';
 const portable = value => value.replaceAll('\\', '/');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const canonicalText = value => String(value).replace(/\r\n/g, '\n');
-const stylesheet = /^\s*<link rel="stylesheet" href="(\/src\/[A-Za-z0-9_./-]+\.css)"\s*\/>\s*$/;
-const entrySource = /^\/src\/app\.js$/;
+const links = ['<link rel="stylesheet" href="/public/app/ui.css" />', '<script type="module" src="/public/app/ui.js"></script>'];
 function inside(root, path) {
   const target = resolve(root, path), local = relative(root, target);
   if (!local || isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) throw new Error('Browser output must stay inside its target root.');
@@ -34,41 +33,16 @@ async function writeChanged(path, bytes) {
   await writeFile(path, bytes);
 }
 
-// Keep the source list on each generated link. Rebuilding is idempotent and a
-// developer can insert another native stylesheet without a separate template.
-export function browserSourceIndex(html) {
-  return canonicalText(html).replace(/^([ \t]*)<link rel="stylesheet" href="\/public\/app\/[A-Za-z0-9_-]+\.css" data-app-styles="([^"<>]+)"\s*\/>[ \t]*$/gm, (_, indent, sources) => {
-    const paths = sources.split('|');
-    if (!paths.length || paths.some(path => !stylesheet.test(`<link rel="stylesheet" href="${path}" />`))) throw new Error('Invalid browser stylesheet source group.');
-    return paths.map(path => `${indent}<link rel="stylesheet" href="${path}" />`).join('\n');
-  }).replace(/^([ \t]*)<script type="module" src="\/public\/app\/app\.js" data-app-source="([^"]+)"><\/script>[ \t]*$/gm, (_, indent, source) => {
-    if (!entrySource.test(source)) throw new Error('Invalid browser entry source.');
-    return `${indent}<script type="module" src="${source}"></script>`;
-  });
-}
-
-export function browserStyleGroups(html) {
-  const lines = browserSourceIndex(html).split('\n'), groups = []; let current = null;
-  for (let index = 0; index < lines.length; index++) {
-    const match = stylesheet.exec(lines[index]);
-    if (match) {
-      if (!current) { current = { index: groups.length + 1, start: index, end: index, sources: [], indent: /^\s*/.exec(lines[index])[0] }; groups.push(current); }
-      current.end = index; current.sources.push(match[1]);
-    } else current = null;
-  }
-  return { lines, groups };
-}
-
 export async function buildAppBrowser({ root = fileURLToPath(new URL('..', import.meta.url)), output = root, check = false } = {}) {
   root = resolve(root); output = resolve(output);
   const sourceInfo = await lstat(join(root, 'index.html'));
   if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink()) throw new Error('The browser index must be an ordinary source file.');
-  const sourceHtml = browserSourceIndex(await readFile(join(root, 'index.html'), 'utf8'));
-  if (!sourceHtml.includes('<script type="module" src="/src/app.js"></script>')) throw new Error('The native browser entries are missing.');
-  const { lines, groups } = browserStyleGroups(sourceHtml), destination = inside(output, 'public/app');
+  const index = canonicalText(await readFile(join(root, 'index.html'), 'utf8'));
+  if (links.some(link => !index.includes(link))) throw new Error('The index does not load the app.');
+  const destination = inside(output, 'public/app');
   const artifacts = new Map(), inputs = new Set();
   const put = (path, bytes) => { const name = portable(relative(output, path)); if (!name.startsWith('public/app/')) throw new Error('Unexpected browser output.'); artifacts.set(name, Buffer.from(bytes)); };
-  const js = await build({ absWorkingDir: root, entryPoints: { app: 'src/app.js', ui: 'ui/main.ts' },
+  const js = await build({ absWorkingDir: root, entryPoints: { ui: 'ui/main.ts' },
     outdir: join(root, 'public/app'), entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]',
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true,
     legalComments: 'eof', write: false, metafile: true, charset: 'utf8' });
@@ -76,40 +50,17 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   const entryPaths = new Map(Object.entries(js.metafile.outputs).filter(([, record]) => record.entryPoint)
     .map(([path, record]) => ['/' + portable(record.entryPoint), '/' + portable(path)]));
   for (const file of js.outputFiles) put(join(output, portable(relative(root, file.path))), file.contents);
-  // CSS groups stop at every non-stylesheet line, including every lazy style
-  // marker. A later workspace therefore keeps precisely the original cascade.
-  const cssUrlPlugin = { name: 'awiw-css-original-resource-urls', setup(build) {
-    build.onResolve({ filter: /.*/ }, args => {
-      if (args.kind !== 'url-token') return;
-      if (/^(?:[a-z]+:|\/|#)/i.test(args.path)) return { path: args.path, external: true };
-      const separator = args.path.search(/[?#]/), file = separator < 0 ? args.path : args.path.slice(0, separator), suffix = separator < 0 ? '' : args.path.slice(separator);
-      const absolute = resolve(args.resolveDir, file), local = portable(relative(root, absolute));
-      if (!/^(?:src|public)\//.test(local) || local.split('/').includes('..')) throw new Error('A stylesheet resource leaves product assets.');
-      return { path: '/' + local + suffix, external: true };
-    });
-  } };
-  for (const group of groups) {
-    const name = 'styles-' + String(group.index).padStart(2, '0') + '.css'; group.file = '/public/app/' + name;
-    const css = await build({ absWorkingDir: root, stdin: { contents: group.sources.map(path => '@import "./' + path.slice(1) + '";').join('\n'), resolveDir: root, sourcefile: 'app-style-group-' + group.index + '.css', loader: 'css' },
-      outfile: join(root, 'public/app', name), bundle: true, minify: true, target: 'chrome120', charset: 'utf8', legalComments: 'eof', write: false, metafile: true, plugins: [cssUrlPlugin] });
-    for (const path of Object.keys(css.metafile.inputs)) if (!path.startsWith('app-style-group-')) inputs.add(path);
-    if (css.outputFiles.length !== 1) throw new Error('A stylesheet group produced unexpected files.');
-    put(join(destination, name), css.outputFiles[0].contents);
-  }
-  for (const group of [...groups].reverse()) lines.splice(group.start, group.end - group.start + 1,
-    `${group.indent}<link rel="stylesheet" href="${group.file}" data-app-styles="${group.sources.join('|')}" />`);
-  const index = lines.join('\n').replace('<script type="module" src="/src/app.js"></script>', '<script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>');
   // The packages the app bundle takes in (ui/: lit, prosemirror, markdown-it) keep their own verbatim notices.
   const notices = Buffer.from((await collectBrowserNotices({ root, inputs: Object.keys(js.metafile.inputs) })).text);
   put(join(destination, 'NOTICE'), notices); put(join(destination, 'chunks/NOTICE'), notices);
   inputs.add('scripts/build-app-browser.mjs'); inputs.add('package-lock.json');
   const outputGraph = js.metafile.outputs, initial = new Set();
   function visit(path) { if (initial.has(path)) return; initial.add(path); for (const item of outputGraph[path]?.imports || []) if (item.kind !== 'dynamic-import' && outputGraph[item.path]) visit(item.path); }
-  visit('public/app/app.js');
+  visit('public/app/ui.js');
   const sourceRecords = await Promise.all([...inputs].sort().map(async path => ({ path: portable(path), sha256: digest(canonicalText(await readFile(join(root, path), 'utf8'))) })));
-  const manifest = { version: 1, esbuildVersion, sourceIndexSha256: digest(sourceHtml), sources: sourceRecords,
+  const manifest = { version: 1, esbuildVersion, sourceIndexSha256: digest(index), sources: sourceRecords,
     outputs: [...artifacts].map(([path, bytes]) => ({ path, size: bytes.length, sha256: digest(bytes) })).sort((a, b) => a.path.localeCompare(b.path)),
-    styles: groups.map(({ file, sources }) => ({ file, sources })), initialJs: [...initial].sort().map(path => '/' + path),
+    initialJs: [...initial].sort().map(path => '/' + path),
     entries: Object.fromEntries([...entryPaths].sort(([a], [b]) => a.localeCompare(b))) };
   put(join(destination, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   if (check) {
@@ -136,8 +87,8 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
     for (const [path, bytes] of artifacts) await writeChanged(join(output, path), bytes);
     await writeChanged(join(output, 'index.html'), index);
   }
-  return { files: artifacts.size, initialJsFiles: initial.size, initialCssFiles: groups.length, sourceModuleCount: Object.keys(js.metafile.inputs).length,
-    entry: '/public/app/app.js', manifest: 'public/app/manifest.json', check };
+  return { files: artifacts.size, initialJsFiles: initial.size, sourceModuleCount: Object.keys(js.metafile.inputs).length,
+    entry: '/public/app/ui.js', manifest: 'public/app/manifest.json', check };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

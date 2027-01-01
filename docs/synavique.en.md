@@ -65,7 +65,7 @@ Talks are stored in the app data folder on this PC. Attached files are kept as c
 <a name="reminique"></a>
 ## Reminique
 
-**Reminique** is the small star at the edge of the screen. Remi, for short.
+**Reminique** is the small star at the edge of the screen. Remi, for short. Remi thinks and speaks through a subscription AI you have connected (Claude, Gemini or Codex). With none of them connected, the star does not show. Connect one in **Settings › AI connections** to meet it.
 
 ### The star's home
 
@@ -81,6 +81,8 @@ Talks are stored in the app data folder on this PC. Attached files are kept as c
 
 - **You come back** after two days or more: it remembers what you were making.
 - **You pause while writing** in Create → Image or on an open canvas card: it recalls a similar picture you made and may suggest something.
+- **Something differs from what you always do** (Home, Create → Image and Video, canvas cards): if you nearly always made works like this one upright, it asks whether this one should be too. Say yes and it changes on the spot; on Home it shows below your words, as **Upright ×**. Say no and it leaves it alone for a while.
+- **You turn the same result down twice in SYNAVIQUE:** it asks what is not right.
 - **A second picture comes from the same words:** it says which one it likes. You can agree, disagree and say why.
 - **You make the same words a third time:** it asks once what is not right.
 - **Nothing is going on:** when you have not touched anything for a minute and nothing is being made, it may bring up a work it looked at or a dream it had while you were away. Twice a day at most.
@@ -96,24 +98,16 @@ Press the star, or **Alt+Shift+R**. It talks right there, on any screen. Where y
 - **What do you like?** shows its own taste. Drag a picture to it to hear what it thinks.
 - From time to time it makes a new look for itself and asks what you think. Nothing changes until you agree.
 
-**What is sent.** Reminique speaks through an AI you are signed in to, or the small AI on this PC if there is none. The signed-in AI gets words only: what you wrote and the prompts of earlier pictures. Pictures are looked at by the AI on this PC, and only its description is passed on.
+**What is sent.** The AI on this PC looks at pictures and films and listens to sounds. The subscription AI gets words only: what you wrote, the prompts of earlier works, and what was noted down from looking and listening. No file leaves this PC.
 
 ### Settings › Reminique
 
-Choose here whether the star is shown, speaks first, writes down what you make, and remembers. **Who writes drafts** chooses the AI that writes the draft on Home. With **Looks and dreams while you are away** on, the AI on this PC looks at a new work or dreams when nothing has been touched for three minutes. It stops as soon as you are back, and sends nothing out. **Forget everything** clears only what Reminique remembers; your works stay.
+Choose here whether the star is shown, speaks first, writes down what you make, and remembers. With **Looks and dreams while you are away** on, it looks at a new work or dreams when nothing has been touched for three minutes. It stops as soon as you are back. **Forget everything** clears only what Reminique remembers; your works stay.
 
-### AIs in the app
+### A work Remi should not know
 
-With **Settings › Reminique → AIs in the app may use my patterns** on (the default), AI features in SYNAVIQUE, Home, the Director and Create can take a short summary of your patterns into account. For example, when you did not choose a video shape on Home, recent videos can guide it. It never changes settings or works by itself, and it is not used for reading pictures, translating or checking. To skip it once, add "don't use Reminique this time" to your request.
-
-### Reasons
-
-Tell SYNAVIQUE why you made a choice, for example "the upright videos were for Shorts". Then that shape is only suggested when you ask for Shorts or Reels. Choices made for a client or an experiment are not treated as your taste. **Settings › Reminique → Reasons it keeps** shows what was noted and lets you forget it. A noted reason is used for 30 days.
-
-### Occasional questions
-
-When a pattern clearly changes, Reminique may now and then ask why, below an answer. Answers are optional and are not sent to the AI. **Skip** pauses questions for at least 14 days. Turn **Settings › Reminique → Ask why now and then** off to stop them, or tell SYNAVIQUE "no questions today" for one day. If you often skip, it waits longer.
+Open the picture in the Library and press **More › Keep it from Remi**. Remi neither sees, remembers nor brings it up. The picture and its record stay.
 
 ### Share with an outside AI
 
-**Settings › Reminique → AIs from outside may ask for them** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read the same summary with `awiw_reminique_context`, one area at a time (video, image, music, character or medium). It never includes conversation text, work titles, files or paths, and hidden or excluded items are left out. Turn this switch off to keep the summary inside AWIW only. Search **Records** for `Reminique` to see whether an outside AI actually read it.
+**Settings › Reminique → AIs from outside may know it too** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read two things with `awiw_reminique_context`: what you told Remi, and what you nearly always do (shape, length, model). Anything intimate is left out. It never includes your talks, work titles, files or paths. Search **Records** for `Reminique` to see whether an outside AI actually read it.

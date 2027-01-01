@@ -60,18 +60,18 @@ export class VoiceStage{
 
   // ---- the names on the ribbon
   private seat(by:number){const n=this.starts.length;return ((by%n)+n*1.5)%n-n/2}
-  private choose(s:VoiceSession,seat:number,e?:Event){
+  private choose(s:VoiceSession,seat:number){
     const n=this.starts.length,at=((Math.round(seat)%n)+n)%n,now=this.at??0;
     this.aim=now+this.seat(at-now);
     if(this.starts[at].i===s.draft.start&&!s.draft.direction)return at;
-    this.host.hearing.stop();this.part=0;s.begin(this.starts[at].i,this.examples,e);return at;
+    this.host.hearing.stop();this.part=0;s.begin(this.starts[at].i,this.examples);return at;
   }
   private riders(s:VoiceSession){
-    const land=(e:Event)=>{const moved=this.hand?.moved;this.hand=undefined;if(moved)this.choose(s,this.aim,e)};
+    const land=()=>{const moved=this.hand?.moved;this.hand=undefined;if(moved)this.choose(s,this.aim)};
     return html`<div class="riders" role="group" aria-label=${k('시작할 목소리','Voices to begin with')}
       @wheel=${{passive:false,handleEvent:(e:WheelEvent)=>{
         e.preventDefault();if(s.submitting)return;this.aim+=Math.sign(e.deltaY)*.9;clearTimeout(this.landing);
-        this.landing=window.setTimeout(()=>this.choose(s,this.aim,e),260);this.wake(s);
+        this.landing=window.setTimeout(()=>this.choose(s,this.aim),260);this.wake(s);
       }}}
       @pointerdown=${(e:PointerEvent)=>{if(!s.submitting)this.hand={x:e.clientX,at:this.at??0,moved:false}}}
       @pointermove=${(e:PointerEvent)=>{
@@ -80,10 +80,10 @@ export class VoiceStage{
         if(hand.moved){this.at=this.aim=hand.at-by/HAND;this.wake(s)}
       }} @pointerup=${land} @pointerleave=${land}
       @keydown=${(e:KeyboardEvent)=>{const by={ArrowLeft:-1,ArrowRight:1}[e.key];if(!by||s.submitting)return;e.preventDefault();
-        const at=this.choose(s,Math.round(this.aim)+by,e);(e.currentTarget as HTMLElement).querySelectorAll('button')[at]?.focus({preventScroll:true})}}>
+        const at=this.choose(s,Math.round(this.aim)+by);(e.currentTarget as HTMLElement).querySelectorAll('button')[at]?.focus({preventScroll:true})}}>
       ${this.starts.map(({start,i},seat)=>html`<button type="button" data-start=${i} aria-pressed=${s.draft.start===i&&!s.draft.direction} ?disabled=${s.submitting}
         style=${styleMap({fontWeight:String(LOOK[start.dial.voice][0]),letterSpacing:LOOK[start.dial.voice][1]+'em'})}
-        @click=${(e:Event)=>this.choose(s,seat,e)}>${startName(i)}</button>`)}</div>`;
+        @click=${()=>this.choose(s,seat)}>${startName(i)}</button>`)}</div>`;
   }
   private ride(s:VoiceSession,W:number,u:number,time:number,still:boolean){
     const riders=this.host.find().querySelectorAll<HTMLElement>('.riders>button');if(!riders.length)return false;

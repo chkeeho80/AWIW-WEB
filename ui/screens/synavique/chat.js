@@ -7,7 +7,6 @@ import {escapeHtml} from '../../../shared/html-escape.js';
 import {synaviqueProviderName as name} from '../../../shared/synavique-provider-ids.js';
 import {attachmentMediaURL} from '../../../shared/synavique-materials-ui.js';
 import {renderSynaviqueMarkdown} from './markdown.js';
-import {creativeReceipt} from './reference.js';
 import {handoffReceipt} from './work.js';
 import {day} from './providers.js';
 import {failureWords,optionWords} from './failures.js';
@@ -79,7 +78,7 @@ function message(s,m,previous,position){
     ${previous?.provider===m.provider?nothing:html`<small>${name(m.provider)}</small>`}
     <div class="syt-md">${guard([content,getLocale()],()=>unsafeHTML(renderSynaviqueMarkdown(content||'',{
       copyLabel:tr('Copy code','코드 복사'),codeLabel:tr('Code','코드'),tableLabel:tr('Table','표'),imageLabel:tr('Image','이미지')} ).html))}</div>${status}
-    ${unsafeHTML(handoffReceipt(m.execution?.context,escapeHtml))}${unsafeHTML(creativeReceipt(m.execution?.context,escapeHtml))}
+    ${unsafeHTML(handoffReceipt(m.execution?.context,escapeHtml))}
     ${position!==undefined&&s.results.length>1?button('goto',tr('See result '+(position+1),(position+1)+'번째 결과 보기'),()=>s.goto(m.id),'syt-ref'):nothing}
   </div>`;
 }

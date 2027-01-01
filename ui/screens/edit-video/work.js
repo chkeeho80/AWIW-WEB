@@ -1,6 +1,5 @@
 import {html} from 'lit';
 import {linkedWork,consumeWorkLink,updateLinkedWork} from '../../../shared/active-creation.js';
-import {workGestures} from '../../data/creation-context.ts';
 import {EditVideos} from '../../data/edit-video.js';
 import {EditImages} from '../../data/edit-image.js';
 import {environmentForNewWork} from '../../../shared/composer-execution-environment.js';
@@ -40,8 +39,6 @@ export class VideoWork {
       this.paint();
     });
     this.images=new EditImages(ctx.fetcher,signal);
-    this.gestures=workGestures(ctx,()=>this.work);
-    this.gestures.connect(view.shadowRoot,()=>!this.closed,()=>this.work&&!this.conflict?{work:this.work.transient?'new':this.work.id}:null);
   }
   get closed(){return this.scope.signal.aborted}
   owns(token){return !this.closed&&this.owner===token}
@@ -346,7 +343,7 @@ export class VideoWork {
       closingSaves.set(storage,pending);
       pending.finally(()=>{if(closingSaves.get(storage)===pending)closingSaves.delete(storage)});
     }else remember();
-    clearTimeout(this.rtxTimer);this.listRead?.abort();this.store();this.scope.abort();this.owner?.abort();this.gestures.disconnect();
+    clearTimeout(this.rtxTimer);this.listRead?.abort();this.store();this.scope.abort();this.owner?.abort();
     this.importing?.abort();clearTimeout(this.timer);this.output.reset();
   }
 }

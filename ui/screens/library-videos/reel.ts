@@ -250,7 +250,6 @@ export class VideoLibrary extends MediaLibrary{
           if(g?.settings)return app.openSettings?.({...data,environmentId:g.environmentId,promptId:g.promptId,fileIndex:g.fileIndex,settings:structuredClone(g.settings)});
           return;
         }
-        case 'reminique':this.get<HTMLVideoElement>('.lr-big video')?.pause();return app.openReminique({id:v.id,signal:this.signal});
         case 'love':await this.love(v);this.film.refresh();return;
         case 'prompt':return app.openPrompt?.({positive:text,negative:d?.metadata?.negative||'',source:v.file,sourceReference:{type:'gallery',id:v.id}});
         case 'copy':await navigator.clipboard.writeText(text);app.toast?.(L('프롬프트를 복사했어요','Prompt copied'));return;

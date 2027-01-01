@@ -6,7 +6,7 @@ import {active,bounded,canPrepareRuntime,exampleLine,folderInvalid,hasSavedResul
   restoreReference,restoreSource,restoreVoiceDraft,runtimePrerequisite,safeVoiceMediaUrl,
   sttModel,tr,validId,voiceDirection,voiceInputIssue,voicePayload,voiceRuntime,voiceTakes,voiceWork,
   ASR_MODEL} from '../../shared/voice-authoring.js';
-import {readerCode,rememberedDial,mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
+import {mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
 import {base as castPath,createVoiceAudition,restoreCharacterDraft} from '../../shared/voice-audition.js';
 import {voiceReferences} from '../../shared/voice-references.js';
 import {createVoiceMicrophone,microphoneProblem} from '../../shared/voice-microphone.js';
@@ -33,7 +33,7 @@ export type VoiceWork={
   jobIds:string[];selectedJobId:string;resultName:string;
 };
 type MicState={status:string;elapsedSeconds:number;supported:boolean;error?:{code?:string};stopReason?:string};
-export type VoiceContext=CreationContext<VoiceWork>&{chooseAsset:ChooseAsset;microphoneFactory?:typeof createVoiceMicrophone};
+export type VoiceContext=CreationContext&{chooseAsset:ChooseAsset;microphoneFactory?:typeof createVoiceMicrophone};
 type Setup={status:string;message?:string;progress?:number};
 type Catalog={setupStatus?:Setup;setup?:Setup;output?:{root:string};outputDirectory?:string;
   voices?:Source[];ttsModels?:Speech[]};
@@ -80,7 +80,7 @@ export class VoiceSession {
     this.cast=createVoiceAudition({request:this.request,getDraft:()=>{
       this.draft.character??=restoreCharacterDraft(undefined);return this.draft;
     },onChange:(edited?:boolean)=>edited?this.save(true):this.paint(),toast:(message='',details?:{kind:string})=>ctx.toast(message,details),
-    setLine:(text='')=>{if(!this.draft.text.trim()||exampleLine(this.draft))Object.assign(this.draft,{text,voiceOffer:''})}});
+    setLine:(text='')=>{if(!this.draft.text.trim()||exampleLine(this.draft))Object.assign(this.draft,{text})}});
     this.mic=(ctx.microphoneFactory||createVoiceMicrophone)({getWindow:()=>window,maxSeconds:120,onState:(v?:MicState)=>{
       if(!v||this.signal.aborted)return;
       this.micState=v;
@@ -171,37 +171,13 @@ export class VoiceSession {
     if(!this.signal.aborted)await this.cast.poll();
   }
   change(){this.error='';this.save(true)}
-  prepareSetting(field:string,value:unknown){
-    if(this.busy)return;
-    if(field==='writtenDirection'){
-      if(!value||typeof value!=='object'||!('words' in value)||!('english' in value))return;
-      const {words,english}=value,before=readerCode(this.work);
-      if(!before||typeof words!=='string'||typeof english!=='string'||!words||!english||words.length>1000||english.length>1000)return;
-      return ()=>{
-        if(this.busy||readerCode(this.work)!==before)return false;
-        this.draft.voiceOffer='voiceOffer' in value&&typeof value.voiceOffer==='string'?value.voiceOffer:'';
-        this.draft.english={of:words,english};this.direct(words);return true;
-      };
-    }
-    if(typeof value!=='string')return;
-    if(field==='voice'){
-      const before=readerCode(this.work),dial=rememberedDial(value);
-      if(!before||!dial||before===value)return;
-      return ()=>{
-        if(this.busy||readerCode(this.work)!==before)return false;
-        Object.assign(this.draft.dial,dial);this.draft.start=-1;this.change();return true;
-      };
-    }
-    if(field==='direction'&&value.length<=1000)return ()=>{this.direct(value);return true};
-  }
   // ---- who speaks and how
   /** One of the turned words; the direction the person wrote gives way to them. */
-  turn(key:keyof Draft['dial'],index:number,event:Event){this.draft.dial[key]=index;this.draft.start=-1;this.ctx.workControls.select(event,'voice',readerCode(this.work));this.change()}
-  begin(start:number,language:'ko'|'en',event?:Event){
+  turn(key:keyof Draft['dial'],index:number){this.draft.dial[key]=index;this.draft.start=-1;this.change()}
+  begin(start:number,language:'ko'|'en'){
     const from=VOICE_STARTS[start],text=from&&(language==='en'?from.textEn:from.textKo);
     if(!from||!text||this.submitting)return;
-    Object.assign(this.draft,{text,voiceOffer:'',dial:{...from.dial},start,direction:''});
-    if(event)this.ctx.workControls.select(event,'voice',readerCode(this.work));
+    Object.assign(this.draft,{text,dial:{...from.dial},start,direction:''});
     this.work.textSource=null;this.clearStage();this.change();
   }
   mix(){Object.assign(this.draft,{dial:mixedDial(),start:-1,direction:''});this.clearStage();this.change()}
@@ -252,7 +228,7 @@ export class VoiceSession {
     if(kept&&!this.signal.aborted){
       if(body.runId){
         // Automatic reuse of the just-named take isn't a switch to a competing voice.
-        this.draft.voiceOffer='';this.hold(kept);
+        this.hold(kept);
       }else if(this.work.reference?.id===kept.id){this.work.reference=kept;this.change()}
     }
   }
@@ -281,7 +257,6 @@ export class VoiceSession {
   }
   mode(value:Mode){
     if(this.busy)return;
-    this.ctx.workControls.invalidate();
     this.work.mode=value;this.change();
     if(this.character)void this.characters();
   }
@@ -415,7 +390,6 @@ export class VoiceSession {
   }
   reuse(job:VoiceRun){
     if(this.busy||!job.settings)return;
-    this.ctx.workControls.fresh();
     const w=this.work,d=this.draft,v=job.settings;
     if(job.kind==='tts'){
       this.refs.stopReferenceAsr({forget:true});

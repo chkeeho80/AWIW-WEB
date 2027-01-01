@@ -9,6 +9,7 @@ import type { Look } from '../../data/star-voice.ts';
 import { glowing, starBody, worn } from './body.ts';
 import type { Shown as Showing } from './body.ts';
 import { base, motionReduced } from '../base.ts';
+import type { Field } from './host.ts';
 
 type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
@@ -24,7 +25,7 @@ type Keys = { look: (line: number) => void; leave: () => void; press: (line: num
 type Times = { names: string[]; on: number; go: (at: number) => void; looks?: (Look | null)[]; /** Which of them are nights. */ nights?: boolean[] };
 /** A picture it brings: `at` a place in it. */
 /** `take`: it can be taken with the hand, or pressed; `spot` is where its middle stands then, and `held` that a hand has it. */
-export type Shown = { src: string; box: Box; take?: { label: string; run: (event?: PointerEvent) => void }; spot?: Point & { z: number }; held?: boolean; state: '' | 'on' | 'dim' | 'away' | 'far' | 'near' | 'off'; at: (x: number, y: number) => Point };
+export type Shown = { src: string; box: Box; take?: { label: string; run: (event?: PointerEvent) => void }; spot?: Point & { z: number }; held?: boolean; /** Said under it while it is pointed at. */ day?: string; state: '' | 'on' | 'dim' | 'away' | 'far' | 'near' | 'off'; at: (x: number, y: number) => Point };
 /** Where the star stands, how large, and how wide it speaks. */
 export type Seat = Point & { r: number; w: number };
 type Mote = { a: Point; b: Point; bow: number; from: number; ms: number; gold: boolean; size: number };
@@ -41,7 +42,7 @@ const parts = (line: string) => line.split(/(\[[^\]]+\])/).filter(Boolean).map(p
 const plain = (line: string) => line.replace(/[[\]]/g, '');
 
 export class StarVoice extends LitElement {
-  static properties = { lines: { state: true }, answers: { state: true }, hush: { state: true }, pictures: { state: true }, seat: { state: true }, night: { state: true }, keys: { state: true }, looked: { state: true }, times: { state: true }, sides: { state: true }, way: { state: true }, touch: { state: true }, mine: { state: true }, note: { state: true }, field: { state: true }, foot: { state: true }, back: { state: true }, asleep: { state: true } };
+  static properties = { lines: { state: true }, answers: { state: true }, hush: { state: true }, pictures: { state: true }, seat: { state: true }, night: { state: true }, keys: { state: true }, looked: { state: true }, times: { state: true }, sides: { state: true }, way: { state: true }, touch: { state: true }, mine: { state: true }, note: { state: true }, field: { state: true }, foot: { state: true }, back: { state: true }, asleep: { state: true }, tag: { state: true } };
   declare lines: string[]; declare answers: Answer[]; declare hush: Answer | null; declare pictures: Shown[]; declare seat: Seat;
   /** The greeting has the whole screen to itself; what it knows of the person stands on it, and it takes the presses. */
   declare night: '' | 'greet' | 'known' | 'taste' | 'game' | 'look' | 'days' | 'dream';
@@ -54,6 +55,8 @@ export class StarVoice extends LitElement {
   declare keys: Keys | null; declare times: Times | null;
   /** The line whose words are pointed at. */
   declare looked: number;
+  /** The picture that is pointed at, when it has a day to tell. */
+  declare tag: Shown | null;
   declare mine: Mine | null; declare note: Note | null;
   /** Something can be said to it; what stands under the field with it. */
   declare field: ((text: string) => void) | null; declare foot: TemplateResult | null;
@@ -66,7 +69,7 @@ export class StarVoice extends LitElement {
   #want = MOODS.calm; #shape = [...MOODS.calm]; #flash = 0; #busy = 0; #energy = 0; #clock = .8; #year = 0; #lean: Point = { x: 0, y: 0 }; #toward: Point = { x: 0, y: 0 };
   #frame = 0; #last = 0; #drawn = 0; #scale = 0; #draw?: ReturnType<typeof starBody>; #form?: Showing; #turned?: { since: number; ms: number }; #held = 0; #holding = false; #dressed?: Look | null; #small: { pen: CanvasRenderingContext2D; draw: ReturnType<typeof starBody>; look: Look | null }[] = []; #turn = 0; #motes: Mote[] = []; #links: Link[] = []; #pairs: Pair[] = []; #life = new AbortController();
   #tone = { look: '', gold: '', accent: '', dream: '' };
-  constructor() { super(); this.lines = []; this.answers = []; this.hush = null; this.pictures = []; this.night = ''; this.keys = this.times = this.sides = null; this.way = this.touch = this.back = this.asleep = false; this.mine = this.note = this.field = this.foot = null; this.looked = -1; this.seat = { x: 0, y: 0, r: .5, w: 440 }; }
+  constructor() { super(); this.lines = []; this.answers = []; this.hush = null; this.pictures = []; this.night = ''; this.keys = this.times = this.sides = null; this.way = this.touch = this.back = this.asleep = false; this.mine = this.note = this.field = this.foot = this.tag = null; this.looked = -1; this.seat = { x: 0, y: 0, r: .5, w: 440 }; }
   get unit() { return Math.min(this.offsetWidth / 1920, this.offsetHeight / 1080) || 1; }
   /** The layer is drawn in the page's own measure, which a large screen enlarges. */
   onLayer(box: DOMRect): Box { const page = this.getBoundingClientRect(), z = page.width / this.offsetWidth || 1; return { x: (box.x - page.x) / z, y: (box.y - page.y) / z, w: box.width / z, h: box.height / z }; }
@@ -151,7 +154,7 @@ export class StarVoice extends LitElement {
   lose() { if (this.#lights.pop()) this.spark(this.#star, { x: this.#star.x, y: this.#star.y + 300 * this.unit, w: 200, h: 60 }, 46, 1200, true); if (this.mine) this.mine = { text: this.mine.text }; }
   /** What was said goes back into the star. */
   quietly() {
-    this.note = null; this.answers = []; this.hush = null; this.keys = null; this.looked = -1; this.#links = []; this.#busy = 0; if (!this.lines.length) return;
+    this.note = null; this.answers = []; this.hush = null; this.keys = null; this.looked = -1; this.#links = []; this.#string = undefined; this.#busy = 0; if (!this.lines.length) return;
     if (!motionReduced()) for (const letter of this.#letters) if (letter.classList.contains('in')) { const { x, y, h } = this.onLayer(letter.getBoundingClientRect()); this.spark({ x, y: y + h / 2 }, { ...this.#star, w: 60, h: 40 }, 2, 520); }
     this.lines = [];
   }
@@ -165,6 +168,9 @@ export class StarVoice extends LitElement {
     const own = this.onLayer(key.getBoundingClientRect()), row = letters.map(letter => this.onLayer(letter.getBoundingClientRect())).filter(box => Math.abs(box.y - own.y) < own.h / 2), left = Math.min(...row.map(box => box.x)), right = Math.max(...row.map(box => box.x + box.w));
     this.#links.push({ a: { x: b.x < left ? left - 12 : right + 12, y: own.y + own.h / 2 }, b, under, from: performance.now() });
   }
+  /** One thread of light from it through what belongs together, in this order. */
+  string(points: Point[]) { this.#string = points.length ? { points, from: performance.now() } : undefined; }
+  #string?: { points: Point[]; from: number };
   /** The words of one line are meant, and the rest stands back; -1: none. */
   look(line: number) { this.looked = line; this.#links = []; }
   async bring(src: string, box: Box, signal: AbortSignal, state: 'on' | 'far' = 'on') {
@@ -203,6 +209,7 @@ export class StarVoice extends LitElement {
     if (air.width !== Math.round(W * fine) || air.height !== Math.round(H * fine)) { air.width = Math.round(W * fine); air.height = Math.round(H * fine); }
     pen.setTransform(fine, 0, 0, fine, 0, 0); pen.clearRect(0, 0, W, H); pen.globalCompositeOperation = 'lighter';
     for (const link of this.#links) this.#stream(pen, link, now, u, still);
+    if (this.#string) this.#strung(pen, this.#string, now, u, still);
     if (this.times) { this.#path(pen, this.times, now, u, still); if (this.times.looks) this.#looks(pen, this.times.looks, this.times.on, u, fine); }
     if (this.sides) this.#shore(pen, this.sides, now, u, still);
     pen.fillStyle = this.#tone.look; this.#motes = this.#motes.filter(mote => now < mote.from + mote.ms);
@@ -257,6 +264,12 @@ export class StarVoice extends LitElement {
   #time(at: number, count: number) { return this.offsetWidth / 2 + (at - (count - 1) / 2) * 200 * this.unit; }
   #dot(pen: CanvasRenderingContext2D, x: number, y: number, r: number, light: number, tone: string) { pen.globalAlpha = Math.max(0, light); pen.fillStyle = tone; pen.beginPath(); pen.arc(x, y, Math.max(.2, r), 0, 7); pen.fill(); }
   #glow(pen: CanvasRenderingContext2D, { x, y }: Point, r: number, light: number, tone: string) { const shade = pen.createRadialGradient(x, y, 0, x, y, r); shade.addColorStop(0, tone); shade.addColorStop(1, 'transparent'); pen.globalAlpha = Math.max(0, Math.min(1, light)); pen.fillStyle = shade; pen.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  #strung(pen: CanvasRenderingContext2D, { points, from }: { points: Point[]; from: number }, now: number, u: number, still: boolean) {
+    const star = this.#star, way = [{ x: star.x - 62 * u, y: star.y - 10 * u }, ...points], done = (still ? 1 : ease((now - from) / 1400)) * points.length;
+    pen.save(); pen.globalAlpha = .55; pen.strokeStyle = pen.shadowColor = this.#tone.look; pen.lineWidth = Math.max(1, 1.2 * u); pen.shadowBlur = 9 * u; pen.beginPath(); pen.moveTo(way[0].x, way[0].y);
+    for (let at = 1; at <= Math.ceil(done); at += 1) { const k = Math.min(1, done - at + 1), a = way[at - 1], b = way[at]; pen.lineTo(mix(a.x, b.x, k), mix(a.y, b.y, k)); }
+    pen.stroke(); pen.restore(); points.forEach((point, at) => { if (at < done - .5) this.#dot(pen, point.x, point.y, 2.6 * u, .95, this.#tone.look); });
+  }
   #stream(pen: CanvasRenderingContext2D, { a, b, under, from }: Link, now: number, u: number, still: boolean) {
     const t = still ? 1 : ease((now - from) / 800), c1 = { x: mix(a.x, b.x, .4), y: a.y }, c2 = { x: mix(a.x, b.x, .62), y: b.y };
     for (let at = 0, count = Math.min(300, Math.hypot(b.x - a.x, b.y - a.y) / u * .55); at < count; at += 1) {
@@ -284,7 +297,8 @@ export class StarVoice extends LitElement {
     const placed = ({ box, spot }: Shown) => spot ? `transform:translate(${spot.x - box.x - box.w / 2}px,${spot.y - box.y - box.h / 2}px) scale(${spot.z});` : '';
     const key = (words: unknown, text: string, line: number) => html`<span class="key" data-line=${line} ?data-look=${this.looked === line} role=${keys ? 'button' : nothing} tabindex=${keys ? 0 : nothing} aria-label=${keys ? text : nothing} @pointerenter=${() => this.keys?.look(line)} @pointerleave=${() => this.keys?.leave()} @focus=${() => this.keys?.look(line)} @blur=${() => this.keys?.leave()} @click=${() => this.keys?.press(line)} @keydown=${(event: KeyboardEvent) => { if (this.keys && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); this.keys.press(line); } }}>${words}</span>`;
     return html`<div class="night" data-all=${night || nothing} ?data-way=${this.way} ?data-on=${this.lines.length > 0 || !!this.field} ?data-talk=${!!this.field} ?data-back=${this.back} style="--w:${seat.w}px;--x:${seat.x}px;--y:${seat.y + 200 * u}px"></div>
-      ${this.pictures.map((shown, at) => { const { src, box, state, take, held } = shown; return html`<img class="pic" draggable="false" ?data-soft=${!['', 'greet', 'game'].includes(night)} ?data-hand=${Boolean(shown.spot)} ?data-held=${held} data-state=${state} src=${src} alt=${take?.label || ''} role=${take ? 'button' : nothing} tabindex=${take ? 0 : nothing} @pointerdown=${(event: PointerEvent) => { if (take && event.button === 0) { event.preventDefault(); take.run(event); } }} @keydown=${(event: KeyboardEvent) => { if (take && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); take.run(); } }} style="--at:${at};${placed(shown)}left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">`; })}
+      ${this.pictures.map((shown, at) => { const { src, box, state, take, held, day } = shown; return html`<img class="pic" draggable="false" ?data-soft=${!['', 'greet', 'game'].includes(night)} ?data-hand=${Boolean(shown.spot)} ?data-held=${held} ?data-day=${Boolean(day)} @pointerenter=${day ? () => { this.tag = shown; } : nothing} @pointerleave=${day ? () => { this.tag = null; } : nothing} data-state=${state} src=${src} alt=${take?.label || ''} role=${take ? 'button' : nothing} tabindex=${take ? 0 : nothing} @pointerdown=${(event: PointerEvent) => { if (take && event.button === 0) { event.preventDefault(); take.run(event); } }} @keydown=${(event: KeyboardEvent) => { if (take && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); take.run(); } }} style="--at:${at};${placed(shown)}left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">`; })}
+      ${this.tag?.state === 'on' ? html`<span class="tag" style="left:${this.tag.at(.5, 1).x}px;top:${this.tag.at(.5, 1).y + this.tag.box.h * .1}px">${this.tag.day}</span>` : nothing}
       <canvas class="star" ?data-asleep=${this.asleep} aria-hidden="true"></canvas><canvas class="air" aria-hidden="true"></canvas>${this.touch ? html`<button type="button" class="touch" aria-label=${koEn('전의 모습 보기', 'See how I was')} style="left:${seat.x}px;top:${seat.y}px;width:${420 * seat.r * u}px" @pointerdown=${(event: PointerEvent) => { (event.currentTarget as Element).setPointerCapture(event.pointerId); this.#holding = true; }} @pointerup=${hold(false)} @pointercancel=${hold(false)} @keydown=${hold(true)} @keyup=${hold(false)} @blur=${hold(false)}></button>` : nothing}
       <div class="low" ?data-known=${wide} style="left:${seat.x}px;top:${seat.y + 300 * seat.r * u}px;width:${seat.w}px">
         ${this.mine ? html`<p class="mine">${this.#mine(this.mine)}</p>` : nothing}
@@ -329,6 +343,9 @@ export class StarVoice extends LitElement {
     .pic[data-state=far] { opacity: .42; scale: .9; filter: saturate(.7); }
     .pic[data-state=near] { --star-edge: 145%; opacity: 1; scale: 1.06; filter: none; }
     .pic[data-state=off] { opacity: .05; scale: .86; filter: blur(3px); }
+    .pic[data-day] { pointer-events: auto; border-radius: var(--radius-8); box-shadow: var(--shadow-star-frame); }
+    .pic[data-day][data-state=on]:hover { scale: 1.16; z-index: var(--layer-star-back); }
+    .tag { position: absolute; z-index: var(--layer-star-front); translate: -50% 0; white-space: nowrap; color: var(--star-soft); font-size: var(--font-size-star-foot); animation: star-answer .25s both; }
     .pic[role] { pointer-events: auto; cursor: pointer; outline-offset: 4px; }
     .pic[data-hand] { cursor: grab; touch-action: none; z-index: var(--layer-star-back); animation: star-drift 9s calc(var(--at) * -1.7s) ease-in-out infinite alternate; transition: opacity .6s, filter .6s, scale .6s var(--ease-motion), --star-edge .6s, transform .9s var(--ease-motion); }
     .pic[data-hand][data-state=far] { --star-edge: 30%; opacity: .62; scale: 1; }
@@ -390,13 +407,13 @@ customElements.define('awiw-star-voice', StarVoice);
 /** Over at once when it is interrupted. */
 export function wait(ms: number, signal: AbortSignal) { return new Promise<void>(done => { if (signal.aborted) return done(); const timer = setTimeout(done, ms); signal.addEventListener('abort', () => { clearTimeout(timer); done(); }, { once: true }); }); }
 /** Where a phrase stands in a field: the same words are laid out once more beside it, unseen. */
-export function phraseBox(field: HTMLTextAreaElement, phrase: string): DOMRect | undefined {
+export function phraseBox(field: Field, phrase: string): DOMRect | undefined {
   const at = field.value.indexOf(phrase); if (!phrase || at < 0) return;
   const twin = document.createElement('div'), own = getComputedStyle(field), box = field.getBoundingClientRect(), z = box.width / field.offsetWidth || 1;
   for (const name of ['font', 'letterSpacing', 'wordSpacing', 'lineHeight', 'padding', 'border', 'boxSizing', 'textIndent', 'textTransform', 'wordBreak', 'overflowWrap', 'textAlign', 'tabSize'] as const) twin.style[name] = own[name];
-  Object.assign(twin.style, { position: 'absolute', left: '0', top: '0', width: field.clientWidth + 'px', whiteSpace: 'pre-wrap', visibility: 'hidden', pointerEvents: 'none' });
+  Object.assign(twin.style, { position: 'absolute', left: '0', top: '0', width: field.clientWidth + 'px', whiteSpace: field instanceof HTMLInputElement ? 'pre' : 'pre-wrap', visibility: 'hidden', pointerEvents: 'none' });
   twin.textContent = field.value; field.after(twin); const range = document.createRange(); range.setStart(twin.firstChild!, at); range.setEnd(twin.firstChild!, at + phrase.length);
   const row = range.getClientRects()[0], from = twin.getBoundingClientRect(); twin.remove(); if (!row) return;
-  const found = new DOMRect(box.x + row.x - from.x, box.y + row.y - from.y - field.scrollTop * z, row.width, row.height);
+  const found = new DOMRect(box.x + row.x - from.x - field.scrollLeft * z, box.y + row.y - from.y - field.scrollTop * z, row.width, row.height);
   return found.bottom > box.top && found.top < box.bottom ? found : undefined;
 }

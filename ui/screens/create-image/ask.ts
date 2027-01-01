@@ -2,11 +2,12 @@
 import {css} from 'lit';
 import {koEn} from '../../../shared/i18n.js';
 import type {Change} from '../../data/ask-star.ts';
+import type {Habit} from '../../data/star-voice.ts';
 import type {Earlier} from '../../data/image-assistance.ts';
 import type {ImageSession} from '../../data/create-image.ts';
 import {imageActive} from '../../data/create-image.ts';
 import {imageOutputFiles} from '../../../shared/image-draft.js';
-import {changedText,StarHost,swapped,type Done,type Making,type Use} from '../../parts/star/host.ts';
+import {changedText,habitText,StarHost,swapped,type Done,type Making,type Use} from '../../parts/star/host.ts';
 import {starFriend} from '../../parts/star/friend.ts';
 import type {EarlierPictures} from './earlier.ts';
 
@@ -15,7 +16,7 @@ type Hooks={
   /** The words can be written, also while a picture is being made. */
   writable:()=>boolean;
   /** The composer is opened for reading, and whatever lay over the work is put away. */
-  ready:()=>void;repaint:()=>void;
+  ready:()=>void;/** False when the model can not make it so. */shape:(value:string)=>boolean;repaint:()=>void;
   /** What is written is sent off to be made; the number of the picture on its way. */
   make:()=>Promise<string|undefined>;
 };
@@ -73,6 +74,20 @@ export class ImageStar extends StarHost{
       ...item.ready&&!earlier.like(item)&&s.ready?[{id:'both',label:koEn('둘 다 만들어 비교','Create both to compare'),to:'picture' as const,run:async()=>{await earlier.both(item);return earlier.comparing?'leave' as const:undefined}}]:[],
       ...item.ready?[{id:'set',label:koEn('이 설정으로 만들기','Use these settings'),to:'values' as const,run:()=>earlier.useThere(item)}]:[]
     ];
+  }
+  habitual(){
+    const {draft:d,recipe:r}=this.at.session();
+    return {making:'image' as const,values:{...r?.modelSelection&&d.modelName?{model:d.modelName}:{},size:`${d.width} × ${d.height}`,loras:d.loras.map(row=>({name:row.name,strength:row.strengthModel}))}};
+  }
+  settle(habit:Habit){
+    const s=this.at.session(),{work,draft}=s,{item,what,value}=habit;
+    if(!this.at.writable()||s.submissionBlocked)return;
+    if(what!=='shape')return item&&(()=>this.at.earlier().useThere(item));
+    return ()=>{
+      const {width,height}=draft;
+      if(!this.at.shape(String(value)))return;
+      return {text:habitText(habit),undo:()=>{if(this.at.session().work===work){Object.assign(draft,{width,height});this.at.save();this.at.repaint()}}};
+    };
   }
   settled(){
     const {work}=this.at.session(),{prompt:_,...was}=structuredClone(work.draft);

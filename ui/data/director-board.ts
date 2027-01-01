@@ -12,7 +12,7 @@ import { CHARACTER_VIEWS } from '../../shared/canvas-direct-person.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
 import { source } from './library-film.ts';
-import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, JoinWords, Kind, Settings, Shown, SketchCard, Take, Use, View } from './director-types.ts';
+import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, JoinWords, Kind, Shown, SketchCard, Take, Use, View } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1', UNSAVED_KEY = 'awiw.director.canvas.unsaved.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
@@ -35,11 +35,6 @@ export type EngineCatalog = { recipes?: { id: string; supportsNegativePrompt?: b
 export type Who = { provider: string; model?: string; reasoning?: string };
 type AskBody = Partial<Who> & { text: string; cardIds: string[]; [key: string]: unknown };
 type Op = { op: string; [key: string]: unknown };
-/** Remembers what the person usually chooses for a new card (the companion's own module, handed in by the shell). */
-export type Recall = {
-  fresh(card: Card): void; input(event: Event, card: Card): void; chosen(card: Card, values: Partial<Settings>): void; strip(card: Card): Element | undefined;
-  cancel(): void; reset(): void; take(): Record<string, string> | undefined;
-};
 /**
  * What changed: 'board' another board, or this one read again; 'layout' a save came back; 'results' something was made or
  * is being made; 'asks' the AI's requests; 'list' the boards and the bin; 'setup' models, voices and people; 'save' whether saving works.
@@ -103,7 +98,6 @@ export class DirectorBoards {
   saveError = '';
   /** Opened from a link to one card: only looked at, so sizes and heights are not written. */
   linked = false;
-  recall: Recall | null = null;
   /** This window still runs the app as it was before an update: it draws cards a little differently, so it asks to be opened again. */
   outdated = false;
 
@@ -149,7 +143,7 @@ export class DirectorBoards {
   /** Leaving: what is unsaved is sent first (or kept in this browser), and only then are the requests let go. */
   stop() {
     const ending = this.#controller, last = this.unsettled ? this.flush().catch(() => void this.keepUnsaved()) : Promise.resolve();
-    clearTimeout(this.#timer); this.#round += 1; this.recall?.cancel();
+    clearTimeout(this.#timer); this.#round += 1;
     void last.finally(() => ending?.abort());
     this.#controller = null;
   }
@@ -193,7 +187,6 @@ export class DirectorBoards {
   }
   #show(board: Board, linked: boolean) {
     if (!this.open) return;
-    this.recall?.reset();
     this.linked = linked; this.board = board; this.#agree(board); this.#dirty = false; this.saveError = ''; this.#putUnsaved(); this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
@@ -231,12 +224,11 @@ export class DirectorBoards {
     this.#changed('layout');
   }
   async #send(id: string): Promise<void> {
-    const headers = this.recall?.take();
     for (let tries = 1; ; tries += 1) {
       const board = this.board!, layout = layoutOf(board), sent = JSON.stringify(layout), copies = this.#copies, undoTo = this.#undoTo;
       this.#dirty = false; this.#copies = {}; this.#undoTo = undefined;
       try {
-        const data: Board = await this.request(this.#base(board), { ...layout, layoutRevision: board.layoutRevision, copies }, undoTo === undefined ? headers : { ...headers, 'X-AWIW-Canvas-Undo': String(undoTo) });
+        const data: Board = await this.request(this.#base(board), { ...layout, layoutRevision: board.layoutRevision, copies }, undoTo === undefined ? undefined : { 'X-AWIW-Canvas-Undo': String(undoTo) });
         this.#absorb(data); this.board!.layoutRevision = data.layoutRevision; this.board!.trashed = data.trashed; this.#agreed = sent; this.#saves += 1; this.#dropUnsaved();
         if (this.saveError) { this.saveError = ''; this.#changed('save'); }
         return;
@@ -288,7 +280,6 @@ export class DirectorBoards {
   #read(id: string): Promise<Board> { return this.request(`${BOARDS}/${enc(id)}?trash=1`); }
   #stand(data: Board) {
     if (this.board?.id !== data.id) return;
-    this.recall?.reset();
     this.board = this.#joined(data); this.asks.items = data.asks || []; if (!this.unsettled) this.#copies = {}; this.#history = []; this.#undoTo = undefined;
     this.#changed('board', true);
   }
@@ -315,7 +306,6 @@ export class DirectorBoards {
   undo() {
     const last = this.#history.pop();
     if (!last || !this.board) return false;
-    this.recall?.reset();
     const { nodes, wires, groups, layoutRevision } = JSON.parse(last) as Board;
     this.#rememberUndo(layoutRevision);
     Object.assign(this.board, { nodes, wires, groups });

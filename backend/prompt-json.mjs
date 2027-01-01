@@ -16,7 +16,7 @@ Keep everything they asked for: every named thing, number, colour, name and quot
 // The words are never sent as they are instead: tried on 2026-12-26, plain and merely wrapped words came back as the grey picture every time.
 const NO_AI = 'This model reads only prompts in its own JSON form. Sign in to an AI such as Claude or Codex in Synavique to put your words into it, or choose another model.';
 // The small AI on this PC is not asked: its captions (Qwen3 8B, same day) gave broken or blocked pictures, with places and without.
-const signedIn = { select: async brain => brain.kind === 'paid' ? undefined : { id: 'original' }, guard() {} };
+const signedIn = { select: brain => brain.kind === 'paid' ? undefined : { id: 'original' } };
 const FAILED = 'The AI could not put your words into the form this model reads. Nothing was generated. Try again.';
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['summary', 'background', 'elements'], properties: {
   summary: { type: 'string', minLength: 1, maxLength: 1200 }, background: { type: 'string', minLength: 1, maxLength: 3000 },

@@ -38,10 +38,9 @@ export function putStamp(w,value){
 
 // What is shown follows the hand (stage.draft); what is changed is the work's own draft.
 // ---------- frame ----------
-/** One of the shapes, chosen by the person's own hand (that is what the workControls are told). */
-export function pickShape(w,event,key){
+/** One of the shapes. */
+export function pickShape(w,key){
   const d=w.draft,[,width,height]=RATIOS.find(row=>row[0]===key);
-  if(ratioOf(d.canvas)!==key)w.ctx.workControls.select(event,'shape',key);
   w.crop=false;
   w.put({canvas:{...d.canvas,width,height,fit:d.canvas.width?d.canvas.fit:'cover'},crop:structuredClone(w.capabilities.defaults.crop)},'canvas');
 }
@@ -50,7 +49,7 @@ function frame({stage},w){
   const padded=d.canvas.width&&d.canvas.fit==='contain',shaped=ratio!=='original'&&ratio!=='custom',free=w.crop||cut&&!shaped;
   const shape=([key])=>html`<button type="button" data-ev-action="canvas-preset" data-ev-value=${key} ?data-near=${stage.over===key} ?disabled=${!!w.locked}
     aria-pressed=${ratio===key&&!free} @pointerenter=${()=>stage.reach(key==='original'||w.crop||padded?'':key)} @pointerleave=${()=>stage.reach('')}
-    @click=${e=>{stage.reach('');pickShape(w,e,key)}}>${RATIO_NAMES[key]||tr('원본 그대로','As it is')}</button>`;
+    @click=${()=>{stage.reach('');pickShape(w,key)}}>${RATIO_NAMES[key]||tr('원본 그대로','As it is')}</button>`;
   const byHand=()=>{
     w.crop=!w.crop;
     // From a shape: what it kept is where the hand begins.

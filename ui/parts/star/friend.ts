@@ -1,21 +1,23 @@
 // When the star speaks first, and what the person can answer. Its moments: they are back after days away, they stopped writing and
 // something made before (or something they told it) is like it, two results came out of the same words, the same is made again and again, nobody has touched anything for a
-// while and something is on its mind, and it was asked to be quiet and is called. In a pause it may also want to make one by its own taste. What it knows of the person and what it likes itself are told when they ask (known.ts, taste.ts). It never speaks
+// while and something is on its mind, and it was asked to be quiet and is called. In a pause it may also say how they always make works like this one, or want to make one by its own taste. What it knows of the person and what it likes itself are told when they ask (known.ts, taste.ts). It never speaks
 // into writing: as soon as they go on with anything it steps aside. It also speaks up when what they choose goes against what they told it. Every
 // time it is passed over it waits twice as long. The talk is talk.ts, the days gone by days.ts, the star itself and its light voice.ts.
-import { koEn } from '../../../shared/i18n.js';
+import { getLocale, koEn } from '../../../shared/i18n.js';
 import { be, compare, find, greet, learn, mind as keepInMind, mull, notice, ownLook, remember, StarMind, stuck, tell } from '../../data/star-voice.ts';
-import type { Chosen, Played, Way, Wish } from '../../data/star-voice.ts';
+import type { Always, Chosen, Habit, Played, Way, Wish } from '../../data/star-voice.ts';
 import { smallPicture, StarTalk } from '../../data/ask-star.ts';
 import { mediaFile, thumbnail } from '../../data/reminique.js';
 import { starPlace } from '../../data/star-place.ts';
+import { starIsHere } from '../../data/star-presence.ts';
 import { deepFocus } from '../base.ts';
-import { StarHost } from './host.ts';
-import type { Making } from './host.ts';
+import { isField, StarHost } from './host.ts';
+import type { Field, Making } from './host.ts';
 import { askDays, StarDays } from './days.ts';
 import { aboutMe, StarKnown } from './known.ts';
 import { askLooks, dress, newLook, StarLooks } from './looks.ts';
-import { address, besideWords, StarTalking } from './talk.ts';
+import { address } from '../work-words.ts';
+import { besideWords, StarTalking } from './talk.ts';
 import { askTaste, forToday, StarTaste } from './taste.ts';
 import { phraseBox, StarVoice, wait } from './voice.ts';
 import type { Answer, Box, Seat, Shown, Taken } from './voice.ts';
@@ -28,7 +30,7 @@ const HERE = ['input', 'textarea', 'select', '[contenteditable]:not([contentedit
 
 /** The page is in front of the person and nothing else has it; called, it comes also while something plays or a notice is passing. */
 function open(called = false) {
-  return document.hasFocus() && !document.hidden && !document.fullscreenElement && !document.querySelector('[data-shadow-modal], [data-alone], dialog[open], :popover-open' + (called ? ':not(awiw-notices)' : '')) && (called || ![...document.querySelectorAll('video, audio')].some(media => !(media as HTMLMediaElement).paused && !(media as HTMLMediaElement).muted));
+  return starIsHere() && document.hasFocus() && !document.hidden && !document.fullscreenElement && !document.querySelector('[data-shadow-modal], [data-alone], dialog[open], :popover-open' + (called ? ':not(awiw-notices)' : '')) && (called || ![...document.querySelectorAll('video, audio')].some(media => !(media as HTMLMediaElement).paused && !(media as HTMLMediaElement).muted));
 }
 /** A picture as it is looked at: made small. */
 async function pictured(src: string) { const image = new Image(); image.src = src; try { await image.decode(); return smallPicture(image); } catch { return undefined; } }
@@ -141,14 +143,14 @@ class StarFriend {
     const words = host.words().trim(), here = () => host.free && host.words().trim() === words; if ([...words].length < 8 || words === this.#seen || !here()) return;
     const { signal } = this.#asking = new AbortController();
     if (this.mind.quiet) { this.#seen = words; return this.mind.note(words, host.canvas(), signal); }
-    if (this.#resting) return; const said = await remember(words, host.canvas(), Boolean(host.make), signal); if (signal.aborted) return;
+    if (this.#resting) return; const said = await remember(words, host.canvas(), Boolean(host.make), host.habitual?.(), signal); if (signal.aborted) return;
     this.#seen = words; if (!said) { this.#wait = Date.now() + NOTHING; return; }
-    if (!here()) return; if ('changes' in said) return this.#wish(host, words, said); const spot = said.picture && said.spot ? find(said.picture, said.spot, signal) : undefined, on = await this.#out(host); if (!on) return;
+    if (!here()) return; if ('changes' in said) return this.#wish(host, words, said); if ('habit' in said) return this.#always(host, said); const spot = said.picture && said.spot ? find(said.picture, said.spot, signal) : undefined, on = await this.#out(host); if (!on) return;
     const { voice, signal: run } = on, seat = () => { const { room } = host.place(); voice.sit(this.#seat(voice, room && voice.onLayer(room))); };
     voice.mood('seeking'); seat(); await wait(620, run); seat(); const place = host.place(), stage = place.picture && voice.onLayer(place.picture);
     const picture = stage && said.picture ? await voice.bring(thumbnail(said.picture), stage, run) : undefined; if (picture) void voice.sharpen(picture, mediaFile(said.picture!)); await wait(350, run);
     const field = host.marks().words, meant = () => {
-      const phrase = said.mark && field instanceof HTMLTextAreaElement ? phraseBox(field, said.mark) : undefined;
+      const phrase = said.mark && isField(field) ? phraseBox(field, said.mark) : undefined;
       if (phrase) { const box = voice.onLayer(phrase); voice.link({ x: box.x + box.w / 2, y: box.y }, box); }
       if (picture) void Promise.resolve(spot).then(at => { if (!run.aborted && voice.lines.length) voice.link(picture.at(at?.x ?? .5, at?.y ?? .5)); });
     };
@@ -156,21 +158,47 @@ class StarFriend {
     const idea = said.first + ' ' + said.then, { knows } = said;
     this.#reply(voice, run, [{ label: said.answer, run: () => {
       const done = host.change({ what: 'words', from: '', to: said.add }); if (picture) voice.turn(picture, 'away'); if (!done) return void this.#leave(); this.#seen = host.words().trim();
-      if (field instanceof HTMLTextAreaElement) requestAnimationFrame(() => { const box = phraseBox(field, said.add); if (box) { const to = voice.onLayer(box); voice.spark({ x: voice.seat.x, y: voice.seat.y }, { x: to.x + to.w / 2, y: to.y + to.h / 2, w: to.w, h: to.h }, 50, 800); } });
+      if (isField(field)) requestAnimationFrame(() => { const box = phraseBox(field, said.add); if (box) { const to = voice.onLayer(box); voice.spark({ x: voice.seat.x, y: voice.seat.y }, { x: to.x + to.w / 2, y: to.y + to.h / 2, w: to.w, h: to.h }, 50, 800); } });
       void learn({ about: 'idea', line: idea, answer: 'taken' }); void this.#end(koEn('좋아, 써 뒀어.', 'Done, it is in.'), { answers: [{ label: koEn('되돌리기', 'Undo'), run: () => { done.undo(); this.#seen = host.words().trim(); void this.#leave(); } }] });
     } }, { label: koEn('이번엔 괜찮아', 'Not this time'), plain: true, run: () => { void learn({ about: 'idea', line: idea, answer: 'passed' }); if (picture) voice.turn(picture, 'away'); void this.#leave(); } },
     ...knows ? [{ label: koEn('나 그런 적 없는데?', 'That is not me'), run: () => { void learn({ about: 'known', line: knows, answer: 'no' }); if (picture) voice.turn(picture, 'away'); void this.#end(koEn('어, 그래? 그럼 그 생각은 버릴게.', 'Oh, really? Then I will drop that thought.'), { mood: 'still' }); } }] : []]);
   }
 
+  // --- as they always do ------------------------------------------------------------------
+  /** Their works like this one rise, all of one kind, and it asks whether this one shall be so too. */
+  async #always(host: StarHost, { habit, first, then, answer }: Always) {
+    const settle = host.settle?.(habit); if (!settle) return; const on = await this.#out(host); if (!on) return; const { voice, signal } = on;
+    const sit = () => { const { room } = host.place(); voice.sit(this.#seat(voice, room && voice.onLayer(room))); }; voice.mood('seeking'); sit(); await wait(620, signal); sit();
+    const sky = host.sky?.(), pictures = await (sky ? this.#rising(voice, habit, voice.onLayer(sky), signal) : this.#beside(voice, habit, host, signal)); if (!await voice.say([first, then], signal)) return;
+    const line = habit.what + ':' + habit.value, away = () => { voice.string([]); for (const picture of pictures) voice.turn(picture, 'away'); };
+    this.#reply(voice, signal, [{ label: answer, run: async () => {
+      voice.string([]); const done = await settle(); if (voice !== this.#voice) return; if (!done) { away(); return void this.#leave(); } void learn({ about: 'habit', line, answer: 'taken' });
+      await new Promise(requestAnimationFrame); const box = host.kept?.()?.getBoundingClientRect(), to = box && voice.onLayer(box); if (to) { for (const picture of pictures) voice.put(picture, to.x + to.w / 2, to.y + to.h / 2, to.h / picture.box.h); setTimeout(away, voice.still ? 0 : 620); } else away();
+      void this.#end(done.text, { answers: [{ label: koEn('되돌리기', 'Undo'), run: () => { done.undo(); void this.#leave(); } }] });
+    } }, { label: koEn('이번엔 다르게', 'Not this time'), run: () => { void learn({ about: 'habit', line, answer: 'passed' }); away(); void this.#end(koEn('그래, 이번엔 새롭게.', 'Sure, something new this time.')); } }]);
+  }
+  /** Five of them at most in a bow, the one in the middle larger, on one thread of light. */
+  async #rising(voice: StarVoice, { pictures }: Habit, sky: Box, signal: AbortSignal) {
+    const rows = pictures.slice(0, 5), middle = (rows.length - 1) / 2, u = Math.min(voice.unit, sky.h / 306, sky.w / (170 * (rows.length + .4))), x = sky.x + sky.w / 2, y = sky.y + sky.h / 2 - 12 * u;
+    const day = new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en', { month: 'long', day: 'numeric' }), risen = await Promise.all(rows.map(async ({ id, at }, n) => {
+      await wait((rows.length - n) * 130, signal); const big = n === middle, w = (big ? 168 : 150) * u, h = (big ? 260 : 224) * u, off = n - middle, shown = await voice.bring(thumbnail(id), { x: x + off * 170 * u - w / 2, y: y + (off / 2) ** 2 * 46 * u - h / 2, w, h }, signal);
+      if (shown) { shown.day = day.format(at); void voice.sharpen(shown, thumbnail(id) + '?size=1024'); } return shown;
+    })), shown = risen.filter((row): row is Shown => Boolean(row)); if (!signal.aborted) voice.string([...shown].reverse().map(row => { const { x, y } = row.at(.5, 0); return { x, y: y - 8 * u }; })); return shown;
+  }
+  /** Where there is work on the screen the newest of them stands beside it. */
+  async #beside(voice: StarVoice, { pictures: [newest] }: Habit, host: StarHost, signal: AbortSignal) {
+    const { picture } = host.place(), shown = picture && newest ? await voice.bring(thumbnail(newest.id), voice.onLayer(picture), signal) : undefined; if (shown) void voice.sharpen(shown, mediaFile(newest.id)); return shown ? [shown] : [];
+  }
+
   // --- one by its own taste ---------------------------------------------------------------
   async #wish(host: StarHost, words: string, said: Wish) {
-    const on = await this.#out(host); if (!on) return; const { voice, signal } = on, { room } = host.place(), field = host.marks().words, area = field instanceof HTMLTextAreaElement ? field : undefined;
+    const on = await this.#out(host); if (!on) return; const { voice, signal } = on, { room } = host.place(), field = host.marks().words, area = isField(field) ? field : undefined;
     voice.mood('seeking'); voice.sit(this.#seat(voice, room && voice.onLayer(room))); await wait(620, signal);
     if (!await voice.say([said.first, said.then], signal, () => { const phrase = said.mark && area && phraseBox(area, said.mark); if (phrase) { const box = voice.onLayer(phrase); voice.link({ x: box.x + box.w / 2, y: box.y }, box); } })) return;
     this.#reply(voice, signal, [{ label: koEn('해 봐', 'Go on'), run: () => void this.#try(host, words, said, area) }, { label: koEn('아니, 이대로', 'No, as it is'), plain: true, run: () => { void learn({ about: 'idea', line: said.first + ' ' + said.then, answer: 'passed' }); void this.#end(koEn('그래ㅋㅋ 이건 네 거니까.', 'Sure, haha. This one is yours.')); } }]);
   }
   /** Theirs is made as well when it is not there yet; then both lie side by side. Until they choose hers, their words come back. */
-  async #try(host: StarHost, words: string, said: Wish, area?: HTMLTextAreaElement) {
+  async #try(host: StarHost, words: string, said: Wish, area?: Field) {
     const voice = this.#voice!, signal = this.#again(), changed: { undo: () => void }[] = [], undo = () => { for (const done of changed.splice(0).reverse()) done.undo(); this.#seen = host.words().trim(); }; this.#undo = undo;
     const lost = () => { this.#making = false; undo(); void this.#end(koEn('어, 이번엔 안 되네. 글은 돌려놨어.', 'It did not work this time. Your words are back.'), { mood: 'still' }); };
     if (host.words().trim() !== words) return void this.#leave(); voice.quietly(); voice.mood('sure'); this.#making = true;
@@ -220,12 +248,14 @@ class StarFriend {
 
   /** How often the same words were made of late. */
   #tries?: { words: string; times: number; since: number; asked?: true };
+  /** None of what came from these words is right, and not for the first time. */
+  async refused(host: StarHost, times: number) { const words = host.words().trim(); if (words && this.#heard && !this.speaking) await this.#stuck(host, { words, times }); }
   /** The same again and again: it asks what it is about it. */
   async #stuck(host: StarHost, tries: { words: string; times: number; asked?: true }) {
     this.#asking?.abort(); clearTimeout(this.#pausing); tries.asked = true; const { signal } = this.#asking = new AbortController(), said = await stuck(tries.words, tries.times, this.#chosen(host), signal);
     if (!said || signal.aborted || !host.free || host.words().trim() !== tries.words) return; const on = await this.#out(host); if (!on) return;
     const { voice, signal: run } = on, { room } = host.place(), field = host.marks().words, meant = /\[(.+?)\]/.exec(said.then)?.[1]; voice.mood('looking'); voice.sit(this.#seat(voice, room && voice.onLayer(room))); await wait(620, run);
-    if (!await voice.say([said.first, said.then], run, () => { const phrase = meant && field instanceof HTMLTextAreaElement && phraseBox(field, meant); if (phrase) { const box = voice.onLayer(phrase); voice.link({ x: box.x + box.w / 2, y: box.y }, box); } })) return;
+    if (!await voice.say([said.first, said.then], run, () => { const phrase = meant && isField(field) && phraseBox(field, meant); if (phrase) { const box = voice.onLayer(phrase); voice.link({ x: box.x + box.w / 2, y: box.y }, box); } })) return;
     this.#reply(voice, run, [...said.replies.map(label => ({ label, run: () => void this.talk(label) })), { label: koEn('그냥 더 보려고', 'Just looking for more'), plain: true, run: () => void this.#leave() }]);
   }
 

@@ -1,13 +1,12 @@
 import {LitElement} from 'lit';
 import {base} from '../../parts/base.ts';
-import {pairStyle} from '../../parts/reminique/pair-style.ts';
 import {style} from './style.ts';
 import {Workspace} from './workspace.js';
 import {Drafts} from './session.ts';
 import {view} from './view.js';
 
 class Synavique extends LitElement {
-  static styles=[base,pairStyle,style];
+  static styles=[base,style];
   session!:Workspace;
   private follow=false;
   protected willUpdate(){
@@ -29,7 +28,6 @@ type Services={
   toast:(message:string,options?:{kind:string})=>void;
   iconPath?:(name:string)=>string;
   createPicker:Function;
-  mountAssistantPairs:Function;
 };
 
 export function createSynaviqueWorkspace(services:Services){

@@ -68,7 +68,7 @@ function guide(s:MusicSession){
 function repaint(s:MusicSession,pick:()=>void){
   const d=s.draft,w=s.work,r=s.recipe;
   const task=(v:string)=>{
-    s.ctx.workControls.invalidate();d.taskType=v;if(s.editing)w.durationAuto=false;s.change();
+    d.taskType=v;if(s.editing)w.durationAuto=false;s.change();
     if(s.editing&&d.sourceAssetId)void s.resolve(d.sourceAssetId);
   };
   const end=(key:'repaintingStart'|'repaintingEnd',label:string)=>slider({label,value:d[key],min:0,max:Math.max(1,d.maxDuration),step:'any',field:key,change:v=>{d[key]=Math.round(v*100)/100;s.change()}});
@@ -90,11 +90,11 @@ export function musicSettings(s:MusicSession,pick:()=>void,models:ModelPicker){
   const steps=L?.steps,length=L?.maxDuration,bpm=L?.bpm,most=length?.max??600;
   return html`<fieldset class="settings" ?disabled=${s.sending||s.sourceLoading}>
     <section class="parameters" data-section="length">
-      <div><small>${k('길이','Length')}</small>${s.editing?html`<strong>${musicClock(d.maxDuration)}</strong>`:toggle(k('가사에 맞춰','Fit the lyrics'),w.durationAuto,v=>{s.ctx.workControls.invalidate();w.durationAuto=v;s.change()})}</div>
+      <div><small>${k('길이','Length')}</small>${s.editing?html`<strong>${musicClock(d.maxDuration)}</strong>`:toggle(k('가사에 맞춰','Fit the lyrics'),w.durationAuto,v=>{w.durationAuto=v;s.change()})}</div>
       <div class="pair">${slider({label:s.ace?k('길이 (초)','Length (s)'):k('최대 길이 (초)','Longest (s)'),value:d.maxDuration,min:length?.min??1,max:most,to:Math.min(most,300),step:'any',field:'maxDuration',editing:'seconds',
-          disabled:s.editing&&!r?.repaint?.extend,change:(v,e)=>s.setTiming('maxDuration',Math.round(v),e)})}
+          disabled:s.editing&&!r?.repaint?.extend,change:v=>s.setTiming('maxDuration',Math.round(v))})}
         ${slider({label:k('단계','Steps'),value:d.steps,min:steps?.min??1,max:steps?.max??10000,to:Math.min(60,steps?.max??60),step:1,field:'steps',change:v=>{d.steps=v;s.change()}})}
-        ${s.ace?slider({label:'BPM',value:d.bpm,min:bpm?.min??10,max:bpm?.max??300,from:Math.max(40,bpm?.min??40),to:Math.min(200,bpm?.max??200),step:1,field:'bpm',editing:'bpm',change:(v,e)=>s.setTiming('bpm',v,e)}):nothing}</div>
+        ${s.ace?slider({label:'BPM',value:d.bpm,min:bpm?.min??10,max:bpm?.max??300,from:Math.max(40,bpm?.min??40),to:Math.min(200,bpm?.max??200),step:1,field:'bpm',editing:'bpm',change:v=>s.setTiming('bpm',v)}):nothing}</div>
       <div><small>${tr('seed')}</small>${toggle(k('매번 새로','Random'),w.random,v=>{w.random=v;s.change()})}${w.random?nothing:html`<input class="seed" type="number" required min=${L?.seed?.min??0} max=${L?.seed?.max??Number.MAX_SAFE_INTEGER} step="1" aria-label=${tr('seed')} data-cm-field="seed"
         .value=${live(String(d.seed))} @input=${(e:Event)=>{if(input(e).validity.valid){d.seed=input(e).valueAsNumber;s.change()}}}>`}</div>
     </section>
@@ -105,7 +105,7 @@ export function musicSettings(s:MusicSession,pick:()=>void,models:ModelPicker){
           use:({choice,values})=>{s.switchEngine(choice.recipe!);if(s.draft.recipeId===choice.recipe){s.draft.steps=values.steps??choice.steps??s.draft.steps;s.change()}}})}
         ${s.asked&&!r?.ready?html`<button class="word" @click=${()=>s.ctx.navigate?.('comfy',modelHubTarget({environmentId:w.environmentId,bundleId:d.recipeId,returnTo:'composer/music'}))}>${tr('engineUnavailable')}</button>`:nothing}</div>
       <details class="files"><summary><small>${k('파일','File')}</small><span>${d.checkpoint||'—'}</span></summary>
-        <div class="pick">${menu('checkpoint',tr('engineCheckpoint',{engine:musicRecipeName(d.recipeId)}),r?.models||[],d.checkpoint,id=>{s.ctx.workControls.invalidate();d.checkpoint=id;s.change()})}</div></details></section>
+        <div class="pick">${menu('checkpoint',tr('engineCheckpoint',{engine:musicRecipeName(d.recipeId)}),r?.models||[],d.checkpoint,id=>{d.checkpoint=id;s.change()})}</div></details></section>
     <section data-section="style"><div class="line"><small>${k('소리','Sound')}</small>${custom?nothing:html`${sound('instruments',tr('sound_instruments'))}${sound('tempo',k('빠르기','Pace'))}`}${sound('vocals',tr('sound_vocals'))}</div>
       <details><summary><small>${k('소리 설명','In words')}</small><span>${raw||k('문장에서 느낌을 고르면 채워져요','Filled in when you choose a sound in the sentence')}</span></summary>
         <textarea data-work-writing data-cm-field="style" maxlength=${L?.styleMaxLength||10000} aria-label=${tr('style')} placeholder=${tr('stylePlaceholder')}
@@ -123,7 +123,7 @@ export function musicSettings(s:MusicSession,pick:()=>void,models:ModelPicker){
     ${s.ace?repaint(s,pick):nothing}
     <details data-section="advanced"><summary><small>${k('세부','Details')}</small><span>${s.ace?[d.keyscale,d.timesignature,d.language].filter(Boolean).join(' · '):st('planning',{value:tr('planning_'+d.planning)})}</span></summary>
       <div class="line inset">${s.ace?html`${(['keyscale','timesignature','language'] as const).map(key=>menu(key,tr('ace_'+key),r?.choices?.[key]||[],d[key],v=>{d[key]=v;if(key==='language')w.aceLanguageAuto=false;s.change()}))}
-        ${toggle(tr('aceTempoAuto'),w.aceTempoAuto,v=>{s.ctx.workControls.invalidate();w.aceTempoAuto=v;s.change()})}
+        ${toggle(tr('aceTempoAuto'),w.aceTempoAuto,v=>{w.aceTempoAuto=v;s.change()})}
         ${toggle(tr('aceLanguageAuto'),w.aceLanguageAuto,v=>{w.aceLanguageAuto=v;s.change()})}`:
         menu('planning',tr('planning'),['full','melody','off'],d.planning,v=>{d.planning=v;s.change()},v=>tr('planning_'+v))}
         <button class="word" ?disabled=${s.busy||!w.environmentId} @click=${()=>s.release().catch(s.fail)}>${tr('releaseMemory')}</button></div></details>

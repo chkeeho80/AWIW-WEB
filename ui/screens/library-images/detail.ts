@@ -12,6 +12,9 @@ import type {Desk} from './desk.ts';
 import type {ImageActions} from './index.ts';
 import {Links} from '../../parts/library/links.ts';
 import {Notes,sizeNote} from './notes.ts';
+import {PictureWay} from './way.ts';
+import {Unseen} from '../../parts/library/unseen.ts';
+import {toClipboard} from '../../parts/clipboard.ts';
 import {DEFAULT_WAY,enlargedSize} from '../../../shared/image-enlarge.js';
 import {enlargeWays,finishEnlarge,startEnlarge,stopEnlarge,wayOptions,type Way} from '../../data/image-enlarge.ts';
 import '../../parts/word-menu/word-menu.ts';
@@ -26,9 +29,9 @@ const paths={
   "favorite": "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z",
   "more": "M6 12h.01M12 12h.01M18 12h.01"
 };
-type Action=keyof typeof paths|'reminique'|'enlarge';
+type Action=keyof typeof paths|'enlarge';
 type Visit={unit:Picture; id:string; before:View; asked:boolean; arrived:boolean; settled:boolean;
-  sameDay:Picture[]; sameModel:Picture[]; record?:ImageDetail; notes?:Notes; links:Links};
+  sameDay:Picture[]; sameModel:Picture[]; record?:ImageDetail; notes?:Notes; links:Links; way:PictureWay; look?:string; looking?:boolean};
 
 export class Detail {
   private desk:Desk;
@@ -44,6 +47,7 @@ export class Detail {
   private saving=new Set<string>();
   private frame=0;
   private observer:ResizeObserver;
+  private unseen:Unseen;
   private anchor?:HTMLElement;
   private writing=false;
 
@@ -55,6 +59,7 @@ export class Detail {
     this.shelves=shelves;this.pick=pick;this.files=files;
     this.desk=desk;this.app=app;this.life=signal;this.update=update;this.find=find;
     this.observer=new ResizeObserver(()=>this.place());
+    this.unseen=new Unseen(update,(message,failed)=>app.toast?.(message,failed?{kind:'error'}:undefined),signal);
     desk.onBack=fly=>this.back(fly);
     desk.onLarge=()=>this.large();
     desk.onResize=()=>{
@@ -96,7 +101,8 @@ export class Detail {
       update:this.update,open:this.app.openModel?id=>{this.app.remember();this.app.openModel?.(id);}:undefined,preview:this.app.previewUrl,
       notify:(message,failed)=>this.app.toast?.(message,failed?{kind:'error'}:undefined)
     });
-    const v:Visit={unit,links,id,asked:asked||!!prior?.asked,before,arrived:false,settled:false,sameDay:[],sameModel:[]};
+    const way=new PictureWay(id,{update:()=>{if(this.visit===v)this.update();},show:this.app.show,look:peer=>{if(this.visit===v){if(peer)v.look=peer;v.looking=!!peer;this.update();}}});
+    const v:Visit={unit,links,id,way,asked:asked||!!prior?.asked,before,arrived:false,settled:false,sameDay:[],sameModel:[]};
     this.visit=v;
     this.desk.tiles.hover=undefined;
     this.desk.tiles.focus=unit;
@@ -162,6 +168,7 @@ export class Detail {
       v.notes=new Notes(record,()=>{if(this.visit===v)this.update();},notify);
       if(typeof record.favorite==='boolean'&&!this.saving.has(v.id))this.star(v,record.favorite);
       this.update();
+      void v.way.read(this.life);
       await this.shelves.read();
     }catch(e){if(this.visit===v)notify((e as Error).message,true);}
   }
@@ -178,7 +185,6 @@ export class Detail {
     const c=this.desk.camera,id=v.id,payload={assetId:id,name:c.data.files[v.unit.i]};
     try{
       switch(action){
-        case 'reminique':this.app.openReminique({id,signal:this.life});break;
         case 'remix':await this.app.openRemix?.(payload);break;
         case 'say':await this.app.openFix?.(payload);break;
         case 'edit':await this.app.openImage?.(payload);break;
@@ -230,13 +236,12 @@ export class Detail {
     const states:Record<Action,string>={
       remix:L('변주','Variations'),say:L('말로 고치기','Change by words'),edit:L('다듬기','Touch up'),video:L('영상으로','To video'),
       enlarge:large?.made?L('4K 그림 보기','See the 4K picture'):large?L('키우는 중 · 멈추기','Enlarging · stop'):L('4K로 키우기','Make it 4K'),
-      reminique:L('레미니크','Reminique'),favorite:L('즐겨찾기','Favourite'),more:L('더 보기','More')
+      favorite:L('즐겨찾기','Favourite'),more:L('더 보기','More')
     };
     const star=this.desk.camera.favorites.has(v.unit.i);
     return (Object.keys(states) as Action[]).filter(k=>k!=='enlarge'||offered).map(k=>html`<button type="button" data-lt-act=${k}
       class=${k==='remix'?'is-primary':(k==='favorite'&&star||k==='more'&&this.more||k==='enlarge'&&large)?'is-on':k==='more'&&!v.record||k==='enlarge'&&large&&!large.job?'is-wait':''}
-      aria-label=${states[k]} @click=${()=>this.act(v,k)}>${k==='enlarge'?html`<b>${large?.made?L('4K 보기','See 4K'):large?L('멈추기','Stop'):'4K'}</b>`:html`<svg viewBox="0 0 24 24" aria-hidden="true">${
-        k==='reminique'?this.app.memoryIcon?.():svg`<path d=${paths[k]}/>`}</svg>`}<span>${states[k]}</span></button>${k==='enlarge'&&!large?this.otherWays(v):nothing}`);
+      aria-label=${states[k]} @click=${()=>this.act(v,k)}>${k==='enlarge'?html`<b>${large?.made?L('4K 보기','See 4K'):large?L('멈추기','Stop'):'4K'}</b>`:html`<svg viewBox="0 0 24 24" aria-hidden="true">${svg`<path d=${paths[k as keyof typeof paths]}/>`}</svg>`}<span>${states[k]}</span></button>${k==='enlarge'&&!large?this.otherWays(v):nothing}`);
   }
 
   private settings(d:ImageDetail,negative:string){
@@ -245,7 +250,9 @@ export class Detail {
     const bytes=Number(d.size)||0,size=bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':bytes?Math.round(bytes/1024)+' KB':'';
     const file=[d.format?.toUpperCase(),size,d.hasWorkflow||d.summary?.hasWorkflow?L('워크플로 있음','Has workflow'):'',d.path].filter(Boolean).join(' · ');
     return html`<section data-lt-set style="--d:.1s">
-      <h2><em>${L('만든 설정','Settings')}</em>${list.length||blend?'':' · '+L('이 그림에는 기록된 설정이 없어요','none recorded in this picture')}</h2>
+      <h2><em>${L('만든 설정','Settings')}</em>${list.length||blend?'':' · '+L('이 그림에는 기록된 설정이 없어요','none recorded in this picture')}${list.length?html`<button type="button" data-lt-act="copy-settings" @click=${async()=>{
+        const copied=await toClipboard(list.map(p=>p.label+': '+p.value).join(', '));
+        this.app.toast?.(copied?L('설정을 복사했어요','Settings copied'):L('복사하지 못했어요','Could not copy'),copied?undefined:{kind:'error'});}}>${L('복사','Copy')}</button>`:nothing}</h2>
       ${blend?html`<p class="lt-neg" title=${blend}><b>${t('modelBlend.name')}</b>${blend}</p>`:nothing}
       ${list.length?html`<div class="lt-params">${list.map(p=>html`<span><b>${p.label}</b>${p.value}</span>`)}</div>`:nothing}
       ${negative?html`<p class="lt-neg" title=${negative}><b>${L('빼는 것','Negative')}</b>${negative}</p>`:nothing}
@@ -275,24 +282,26 @@ export class Detail {
   private body(v:Visit){
     const c=this.desk.camera,{data}=c,i=v.unit.i,{x,y,w,h}=this.box(v.unit);
     const left=x+w+96,day=pictureDay(data.t[i]),name=modelLabel(data,i);
-    const n=v.notes,text=n?.text||'',words=(text||data.files[i].replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ')).trim().split(/\s+/);
+    const n=v.notes,own=n?.text||'',text=own||(n?v.way.words:''),words=(text||data.files[i].replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ')).trim().split(/\s+/);
     const rows=Number(!!v.sameDay.length)+Number(!!v.sameModel.length);
     const space=clamp((c.height-276-50-84-114*rows)/Math.max(1,rows),20,50);
     return html`<img class="lt-hero" alt=${data.files[i]} draggable="false" src=${original(v.id)}
       @load=${(e:Event)=>(e.target as HTMLElement).classList.add('is-in')}
       style=${`left:${x}px;top:${y}px;width:${w}px;height:${h}px`}>
+      ${v.look?html`<img class=${v.looking?'lt-was is-on':'lt-was'} alt="" draggable="false" src=${original(v.look)} style=${`left:${x}px;top:${y}px;width:${w}px;height:${h}px`}>`:nothing}
       <div class="lt-acts" style=${`left:${x}px;top:${y+h+18}px`}>${this.actions(v)}
         <div class=${this.more?'lt-more is-open':'lt-more'}>${this.more&&v.record?moreActions(v.record,v.unit,v.notes,
-          this.desk.tiles.selected.has(i),this.app,this.pick,this.files,this.closeMore,this.life):nothing}</div></div>
+          this.desk.tiles.selected.has(i),this.app,this.pick,this.files,this.closeMore,this.life,this.unseen):nothing}</div></div>
       <div class=${n?.editing?'lt-about is-rewriting':n?.full?'lt-about is-full':'lt-about'}
         style=${`left:${left}px;width:${Math.max(260,c.width-left-60)}px`}>
-        <div class="lt-file">${data.folders[data.folder[i]]} · ${data.files[i]}${text?html`<b> · ${L('프롬프트','Prompt')}</b>`:nothing}</div>
+        <div class="lt-file">${data.folders[data.folder[i]]} · ${data.files[i]}${text?html`<b> · ${own?L('프롬프트','Prompt'):L('되살린 글 · 저장된 워크플로에서','Recovered · from its workflow')}</b>`:nothing}</div>
         <div class="lt-facts"><span><b>${L('크기','Size')}</b>${data.w[i]} × ${data.h[i]}</span><span><b>${L('만든 날','Made')}</b>${day}</span></div>
         <h1 class=${text?'is-said':''} title=${text}>${n?.full?text:words.slice(0,text?30:14).map((word,j)=>html`<span
           style=${'transition-delay:'+(text?j*.02:.1+j*.04)+'s'}>${word}&nbsp;</span>`)}${!n?.full&&text&&words.length>30?html`<span>…</span>`:nothing}</h1>
-        ${n?.prompt(()=>{if(this.visit===v)void this.read(v);})}
+        ${n?.prompt(()=>{if(this.visit===v)void this.read(v);},text)}
       </div>
       <div class="lt-kin" style=${`left:${left}px;width:${Math.max(260,c.width-left-40)}px;--space:${space}px`}>
+        ${v.way.view()}
         ${v.links.view(name,!!data.models[data.model[i]])}
         ${v.record&&n?this.settings(v.record,n.negative):nothing}
         ${n?.mine(this.shelves,this.find)}
@@ -331,7 +340,7 @@ export class Detail {
     const v=this.visit,kin=this.anchor,about=kin?.previousElementSibling as HTMLElement;
     if(!v||!kin||!about)return;
     const box=this.box(v.unit),height=this.desk.camera.height,n=v.notes;
-    const base=n?.editing?about.offsetHeight+124:n?.text?n.full?366:306:Math.max(276,about.offsetHeight+120);
+    const base=n?.editing?about.offsetHeight+124:(n?.text||v.way.words)?n?.full?366:306:Math.max(276,about.offsetHeight+120);
     kin.style.maxHeight='none';
     const total=base-96+kin.scrollHeight,room=height-112;
     const shift=total<room?Math.round(clamp(box.y+box.h/2-(96+total/2),0,room-total)):0;

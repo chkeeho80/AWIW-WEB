@@ -1,4 +1,4 @@
-import {koEn,enKo as tr} from '../../../shared/i18n.js';
+import {enKo as tr} from '../../../shared/i18n.js';
 import {escapeHtml} from '../../../shared/html-escape.js';
 import {messageLengthLimit} from '../../../shared/synavique-limits.js';
 import {toClipboard} from '../../parts/clipboard.ts';
@@ -8,8 +8,7 @@ import {Timeline} from './timeline.js';
 import {Providers} from './providers.js';
 import {versions} from './stage.js';
 import {createWorkChoice} from './work.js';
-import {createCreativeChoice} from './reference.js';
-import {createReasonQuestion} from './questions.js';
+import {TalkStar} from './star.ts';
 import {short} from './chat.js';
 
 const store='awiw.synavique.talk.v1';
@@ -54,7 +53,7 @@ export class Workspace {
   attach(){
     const root=this.find('.syt'),input=this.input,signal=this.lifetime.signal;
     const deps={root,esc:escapeHtml,request,fail:this.problem};
-    // File names, line wrapping and the memory notice can all change the form height.
+    // File names, line wrapping can change the form height.
     const resize=new ResizeObserver(([entry])=>{
       const el=this.talk;
       if(!this.active||!el)return;
@@ -65,30 +64,15 @@ export class Workspace {
     });
     resize.observe(input.form);
     signal.addEventListener('abort',()=>resize.disconnect(),{once:true});
-    this.reference=createCreativeChoice({...deps,trigger:this.find('.syt-memory'),provider:()=>this.providers.id,
-      onChange:busy=>{this.work?.paint(busy);this.pairs?.sync()}});
-    this.work=createWorkChoice({...deps,trigger:this.find('.syt-work'),room:()=>this.id,auto:()=>this.reference.current()?.mode==='auto',
+    this.work=createWorkChoice({...deps,trigger:this.find('.syt-work'),room:()=>this.id,
       hasDraft:()=>this.draft.hasContent,openRoom:id=>this.open(id),ensure:()=>this.ensure(this.draft,this.scope)});
-    this.question=createReasonQuestion({talk:this.talk,input,request,fail:this.problem,answered:v=>this.reference.accepted(null,v),
-      eligible:item=>{
-        const last=this.timeline?.messages.at(-1);
-        return !this.sheet&&!this.big&&!this.boardPick&&!this.choosing&&!this.anchor&&!this.draft.items.length&&!this.renaming&&
-          item.room===this.id&&item.provider===this.providers.id&&this.reference.current()?.mode==='auto'&&
-          last?.role==='assistant'&&last.status==='complete'&&last.execution?.runId===item.runId;
-      }});
-    this.pairs=this.ctx.mountAssistantPairs({host:root,field:'textarea[data-ref=input]',dock:this.find('form'),esc:escapeHtml,toast:this.ctx.toast,L:koEn,
-      context:()=>{
-        const ref=this.reference.current();
-        if(!this.active||!this.ready||this.busy||this.draft.items.length||this.work.token()||ref?.mode!=='auto'||ref.topics)return null;
-        return {surface:'synavique',id:[this.draft.key,this.providers.id,ref.revision].join('/'),revision:this.revision};
-      }});
+    this.star=new TalkStar(this);
     this.picker=this.ctx.createPicker({assetsOnly:true,multiple:false,assetMediaType:'image',iconPath:this.ctx.iconPath,
       dialogContainer:()=>document.body,getMessage:key=>({useThis:tr('Bring into the talk','이야기에 가져오기'),assetsDescription:tr('The picture is attached to your next words.','고른 그림이 다음 말에 함께 붙습니다.')})[key],
       onChoose:(v,current)=>{if(!current()||this.picking!==this.scope||!this.ready||!v.assetId)return false;return this.add(v)},
       onError:message=>this.problem(message)});
     this.picker.mount(this.find('.picker'));
     root.addEventListener('click',event=>{
-      if(!event.target.closest('.syt-why'))this.question.clear();
       const copy=event.target.closest('[data-syn-action=copy-code]');
       if(copy)void toClipboard(copy.closest('.synavique-code-block').querySelector('code').textContent)
         .then(ok=>this.ctx.toast(ok?tr('Copied.','복사했어요.'):tr('Check clipboard permission.','클립보드 권한을 확인해 주세요.'),{kind:ok?'success':'error'}));
@@ -99,15 +83,14 @@ export class Workspace {
     this.route(location.hash,history.state,true);
   }
   rendered(){
-    if(!this.reference||!this.active)return;
-    this.reference.paint(this.busy||!this.ready);
-    this.question.update(this.busy);
+    if(!this.work||!this.active)return;
+    this.work.paint(this.busy||!this.ready);
     this.tick();
   }
   dispose(){
     this.active=false;this.lifetime.abort();this.scope.abort();this.draft.cancelPreparation();
     this.providers.dispose();clearInterval(this.timer);this.drafts.releasePreviews();
-    this.question?.dispose();this.work?.reset();this.reference?.dispose();this.pairs?.dispose();this.picker?.unmount();
+    this.star?.stop();this.work?.reset();this.picker?.unmount();
   }
   async loadList(){
     const serial=this.listRead=Symbol();
@@ -123,7 +106,7 @@ export class Workspace {
     }catch(error){this.problem(error);return []}
   }
   invalidate(){
-    this.revision++;this.draft.cancelPreparation();this.question?.clear();this.pairs?.clear();
+    this.revision++;this.draft.cancelPreparation();
   }
   async route(hash,state,initial=false){
     const route=destination(hash),fresh=state?.synaviqueDraft;
@@ -151,7 +134,7 @@ export class Workspace {
   }
   reset(){
     this.invalidate();this.scope.abort();this.scope=new AbortController();
-    this.work?.reset();this.reference?.reset();
+    this.work?.reset();this.star?.fresh();
     this.picker?.closeAssets();this.picking=null;
     this.providers.endUsage?.();this.setRunning(null);this.renaming=false;
     this.find('.syt-sheet')?.removeAttribute('data-filled');
@@ -281,34 +264,29 @@ export class Workspace {
       this.problem(tr('Message limit is '+messageLengthLimit+' characters.','메시지는 '+messageLengthLimit.toLocaleString()+'자까지 보낼 수 있어요.'));return;
     }
     if(this.providers.ready(target)===false){this.panel('links');return}
-    this.question.clear();
-    const reference=this.reference.current(),pair=this.pairs?.canAdvise();
+    this.star.sent();
     const control=draft.pending=new AbortController(),revision=draft.revision;
     const valid=()=>this.active&&this.scope===scope&&!control.signal.aborted&&draft.pending===control;
     this.update();
     try{
-      if(reference?.mode==='auto'&&this.workReady)await this.workReady;
+      if(this.workReady)await this.workReady;
       if(!valid())return;
       const token=this.work.token();
       const id=await this.ensure(draft,scope);
       if(!valid()||!id||this.unavailable)return;
       const ids=await attachments(id,draft.items,control.signal,(item,p)=>{item.progress=p;this.update()});
       if(!valid())return;
-      if(this.running||draft.revision!==revision||token!==this.work.token()||target!==this.providers.id||reference!==this.reference.current()){
-        this.problem(tr('Check your draft and settings before sending again.','입력이나 참고 설정이 바뀌었어요. 확인 후 다시 보내 주세요.'));return;
+      if(this.running||draft.revision!==revision||token!==this.work.token()||target!==this.providers.id){
+        this.problem(tr('Check your draft and the linked work before sending again.','입력이나 작품 연결이 바뀌었어요. 확인 후 다시 보내 주세요.'));return;
       }
       const candidate=this.choosing,shown=candidate&&{id:candidate.items[this.centre].id,declined:this.rejecting};
       draft.submitted=true;
-      const result=await talks.send(id,{content:draft.text.trim(),target,...(ids.length?{attachmentIds:ids}:{}),
-        ...(reference?{reminique:{...reference,roomId:id}}:{}),
-        ...(reference?.mode==='auto'&&token?{workMemory:{roomId:id,provider:target,token}}:{}),
-        ...(pair&&!ids.length&&!token&&reference?.mode==='auto'?{suggestPair:true}:{})});
+      await talks.send(id,{content:draft.text.trim(),target,...(ids.length?{attachmentIds:ids}:{}),
+        ...(token?{workMemory:{roomId:id,provider:target,token}}:{})});
       draft.clear(draft.revision!==revision);
       if(!valid()){if(this.id===id)void this.timeline?.refresh();return}
       if(candidate)draft.passed.set(candidate.messageId,shown);
       this.selected='';this.rejecting=false;this.save();
-      this.reference.accepted(reference,result.explanation);
-      this.question.start(id,target,result);
       if(this.anchor){this.open(id,true);return}
       await this.timeline.refresh();void this.loadList();
     }catch(error){
@@ -339,7 +317,7 @@ export class Workspace {
   }
   async panel(value,rules=false){
     if(value&&!this.sheet)this.returnFocus=this.element.shadowRoot.activeElement;
-    this.sheet=value;this.sure='';this.question.clear();this.providers.expanded='';
+    this.sheet=value;this.sure='';this.providers.expanded='';
     if(value==='past')void this.loadList();
     if(value==='links')this.providers.inspect();
     this.update();await this.element.updateComplete;
@@ -413,7 +391,7 @@ export class Workspace {
     this.find('.syt-acts [data-act=big]')?.focus({preventScroll:true});
   }
   turn(i){if(this.choosing?.items[i]){this.centre=i;this.rejecting=false;this.update()}}
-  reject(){this.rejecting=true;this.update();this.focusInput()}
+  reject(){const again=this.rejecting;this.rejecting=true;this.update();this.focusInput();if(!again)this.star.refused()}
   choose(event){
     const c=this.choosing;
     if(!c||this.sheet||this.modal()||document.hidden||!event.isTrusted)return;

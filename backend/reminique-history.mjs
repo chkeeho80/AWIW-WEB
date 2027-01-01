@@ -1,4 +1,3 @@
-import { registeredMediaRevision } from './comfy-video-asset-resolver.mjs';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { canvasEdits } from './reminique-canvas-activity.mjs';
 import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
@@ -8,10 +7,6 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { creationGraph } from './reminique-creation.mjs';
 import { filmImageReferences, linkRoles, liveWork, videoProjects } from './reminique-references.mjs';
-import { independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
-import { savedChoices } from './reminique-choices.mjs';
-import { referenceControls } from './reminique-context.mjs';
-import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -72,7 +67,6 @@ function changes(kind, previous, current, started, resolve, madeFrom) {
     if (next.deleted) continue;
     const old=previous.get(key);
     let linked=false;
-    events.push(...savedChoices(kind,old,next));
     const add=(action,asset='',was='',now='')=>{
       if(asset)linked=true;
       events.push({owner:'w:'+key,action,asset,was,now});
@@ -113,10 +107,9 @@ function changes(kind, previous, current, started, resolve, madeFrom) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
+export function createMemoryHistory({dataDir}) {
   let db, closed=false;
   const recovery=createHistoryRecovery(dataDir);
-  const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -136,89 +129,44 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
         CREATE INDEX IF NOT EXISTS memory_canvas_results ON memory_events(seq) WHERE action='canvasResult';
         CREATE INDEX IF NOT EXISTS memory_by_asset ON memory_events(asset,seq);
         CREATE UNIQUE INDEX IF NOT EXISTS memory_film_source ON memory_events(anchor) WHERE action='film';
-        CREATE UNIQUE INDEX IF NOT EXISTS memory_picks ON memory_events(owner,anchor) WHERE action='picked';
-        CREATE UNIQUE INDEX IF NOT EXISTS memory_cast ON memory_events(owner,anchor) WHERE action='cast';
-        CREATE UNIQUE INDEX IF NOT EXISTS memory_edits ON memory_events(asset,anchor) WHERE action='refined';
         CREATE UNIQUE INDEX IF NOT EXISTS memory_source ON memory_events(owner,action,asset,anchor)
           WHERE action IN ('saved','indexed','attached','preview');
         CREATE TABLE IF NOT EXISTS memory_omitted(asset TEXT PRIMARY KEY);
       `);
       connection.prepare('INSERT OR IGNORE INTO memory_control VALUES(1,?,1)').run(started);
-      setupContextualPicks(connection);
-      const upgrade=connection.prepare(`SELECT count(*) FROM pragma_table_info('memory_result_feedback')
-        HAVING count(*)>0 AND sum(name='film')=0`).get();
       db=connection;
-      if(upgrade)historyTransaction(connection,()=>{
-        setupModelExperience(connection);
-        // Reconcile previously recorded targets once. Never create evidence
-        // from historical events, or infer a removal from a missing file.
-        const stale=connection.prepare(`WITH targets AS (
-          SELECT asset,target FROM memory_use_actions WHERE target<>'picked'
-          UNION SELECT asset,target FROM memory_use_pending WHERE target<>'picked'
-          )
-          SELECT e.* FROM targets t JOIN memory_events e ON e.seq=(
-            SELECT seq FROM memory_events WHERE owner=t.target AND asset=t.asset
-              AND action IN ('added','role','removed') ORDER BY seq DESC LIMIT 1)
-          WHERE e.action IN ('removed','role')`).all();
-        for(const e of stale)modelExperience.reuse(undefined,e.action,e.asset,e.was,e.now,e.owner,e.seq);
-      });
-      else setupModelExperience(connection);
       return db;
-    } catch (error) { db=undefined;connection.close(); throw error; }
+    } catch (error) { connection.close(); throw error; }
   }
-  // Background eligibility checks must not initiate recovery of activity logs.
   const control=()=>open().prepare('SELECT * FROM memory_control WHERE id=1').get();
-  function status(force=false,passive=false) {
+  function status(force=false) {
     const row=control();
-    if(passive)recovery.check();
-    else recovery.recover(db,row,entries=>append(entries).length,force);
+    recovery.recover(db,row,append,force);
     return {recording:!!row.recording,started:row.started,...recovery.status()};
   }
   // A zero-row insert is safe only for a deliberate exclusion or the
   // original receipt covered by one of the journal's unique indexes.
   function expectedSkip(owner,action,asset,anchor){
-    if(db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)').get(asset,action==='refined'?anchor:''))return true;
+    if(db.prepare('SELECT 1 FROM excluded WHERE asset=?').get(asset))return true;
     if(action==='film')return db.prepare("SELECT 1 FROM memory_events WHERE action='film' AND anchor=?").get(anchor);
-    if(action==='refined')return db.prepare("SELECT 1 FROM memory_events WHERE action='refined' AND asset=? AND anchor=?").get(asset,anchor);
-    if(action==='picked'||action==='cast')return db.prepare('SELECT 1 FROM memory_events WHERE action=? AND owner=? AND anchor=?').get(action,owner,anchor);
     return ['saved','indexed','attached','preview'].includes(action)&&
       db.prepare('SELECT 1 FROM memory_events WHERE owner=? AND action=? AND asset=? AND anchor=?').get(owner,action,asset,anchor);
   }
-  // Both live and delayed writes share the same exclusion, uniqueness and
-  // attribution rules. Replay never reruns model evaluations or notifications.
-  function append(entries,live) {
-    const {kind}=live||{};
+  // Both live and delayed writes share the same exclusion and uniqueness rules.
+  function append(entries) {
     const insert=db.prepare(`INSERT INTO memory_events(at,owner,action,asset,was,now,anchor)
-      SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))
+      SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)
       ON CONFLICT DO NOTHING`);
-    const saved=[];
-    const restored=new Set(entries.filter(e=>e.action==='restored').map(e=>e.owner));
-    for(const {at,owner,action,asset='',was='',now='',anchor='',contextual} of entries) {
-      const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
-      if(!added.changes){
-        if(expectedSkip(owner,action,asset,anchor))continue;
-        throw new Error('Missing history entry.');
-      }
-      if(action==='picked'&&contextual){
-        const marker=db.prepare('INSERT INTO memory_contextual_picks(seq) VALUES(?)').run(added.lastInsertRowid);
-        if(!marker.changes)throw new Error('Missing choice context.');
-      }
-      saved.push({owner,action,asset,was,now,seq:added.lastInsertRowid});
-      // Replay may revoke obsolete evidence, never grant a new use.
-      if(!asset||contextual||restored.has(owner))continue;
-      if(!live&&action!=='removed'&&action!=='role')continue;
-      if(live&&!kind&&action!=='picked')continue;
-      try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
-      catch(error){
-        // Keep a failed withdrawal in the recovery queue with its journal entry.
-        if(action==='removed'||action==='role')throw error;
-      }
+    let added=0;
+    for(const {at,owner,action,asset='',was='',now='',anchor=''} of entries) {
+      if(insert.run(at,owner,action,asset,was,now,anchor,asset).changes)added++;
+      else if(!expectedSkip(owner,action,asset,anchor))throw new Error('Missing history entry.');
     }
-    return saved;
+    return added;
   }
   // Journal failures must never fail a work save or trigger another generation.
-  function record(build,kind) {
-    let settings,entries,saved;
+  function record(build) {
+    let settings,entries;
     const at=new Date().toISOString();
     try {
       settings=status();
@@ -226,16 +174,15 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
       entries=build(settings.started).map(e=>({...e,at}));
       if(!entries.length)return;
       // Later actions wait behind the failed batch to preserve journal order.
-      if(!settings.recovery?.pending&&!settings.recovery?.blocked)
-        saved=historyTransaction(db,()=>append(entries,{kind}));
+      if(!settings.recovery?.pending&&!settings.recovery?.blocked){
+        historyTransaction(db,()=>append(entries));
+        return;
+      }
     }catch{ /* Retain only facts from a successfully projected save below. */ }
-    if(saved){
-      return saved;
-    }
     if(entries){
       try{
-        const excluded=db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)');
-        entries=entries.filter(e=>!excluded.get(e.asset||'',e.action==='refined'?e.anchor:''));
+        const excluded=db.prepare('SELECT 1 FROM excluded WHERE asset=?');
+        entries=entries.filter(e=>!excluded.get(e.asset||''));
         if(!entries.length)return;
       }catch{entries=undefined;}
     }
@@ -245,20 +192,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   let workVersion=0;
   function commit(kind,before,after,resolve,madeFrom) {
     workVersion++;
-    record(since=>{
-      const previous=project(kind,before,resolve),current=project(kind,after,resolve);
-      for(const [key,prior] of previous){
-        if(!prior.deleted&&(!current.has(key)||current.get(key).deleted)){
-          try{modelExperience.forgetTarget('w:'+key);}catch{ /* Optional use evidence. */ }
-        }
-      }
-      return changes(kind,previous,current,since,resolve,madeFrom);
-    },kind);
-    try { modelExperience.commitControls(kind,before,after,resolve); }
-    catch { /* A saved work remains valid even when optional preference storage fails. */ }
-  }
-  function choice(event) {
-    record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null);
+    record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since,resolve,madeFrom));
   }
   function message(item) {
     if (item.status!=='complete') return;
@@ -270,24 +204,8 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   }
   function saved(asset,output=true,receipt) {
     if(!valid(asset))return;
-    const added=record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
-      anchor:receipt ? receiptKey(receipt) : ''}]);
-    const track=receipt?.audioTrack;
-    const edit=receipt?.kind==='video-edit';
-    const work=edit?receipt.workId:receipt?.projectId;
-    if (output && added?.length && registeredAsset && track?.source?.kind==='asset' &&
-        valid(work) && valid(edit?receipt.jobId:receipt.exportId) && valid(track.source.assetId) && track.source.assetId!==asset) {
-      try {
-        const source=registeredAsset(track.source.assetId);
-        if (source?.id===track.source.assetId && source.availability==='available' && source.signature &&
-            track.sourceRevision===registeredMediaRevision(source))
-          modelExperience.exportAudio(source.id,asset,'w:'+keyOf(edit?'edit':'video',work));
-      } catch { /* An unavailable track must not prevent saving the film. */ }
-    }
-    modelExperience.resultReviews.wake();
+    record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,anchor:receipt ? receiptKey(receipt) : ''}]);
   }
-  // Counts only what the person takes back (an exclusion, recording off or on),
-  // not saved work: an observation still belongs to the time the user spoke.
   function acknowledgeGap({started,missing}){
     const current=status();
     if(!current.recording||current.started!==started||!recovery.acknowledge(missing))
@@ -298,112 +216,19 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
     workVersion++;
-    modelExperience.discardControls();
-    for(const worker of [modelExperience.resultReviews,modelExperience.voiceReviews]){
-      if(value)worker.wake();else worker.cancel();
-    }
     return status(true);
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
     workVersion++;
-    modelExperience.discardControls();
-    const condition=" WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)";
-    connection.prepare("DELETE FROM memory_events"+condition).run(asset,'a:'+asset,asset);
+    const condition=' WHERE asset=? OR owner=?';
+    connection.prepare('DELETE FROM memory_events'+condition).run(asset,'a:'+asset);
     recovery.purge(connection,condition,asset);
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
-  // Hands the pattern reader the choices and saves it counts, the newest first, as far as they are still visible.
-  // Older evidence stays with its original owner: no dates inferred from file times, and no replay of a paused interval.
-  function read({graph,sources,talks,excluded,resolve,patterns,signatures}) {
-    const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
-    const settings=status(),{since}=patterns;
-    const rooms=new Map(),conversations=new Set(),films=new Map();
-    for (const s of sources) {
-      if ((s.kind==='attachment'||s.kind==='preview') && graph.assets.has(s.asset))
-        conversations.add([s.owner,s.anchor,s.asset].join('/'));
-      if (s.output && s.producedAt && graph.assets.has(s.asset) && !omitted.has(s.asset))
-        films.set(s.output,{owner:'w:'+keyOf('canvas',s.owner),asset:s.asset,at:s.producedAt,action:'film'});
-    }
-    const filmAssets=films.size?new Set([...films.values()].map(row=>row.asset)):null;
-    function present(row,assets,prior=false,versions) {
-      if (row.action==='film' && !prior) {
-        const source=films.get(row.anchor);
-        if (source?.owner!==row.owner) return;
-        row={...row,asset:source.asset};
-      }
-      if (row.asset && (excluded.has(row.asset)||!assets.has(row.asset))) return;
-      if (row.action==='picked' && versions?.get(row.asset)!==row.was) return;
-      const key=row.owner.slice(2);
-      let kind;
-      if (row.owner.startsWith('w:')) {
-        const work=graph.catalog.get(key);
-        if (!work || (work.members.size && !graph.summaries.has(key))) return;
-        kind='work';
-      } else if (row.owner.startsWith('t:')) {
-        if (!conversations.has([key,row.anchor,row.asset].join('/'))) return;
-        if (!rooms.has(key)) rooms.set(key,talks.reminiqueExcerpt(key,row.anchor)?.title);
-        if (rooms.get(key)==null) return;
-        kind='talk';
-      } else {
-        kind=assets.get(key)?.media;
-        if (!kind) return;
-      }
-      const item={at:row.at,point:{id:row.owner,kind},action:row.action,now:row.now||'',prior};
-      if (row.asset && row.owner!=='a:'+row.asset) item.asset={id:'a:'+row.asset,kind:assets.get(row.asset).media};
-      patterns.add(item,row);
-    }
-    // A Library save takes precedence over a Film output of the same file,
-    // even when that save predates the voting window. Keep the full origin
-    // and receipt checks for old files picked again today.
-    const args=[since];
-    let where=independentEvents(db)+" AND action IN ('picked','hair','saved','film') AND (at>=?";
-    if (filmAssets) {
-      where+=" OR action='film' OR (action='saved' AND asset IN (SELECT value FROM json_each(?)))";
-      args.push(JSON.stringify([...filmAssets]));
-    }
-    const select=db.prepare('SELECT * FROM memory_events WHERE seq<?'+where+') ORDER BY seq DESC LIMIT 128');
-    for (let before=Number.MAX_SAFE_INTEGER,rows;;) {
-      rows=select.all(before,...args);
-      // Resolve unlinked assets against the live Library, never a historical name cache.
-      const extra=resolve([...new Set(rows.map(r=>r.asset).filter(id=>id && !excluded.has(id) && !graph.assets.has(id)))]);
-      const picked=rows.filter(r=>r.action==='picked' && !excluded.has(r.asset)).map(r=>r.asset);
-      const versions=picked.length?signatures?.([...new Set(picked)]):null;
-      const assets=extra.size?new Map([...graph.assets,...extra]):graph.assets;
-      for (const row of rows) present(row,assets,false,versions);
-      if (rows.length<128) break;
-      before=rows.at(-1).seq;
-    }
-    if (settings.started<=since && !filmAssets) return patterns.finish(settings);
-    const prior=[];
-    const earlier=row=>{
-      if (row.at<since && !filmAssets?.has(row.asset)) return;
-      if (row.at && row.at<settings.started && !omitted.has(row.asset)) prior.push(row);
-    };
-    const seen=new Set(db.prepare("SELECT asset FROM memory_events WHERE action IN ('saved','indexed')").all().map(row=>row.asset));
-    for (const work of graph.summaries.values()) {
-      if (!work.receipt || seen.has(work.cover.id)) continue;
-      seen.add(work.cover.id);
-      earlier({owner:'a:'+work.cover.id,asset:work.cover.id,at:work.at,action:'saved'});
-    }
-    for (const row of films.values()) earlier(row);
-    prior.sort((a,b)=>b.at.localeCompare(a.at)||a.owner.localeCompare(b.owner)||a.asset.localeCompare(b.asset));
-    for (const row of prior) present(row,graph.assets,true);
-    return patterns.finish(settings);
-  }
-  let consent;
-  function allowsReason(revision,topic,question=false) {
-    const state=status();
-    if (!state.recording || state.incomplete) return false;
-    consent??=referenceControls(db);
-    const prefs=consent.read();
-    return prefs.enabled && prefs.revision===revision && (!question || prefs.style==='suggest') &&
-      !prefs.excluded.includes(topic);
-  }
-  return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason,
-    workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted)=>recentChanges(open(),work,members,resolve,omitted),
+  return { commit, message, saved, status, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude,
+    workVersion:()=>workVersion, recentChanges:(work,members,resolve)=>recentChanges(open(),work,members,resolve),
     withPending:recovery.withPending,
-    modelExperience,
-    close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); recovery.close(); db?.close(); } };
+    close(){ closed=true; recovery.close(); db?.close(); } };
 }

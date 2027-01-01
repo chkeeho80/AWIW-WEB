@@ -3,7 +3,7 @@ import { decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { normalizeCachedGeneration } from './gallery-metadata.mjs';
 import { GALLERY_SEARCH_REVISION } from './gallery-search.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
-import { pairingScope } from './reminique-lora-pairs.mjs';
+import { pairingScope } from './reminique-library-scope.mjs';
 import { generationArchive, pictureResources } from './reminique-knowledge.mjs';
 
 // Only follow documented image ports. Text, masks, previews, and other
@@ -82,9 +82,6 @@ const usable=a=>a?.schema_version===1 && ['complete','partial'].includes(a.statu
   Number.isSafeInteger(a.width) && Number.isSafeInteger(a.height) && a.width>0 && a.height>0 &&
   Array.isArray(a.loras) && Array.isArray(a.resources) && a.resources.length;
 
-// Reuse the gallery's trigram index as a bounded shortlist, not as proof.
-// Check uniqueness across both directions before using the file times.
-export const archiveSeed=archive=>usable(archive) ? archive.fields.seed.value : null;
 export function seedShortlist(db,excluded,seed) {
   const scope=pairingScope(excluded);
   return db.prepare(`SELECT i.id,i.signature,i.modified,i.source_id,i.width,i.height,i.file,

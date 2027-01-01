@@ -18,8 +18,6 @@ export interface ImageContext extends FolderContext {
   openRemix?:(value:Reference)=>unknown;
   openVideo?:(value:Reference)=>unknown;
   openCreate(): void;
-  openReminique(request:{id?:string;signal:AbortSignal}):void;
-  memoryIcon?():unknown;
 }
 
 export type ImageActions=ImageContext&{remember:()=>void;show:(id:string)=>void};

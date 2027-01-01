@@ -1,13 +1,14 @@
-// What the star does while nobody needs the computer: it looks at a new work, dreams, wonders, finds two that are alike. All on this PC,
-// one thing at a time, and it stops as soon as somebody touches anything.
+// What the star does while nobody is here: it looks at a new work, thinks of it, dreams, wonders, finds two that are alike. One thing at a time.
+// Looking is done on this PC and stops as soon as somebody touches anything.
 import { getLocale } from '../../../shared/i18n.js';
 import { memoryData } from '../../data/reminique.js';
+import { starIsHere } from '../../data/star-presence.ts';
 
 /** Hands off this long; then once more every half hour. */
 const IDLE = 180_000, AGAIN = 1_800_000, SHOWN = 1500;
 
 /** Something is on that would be disturbed, or that somebody listens to. */
-const taken = () => document.hidden || Boolean(document.fullscreenElement) || Boolean(document.querySelector('dialog[open]'))
+const taken = () => !starIsHere() || document.hidden || Boolean(document.fullscreenElement) || Boolean(document.querySelector('dialog[open]'))
   || [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some(media => !media.paused && !media.muted);
 
 /** `dreaming` is told when it is lost in it, and when it is back. */

@@ -74,7 +74,7 @@ export function createGalleryLinkSync({db,listSources,productionLinks,queries,li
       for(const s of sources){if(!inside(s.path,full))continue;const relative=path.relative(s.path,full),found=read.get(s.id,relativeKeyOf(relative));if(found)return{assetId:found.id,signature:found.signature};}
       return null;});
   }
-  const reminiqueReceipts=(collect,evidence,options)=>readProductionRecords(db,collect,evidence,options);
+  const reminiqueReceipts=(collect,options)=>readProductionRecords(db,collect,options);
   const reminiqueAssets=(ids,tests)=>linkedAssets(db,ids,tests);
   function productionCatalog({assetIds}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');

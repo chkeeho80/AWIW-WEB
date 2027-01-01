@@ -1,6 +1,5 @@
 import { parseIdentity } from './civitai-client.mjs';
 import { kindMatch, uniqueFilenameMatch } from './resource-evidence.mjs';
-import { galleryModelCheck } from './gallery-relations-index.mjs';
 
 // One synchronous read of the gallery and model catalog. Never retain a model
 // or a refusal across requests, including after a rescan with the same ID.
@@ -84,36 +83,4 @@ export function imageModelReader({getModel, localFilenameAnswersFor, matchesCata
     return matchesCatalog(model,{provider}) ? weak.i : -1;
   }
   return {read,resolve,baseAlias};
-}
-
-// Narrow the compact index result, never manufacture a pair from different
-// images. Validate the whole row so a missing second base cannot become a vote
-// for the one surviving base. Keep the index's stable order.
-export function sceneImageModels({db,models,localFilenameAnswersFor}) {
-  const byId=new Map(models.map(model=>[model.id,model]));
-  const {resolve}=imageModelReader({getModel:id=>byId.get(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
-  // Repeated recipes are common. Bound both the number and total length
-  // of documents retained during one scene query.
-  const memo=new Map();
-  let remaining=1024*1024;
-  return (text,ids)=>{
-    let verified=memo.get(text);
-    if (!verified) {
-      let relations;
-      try { relations=JSON.parse(text); } catch { return false; }
-      if (!Array.isArray(relations) || relations.length>200) return false;
-      verified=new Set();
-      for (const relation of relations) {
-        if (!relation?.reference || !Array.isArray(relation.candidates)) return false;
-        if (!relation.candidates.some(confirmed)) continue;
-        const {model}=resolve(relation);
-        if (model) verified.add(model.id);
-      }
-      if (memo.size<512 && text.length<=remaining) {
-        remaining-=text.length;
-        memo.set(text,verified);
-      }
-    }
-    return ids.every(id=>verified.has(id));
-  };
 }

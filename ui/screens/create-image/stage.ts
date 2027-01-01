@@ -36,10 +36,6 @@ export const stageStyles=css`
   .dock[data-away] {visibility:hidden}
   .result-actions .remix {color:var(--color-accent)}
   /* Reminique puts its own button in here (src/reminique-picture-evaluation.js). */
-  .review {position:absolute;bottom:calc(100% + 8px);white-space:nowrap}
-  .review button {padding:4px 10px;border-radius:var(--radius-16);font-size:var(--font-size-12);color:var(--syn-color-c0fff0);background:linear-gradient(112deg,var(--syn-color-41cbb927),var(--syn-color-9585fb23));border:1px solid var(--syn-color-7ce0d442)}
-  .review button:hover:enabled {border-color:var(--syn-color-c0fff0)}
-  .review button:disabled {color:var(--create-muted);cursor:progress}
   .result {max-height:100%;max-width:100%;object-fit:contain}
   .large {background:var(--create-panel);color:var(--create-paper);border:1px solid var(--create-line);padding:18px;border-radius:var(--radius-12)}
   .large::backdrop {background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}

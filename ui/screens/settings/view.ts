@@ -2,6 +2,7 @@
 // No document, clock or server here: the drawing reads these results and never weighs a condition again.
 import type { Reading } from '../../data/live.ts';
 import type { UpdatesValue } from '../../data/app-updates.ts';
+import type { WriterMode } from '../../data/home.ts';
 import type { ReminiqueSettings } from '../../data/reminique-settings.ts';
 import type { NodeReading, NodeUpdates } from '../../data/node-updates.ts';
 import type { AiConnections, AppRuntime, AppUpdates, CivitaiSettings, ContentRatings, DownloadSettings, Locale, RatingLevel, RemoteConnection,
@@ -15,19 +16,20 @@ import { hrefOf, type ItemId } from './route.ts';
 type Tone = 'ok' | 'off' | 'bad' | 'unread';
 /** One thing on a line that opens a page: the word it stands as, and its state in words where the word does not say it. */
 export type Entry = { id: ItemId; href: string; word: Phrase; tone: Tone; status: Phrase | null };
-type LineId = 'language' | 'size' | 'motion' | 'reminique' | 'server' | 'version' | 'storage' | 'far' | 'near' | 'civitai' | 'youtube' | 'downloads';
+type LineId = 'language' | 'size' | 'motion' | 'reminique' | 'server' | 'version' | 'storage' | 'far' | 'near' | 'writer' | 'civitai' | 'youtube' | 'downloads';
 /** A line: its name, then either words to choose from (changed there) or what is so now (opens a page). `href` is where its name goes. */
 export type Line = { id: LineId; name: Phrase; entries: Entry[]; choice: { value: string; options: { id: string; label: Phrase }[] } | null; note: Phrase | null; bad: boolean };
 type LinesInput = {
   screen: ReturnType<typeof screenView>;
   ai: Reading<AiConnections>; remote: Reading<RemoteConnection>; civitai: Reading<CivitaiSettings>; youtube: Reading<YoutubeStatus>;
   downloads: Reading<DownloadSettings>; updates: Reading<AppUpdates>; node: Reading<NodeUpdates>; storage: Reading<StorageCleanup>;
-  reminique: Reading<ReminiqueSettings>; starShown: boolean; now: number;
+  reminique: Reading<ReminiqueSettings>; starShown: boolean; starHere: boolean; writer: Reading<WriterMode>; now: number;
 };
 
 const say = (key: string, values?: Phrase['values']): Phrase => values ? { key, values } : { key };
 const FAR = ['openai', 'remote', 'grok', 'gemini-web'] as const;
 const NEAR = ['json', 'toml', 'gemini', 'generic'] as const;
+const WRITERS = ['auto', 'device', 'ask'] as const;
 const ENGINES = ['auto', 'builtin', 'aria2'] as const;
 const UNREAD: Phrase = { key: 'statusUnread' };
 
@@ -55,7 +57,7 @@ export function linesOf(input: LinesInput): Line[][] {
     line('size', [], { choice: { value: screen.scale.value, options: [{ id: 'auto', label: say('scaleAuto') }, ...['100', '125', '150'].map(id => ({ id, label: say('percentOf', { percent: id }) }))] },
       note: screen.scale.notSaved ? say('scaleNotSaved') : screen.scale.now, bad: screen.scale.notSaved }),
     line('motion', [], { choice: { value: screen.motion.value, options: [{ id: 'full', label: say('motionFull') }, { id: 'less', label: say('motionLess') }] }, note: screen.motion.notSaved ? say('motionNotSaved') : null, bad: screen.motion.notSaved }),
-    line('reminique', [entry('reminique', from(input.reminique, data => ({ tone: 'ok', word: say(!input.starShown ? 'starIsHidden' : data.pace === 'manual' ? 'starIsQuiet' : data.quietUntil > input.now ? 'starRests' : 'starSpeaksUp') })))],
+    line('reminique', [entry('reminique', from(input.reminique, data => ({ tone: 'ok', word: say(!input.starHere ? 'starNeedsAi' : !input.starShown ? 'starIsHidden' : data.pace === 'manual' ? 'starIsQuiet' : data.quietUntil > input.now ? 'starRests' : 'starSpeaksUp') })))],
       { note: input.reminique.data && !input.reminique.data.enabled ? say('starRemembersNothing') : null }),
     line('server', [entry('home', from(updates, () => ({ tone: 'ok', word: say('serverOn') })))]),
     line('version', [entry('updates', from(updates, data => ({ tone: 'ok', word: say('versionOf', { version: data.current.version }) })))], { note: updates.error || !updates.data ? null
@@ -67,6 +69,7 @@ export function linesOf(input: LinesInput): Line[][] {
     line('far', FAR.map(id => id === 'openai' ? named(id, input.ai, ({ openai: { runtime } }) => runtime.ready ? ['ok', say('statusTunnelOn')] : runtime.state === 'error' ? ['bad', say('statusCutOff')] : ['off', say('statusOff')])
       : named(id, input.remote, ({ runtime }) => runtime.state === 'ready' ? ['ok', say('statusAddressReady')] : runtime.state === 'error' ? ['bad', say('statusCutOff')] : ['off', say('statusOff')]))),
     line('near', NEAR.map(id => named(id, input.ai, () => id === 'generic' ? ['off', say('statusCopySetup')] : ['ok', say('statusSetupReady')]))),
+    line('writer', [], input.writer.data ? { choice: { value: input.writer.data, options: WRITERS.map(id => ({ id, label: say(`writer-${id}`) })) }, note: say(`writerNote-${input.writer.data}`) } : { note: say(input.writer.error ? 'statusUnread' : 'reading'), bad: Boolean(input.writer.error) }),
   ], [
     line('civitai', [entry('civitai', from(input.civitai, ({ configured, lastCheck }) => !configured ? { tone: 'off', word: say('statusNoKey') }
       : { tone: lastCheck && !['verified', 'reachable'].includes(lastCheck.status) ? 'bad' : 'ok', word: lastCheck?.username ? say('statusName', { name: lastCheck.username }) : say('statusKeySaved') }))]),
@@ -218,12 +221,12 @@ export function nodeView({ value }: { value: NodeReading }) {
 
 /* ---------- Reminique ---------- */
 
-export function reminiqueView({ reading: { data, error }, shown, busy }: { reading: Reading<ReminiqueSettings>; shown: boolean; busy: boolean }) {
+export function reminiqueView({ reading: { data, error }, shown, here, busy }: { reading: Reading<ReminiqueSettings>; shown: boolean; here: boolean; busy: boolean }) {
   return {
-    shown, disabled: busy, status: say(error ? 'starUnread' : 'reading'),
-    data: data && !error ? { speaks: data.pace !== 'manual', enabled: data.enabled, dreaming: data.dreaming, reference: data.reference.enabled, sharing: data.sharing.enabled,
-      recording: data.recording, reasons: data.reasons.enabled, asking: data.reasons.questions.enabled, kept: data.reasons.items, writer: data.writer.writerMode, gap: data.recording && data.records.waits ? data.records.missing : 0,
-      remembersNote: say(!data.recording ? 'starNoRecords' : !data.reference.enabled ? 'starNeedsReference' : 'starRemembersNote') } : null,
+    shown, here, disabled: busy, status: say(error ? 'starUnread' : 'reading'),
+    data: data && !error ? { speaks: data.pace !== 'manual', enabled: data.enabled, dreaming: data.dreaming, sharing: data.sharing.enabled,
+      recording: data.recording, gap: data.recording && data.records.waits ? data.records.missing : 0,
+      remembersNote: say(!data.recording ? 'starNoRecords' : 'starRemembersNote') } : null,
   };
 }
 

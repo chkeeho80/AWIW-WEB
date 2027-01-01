@@ -23,7 +23,7 @@ import {rows} from './rows.ts';
 import {style} from './style.ts';
 
 type Input={imageDataUrl?:string;dataUrl?:string;name?:string;assetId?:string;sourceId?:string;environmentId?:string;promptId?:string;fileIndex?:number;characterEdit?:unknown};
-type Context=CreationContext<unknown>&{
+type Context=CreationContext&{
   iconPath?:(key:string)=>string;openFix:(value:Input)=>void;
   character?:Record<string,Function>;receiveEditedAsset?:(input:unknown)=>Promise<unknown>;
   gallery?:(id:string)=>void;

@@ -154,7 +154,7 @@ export class Tiles {
     const full=h*this.dpr>190;
     if(h>=26&&ctx.globalAlpha>.5&&(!entry||(full&&!entry.full)))want.push({index:u.i,full,d:Math.abs(x+w/2-width/2)+Math.abs(y+h/2-height/2)});
     if(h>40&&favorites.has(u.i)&&!active){ctx.fillStyle=this.ink.lime;ctx.beginPath();ctx.arc(x+10,y+10,3.5,0,Math.PI*2);ctx.fill();}
-    if(this.searching&&u.hit&&h>12&&!this.focus){ctx.strokeStyle=this.ink.lime;ctx.lineWidth=h>60?2:1;ctx.strokeRect(x-1,y-1,w+2,h+2);}
+    if(this.searching&&u.hit&&!u.near&&h>12&&!this.focus){ctx.strokeStyle=this.ink.lime;ctx.lineWidth=h>60?2:1;ctx.strokeRect(x-1,y-1,w+2,h+2);}
     if(this.hover===u&&!this.focus){ctx.strokeStyle=this.ink.hover;ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(x-2,y-2,w+4,h+4,h>56?9:2);ctx.stroke();}
   }
 

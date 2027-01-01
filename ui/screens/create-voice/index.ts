@@ -1,5 +1,4 @@
 import {chooseAudio} from '../../data/audio-assets.ts';
-import {workGestures} from '../../data/creation-context.ts';
 import {html,nothing} from 'lit';
 import {AudioCreationScreen} from '../../parts/create/audio-screen.ts';
 import {live} from 'lit/directives/live.js';
@@ -58,8 +57,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
     if(restoreCurrent&&left)initial.mode=left;
     const paint=()=>this.requestUpdate(),signal=this.lifetime.signal;
     this.s=new VoiceSession(ctx,initial,paint,this.save);
-    const opts={kind:'voice',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,paint,
-      ...workGestures(ctx,()=>this.s.work,{show:this.menu.showOffer,prepare:(field,value)=>this.s.prepareSetting(field,value)}),
+    const opts={kind:'voice',storage:ctx.storage,store:ctx.workStore,toast:ctx.toast,paint,
       hasLegacyWork:!!initial.draft,
       deferEmptyWork:true,saveSettingsOnlyDraft:false,
       hasAuthoredContent:(v:VoiceWork)=>!!(v.draft?.text?.trim()&&!exampleLine(v.draft)||v.draft?.direction?.trim()||v.source||v.reference||
@@ -214,7 +212,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       ${s.character?nothing:this.deck.fold(voiceSettings(s,this.speech.examples,this.teach))}${this.words.pane(s)}
       <div class="ask">${s.tts?html`<textarea data-work-writing data-voice-field="text" class="prompt" rows="1" @focus=${this.rest.wake} aria-label=${tr('writing')}
           .value=${live(d.text)} maxlength=${WRITING_LIMIT} placeholder=${hint} ?disabled=${s.casting}
-          @input=${(e:Event)=>{d.voiceOffer='';d.text=(e.currentTarget as HTMLTextAreaElement).value;this.hearing.stop();s.change()}}></textarea>`:this.words.heading(s)}
+          @input=${(e:Event)=>{d.text=(e.currentTarget as HTMLTextAreaElement).value;this.hearing.stop();s.change()}}></textarea>`:this.words.heading(s)}
         ${making?html`<button type="button" class="stop" data-voice-action="cancel" ?disabled=${s.cancelling||s.cast.state.cancelling} @click=${()=>s.cancel()}>${k('멈추기','Stop')}</button>`:
           html`<button type="button" class="run" data-voice-action="generate" title=${s.reason} ?disabled=${!!s.reason||s.busy||this.opening||this.session.transitioning()}
             @click=${this.submit}>${s.character?s.cast.buttonLabel():s.tts?s.lanes.length?k('다시 만들기','Make again'):k('만들기','Make it'):s.work.transcript?k('다시 받아쓰기','Transcribe again'):tr('transcribe')}</button>`}</div>

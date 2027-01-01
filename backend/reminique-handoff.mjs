@@ -1,6 +1,7 @@
 import { activityLabel } from '../shared/reminique-work-activity.js';
-import { isWorkspaceRequest } from './reminique-assist.mjs';
-import { instructions, requestIntent, requestWords } from './reminique-intent.mjs';
+import { isWorkspaceRequest } from './workspace-request.mjs';
+import { instructions, requestIntent } from './reminique-intent.mjs';
+import { requestWords } from './request-words.mjs';
 import { synaviqueError } from './synavique-store.mjs';
 
 const denied=()=>synaviqueError('작품 연결을 다시 확인해 주세요.',409,'WORK_LINK_CHANGED');
@@ -46,7 +47,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     const review=action==='preview'||action==='connect'?await works.review(key):null;
     const catalog=review?null:await works.catalog();
     const selected=review?review.work:catalog.get(key??link?.key);
-    const snapshot=await continuity.snapshot();
+    const snapshot=continuity.snapshot();
     signal?.throwIfAborted();
     if(current()?.token!==link?.token)throw denied();
     const result={active:snapshot.active,link:link?{...link,enabled:!!link.enabled,work:selected}:null};
@@ -60,19 +61,18 @@ export function createWorkHandoff({workMemory,store,runs}){
         result.link={key,token:next,enabled:true,work:selected};
       }
       result.work=selected;
-      const activity=snapshot.active&&review?.activity(snapshot.omitted);
+      const activity=snapshot.active&&review?.activity();
       if(activity?.length)result.activity=activity;
     }
     return result;
   }
 
-  function check(input,choice,roomId,provider){
+  function check(input,roomId,provider){
     if(!isWorkspaceRequest()||!workMemory||!exact(input,['roomId','provider','token'])||
-        input.roomId!==roomId||input.provider!==provider||choice?.mode!=='auto'||
-        !Number.isSafeInteger(choice.revision)||choice.topics)throw denied();
+        input.roomId!==roomId||input.provider!==provider)throw denied();
     const link=roomLink(roomId);
     if(!link?.enabled||link.token!==input.token)throw denied();
-    return {roomId,provider,token:input.token,key:link.key,revision:choice.revision};
+    return {roomId,provider,token:input.token,key:link.key};
   }
 
   // The numbers of the work and what was changed in it lately go along when the message is about making something. Nothing
@@ -81,11 +81,11 @@ export function createWorkHandoff({workMemory,store,runs}){
     const intent=requestIntent(words),request=instructions(words);
     if(intent==='ignore'||project.test(request)||owner.test(request))return {state:'empty'};
     if(!['standard','continue'].includes(intent)||unrelated.test(words)||intent!=='continue'&&!workRequest.test(words))return;
-    const {works,continuity,reference}=await workMemory();
-    const review=await works.review(link.key),snapshot=await continuity.snapshot();
+    const {works,continuity}=await workMemory();
+    const review=await works.review(link.key),snapshot=continuity.snapshot();
     if(!review.work)return {state:'missing'};
-    if(signal.aborted||roomLink(link.roomId)?.token!==link.token||!snapshot.active||reference.read().revision!==link.revision)return {state:'paused'};
-    const counts=progress(review.work),changes=review.activity(snapshot.omitted);
+    if(signal.aborted||roomLink(link.roomId)?.token!==link.token||!snapshot.active)return {state:'paused'};
+    const counts=progress(review.work),changes=review.activity();
     const activity=changes.length?changes.map(item=>activityLabel(item,ko=>ko)):undefined;
     if(!activity&&!Object.values(counts||{}).some(Boolean))return intent==='standard'?undefined:{state:'empty'};
     const prompt=['<reminique_work>',

@@ -3,7 +3,6 @@
 // the checks and the sentence sent to the video model are kept here in code.
 import { PAID_NAMES } from './ai-brain.mjs';
 import { isObject as plain } from './plain-values.mjs';
-import { referenceFor } from './reminique-assist.mjs';
 import { fail } from './app-error.mjs';
 import { VIDEO_CAMERAS as VIDEO_MOVE_CAMERAS } from '../shared/video-cameras.js';
 const PREFIX = '/api/video/moves';
@@ -145,8 +144,7 @@ export function createVideoMovesService({ runtime, askBrain = null, chooseBrain 
       let out = null, faults = ['none tried'], tries = 0, previous = '';
       while (tries < 3 && faults.length) {
         tries++;
-        const system=way==='text' && !previous?await referenceFor(MOVES_SYSTEM,{task:'video',text:line+' '+given},signal):MOVES_SYSTEM;
-        out = await ask(brain, { system, prompt: base + (previous ? `\n\nYour last answer was rejected: ${previous}. Write it again without that fault.` : ''), schema: structuredClone(movesSchema), maxTokens: 1100, signal });
+        out = await ask(brain, { system: MOVES_SYSTEM, prompt: base + (previous ? `\n\nYour last answer was rejected: ${previous}. Write it again without that fault.` : ''), schema: structuredClone(movesSchema), maxTokens: 1100, signal });
         if (!plain(out) || !Array.isArray(out.moves) || out.moves.length !== 3 || !plain(out.after) || !Array.isArray(out.sounds)) { faults = ['not the asked shape']; previous = faults[0]; continue; }
         faults = checkMoves(out, first.en, has); previous = faults.join('; ');
       }

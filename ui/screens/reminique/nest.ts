@@ -3,7 +3,7 @@ import { html } from 'lit';
 import { koEn } from '../../../shared/i18n.js';
 import { mediaFile, thumbnail } from '../../data/reminique.js';
 import type { Work } from '../../data/ask-star.ts';
-import { address } from '../../parts/star/talk.ts';
+import { address } from '../../parts/work-words.ts';
 import type { GreatStar } from './great-star.ts';
 
 export type Way = 'today' | 'me' | 'look' | 'you' | 'us';

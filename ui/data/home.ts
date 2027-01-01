@@ -8,24 +8,24 @@ export type Lyrics={timed?:boolean;lines:LyricLine[]};
 export type SkyEntry={assetId:string;kind:HomeKind|'audio';idea:string;model:string;at:string;fromHome:boolean;name:string;lyrics?:Lyrics|null;
   /** A sound: what it says (its title, the line of a song people remember, or its first words), who speaks and how, and its length. */
   says?:string;by?:string;seconds?:number};
-export type Writer={kind?:string;name?:string};
-export type WriterOffer={token:string;medium?:string;reason?:string;recommended?:string;options:{id:string;kind:string;name?:string}[]};
+export type Writer={kind?:string;name?:string;writerReason?:string};
+/** Who shall write this draft: asked when they want to be asked, or when the one they chose cannot. */
+export type WriterOffer={token:string;medium?:string;reason?:'choose'|'unavailable';options:{id:string;kind:'local'|'paid'|'original'}[]};
+export type Shape='landscape'|'portrait'|'square';
 export type HomeModel={id:string;name?:string;owned?:boolean;missingBytes?:number;license?:string};
 export type EditField='shape'|'seconds'|'generateAudio'|'bpm'|'instruction';
 export type EditValue=string|number|boolean|undefined;
-export type Expression={field:string;value:string;alternative?:string;varied?:boolean};
 /** What the server drafted from one sentence. Everything here goes back with the request to make it. */
 export type Plan=Partial<Record<EditField,EditValue>>&{
   kind:HomeKind;model:string;prompt:string;instruction?:string;lyrics?:string;environment?:object|null;
-  brain?:Writer;models?:HomeModel[];writerOffer?:WriterOffer;editedFields?:string[];editDefaults?:string[];
-  editSuggestions?:Partial<Record<EditField,EditValue>>;expressionSuggestions?:Expression[];
-  [receipt:`${string}Receipt`]:unknown;
+  brain?:Writer;models?:HomeModel[];writerOffer?:WriterOffer;
 };
 export type HomeJob={
   id:string;kind:HomeKind;status:string;idea?:string;model?:string;prompt?:string;shape?:string;seconds?:number;error?:string;
   download?:{completedBytes:number;totalBytes:number}|null;progress?:{percent?:number|null;stage?:string|null;node?:{percent?:number|null}|null}|null;
   result?:{assetId:string;kind?:HomeKind;url?:string;lyrics?:Lyrics|null};
-  review?:{checks?:{topic:string;actual?:number}[]}|null;intent?:unknown;
+  /** Where the result is not what was asked for. */
+  differs?:{size?:{asked:[number,number];made:[number,number]};seconds?:{asked:number;made:number}}|null;
 };
 type Row={title?:string;audioKind?:string;audioCreation?:{model?:string;hook?:string;description?:string};duration?:number;id:string;kind?:string;mediaType?:string;name?:string;file?:string;modified:string;availability?:string};
 
@@ -35,6 +35,10 @@ const images=(params:Record<string,string|number>,signal?:AbortSignal):Promise<{
 
 export const suggest=(body:object,signal:AbortSignal):Promise<Plan>=>home('suggest',body,signal);
 export const create=(body:object):Promise<HomeJob>=>home('create',body);
+export type WriterMode='auto'|'device'|'ask';
+/** Who writes Home's drafts. */
+export const readWriter=(signal?:AbortSignal):Promise<{mode:WriterMode}>=>home('writer',undefined,signal);
+export const saveWriter=(mode:WriterMode):Promise<{mode:WriterMode}>=>home('writer',{mode});
 export const stopMaking=()=>home('stop',{});
 export const currentJob=async(signal:AbortSignal):Promise<HomeJob|null>=>(await home('job',undefined,signal)).job;
 

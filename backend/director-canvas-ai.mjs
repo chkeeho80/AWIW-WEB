@@ -9,7 +9,6 @@
 // at) is shown first and happens only on a yes.
 import { isObject as plain } from './plain-values.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { referenceFor } from './reminique-assist.mjs';
 import { directWork } from './canvas-direct-ai.mjs';
 import { handoverReason, watchQuiet } from './ai-quiet.mjs';
 import { fail } from './app-error.mjs';
@@ -103,9 +102,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
     for (const item of listed) found.set(thingKey(item), item); entry.looks = (entry.looks || 0) + 1; entry.found += listed.length; entry.searched = [...new Set([...entry.searched, ...wants.map(want => want.q).filter(Boolean)])].slice(0, 8);
     return { pictures, listed };
   }
-  async function work(entry, requestText) {
+  async function work(entry) {
     return directWork(entry, { ai, owned, apply, run, outline, settle, shown, leave, lookThrough, readPicture, readStrip, readTake, listen, past, keyOf: thingKey, lessons: () => typeof lessons === 'function' ? lessons() : [],
-      consult: async (entry, prompt, pictures, first) => consult(entry, first ? await referenceFor(prompt, { task: 'film', text: requestText, preset: false, cards: owned(entry.boardId).nodes.filter(node => entry.cardIds.includes(node.id)).map(node => node.kind === 'audio' && node.mode === 'music' ? 'music' : node.kind) }, entry.controller.signal) : prompt, pictures) });
+      consult });
   }
   async function start(id, body) {
     const board = owned(id); if (!ai?.think) throw fail(503, 'No AI is connected to the canvas.', 'canvas_ai_unavailable');
@@ -125,7 +124,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, outline,
       provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, log: [], watching: [], others: [], tired: new Set(), decide: null, controller: new AbortController() };
     live.set(entry.id, entry);
     entry.connecting = Promise.resolve().then(() => ai.connected?.()).then(ids => { entry.others = ids || []; }, () => {});
-    entry.promise = work(entry,text).then(() => { entry.status = 'done';
+    entry.promise = work(entry).then(() => { entry.status = 'done';
       // The AI still meant to go on when its rounds ran out: what it started is made, but it did not look at it — said, not left silent.
       if (entry.roundsOut) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`);
         entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 이 요청의 ${entry.rounds}회 확인을 다 써서 AI가 지켜보기를 멈췄어요. 마지막에 시작한 카드는 만들어지지만 AI가 확인하지는 않았어요. 이어서 하려면 다시 요청해 주세요.` : `⚠ This request used all ${entry.rounds} rounds, so the AI stopped watching. The cards it last started are being made, but it has not looked at them. Ask again to go on.`}`.trim(); }

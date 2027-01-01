@@ -181,7 +181,6 @@ export class SoundLibrary extends MediaLibrary{
           this.naming=true;this.requestUpdate();await this.updateComplete;
           const input=this.renderRoot.querySelector<HTMLInputElement>('.ld-title');input?.focus();input?.select();return;
         }
-        case 'reminique':p.hush();return app.openReminique({id:v.id,signal:this.signal});
         case 'lyrics':return this.align(s,true);
         case 'love':return this.love(v);
         case 'move':case 'delete':return this.fileAction(a,[s.detail||v]);
@@ -213,7 +212,7 @@ export class SoundLibrary extends MediaLibrary{
       ${again?b('again',L('이 설정으로 다시 만들기','Make again with these settings')):nothing}
       ${here&&this.context.openVoice?b('write',L('받아쓰기','Transcribe')):nothing}
       ${here&&s.timing?.ready&&['none','failed'].includes(s.timing.status)?b('lyrics',L('가사 시간 맞추기','Place the lyrics')):s.timing?.status==='aligning'?html`<span class="ld-working">${L('가사 시간을 맞추는 중…','Placing the lyrics…')}</span>`:nothing}
-      ${here?html`<a href=${s.v.audioUrl||''} download=${s.v.file||''}>${L('내려받기','Download')}</a>${b('reminique',L('레미니크','Reminique'))}`:nothing}${b('more',L('자세히','Details'))}`;
+      ${here?html`<a href=${s.v.audioUrl||''} download=${s.v.file||''}>${L('내려받기','Download')}</a>`:nothing}${b('more',L('자세히','Details'))}`;
   }
   render(){
     const s=this.player?.current(),order=this.order,types=KINDS.filter(k=>this.bars.some(b=>b.kind===k));

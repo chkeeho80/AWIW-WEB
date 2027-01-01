@@ -4,7 +4,7 @@ import { DirectorAi } from '../../data/director-ai.ts';
 import { DirectorBoards, shownBy, takesFile } from '../../data/director-board.ts';
 import { isAbort } from '../../data/live.ts';
 import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, View, Wire } from '../../data/director-types.ts';
-import type { Recall, SavedFile } from '../../data/director-board.ts';
+import type { SavedFile } from '../../data/director-board.ts';
 import { changeRole, videoSize, wireRole } from '../../../shared/canvas-direct.js';
 import { FarPictures } from './far-pictures.ts';
 import { sharpness } from './pen.ts';
@@ -26,11 +26,7 @@ type AddMenu = { screen: Point; at: Point | null; from: From | null };
 type Picking = { what: 'library' | 'character'; from: From | null; at: Point | null };
 type AddOptions = { from?: From | null; file?: SavedFile | null; props?: Partial<Card>; keep?: boolean; make?: DirectKind };
 type Toast = (text: string, options?: { kind?: 'error' }) => void;
-type RecallHooks = {
-  board: () => unknown; selected: () => Card | null; checkpoint: () => void; touch: () => void; paint: () => void;
-  request: (path: string, body?: unknown, headers?: Record<string, string>) => Promise<unknown>;
-};
-export type DeskOptions = { toast: Toast; storage?: Storage | null; fetcher?: typeof fetch; pollMs?: number; iconPath?: (name: string) => string; recallFor?: (hooks: RecallHooks) => Recall;
+export type DeskOptions = { toast: Toast; storage?: Storage | null; fetcher?: typeof fetch; pollMs?: number; iconPath?: (name: string) => string;
   /** Opens Create › Character with a new character beginning on this face. */
   growPerson?: (face: { assetId: string; name: string }) => Promise<unknown> };
 
@@ -76,7 +72,7 @@ export class Desk {
   readonly options: DeskOptions;
 
   constructor(options: DeskOptions) {
-    const { toast, storage = globalThis.localStorage, fetcher, pollMs, recallFor } = this.options = options;
+    const { toast, storage = globalThis.localStorage, fetcher, pollMs } = this.options = options;
     this.toast = toast; this.storage = storage;
     this.surface = new Surface(() => this.standing, () => this.shift());
     this.ai = new DirectorAi(storage, fetcher);
@@ -85,10 +81,6 @@ export class Desk {
       changed: (what, reread) => this.#boardChanged(what === 'board' && !reread),
     });
     this.talk = new Talk(this);
-    this.boards.recall = recallFor?.({
-      board: () => this.boards.board, selected: () => this.dragging ? null : this.only, checkpoint: () => this.boards.checkpoint(),
-      touch: () => this.boards.touch(), paint: () => this.paint(), request: (path, body, headers) => this.boards.request(path, body, headers),
-    }) || null;
   }
 
   // --- telling the screen --------------------------------------------------
@@ -189,7 +181,6 @@ export class Desk {
     // (It stands clear of what is there, as large as it will be.)
     if (!keep) [card.x, card.y] = this.surface.freeSpot(card.x, card.y, card.w, Math.round(card.w * this.shape(card)) + 26);
     board.nodes.push(card);
-    if (!from && !file && !props && !keep) this.boards.recall?.fresh(card);
     this.#view = null;
     if (from && source) { const [a, b] = from.side === 'out' ? [source.id, card.id] : [card.id, source.id]; if (this.view.canWire(a, b)) this.#wire(a, b); }
     this.menu = null; this.boards.touch(); if (!file && !props) this.opened = card.id;
@@ -237,7 +228,7 @@ export class Desk {
   // --- an opened card ------------------------------------------------------
   open(id: string) { if (id && this.view.card(id)?.kind === 'text') return this.pick([id]); this.opened = id; if (id) this.picked = new Set([id]); this.paint(); }
   /** The person puts something in a card. (The companion hears it, and may offer what they usually choose: `strip` in open-side.ts.) */
-  setValues(card: Card, values: Partial<Settings>) { this.boards.recall?.chosen(card, values); this.set(card, { settings: { ...card.settings, ...values } }); }
+  setValues(card: Card, values: Partial<Settings>) { this.set(card, { settings: { ...card.settings, ...values } }); }
   /** What something is for is changed; where only one can be that, the two change places. */
   setRole(wire: Wire, role: Role) { const { wires, nodes } = this.board!; this.edit(() => changeRole(wires, wire, role, (id: string) => nodes.find(row => row.id === id)!)); }
   /** What a sound brought in is: what it goes into takes it as that, and what cannot lets go of it. */

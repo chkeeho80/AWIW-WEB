@@ -61,23 +61,28 @@ export const skyStyle=css`
   .kinds button:hover{color:var(--color-home-word-hover)}
   .kinds .on,.kinds .on:hover{color:var(--color-accent);text-shadow:0 0 18px color-mix(in srgb,var(--color-accent) 45%,transparent)}
   .kinds i{font-style:normal;color:var(--color-home-dot)}
-  .adjusting .kinds,.up .adjust{display:none}
-  .adjust{position:absolute;top:calc(100% + 18px);display:inline-flex;align-items:center;gap:7px;font-size:var(--font-size-home-word);padding:6px 10px;color:var(--color-home-adjust-start)}
+  .adjusting .kinds,.up .under{display:none}
+  .under{position:absolute;top:calc(100% + 18px);display:flex;align-items:center;gap:22px;white-space:nowrap}
+  .kept{display:inline-flex;align-items:center;gap:9px;font-size:var(--font-size-home-word);color:var(--star-ink);}
+  @container style(--motion:full) { .kept { animation:kept .5s both } }
+  .kept i{width:10px;height:10px;border:1.5px solid var(--star-look);border-radius:var(--radius-2);box-shadow:var(--shadow-star-mark)}
+  .kept[data-shape=portrait] i{width:9px;height:15px}
+  .kept[data-shape=landscape] i{width:15px;height:9px}
+  .kept button{padding:4px;color:var(--star-off)}
+  .kept button:hover{color:var(--star-ink)}
+  @keyframes kept{from{opacity:0}}
+  .adjust{display:inline-flex;align-items:center;gap:7px;font-size:var(--font-size-home-word);padding:6px 10px;color:var(--color-home-adjust-start)}
   .adjust:hover{color:var(--color-accent)}
-  /* Reminique's suggestions open under the question. */
-  .front .ci-rm-pair{left:50%;bottom:auto;top:calc(100% + 56px);transform:translateX(-50%)}
-  .front .ci-rm-list{max-height:clamp(80px,calc(50vh - 286px),280px)}
 
   .status{position:absolute;left:50%;bottom:calc(64px*var(--unit));transform:translateX(-50%);z-index:var(--layer-home-status);display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;
     max-width:80%;font-size:var(--font-size-home-word);color:var(--color-home-muted);text-align:center}
   .status button,.links button{border-bottom:1px solid var(--color-home-rule);padding:2px 0;color:var(--color-home-muted)}
   .status button:hover,.links button:hover{color:var(--color-home-ink)}
   .status .main{color:var(--color-accent);border-color:var(--color-accent)}
-  .writer,.model{max-width:88%;gap:8px 18px;line-height:1.5;text-wrap:balance;word-break:keep-all}
+  .writer{max-width:88%;gap:8px 18px;line-height:1.5;text-wrap:balance;word-break:keep-all}
   .writer{width:min(680px,88%)}
-  .model{width:min(580px,86%)}
-  .writer span,.model span{flex-basis:100%;color:var(--color-home-asking)}
-  .writer button,.model button{min-height:36px}
+  .writer span{flex-basis:100%;color:var(--color-home-asking)}
+  .writer button{min-height:36px}
   /* A picture model for this PC: names side by side under the galaxy, the chosen one bright. */
   .choice{width:min(980px,88%);max-width:none;bottom:calc(40px*var(--unit));gap:0 26px;font-size:var(--font-size-home-said)}
   .choice>span{flex-basis:100%;color:var(--color-home-asking);text-wrap:balance;word-break:keep-all}
@@ -113,8 +118,6 @@ export const skyStyle=css`
   .meta p{margin:8px 0 0;color:var(--color-home-word-hover);max-width:640px}
   .links{display:flex;gap:24px;font-size:var(--font-size-home-word)}
   .links .main{color:var(--light);border-color:var(--light)}
-  .review{margin-inline-start:14px;color:var(--color-home-review);white-space:nowrap;padding:4px 0}
-  .review:hover{color:var(--color-home-review-hover)}
 
   .view{position:absolute;inset:0;z-index:var(--layer-home-view);display:grid;place-items:center;background:var(--color-home-veil);backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity .5s}
   .view.in{opacity:1;pointer-events:auto}

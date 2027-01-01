@@ -9,7 +9,7 @@ const path = (kind: string) => '/api/composer/works/' + encodeURIComponent(kind)
 export const composerWorks = {
   load: (kind: string): Promise<unknown> => appRequest(path(kind)),
   faces: async (kind: string) => (await appRequest(path(kind) + '/faces') as { faces: Record<string, Known> }).faces,
-  save: (kind: string, body: unknown, headers: Record<string, string>): Promise<unknown> => appRequest(path(kind), { method: 'PUT', body, headers }),
+  save: (kind: string, body: unknown): Promise<unknown> => appRequest(path(kind), { method: 'PUT', body }),
 };
 
 const waves = new Map<string, Promise<number[]>>();

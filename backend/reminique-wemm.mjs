@@ -1,8 +1,6 @@
-import { connectModel } from './reminique-ai-models.mjs';
-import { receiptKey } from './reminique-keys.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +18,7 @@ const files = [
   ['mmproj.gguf', '7257fb3e00ecdec4ac598bc7080c009b94aad74b4f10e923048871fb4f52f49a'],
 ];
 const sessionFile = ['wemm-native-session.exe', 'be4702d5185f75d278d18973f9feb0ceec55790a5b5a6b13266e241a8abbae15'];
-const profile=Object.freeze({role:'embedding',id:'wemm-3b-q4km',dimension:512,protocol:'image-text-v1',
-  revision:receiptKey([...files,sessionFile].map(([,digest])=>digest))});
+const dimension=512;
 const verified = new Map();
 
 async function identity(path) {
@@ -45,15 +42,6 @@ async function verify(directory,[name,digest],signal) {
   } catch {
     signal.throwIfAborted();
   }
-}
-
-async function prepare(buffer) {
-  const {default:sharp} = await import('sharp');
-  const picture = sharp(buffer,{limitInputPixels:64_000_000,failOn:'error'});
-  const meta = await picture.metadata();
-  if (!['jpeg','png','webp','avif','heif'].includes(meta.format) || meta.pages > 1) throw Error('Unsupported image');
-  return picture.rotate().flatten({background:'#808080'}).resize(512,512,{fit:'inside',withoutEnlargement:true})
-    .toColourspace('srgb').jpeg({quality:92}).toBuffer();
 }
 
 function environment() {
@@ -82,16 +70,15 @@ function run(directory,cwd,signal) {
 }
 
 // Compatibility with an installation that only has the pinned CLI.
-async function single(directory,dataDir,cases,pictures,signal) {
+async function single(directory,dataDir,cases,signal) {
   const cwd = await mkdtemp(join(dataDir,'reminique-embed-'));
   try {
-    for(const [i,buffer] of pictures.entries())await writeFile(join(cwd,'p'+i+'.jpg'),buffer,{signal});
     const input = {embedding_token_id:248077,image_token_id:248056,audio_token_id:248076,video_token_id:248057,
-      contiguous_embeddings:true,threads:8,batch:512,context:2048,gpu_layers:0,image_max_tokens:256,mrl_dimensions:[profile.dimension],cases};
+      contiguous_embeddings:true,threads:8,batch:512,context:2048,gpu_layers:0,image_max_tokens:256,mrl_dimensions:[dimension],cases};
     await writeFile(join(cwd,'input.json'),JSON.stringify(input),{signal});
     await run(directory,cwd,signal);
     const data = JSON.parse(await readFile(join(cwd,'output.json'),{encoding:'utf8',signal}));
-    return cases.map(({name})=>data[name]?.vectors?.[profile.dimension]);
+    return cases.map(({name})=>data[name]?.vectors?.[dimension]);
   } finally {
     await rm(cwd,{recursive:true,force:true,maxRetries:3});
   }
@@ -101,7 +88,7 @@ async function single(directory,dataDir,cases,pictures,signal) {
 // a gallery path or request field. No executable runs before verification.
 export function createWemm({directory=root,busy}={}) {
   const session=createWemmSession({
-    busy,dimension:profile.dimension,
+    busy,dimension,
     start:()=>spawn(join(directory,sessionFile[0]),[],{
       cwd:directory,windowsHide:true,stdio:['pipe','pipe','ignore'],env:environment(),
     }),
@@ -118,27 +105,14 @@ export function createWemm({directory=root,busy}={}) {
     if(!vision){await session.release();return;}
     return {version:executable&&[executable,language,vision].join('/')};
   }
-  async function embed({dataDir,pictures=[],text,phrases,signal}) {
-    if(phrases!==undefined&&(text!==undefined||pictures.length||!Array.isArray(phrases)||
-       phrases.length<2||phrases.length>6||phrases.some(x=>typeof x!=='string'||x.length>120||
-         !/^[\p{L} ]+$/u.test(x))))throw Error('Invalid phrase batch');
-    const cases=(phrases??(text?[text]:[])).map((value,i)=>({
-      name:phrases?'q'+i:'query',prompt:'<|im_start|>user\n'+value+'<|im_end|><embedding>',
-    }));
-    for(let i=0;i<pictures.length;i++){
-      const name='p'+i;
-      cases.push({name,image:name+'.jpg',prompt:'<|im_start|>user<|vision_start|><__media__><|vision_end|><|im_end|><embedding>'});
-    }
-    if(!cases.length||cases.length>6||pictures.some(b=>!Buffer.isBuffer(b)||!b.length||b.length>2*1024*1024))
-      throw Error('Invalid embedding batch');
-    const engine=await resolve(signal);
+  async function embed({dataDir,text,signal}) {
+    if(!text)throw Error('Nothing to compare');
+    const engine=await resolve(signal),cases=[{name:'query',prompt:'<|im_start|>user\n'+text+'<|im_end|><embedding>'}];
     if(!engine)throw Error('WeMM unavailable');
-    if(!engine.version)return single(directory,dataDir,cases,pictures,signal);
-    const firstImage=cases.length-pictures.length;
-    const items=cases.map(({prompt},i)=>({prompt,bytes:i<firstImage?0:pictures[i-firstImage].length}));
-    return session.run(engine.version,items,pictures,signal);
+    return engine.version?session.run(engine.version,cases.map(({prompt})=>({prompt,bytes:0})),[],signal):single(directory,dataDir,cases,signal);
   }
-  return connectModel(profile,{check:async signal=>!!await resolve(signal),prepare,embed,activity:session.activity,release:session.release});
+  // `key` names what was read with exactly these files: with other files it has to be another.
+  const there=[files[1],files[2]].every(([name])=>existsSync(join(directory,name)));
+  /** Whether it is on this PC at all; `check` also makes sure that it is the tested one. */
+  return {key:'wemm-3b-q4km-512-v1',dimension,installed:()=>there,check:async signal=>!!await resolve(signal),embed,activity:session.activity,release:session.release};
 }
-
-export const wemm=createWemm();

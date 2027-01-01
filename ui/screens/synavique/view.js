@@ -46,7 +46,7 @@ function composer(s){
       <button type="button" data-act="unstage" ?disabled=${disabled} data-i=${i} aria-label=${tr('Remove','빼기')}
         @click=${()=>{draft.remove(i);s.update();s.focusInput()}}>×</button></span>`)}</div>
     <div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off" aria-label=${hint} placeholder=${hint}
-      .value=${live(draft.text)} ?disabled=${!s.ready} @input=${e=>{draft.change(e.target.value);s.grow()}}
+      .value=${live(draft.text)} ?disabled=${!s.ready} @input=${e=>{draft.change(e.target.value);s.grow();s.star.wrote()}}
       @keydown=${e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();void s.send()}}}></textarea>
       <button class="syt-send" type=${s.busy?'button':'submit'} ?data-stop=${s.busy} data-act=${s.busy?'stop':'send'}
         ?disabled=${!s.ready||s.stopping||s.busy&&!s.running&&draft.submitted||ai.saving}
@@ -54,7 +54,6 @@ function composer(s){
     <div class="syt-under">
       <button type="button" class="syt-says" data-act="links" @click=${()=>s.panel('links')}><b>${name(ai.id)}</b>${!ai.info(ai.id)?' · '+ai.unchecked+' ▾':ai.ready(ai.id)?tr(' answers ▾','가 답해요 ▾'):tr(' needs login ▾',' 로그인이 필요해요 ▾')}</button>
       <button type="button" class="syt-says" data-act="rules" @click=${()=>s.panel('links',true)}>${tr('Permission: ','허용: ')}<b>${ai.approval}</b> ▾</button>
-      <button type="button" class="syt-memory" data-act="reminique" aria-haspopup="dialog" @click=${()=>s.reference.open()}></button>
       <button type="button" class="syt-work" data-act="work" aria-haspopup="dialog" @click=${()=>s.work.open()}></button>
       <button type="button" class="syt-word" data-act="assets" ?disabled=${disabled}
         @click=${()=>{s.picking=s.scope;s.picker.openAssets()}}>${tr('From assets','자산에서')}</button>

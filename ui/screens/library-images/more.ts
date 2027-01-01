@@ -5,6 +5,7 @@ import {original,type ImageDetail} from '../../data/library-media.ts';
 import type {FileActions} from '../../parts/library/file-actions.ts';
 import type {ImageActions} from './index.ts';
 import type {Notes} from './notes.ts';
+import type {Unseen} from '../../parts/library/unseen.ts';
 import type {Selection} from './selection.ts';
 import type {Picture} from './camera.ts';
 
@@ -32,7 +33,8 @@ async function clean(d:ImageDetail,signal:AbortSignal){
 }
 
 export function moreActions(d:ImageDetail,p:Picture,notes:Notes|undefined,selected:boolean,app:ImageActions,pick:Selection,
-  files:FileActions,close:()=>void,signal:AbortSignal){
+  files:FileActions,close:()=>void,signal:AbortSignal,unseen:Unseen){
+  const keep=unseen.word(d.id);
   const m=d.metadata||{},here=d.availability==='available',first=d.originalMetadata||m;
   const recorded=!m.workflow&&!m.promptGraph&&!!(m.positive||m.negative||first.parameters?.length||(d.generationReferences||first.references)?.length);
   const settings=here?app.imageGenerationSettings(m.workflow?.extra?.awiw_composer):null;
@@ -49,6 +51,7 @@ export function moreActions(d:ImageDetail,p:Picture,notes:Notes|undefined,select
     ['export', L('정보 내보내기', 'Export info'), L('프롬프트·설정·내가 붙인 것을 JSON 파일로 저장합니다', 'Save prompt, settings and your additions as a JSON file')],
     here && ['clean', L('정보 뺀 사본', 'Clean copy'), L('프롬프트와 설정이 들어 있지 않은 사본을 따로 저장합니다. 원본은 그대로예요', 'Save a separate copy without the prompt and settings inside. The original is unchanged')],
     ['pick', selected ? L('고른 것에서 빼기', 'Unpick this picture') : L('고르기에 담기', 'Pick this picture'), L('이 그림 한 장을 여러 장 고르기에 담습니다', 'Puts this one picture among the picked ones')],
+    !!keep && ['unseen', keep, L('레미가 이 그림을 보지도, 기억하지도, 꺼내지도 않아요. 그림과 기록은 그대로예요', 'Remi neither sees, remembers nor brings up this picture. The picture and its record stay')],
     here && ['move', L('다른 폴더로 옮기기…', 'Move to a folder…'), L('옮길 곳을 고르고 확인한 뒤에 옮깁니다', 'Choose where, review, then move')],
     here && ['delete', L('지우기…', 'Delete…'), L('지울지 확인하고, 기록도 지울지 고른 뒤 휴지통으로 보냅니다', 'Confirm, choose whether the record goes too, then send it to the Recycle Bin'), true],
   ]);
@@ -69,6 +72,7 @@ export function moreActions(d:ImageDetail,p:Picture,notes:Notes|undefined,select
         case 'export':download(new Blob([JSON.stringify({image:{id:d.id,file:d.file},generation:d.metadata,localEdits:notes?.localEdits??d.annotation??{}},null,2)],{type:'application/json'}),d.name+'.metadata.json');break;
         case 'clean':await clean(d,signal);if(!signal.aborted)app.toast?.(L('정보 뺀 사본을 저장했어요','Clean copy saved'));break;
         case 'pick':pick.toggle(p);break;
+        case 'unseen':await unseen.turn(d.id);break;
         case 'move':case 'delete':files.open(action==='move',[{...d,name:d.name||d.file,kind:'image',assetId:d.id}]);break;
       }
     }catch(e){if(!signal.aborted)app.toast?.((e as Error).message,{kind:'error'});}

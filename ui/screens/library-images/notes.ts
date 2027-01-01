@@ -55,8 +55,9 @@ export class Notes {
   get negative(){return (this.record.annotation?.negative||this.record.metadata?.negative||'').trim();}
   private fail(e:unknown){this.notify(L('저장하지 못했어요: ','Could not save: ')+(e as Error).message,true);}
 
-  prompt(reload:()=>void){
-    const d=this.record,text=this.text;
+  /** `text`: its own words, or those recovered from its workflow. */
+  prompt(reload:()=>void,text:string){
+    const d=this.record;
     const changed=(['positive','negative'] as const).some(k=>d.annotation?.[k]&&d.annotation[k]!==d.originalMetadata?.[k]);
     const copy=async()=>this.notify(await toClipboard(text)?L('프롬프트를 복사했어요','Prompt copied'):L('복사하지 못했어요','Could not copy'));
     const edit=()=>{this.editing=!this.editing;this.onChange();};
@@ -65,7 +66,7 @@ export class Notes {
       void this.saveForm(e.target as HTMLFormElement,e.submitter?.dataset.ltSay==='original',reload);
     }}>
       <label>${L('프롬프트','Prompt')}<textarea name="positive" rows="5" maxlength="32768" spellcheck="false"
-        .value=${d.annotation?.positive||d.metadata?.positive||''}></textarea></label>
+        .value=${d.annotation?.positive||d.metadata?.positive||text}></textarea></label>
       <label>${L('빼는 것','Left out')}<textarea name="negative" rows="2" maxlength="32768" spellcheck="false"
         .value=${d.annotation?.negative||d.metadata?.negative||''}></textarea></label>
       <p><button class="is-go" data-lt-say="save" ?disabled=${this.saving}>${L('저장','Save')}</button>

@@ -1,6 +1,5 @@
 import {css,html,nothing} from 'lit';
 import {ref} from 'lit/directives/ref.js';
-import {pairStar} from '../reminique/pair-style.ts';
 import {renameInPlace} from '../../../shared/rename-in-place.js';
 import {koEn} from '../../../shared/i18n.js';
 import {isDefaultWorkTitle,tabTitle,workText as label} from '../../../shared/creation-text.js';
@@ -46,7 +45,6 @@ const words=(text:string)=>text&&!isDefaultWorkTitle(text)?text:k('글 없이 �
 export const stopped=(job?:{status?:string}|null)=>/^(failed|cancell?ed|interrupted)$/.test(job?.status||'');
 
 export class WorkMenu{
-  private offer?:HTMLElement;
   private works?:Works;
   private known:Record<string,Known>={};
   private asked='';
@@ -64,10 +62,6 @@ export class WorkMenu{
   private repaint:()=>void;
   private about:Kind;
   constructor(repaint:()=>void,about:Kind){this.repaint=repaint;this.about=about}
-  showOffer=(offer?:HTMLElement)=>{
-    if(this.offer===offer)return;
-    this.offer=offer;this.repaint();
-  };
   private hold=(element?:Element)=>{if(element)this.bar=element as HTMLElement};
   private get root(){return this.bar?.getRootNode() as ShadowRoot|undefined}
   private get wall(){return this.root?.querySelector<WorkWall>('awiw-work-wall')}
@@ -189,7 +183,7 @@ export class WorkMenu{
         ${works.shortcuts?.()}
         <button aria-label=${k('작업 메뉴','Work menu')} popovertarget="work-actions">···</button>
       </div>`}
-      ${status.message?nothing:this.offer??nothing}
+      
       <aside id="work-actions" class="work-menu more-actions" popover="auto" @keydown=${this.focus}>
         <button ?disabled=${titleLocked||!id||readOnly} @click=${(e:Event)=>{dismiss(e);
           renameInPlace(this.root!.querySelector<HTMLElement>('[data-cwb-pill]'),{value:current?.title,label:label('name'),onKeep:next=>{if(works.getActiveId()===id)void works.rename(next).catch(works.fail)}})}}>${label('rename')}</button>
@@ -232,15 +226,14 @@ export class WorkMenu{
 }
 
 export const workStyles=css`
-  ${pairStar}
   :host {--work-inset:20px}
   @media (min-width:721px) and (min-height:860px){
     :host {--work-inset:69px}
   }
   .work-bar { position:absolute; top:16px; left:var(--work-inset); right:20px; display:flex; align-items:center; justify-content:space-between; gap:12px; z-index:var(--layer-work-bar); pointer-events:none; }
   .work-bar>* { pointer-events:auto }
-  .work-title,.work-tools,.work-menu,.rwc-offer { background:color-mix(in srgb,var(--create-surface) 74%,transparent); color:var(--create-paper); border:1px solid var(--create-line); border-radius:var(--radius-12); box-shadow:var(--shadow-create-float); padding:2px; backdrop-filter:blur(24px) }
-  .work-title button,.work-tools button,.work-menu button,.rwc-offer button {display:flex; align-items:center; gap:8px; padding-inline:11px; height:32px; font-size:var(--font-size-create-body);border-radius:var(--radius-8)}
+  .work-title,.work-tools,.work-menu { background:color-mix(in srgb,var(--create-surface) 74%,transparent); color:var(--create-paper); border:1px solid var(--create-line); border-radius:var(--radius-12); box-shadow:var(--shadow-create-float); padding:2px; backdrop-filter:blur(24px) }
+  .work-title button,.work-tools button,.work-menu button {display:flex; align-items:center; gap:8px; padding-inline:11px; height:32px; font-size:var(--font-size-create-body);border-radius:var(--radius-8)}
   [data-cwb-pill] {anchor-name:--work-pill}
   .work-title strong {max-width:30vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:var(--weight-medium)}
   .work-title [data-writing] {max-width:220px;color:var(--create-muted)}
@@ -279,20 +272,14 @@ export const workStyles=css`
   /* Renaming in place (shared/rename-in-place.js): the name becomes a soft filled field of the same height. */
   .cwb-rename {all:unset;box-sizing:border-box;height:32px;min-width:220px;max-width:min(520px,40vw);padding:0 14px;border-radius:var(--radius-8);background:color-mix(in srgb,var(--create-paper) 10%,transparent);color:var(--create-paper);font-size:var(--font-size-create-body);font-weight:var(--weight-medium)}
   .cwb-rename:focus {outline:1px solid color-mix(in srgb,var(--color-accent) 55%,transparent);outline-offset:-1px}
-  .rwc-offer {position:absolute;right:0;top:calc(100% + 8px);display:flex;align-items:center;gap:4px;max-width:min(100%,460px)}
-  .rwc-apply,.rwc-variation {min-width:0}
   @keyframes cwb-rename-in {from {opacity:0;scale:.97}}
   @keyframes composer-work-menu-in {from {opacity:0;translate:0 -4px;scale:.97}}
   @container style(--motion:full) {
     .strip-new {transition:height .45s var(--ease-motion),margin .45s var(--ease-motion),opacity .3s,filter .2s,visibility .45s}
-    .work-menu:popover-open,.rwc-offer {animation:composer-work-menu-in var(--duration-fast) var(--ease-motion)}
+    .work-menu:popover-open {animation:composer-work-menu-in var(--duration-fast) var(--ease-motion)}
     .work-undo {animation:composer-work-menu-in var(--duration-base) var(--ease-motion)}
     .cwb-rename {animation:cwb-rename-in .25s var(--ease-motion)}
   }
-  .rwc-apply span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .rwc-apply strong {white-space:nowrap;color:var(--color-accent)}
-  .rwc-variation {max-width:35%;color:var(--create-paper);background:var(--create-panel);font-size:var(--font-size-create-compact);border-radius:var(--radius-8)}
-  .rwc-dismiss {flex:none}
 
   .work-alert {position:absolute;top:calc(100% + 8px);left:0;max-width:min(480px,72%);padding:7px 12px;border-radius:var(--radius-8);background:var(--create-panel);font-size:var(--font-size-create-compact);overflow-wrap:anywhere}
   .work-alert button {margin-left:10px;color:var(--color-accent)}

@@ -47,11 +47,11 @@ export class VideoWords{
     const sound=s.recipe?.audioSupport?.available||d.generateAudio;
     return html`<div class="sentence">
       ${s.recipe?html`<span class="phrase">${wordDial({key:'seconds',label:k('길이','Length'),words:seconds.map(n=>k(n+'초',n===1?'1 second':n+' seconds')),open:false,disabled:closed,
-        now:Math.min(seconds.length-1,Math.max(0,Math.round(d.frames/d.fps)-seconds[0])),turn:(to,e)=>settings.length(s,seconds[to],e),press:this.host.showSettings})}<span>${k(' 동안,',' long,')}</span></span>`:nothing}
+        now:Math.min(seconds.length-1,Math.max(0,Math.round(d.frames/d.fps)-seconds[0])),turn:to=>settings.length(s,seconds[to]),press:this.host.showSettings})}<span>${k(' 동안,',' long,')}</span></span>`:nothing}
       <span class="phrase"><span>${k('카메라는 ','camera ')}</span>${wordDial({key:'camera',label:k('카메라','Camera'),open:false,disabled:closed,now,
         words:cameras.map(id=>id?k(...VIDEO_CAMERAS[id].word as [string,string]):k('맡기고','up to the model')),turn:to=>turn(cameras[to]),press:()=>turn(cameras[(now+1)%cameras.length])})}${sound?html`<span>,</span>`:nothing}</span>
       ${sound?html`<span class="phrase">${wordDial({key:'sound',label:k('소리','Sound'),open:false,disabled:closed,now:d.generateAudio?0:1,
-        words:[k('소리도 함께','with sound'),k('소리 없이','silent')],turn:(to,e)=>settings.sound(s,!to,e),press:()=>settings.sound(s,!d.generateAudio)})}</span>`:nothing}
+        words:[k('소리도 함께','with sound'),k('소리 없이','silent')],turn:to=>settings.sound(s,!to),press:()=>settings.sound(s,!d.generateAudio)})}</span>`:nothing}
       ${this.tools()}</div>`;
   }
   private tools(){

@@ -22,7 +22,7 @@ import {LyricsWindow} from './lyrics.js';
 import {VideoWork} from './work.js';
 import {style} from './style.ts';
 
-type Context=Pick<CreationContext<unknown>,'fetcher'|'storage'|'toast'|'workControls'|'pollMs'|'navigate'|'chooseFolder'>&{iconPath?:(name:string)=>string;chooseAsset:ChooseAsset;launcher?:()=>void};
+type Context=Pick<CreationContext,'fetcher'|'storage'|'toast'|'pollMs'|'navigate'|'chooseFolder'>&{iconPath?:(name:string)=>string;chooseAsset:ChooseAsset;launcher?:()=>void};
 /** What a running enlargement is doing, and for how long: a step that takes a while does not look stopped. */
 function stepWords({part,index,windows,since}:{part:string;index:number;windows:number;since:string}){
   const words:Record<string,string>={normalizing:tr('준비하는 중','Getting ready'),loading:tr('모델 불러오는 중','Loading the model'),reading:tr('영상 읽는 중','Reading the video'),

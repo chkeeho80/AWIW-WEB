@@ -82,7 +82,7 @@ export class VideoSettings {
   chips(s:VideoSession):LineChip[]{
     const d=s.draft,turn=(change:(e:Event)=>void)=>(_:number,e:Event)=>{if(s.canEdit())change(e)},wide=d.width>=d.height;
     return [{section:'models',body:modelChip(this.modelName(s),this.ready(s),s.execution)},
-      {section:'size',body:(d.width===d.height?k('정사각 ','Square '):wide?k('가로 ','Wide '):k('세로 ','Tall '))+d.width+' × '+d.height,wheel:turn(e=>this.rotate(s,wide?'portrait':'landscape',e))},
+      {section:'size',body:(d.width===d.height?k('정사각 ','Square '):wide?k('가로 ','Wide '):k('세로 ','Tall '))+d.width+' × '+d.height,wheel:turn(()=>this.rotate(s,wide?'portrait':'landscape'))},
       {section:'lora',body:d.loras.length?html`LoRA <strong>${d.loras.length}</strong>`:k('LoRA 없음','No LoRA')},
       {section:'size',body:s.work.random?st('randomSeed'):st('seed',{seed:d.seed}),wheel:turn(()=>{s.work.random=!s.work.random;s.changed()})}];
   }
@@ -92,7 +92,7 @@ export class VideoSettings {
       <select data-field=${key} @change=${(e:Event)=>{set(input(e).value);s.changed()}}>${options(values,value)}</select></label>`;
     const fields=[...VIDEO_MODEL_FIELDS,['audioVae','audioVaes','audioVaeName']].filter(([key])=>need.includes(key));
     return html`<details class="files" data-files><summary><small>${k('파일','Files')}</small><span>${fields.map(([key,,label])=>d.models[key]?modelStem(basename(d.models[key])):tr(label)+' · '+tr('missing')).join('  ·  ')}</span></summary>
-      <div class="pick">${fields.map(([key,list,label])=>field(key,tr(label),r.models?.[list]||[],d.models[key]||'',v=>{s.ctx.workControls?.invalidate();d.models[key]=v}))}
+      <div class="pick">${fields.map(([key,list,label])=>field(key,tr(label),r.models?.[list]||[],d.models[key]||'',v=>{d.models[key]=v}))}
         ${r.decodingProfiles?field('decoder',k('디코더','Decoder'),r.decodingProfiles.map(p=>p.id),d.decodingProfileId,id=>Object.assign(d,selectVideoDecodingProfile(r,d,id))):nothing}
         ${r.samplingProfiles?field('sampling',k('샘플링 방식','Sampling'),r.samplingProfiles.map(p=>p.id),d.samplingProfileId||'base',id=>{
           const profile=r.samplingProfiles?.find(p=>p.id===id);
@@ -100,7 +100,7 @@ export class VideoSettings {
           try{d.loras=samplingProfileLoras(r,d.loras,id);d.samplingProfileId=id;if(profile.steps)d.steps=profile.steps}catch(e){s.fail(e)}
         }):nothing}
         ${r.family==='h3'?field('sampler',k('샘플러','Sampler'),['',...s.samplers],String(d.sampler||''),v=>d.sampler=v):nothing}</div>
-      <div class="line inset"><button class="word" ?disabled=${!found.choices[0].ready} @click=${()=>{const models=selectVideoModelChoice(r,d,'catalog-default');if(models){s.ctx.workControls?.invalidate();d.models=models;s.changed()}}}>${k('기본 파일로 되돌리기','Back to the default files')}</button>
+      <div class="line inset"><button class="word" ?disabled=${!found.choices[0].ready} @click=${()=>{const models=selectVideoModelChoice(r,d,'catalog-default');if(models){d.models=models;s.changed()}}}>${k('기본 파일로 되돌리기','Back to the default files')}</button>
         ${H3_WAYS.some(id=>s.recipes.some(v=>v.id===id))?html`<button class="word" data-new-preset @click=${()=>this.edit(s)}>${k('내 구성으로 저장','Save as my setup')}</button>`:nothing}</div>
       ${s.presets.map(p=>html`<div class="line inset"><span>${p.name}</span><button class="word" @click=${()=>this.edit(s,p)}>${tr('presetEditorEdit')}</button>
         <button class="word" @click=${()=>{if(confirm(k('이 구성을 삭제할까요?','Delete preset?')))void s.preset(p.id).catch(s.fail)}}>${k('삭제','Delete')}</button></div>`)}
@@ -172,20 +172,18 @@ export class VideoSettings {
           <button class="away" aria-label=${k('빼기','Remove')} @click=${()=>{d.loras.splice(i,1);s.changed()}}>×</button>
           ${asset?.triggerWords.map(word=>html`<button @click=${()=>{const words=insertPromptTriggers(s.words,[word]);if(words.length<=16000)s.write(words)}}>${word}</button>`)}</div>`})}`;
   }
-  private rotate(s:VideoSession,value:string,event?:Event){
+  private rotate(s:VideoSession,value:string){
     const d=s.draft;
     const from=d.width===d.height?s.recipe?.defaults||{}:d,{width=d.width,height=d.height}=from;
     if(d.width!==d.height&&direction(d)===value||width===height)return false;
     const [long,short]=width>height?[width,height]:[height,width];
     [d.width,d.height]=value==='portrait'?[short,long]:[long,short];
-    if(event)s.ctx.workControls?.select(event,'shape',direction(d));
     s.changed();return true;
   }
-  sound(s:VideoSession,value:boolean,event?:Event){
+  sound(s:VideoSession,value:boolean){
     const d=s.draft;
     d.generateAudio=value;
     if(value&&!d.models.audioVae)d.models.audioVae=s.recipe?.defaults?.models?.audioVae||'';
-    if(event)s.ctx.workControls?.select(event,'generateAudio',value);
     s.changed();return true;
   }
   private setTime(s:VideoSession,seconds:number,rate=s.draft.fps){
@@ -199,10 +197,9 @@ export class VideoSettings {
     const {minSeconds,maxSeconds,inputMaxSeconds}=videoDurationOptions(s.recipe,s.draft),now=s.draft.frames/s.draft.fps;
     return {min:Math.max(.5,Math.floor((minSeconds??now)*2)/2),max:Math.floor((inputMaxSeconds??maxSeconds??now)*2)/2};
   }
-  length(s:VideoSession,seconds:number,event?:Event){
+  length(s:VideoSession,seconds:number){
     if(!s.canEdit())return;
     this.setTime(s,seconds);
-    if(event)s.ctx.workControls?.select(event,'seconds',seconds);
     s.changed();
   }
   prepareSetting(s:VideoSession,field:string,value:unknown){
@@ -216,11 +213,6 @@ export class VideoSettings {
       const next=resolveVideoDuration(r,value,d.fps,{generateAudio:d.generateAudio});
       if(next.valid&&next.frames!==d.frames)return ()=>{this.setTime(s,value);s.changed();return d.frames===next.frames};
     }
-    if(field==='generateAudio'&&typeof value==='boolean'&&value!==d.generateAudio){
-      if(value&&(!r.audioSupport?.available||!(r.models?.audioVaes||[]).includes(d.models?.audioVae||r.defaults?.models?.audioVae||'')))return;
-      return ()=>this.sound(s,value);
-    }
-    if(field==='prompt'&&typeof value==='string'&&value.length<=16000)return ()=>{s.write(value);return true};
   }
   /** What is fixed in this model, said once instead of a slider that does not move. */
   private about(s:VideoSession){
@@ -241,18 +233,18 @@ export class VideoSettings {
     const toggle=(label:string,on:boolean,set:(v:boolean)=>void)=>html`<label class="switch soft"><input type="checkbox" role="switch" .checked=${live(on)} @change=${(e:Event)=>{set(input(e).checked);s.changed()}}>${label}</label>`;
     const pick=(label:string,value:string,rows:[string,string][],set:(v:string)=>void)=>choices({label,value,options:rows.map(([id,label])=>({id,label})),onPick:v=>{set(v);s.changed()}});
     const side=(key:'width'|'height',label:string)=>slider({label,value:d[key],min:L?.[key]?.min??64,max:L?.[key]?.max??4096,step:L?.[key]?.step||1,editing:'shape',
-      change:(v,e)=>{d[key]=v;s.ctx.workControls?.select(e,'shape',direction(d));s.changed()}});
+      change:v=>{d[key]=v;s.changed()}});
     const number=(key:'steps'|'cfg',label:string,step:number,to:number,min:number,max:number)=>slider({label,value:d[key],min:L?.[key]?.min??min,max:L?.[key]?.max??max,step,to:Math.min(to,L?.[key]?.max??to),change:v=>{d[key]=v;s.changed()}});
     const memory=(mode:string)=>mode==='conservative'?k('아껴 쓰기','Sparing'):k('균형','Balanced');
     return html`<fieldset ?disabled=${s.locked}>
       <section class="parameters" data-section="size">
         <div><small>${k('모양','Shape')}</small><div class="shapes">${[true,false].map(wide=>html`<button data-cv-action="shape" data-value=${wide?'landscape':'portrait'} aria-pressed=${d.width!==d.height&&(d.width>d.height)===wide}
-          @click=${(e:Event)=>this.rotate(s,wide?'landscape':'portrait',e)}><i></i>${wide?k('가로','Wide'):k('세로','Tall')}</button>`)}</div></div>
+          @click=${()=>this.rotate(s,wide?'landscape':'portrait')}><i></i>${wide?k('가로','Wide'):k('세로','Tall')}</button>`)}</div></div>
         <div><small>${k('크기','Size')}</small>${this.manual?html`<div class="pair">${side('width',k('가로','Width'))}${side('height',k('세로','Height'))}</div>`:html`<strong>${d.width} × ${d.height}</strong>`}
           <button class="word" @click=${()=>{this.manual=!this.manual;this.update()}}>${this.manual?k('완료','Done'):k('직접 정하기','Custom size')}</button></div>
-        <div class="pair">${r?html`<div class="length">${slider({label:k('길이 (초)','Length (s)'),value:Math.min(time.max,Math.max(time.min,half)),...time,step:.5,editing:'seconds',change:(v,e)=>this.length(s,v,e)})}</div>
+        <div class="pair">${r?html`<div class="length">${slider({label:k('길이 (초)','Length (s)'),value:Math.min(time.max,Math.max(time.min,half)),...time,step:.5,editing:'seconds',change:v=>this.length(s,v)})}</div>
           ${moves(L?.steps)?number('steps',k('단계','Steps'),1,60,1,1000):nothing}
-          ${moves(fps)?slider({label:k('초당 장수','FPS'),value:d.fps,min:fps?.min??1,max:fps?.max??120,to:Math.min(60,fps?.max??60),step:1,editing:'seconds',change:v=>{this.setTime(s,d.frames/d.fps,v);s.ctx.workControls?.invalidate();s.changed()}}):nothing}`:nothing}</div>
+          ${moves(fps)?slider({label:k('초당 장수','FPS'),value:d.fps,min:fps?.min??1,max:fps?.max??120,to:Math.min(60,fps?.max??60),step:1,editing:'seconds',change:v=>{this.setTime(s,d.frames/d.fps,v);s.changed()}}):nothing}`:nothing}</div>
         <div><small>${tr('seed')}</small>${toggle(k('매번 새로','Random'),s.work.random,v=>s.work.random=v)}${s.work.random?nothing:html`<input class="seed" type="number" required min="0" max=${Number.MAX_SAFE_INTEGER} step="1" aria-label=${tr('seed')}
           .value=${live(String(d.seed))} @input=${(e:Event)=>{if(input(e).validity.valid){d.seed=input(e).valueAsNumber;s.changed()}}}>`}</div>
       </section>
@@ -263,7 +255,7 @@ export class VideoSettings {
       <section data-section="writer"><div class="line"><small>${k('글 쓰는 AI','Writing AI')}</small>${choices({label:k('글 쓰는 AI','Writing AI'),value:s.writer,
         options:[...s.writers.map(w=>({id:w.id,label:w.name||w.id})),{id:'local',label:k('이 PC의 AI','Local AI')}],onPick:id=>s.chooseWriter(id)})}<span class="hint">${k('아이디어와 초별로 나누기를 맡아요','For Ideas and Split by seconds')}</span></div></section>
       ${r?html`<details data-section="detail"><summary><small>${k('세부','Details')}</small><span>${k(`${d.frames}장 · 초당 ${d.fps}장 · 메모리 `,`${d.frames} frames · ${d.fps} fps · memory `)}${memory(d.memoryMode)}</span></summary>
-        ${frames||moves(L?.cfg)?html`<div class="line inset">${frames?slider({label:k('장수','Frames'),value:d.frames,min:frames.min,max:frames.max,step:frames.step,editing:'seconds',change:v=>{d.frames=v;s.ctx.workControls?.invalidate();s.changed()}}):nothing}
+        ${frames||moves(L?.cfg)?html`<div class="line inset">${frames?slider({label:k('장수','Frames'),value:d.frames,min:frames.min,max:frames.max,step:frames.step,editing:'seconds',change:v=>{d.frames=v;s.changed()}}):nothing}
           ${moves(L?.cfg)?number('cfg','CFG',.05,15,0,100):nothing}</div>`:nothing}
         ${d.mode==='reference'?html`<div class="line inset"><small>${k('참고 그림 크기','Reference size')}</small>${pick(k('참고 그림 크기','Reference size'),d.refImageSize||'match',[['match',k('영상에 맞춤','Match the video')],['max',k('크게','Largest')]],v=>d.refImageSize=v)}</div>`:nothing}
         <div class="line inset"><small>${k('메모리','Memory')}</small>${pick(k('메모리','Memory'),d.memoryMode,['balanced','conservative'].map(id=>[id,memory(id)]),v=>d.memoryMode=v)}

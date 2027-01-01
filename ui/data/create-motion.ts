@@ -4,7 +4,7 @@ import {createCreationSession,mountCreationScreen} from '../../shared/creation-s
 import {isDefaultWorkTitle} from '../../shared/creation-text.js';
 import {motionText as tr} from '../../shared/locales/composer-motion.js';
 import {readEnvironments} from './comfy-environments.ts';
-import {workGestures,selectedAsset,type CreationAsset as Asset,type ChooseAsset,type CreationContext} from './creation-context.ts';
+import {selectedAsset,type CreationAsset as Asset,type ChooseAsset,type CreationContext} from './creation-context.ts';
 
 export type Role='base'|'ref';
 export type InputMethod='computer'|'assets'|'search';
@@ -24,7 +24,7 @@ type State=Omit<ReturnType<typeof createMotionProject>['state'],'draft'|'takes'|
   draft:ReturnType<typeof createMotionProject>['state']['draft']&{swapPace?:string};
   takes:Take[];job?:Take;ref?:Source;base?:Source;look?:Visual;refLook?:Visual;picker?:Stock;measured:Record<string,number>};
 type MotionWork={base?:Source;ref?:Source;jobId?:string;jobIds?:string[];resultAssetId?:string};
-export type MotionContext=CreationContext<MotionWork>&{
+export type MotionContext=CreationContext&{
   chooseAsset:ChooseAsset;
   sendVideo?:(source:Incoming)=>boolean|void|Promise<boolean|void>;
 };
@@ -47,8 +47,8 @@ export class MotionSession{
     const p=this.project=createMotionProject({api,environments:()=>readEnvironments(this.signal),alive,paint:this.update,edited:this.changed,pollMs:ctx.pollMs,
       title:()=>{const title=this.works.current()?.title;return isDefaultWorkTitle(title)?tr('untitled'):title},navigate:ctx.navigate,toast:ctx.toast});
     this.state=p.state as unknown as State;
-    const opts={kind:'motion',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,
-      paint:this.update,onChange:this.update,...workGestures(ctx,p.snapshot),hasLegacyWork:false,deferEmptyWork:true,
+    const opts={kind:'motion',storage:ctx.storage,store:ctx.workStore,toast:ctx.toast,
+      paint:this.update,onChange:this.update,hasLegacyWork:false,deferEmptyWork:true,
       saveSettingsOnlyDraft:false,hasAuthoredContent:authoredMotion,isBusy:()=>this.locked,
       getSnapshot:p.snapshot,createSnapshot:blankMotion,
       applySnapshot:(item:MotionWork)=>{reset();return p.applySnapshot(item)}};

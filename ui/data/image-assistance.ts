@@ -1,24 +1,11 @@
 import { memoryData } from './reminique.js';
-import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { watchSuggestions, pairText, pairEnabled, setPairEnabled, pairVisible } from '../../shared/image-pair.js';
 import type { Draft } from './create-image.ts';
-import {readEnvironments} from './comfy-environments.ts';
 
-export type Recommendation = {
-  settings:Draft;environment:{environmentId:string;executionBinding?:object};title?:string;
-  promptAtClick?:string;approval?:unknown;
-};
 /** One earlier work: a picture that came of like words, and what it was made with. `count` pictures came of the same text and models. */
 export type Earlier={id:string;at:number;count:number;base:string;loras:string[];steps?:string;cfg?:string;sampler?:string;ready:boolean;byName:boolean;missing:string[]};
 /** What an earlier picture was made with, for the draft: everything but the words, the size and the seed. */
 export type UsedSettings=Pick<Draft,'recipeId'|'modelName'|'clipName1'|'clipName2'|'vaeName'|'loras'>&{generation:Omit<Draft['generation'],'seed'>};
-
-/** Whether a recommended pair can still be made with the ComfyUI it was prepared for. */
-export async function pairMatches(pair:Recommendation,signal:AbortSignal){
-  const {items}=await readEnvironments(signal);
-  return items.some((env)=>env.id===pair.environment.environmentId&&env.runtimeState==='ready') &&
-    JSON.stringify(newComposerEnvironment(items))===JSON.stringify(pair.environment);
-}
 
 /** The writing they are looked up for: its words now, whether it is still the one on the screen and free, and the canvas it stands on, if one. */
 export type Writing={prompt:()=>string;here:()=>boolean;busy:()=>boolean;environmentId:string;canvas?:string};

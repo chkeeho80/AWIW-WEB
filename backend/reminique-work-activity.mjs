@@ -1,7 +1,6 @@
 import { cardReader } from './reminique-canvas-activity.mjs';
 import { roleTerms } from '../shared/reminique-work-activity.js';
 import { linkRoles } from './reminique-references.mjs';
-import { allowsWorkSignal } from './reminique-signals.mjs';
 
 // Only field names from this list can be journaled. Job list maintenance
 // still produces the original history event but isn't evidence of editing.
@@ -53,10 +52,8 @@ function linkChange({action,asset,was,now},members,seen){
 }
 
 /** The last few changes that were saved in it, the oldest first. */
-export function recentChanges(db,work,members,resolve,omitted){
-  if(omitted.has('medium')||!allowsWorkSignal(work.kind,omitted)||
-    (omitted.has('sound')&&['voice','music','edit','canvas'].includes(work.kind)))return [];
-  const seen=new Set(),changes=new Map(),card=cardReader(db,omitted);
+export function recentChanges(db,work,members,resolve){
+  const seen=new Set(),changes=new Map(),card=cardReader(db);
   for(const row of visibleEvents(db,'w:'+work.key,members,resolve)){
     const item=row.asset&&row.action!=='canvasResult'?linkChange(row,members,seen):edit(row,work.kind,card);
     if(item)changes.set(item.card?row.seq:JSON.stringify(item),item);

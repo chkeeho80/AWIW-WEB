@@ -65,6 +65,8 @@ export class EarlierHere {
     this.#at = from; this.#on = this.#lit = ''; this.#pinned = false; this.#shown = rows.map(row => ({ ...row, colours: coloursIn(row.image) })); this.#host.repaint();
   }
   get rows() { return this.#host.covered() ? [] : this.#shown.slice(0, this.#free); }
+  /** The last page leaves places open: the button that turns stays under the hand. */
+  get places() { return this.rows.length && Math.min(this.#free, this.#from.length); }
   get #now() { return this.rows.find(row => row.id === this.#on); }
   get hot() { return Boolean(this.#now); }
   /** One is held up by a press: a press elsewhere, or Esc, puts it back first. */

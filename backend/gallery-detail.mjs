@@ -15,7 +15,7 @@ import { blendOfPrompt } from '../shared/model-blend.js';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { savedGeneration } from './reminique-recovery.mjs';
-import { generationArchive, pictureKnowledge } from './reminique-knowledge.mjs';
+import { generationArchive } from './reminique-knowledge.mjs';
 import { productionCandidate, editReceipts, recordedEdits } from './reminique-production.mjs';
 import { fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { failure, json, metadataRevisionSql, now } from './gallery-common.mjs';
@@ -63,70 +63,45 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
     }
     return{items,total:model.availability==='available'?result.total:0,coverage,limit,offset,relationIndex:result.index,...productionStatus(productionState)};
   }
-  // A knowledge lookup must not run the detail page's metadata repair,
-  // remote resolution, summary writes or search queue maintenance.
-  async function reminiquePicture(id,excluded,signal,experience,{preview=false,cachedExamples,readTests}={}){
+  // What one picture was made from, for the library. It reads what is prepared already: it must not run the detail page's
+  // metadata repair, remote resolution, summary writes or search queue maintenance.
+  async function reminiquePicture(id,excluded,signal,readTests){
     signal?.throwIfAborted();
     if(live.closed)throw failure(503,'Gallery is closed.');
-    if(excluded.has(id))throw failure(409,'The picture changed.');
-    const r=row(id);
-    if(r.availability!=='available'||r.source_status!=='ready'||r.metadata_signature!==r.signature||
-      r.metadata_revision!==galleryMetadataRevision(r.format))throw failure(409,'The picture index is updating.');
-    const checked=await openFile(r);
-    await checked.handle.close();
-    signal?.throwIfAborted();
-    if(live.closed)throw failure(503,'Gallery is closed.');
-    const current=row(id);
-    if(current.signature!==r.signature||current.file!==r.file||current.relative_path!==r.relative_path||
-      current.source_path!==r.source_path||current.metadata!==r.metadata||current.source_status!=='ready'||
-      current.availability!=='available'||current.metadata_signature!==r.signature||
-      current.metadata_revision!==r.metadata_revision||excluded.has(id))throw failure(409,'The picture changed.');
-    const indexed=relationIndex.forImage(id);
+    const current=row(id),found={edits:[]};
+    if(current.availability!=='available'||current.source_status!=='ready'||current.metadata_signature!==current.signature||
+      current.metadata_revision!==galleryMetadataRevision(current.format))return found;
     const cached=decodeGalleryMetadata(current.metadata);
-    if(indexed?.state!=='ready'||indexed.stale||!Array.isArray(indexed.relations)||
-      !Array.isArray(cached?.references)||!Array.isArray(cached?.parameters))
-      throw failure(409,'The picture index is updating.');
+    if(!Array.isArray(cached?.references)||!Array.isArray(cached?.parameters))return found;
     const metadata=normalizeCachedGeneration(cached,{filename:current.file});
-    const annotation=json(current.annotation,null);
-    if (preview) {
-      const recovery=savedGeneration(metadata,current.file,annotation);
-      if (!recovery) throw failure(409,'The generation candidate changed.');
-      return {prompt:recovery.prompt};
-    }
-    const post=db.prepare('SELECT provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?').get(id,current.signature);
-    const picture={id,file:current.file,width:metadata.width,height:metadata.height,originalMetadata:metadata,
-      relations:indexed.relations,postprocessing:json(post?.provenance,null)};
-    const makeReader=()=>imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
-    const details=pictureKnowledge({picture,library,db,excluded,experience,reader:makeReader(),cachedExamples,annotation});
-    // This cross-file lookup is local to the detail tab. It cannot change
-    // pairing votes, the selected picture's settings or draft eligibility.
-    if (experience || !readTests) return details;
+    const recovered=savedGeneration(metadata,current.file,json(current.annotation,null));
+    if(recovered)found.prompt=recovered.prompt;
     try {
+      const post=db.prepare('SELECT 1 FROM gallery_image_postprocessing WHERE image_id=? AND signature=?').get(id,current.signature);
       const archive=!post && generationArchive(metadata);
       const receipts=readImageForEdit ? editReceipts(db,id) : [];
-      if (!archive && !receipts.length) return details;
+      if (!archive && !receipts.length) return found;
       const tests=await readTests();
-      if (receipts.length) {
-        const edits=await recordedEdits({db,id,signature:current.signature,receipts,readImageForEdit,openFile,row,signal,excluded,tests});
-        if (edits.length) details.edits=edits;
-      }
-      if (!archive) return details;
+      if (receipts.length) found.edits=await recordedEdits({db,id,signature:current.signature,receipts,readImageForEdit,openFile,row,signal,excluded,tests});
+      if (!archive) return found;
+      const makeReader=()=>imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
       const lookup=()=>productionCandidate({db,id,signature:current.signature,archive,reader:makeReader(),excluded,tests});
       signal?.throwIfAborted();
       const candidate=lookup();
       if (candidate) {
         const peer=row(candidate.other.id);
-        if (peer.signature!==candidate.other.signature) return details;
+        if (peer.signature!==candidate.other.signature) return found;
         const opened=await openFile(peer);
         await opened.handle.close();
         signal?.throwIfAborted();
-        const fresh=lookup();
-        if (fresh?.other.id===peer.id && fresh.other.signature===peer.signature) details.production=fresh.info;
+        // Kept from her, or changed, while the file was being opened.
+        const now=lookup();
+        if (now?.other.id===peer.id && now.other.signature===peer.signature) found.edits.push(now.info);
       }
     } catch {
       signal?.throwIfAborted(); // Optional evidence must never hide the selected picture.
     }
-    return details;
+    return found;
   }
 
   async function detail(id,{remote=false,_attempt=0}={}){

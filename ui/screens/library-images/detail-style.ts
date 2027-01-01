@@ -7,6 +7,29 @@ export const detailStyle = css`
   .is-focused .lt-back { opacity: 1; pointer-events: auto; }
   .lt-hero { position: absolute; object-fit: cover; border-radius: var(--radius-8); opacity: 0; pointer-events: none; transition: opacity .45s; box-shadow: var(--shadow-table-hero); }
   .is-focused .lt-hero.is-in { opacity: 1; }
+  .lt-was { position: absolute; object-fit: cover; border-radius: var(--radius-8); opacity: 0; pointer-events: none; transition: opacity .7s; }
+  .lt-was.is-on { opacity: 1; }
+  .lt-kin h2 button { margin-left: 14px; padding: 0; color: var(--color-table-dim); font-size: inherit; transition: color .2s; }
+  .lt-kin h2 button:hover { color: var(--color-library-accent); }
+  .lt-way { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 4px; min-height: 104px; padding: 4px 0; }
+  .lt-stop { flex: none; padding: 0; transition: transform .45s cubic-bezier(.2,.9,.2,1); }
+  button.lt-stop:hover { transform: translateY(-4px); }
+  .lt-stop img { display: block; height: 84px; max-width: 150px; object-fit: cover; border-radius: var(--radius-envelope); box-shadow: var(--shadow-table-neighbor); }
+  .lt-stop.is-me img { height: 100px; max-width: 178px; box-shadow: var(--shadow-way-here); }
+  .lt-leg { position: relative; flex: 1 1 96px; max-width: 150px; height: 1.5px; margin: 0 10px; background: linear-gradient(90deg,color-mix(in srgb,var(--color-table-ink) 12%,transparent),color-mix(in srgb,var(--color-table-ink) 46%,transparent)); transform-origin: 0 50%; }
+  .lt-leg::after { content: ""; position: absolute; right: -2px; top: -1.75px; width: 5px; height: 5px; border-radius: 50%; background: var(--color-table-ink); box-shadow: var(--shadow-way-end); }
+  .lt-leg.is-used { flex-basis: 76px; max-width: 110px; }
+  .lt-leg :is(span,small) { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-search-file); color: var(--color-table-folder); }
+  .lt-leg span { bottom: 9px; }
+  .lt-leg small { top: 9px; font-size: var(--font-size-12); color: var(--color-table-dim); }
+  @container style(--motion:full) { .is-settled .lt-leg { animation: lt-leg .9s .3s both cubic-bezier(.2,.85,.2,1); } }
+  @keyframes lt-leg{from{transform:scaleX(0)}}
+  .lt-used { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .lt-used a { display: block; min-width: 0; color: inherit; text-decoration: none; transition: transform .45s cubic-bezier(.2,.9,.2,1); }
+  .lt-used a:hover { transform: translateX(5px); }
+  .lt-used b { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-studio-text); font-weight: 600; transition: color .2s; }
+  .lt-used a:hover b { color: var(--color-library-accent); }
+  .lt-used :is(span,small),.lt-way > small { font-size: var(--font-size-search-file); color: var(--color-table-loading); }
   .lt-acts,.lt-about,.lt-kin { position: absolute; pointer-events: none; }
   .is-settled .lt-acts,.is-settled .lt-about,.is-settled .lt-kin { pointer-events: auto; }
   .lt-acts { display: flex; gap: 8px; opacity: 0; transform: translateY(8px); transition: opacity .25s,transform .25s; z-index: var(--layer-studio-words); }

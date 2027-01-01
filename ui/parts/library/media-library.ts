@@ -12,7 +12,6 @@ type Target={assetId:string;name:string};
 export interface MediaContext extends FolderContext{
   door:{want?:string;open?:((id:string)=>void)|null;close?:(()=>void)|null};
   onDetailChange?:(value:{type:Medium;id:string}|null,options?:{replace:boolean})=>void;
-  openReminique:(value:{id:string;signal:AbortSignal})=>void;
   openWorkflow?:(value:{name:string;workflow:unknown;format:string;source:{type:string;id:string}})=>unknown;
   openVoice?:(value:object)=>unknown;
   openMusic?:(value:object)=>unknown;

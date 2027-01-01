@@ -6,7 +6,6 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { moveCanvasOutputs, isCanvasWork, isTestOutput } from './canvas-output-folder.mjs';
 import { canvasScope, madeByScope } from './made-by-scope.mjs';
-import { jobEvidence } from './reminique-evidence.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { comfyApiUrl, createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
@@ -110,7 +109,7 @@ const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   if (feature === 'canvas' && !who.workId) who = { ...who, workId: canvasScope.getStore()?.workId };
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
-export async function createComfyService({ dataDir, memoryHistory, onVideoRunFinished = () => {}, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, promptAssist = () => null, askAi = null, imageEditGuidance = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, promptIdsInUse = ids => recordsNamingPromptIds(dataDir, ids) }) {
+export async function createComfyService({ dataDir, onVideoRunFinished = () => {}, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, promptAssist = () => null, askAi = null, imageEditGuidance = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, promptIdsInUse = ids => recordsNamingPromptIds(dataDir, ids) }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'video-delivery', 'video-project-media', 'video-storage', 'image-edits',
@@ -154,10 +153,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   // Pre-accept reservations have no native identity yet. Publish their final
   // accepted/unknown state so one submission cannot leave two Activity rows.
   const committedJob = job => { if (job.status !== 'submitting') { memory?.used(job.environmentId); onActivity({ kind: 'comfy-job', data: job }); }
-    if (job.origin==='composer-image' && job.madeBy?.feature==='composer' && !['queued','running'].includes(job.status))
-      memoryHistory?.modelExperience?.renders?.wake();
-    if(job.status==='complete'&&['composer','canvas'].includes(job.madeBy?.feature))
-      memoryHistory?.modelExperience?.resultReviews?.wake();
     if (job.origin==='composer-video' && job.promptId && job.status==='complete') onVideoRunFinished(job.promptId);
     if (job.promptId && ['complete','completed','failed','canceled','cancelled','interrupted'].includes(job.status))
       void executionManager?.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:job.status==='completed'?'complete':job.status==='cancelled'?'canceled':job.status}).catch(()=>{});
@@ -342,11 +337,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   }
   async function nativeSubmitWorkflow(item, body = {}) {
     assertWorkflowAllowed(body.prompt || body.workflow);
-    let rememberImage;
-    if (body.image && !body.image.purpose && madeByScope.getStore()?.feature==='composer') {
-      try { rememberImage=memoryHistory?.modelExperience?.renders?.prepare(); }
-      catch { /* Optional memory may be offline. */ }
-    }
     if (videoUpscale?.busy(item.id) && !body.videoUpscale) throw fail(409, 'Wait for AI video upscaling to finish before starting another generation in this environment.');
     const requirePromptAssistantIdle = () => {
       if (promptAssist()?.busy?.(item.id)) throw Object.assign(fail(409, 'Wait for the English edit description to finish preparing before submitting generation.'), { code: 'prompt_assist_busy' });
@@ -408,7 +398,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     executionTracker(job);
     release(result.prompt_id);
     await save();
-    try { rememberImage?.(job); } catch { /* The job was already submitted. */ }
     if (!stopping && !lifecycle.closing) void jobHistory.trim().catch(error => console.error('AWIW could not trim the generation job history:', error.message));
     return { ...result, ...(composer ? { job: composerJobSnapshot(job) } : {}) };
   }
@@ -1371,7 +1360,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},
     // The output files of finished jobs, as far as this app still remembers them (null where it does not).
     // The finished jobs whose results stand in a section of the library of their own, with their output files (paths under the output folder).
-    reminiqueJobEvidence:()=>jobEvidence(state.jobs),
     // A result file the library moved inside the built-in output folder: its job now reads it at the new place
     // (a missing file would count as deleted). moves: [{from,to}] absolute paths. Returns how many files followed.
     relocateOutputs:async moves=>{const wanted=new Map(moves.map(move=>[resolve(move.from).toLowerCase(),resolve(move.to)]));let count=0;

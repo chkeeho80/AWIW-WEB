@@ -46,21 +46,6 @@ export function directionWords(dial,chosen=false){
 }
 const validDial=value=>DIAL_KEYS.every(key=>Number.isInteger(value?.[key])&&DIALS[key][value[key]]);
 // Append to the dial tables without reordering saved positions.
-export const dialCode=dial=>validDial(dial)?'vox1-'+DIAL_KEYS.map(k=>dial[k]).join('-'):undefined;
-export function rememberedDial(code){
-  if(typeof code!=='string'||!code.startsWith('vox1-'))return;
-  const parts=code.split('-').slice(1);
-  const dial=Object.fromEntries(DIAL_KEYS.map((k,i)=>[k,Number(parts[i])]));
-  if(dialCode(dial)===code)return dial;
-}
-export function readerCode(s){
-  const d=s?.draft;
-  if(s?.mode==='tts'&&d?.way==='reader'&&d.model==='voxcpm2'&&!d.lora&&!s.reference&&!d.referenceSourceId&&(d.direction==null||typeof d.direction==='string'&&!d.direction.trim()))return dialCode(d.dial);
-}
-export function rememberedDirection(value){
-  const dial=rememberedDial(value);
-  return dial?directionWords(dial):undefined;
-}
 export function restoreDial(value){
   const valid=validDial(value);
   return Object.fromEntries(DIAL_KEYS.map(key=>[key,valid?value[key]:VOICE_STARTS[10].dial[key]]));

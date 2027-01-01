@@ -4,14 +4,15 @@ import { dirname, resolve } from 'node:path';
 import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { waitForJob } from './job-wait.mjs';
-import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
-import { namesVideo, videoTask } from './reminique-video.mjs';
-import { musicTask, namesMusic } from './reminique-music.mjs';
-import { namesVoice, voiceTask } from './reminique-voice.mjs';
-import { reconcileDraft } from './reminique-draft-meaning.mjs';
-import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
-import { namesSfx, sfxTask } from './reminique-sfx.mjs';
+import { checkPictureProposal } from './home-picture.mjs';
+import { namesVideo, videoTask } from './home-video.mjs';
+import { musicTask, namesMusic } from './home-music.mjs';
+import { namesVoice, voiceTask } from './home-voice.mjs';
+import { reconcileDraft } from './home-draft-meaning.mjs';
+import { hintInstruction, hintSchema, readCreativeIntent } from './home-intent.mjs';
+import { namesSfx, sfxTask } from './home-sfx.mjs';
 import { fail } from './app-error.mjs';
+import { isWorkspaceRequest } from './workspace-request.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
@@ -28,6 +29,7 @@ export const HOME_SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additional
     generateAudio: { type: 'boolean' },
     instruction: { type: 'string', maxLength: 400 },
     reason: { type: 'string', maxLength: 300 }, intentHints: hintSchema } });
+const FRAMED = { portrait: ['세로 구도', 'vertical framing'], landscape: ['가로 구도', 'horizontal framing'], square: ['정사각 구도', 'square framing'] };
 const KIND_RULES = {
   image: 'image: a still picture. prompt = one rich English paragraph (subject, setting, light, framing, style), no negative prompt, no model names. shape = what the picture wants.',
   video: 'video: one continuous shot. prompt = one English paragraph describing subject, action, setting, light, camera framing and movement. Set shape, seconds (3-15) and generateAudio. Respect requested framing, duration and audio. Without audio, describe only visible details. No music alone does not exclude other sounds. Default to landscape, 5-8 seconds and audio on. Use ltx23 under 5 seconds.',
@@ -37,7 +39,7 @@ const KIND_RULES = {
 };
 const LIMIT = 200;
 
-export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeCreate({ dataDir, picture, media, ask, writer, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json'), makingFile = resolve(dataDir, 'home', 'making.json');
   let creations = null, loading = null, current = null, writing = Promise.resolve();
 
@@ -91,7 +93,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     }
     if (made) {
       view.result = made;
-      if (inner.review) view.review = inner.review;
+      if (inner.differs) view.differs = inner.differs;
       if (!current.remembered) {
         const mine = current;
         mine.remembered = true;
@@ -114,33 +116,28 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     if (kept.kind === 'image' && kept.innerId && picture.job()?.id === kept.innerId) { current = kept; follow(current); } else forget();
   } catch { /* Nothing was being made. */ }
 
-  async function suggest({ idea, kind = 'auto', language = 'ko', writerChoice, suggestPair } = {}) {
+  async function suggest({ idea, kind = 'auto', language = 'ko', shape, seconds, writerChoice } = {}) {
     if (kind !== 'auto' && !HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const text = typeof idea === 'string' ? idea.trim() : '';
     if (!text || text.length > 600) throw fail(400, 'Describe it in a sentence or two.', 'invalid-idea');
+    if (shape!==undefined && !FRAMED[shape] || seconds!==undefined && !(seconds>=1 && seconds<=15)) throw fail(400,'Choose a shape and a length Home can make.','invalid-request');
+    // What was settled beside the sentence counts as if it were written in it.
+    const wanted = [text,shape && FRAMED[shape][language==='en'?1:0],seconds && seconds+(language==='en'?' seconds':'초')].filter(Boolean).join(', ');
     const medium=kind!=='auto'?kind:namesSfx(text)?'sfx':namesVoice(text)?'voice':
       namesMusic(text)?'music':namesVideo(text)?'video':'auto';
-    const clip=medium==='video',song=medium==='music',speech=medium==='voice',effect=medium==='sfx';
-    const receipt = modelExperience?.begin(text);
-    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? voiceTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
-      pictureTask(({auto:'home',image:'picture'})[kind],text,receipt);
-    receipt?.guide?.(creativeTask,medium);
-    if (clip && (creativeTask.seconds<3 || creativeTask.seconds>15))
+    // What the sentence itself fixes: the length, the sound, the words. Where the AI decides the kind, it is read once the kind is known.
+    const taskFor = made => ({ video: () => videoTask(wanted), music: () => musicTask(text,language), voice: () => voiceTask(text), sfx: () => sfxTask(text,language) })[made]?.();
+    const fixed = taskFor(medium);
+    if (fixed?.seconds<3 || fixed?.seconds>15)
       throw fail(400,language==='en'?'Home makes clips of 3 to 15 seconds.':'홈에서는 3~15초 길이의 영상을 만들 수 있어요.','video-duration');
     const [pictures, others] = await Promise.all([picture.models(), media.models()]);
     const models = { image: pictures.items.map(item => ({ ...item, strengths: FIRST_PICTURE_MODELS.find(row => row.id === item.id)?.strengths })), ...others };
     const kinds = medium === 'auto' ? HOME_KINDS : [medium];
-    if (suggestPair===true && readPairAdvice && (medium==='image'||medium==='auto')) {
-      const owned=pictures.items.filter(item=>item.owned===true).map(item=>item.id);
-      if (owned.length) creativeTask.readPairHint=(revision,signal)=>readPairAdvice({
-        surface:medium==='image'?'home-image':'home',text,owned,revision,
-      },signal);
-    }
     const properties={ ...HOME_SUGGESTION_SCHEMA.properties,kind:{type:'string',enum:kinds} };
     if (HOME_MEDIA_KINDS.includes(medium)) properties.model={type:'string',enum:models[medium].map(item=>item.id)};
     if (kinds.includes('music')) properties.bpm={type:'integer',minimum:10,maximum:300};
     const schema={...HOME_SUGGESTION_SCHEMA,properties};
-    if (creativeTask.needsLyrics) {
+    if (fixed?.needsLyrics) {
       // A style description cannot substitute for actual words to sing.
       schema.required=[...schema.required,'lyrics'];
       properties.lyrics={...properties.lyrics,minLength:1};
@@ -148,15 +145,11 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     const list = kinds.map(name => KIND_RULES[name].replace('{language}', language==='ko'?'Korean, the language the person reads (it is put into English before it is used)':'English') + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
     let data, brain;
     const unwritten = kind => ({ kind, model: (models[kind].find(item => item.owned) || models[kind][0]).id, prompt: text, reason: '' });
-    const writer = modelExperience?.writer?.({
-      source:'home',kind,text,language,choice:writerChoice,task:creativeTask,
-    });
-    if (writerChoice!==undefined && !writer) throw fail(400,'Invalid writer choice.','invalid-writer-choice');
     try {
       const answer = await ask({ maxTokens: 2400,
-        creativeTask,writer,
+        writer: writer?.route({source:'home',kind,text,language,choice:writerChoice}),
         system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kinds.length>1 ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list + hintInstruction,
-        prompt: `Idea: ${text}`+(creativeTask.needsLyrics?'\nInclude the actual words to sing in the required lyrics field. Follow any requested language and line count.':''), schema });
+        prompt: `Idea: ${wanted}`+(fixed?.needsLyrics?'\nInclude the actual words to sing in the required lyrics field. Follow any requested language and line count.':''), schema });
       if (answer.writerOffer) return HOME_MEDIA_KINDS.includes(medium) ? {writerOffer:{...answer.writerOffer,medium}} : answer;
       ({ data, brain } = answer);
       if (brain.writerReason==='original') data = unwritten(medium==='auto' ? 'image' : medium);
@@ -167,68 +160,29 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     }
     const {intentHints,...draft} = data;
     const intent = readCreativeIntent(text,draft.kind,intentHints);
-    receipt?.compare?.(intent,draft);
     data = draft;
-    const {defaults} = creativeTask;
-    if (clip && data.kind!=='video') throw fail(422,'A video draft was expected.','invalid-ai-output');
-    if (speech && data.kind!=='voice') throw fail(422,'A voice draft was expected.','invalid-ai-output');
-    if (effect && data.kind!=='sfx') throw fail(422,'A sound effect draft was expected.','invalid-ai-output');
-    if (song && data.kind!=='music') throw fail(422,'A music draft was expected.','invalid-ai-output');
+    if (medium !== 'auto' && data.kind !== medium) throw fail(422,`A ${medium} draft was expected.`,'invalid-ai-output');
     if (!models[data.kind]?.some(item => item.id === data.model)) data.model = models[data.kind][0].id;
-    // Use the same defaults when the model omits or contradicts a field.
-    // Never reapply them to the final create request.
-    if (data.kind==='sfx') {
-      const task=effect?creativeTask:sfxTask(text,undefined,language);
-      data=task.check(data,brain,intent);
-      if (!effect) Object.assign(data,receipt?.(data,brain));
-      await receipt?.audioSuggestion?.(data,task);
-    }
-    if (data.kind==='voice') {
-      const task=speech?creativeTask:voiceTask(text);
-      data=task.check(data,brain,intent);
-      if (!speech) Object.assign(data,receipt?.(data,brain));
-      const instruction=await receipt?.voiceSuggestion?.(data,task);
-      if(instruction)data.editSuggestions={...data.editSuggestions,instruction};
-      else await receipt?.audioSuggestion?.(data,task);
-    }
-    if (data.kind==='music') {
-      const task=song?creativeTask:musicTask(text,undefined,language);
-      data=task.check(data,brain,intent);
-      if (!song) Object.assign(data,receipt?.(data,brain));
-    }
-    if (data.kind === 'video') {
-      const task=clip?creativeTask:videoTask(text);
-      data=task.check(data,brain,intent);
-      if (!clip) Object.assign(data,receipt?.(data,brain));
-      if (data.seconds<5 && data.model==='minimax-h3') {
-        if (/minimax|\bh3\b|미니맥스/i.test(text))
-          throw fail(400,language==='en'?'MiniMax H3 needs at least 5 seconds.':'MiniMax H3는 5초 이상으로 요청해 주세요.','video-duration');
-        data={...data,model:'ltx23',reason:''};
-      }
-    }
     if (data.kind === 'image') {
-      const checks = [], verified = [];
-      data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults, receipt && checks, receipt && verified);
-      reconcileDraft('image',text,intent,draft,data,brain);
-      const alternative = await receipt?.alternative?.(data,checks,models.image);
-      if (alternative) data.pictureAlternative = alternative;
-      Object.assign(data, receipt?.(data, brain, checks, verified));
+      data = checkPictureProposal(wanted, data, brain.kind !== 'none');
+      reconcileDraft('image',text,intent,data,brain);
+    } else data = (fixed || taskFor(data.kind)).check(data,brain,intent);
+    if (data.kind === 'video' && data.seconds<5 && data.model==='minimax-h3') {
+      if (/minimax|\bh3\b|미니맥스/i.test(text))
+        throw fail(400,language==='en'?'MiniMax H3 needs at least 5 seconds.':'MiniMax H3는 5초 이상으로 요청해 주세요.','video-duration');
+      data={...data,model:'ltx23',reason:''};
     }
-    return { ...data, intent, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
+    return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
-  async function create({ kind = 'image', idea = '', model, prompt, shape, editedFields, reviewedPicks, pictureReceipt, videoReceipt, musicReceipt, voiceReceipt, sfxReceipt, generateAudio=true, lyrics, seconds, bpm, instruction } = {}) {
+  async function create({ kind = 'image', idea = '', model, prompt, shape, generateAudio=true, lyrics, seconds, bpm, instruction } = {}) {
     if (!HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const running = await job();
     if (running && ACTIVE.includes(running.status)) throw fail(409, 'Home is already making something.', 'busy');
     const text = typeof idea === 'string' ? idea.trim().slice(0, 600) : '';
     const name = 'Home ' + (text.slice(0, 40) || kind);
-    if((kind==='voice'||kind==='sfx')&&modelExperience?.validateAudio&&
-      !await modelExperience.validateAudio(kind==='voice'?voiceReceipt:sfxReceipt,text,{kind,model,prompt,instruction,seconds},reviewedPicks))
-      throw fail(409,'추천 근거가 변경됐어요. 다시 확인해 주세요.','stale-audio-choice');
-    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name, pictureReceipt, editedFields, reviewedPicks })
-      : await media.create({ kind, model, prompt, shape, lyrics, seconds, bpm, generateAudio, instruction, name },
-        final=>modelExperience?.claim(({video:videoReceipt,music:musicReceipt,voice:voiceReceipt,sfx:sfxReceipt})[kind],final,editedFields,reviewedPicks));
+    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name })
+      : await media.create({ kind, model, prompt, shape, lyrics, seconds, bpm, generateAudio, instruction, name });
     current = { id: started.id, innerId: started.id, kind, idea: text, model: started.model || model, prompt: started.prompt, shape: started.shape,
       ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '' }),
       startedAt: started.startedAt, status: started.status };
@@ -257,6 +211,12 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
   }
 
   async function handle(method, pathname, body = {}) {
+    if (pathname === '/api/home/writer') {
+      if (method === 'GET') return writer.read();
+      if (method !== 'POST') throw fail(405, 'Read or choose who writes.', 'method');
+      if (!isWorkspaceRequest()) throw fail(403, 'Choose it in the app.', 'workspace-required');
+      return writer.save(body?.mode);
+    }
     const route = { '/api/home/sky': ['GET', sky], '/api/home/suggest': ['POST', () => suggest(body)], '/api/home/create': ['POST', () => create(body)],
       '/api/home/job': ['GET', async () => ({ job: await job() })], '/api/home/stop': ['POST', async () => ({ job: await stop() })] }[pathname];
     if (!route) return undefined;

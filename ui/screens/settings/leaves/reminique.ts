@@ -1,13 +1,12 @@
-// Reminique: whether the star is shown and speaks up by itself, what it remembers and does while nobody needs the computer, what the AIs
-// may read of it, and forgetting it all (asked in place first).
+// Reminique: whether the star is shown and speaks up by itself, what it remembers and does while nobody needs the computer, whether AIs
+// from outside may read of it, and forgetting it all (asked in place first).
 import { html } from 'lit';
 import '../../../parts/question/question.ts';
 import type { Question } from '../../../parts/question/question.ts';
 import { failureOf } from '../../../data/live.ts';
-import { chooseWriter, forgetAll, forgetReason, goOnWithout, reminiqueSettings, switchReminique, type ReminiqueSwitch, type Writer } from '../../../data/reminique-settings.ts';
-import { reasonLabel } from '../../../../shared/reminique-labels.js';
-import { choices } from '../../../parts/choices.ts';
+import { forgetAll, goOnWithout, reminiqueSettings, switchReminique, type ReminiqueSwitch } from '../../../data/reminique-settings.ts';
 import { placeStar, starPlace, watchStarPlace } from '../../../data/star-place.ts';
+import { starIsHere } from '../../../data/star-presence.ts';
 import { starFriend } from '../../../parts/star/friend.ts';
 import { reminiqueView } from '../view.ts';
 import { Leaf, row, toggle } from '../rows.ts';
@@ -39,10 +38,11 @@ export class ReminiquePage extends Leaf {
   }
 
   render() {
-    const view = reminiqueView({ reading: reminiqueSettings.get(), shown: !starPlace().hidden, busy: this.#busy });
+    const view = reminiqueView({ reading: reminiqueSettings.get(), shown: !starPlace().hidden, here: starIsHere(), busy: this.#busy });
     const change = (which: ReminiqueSwitch) => (on: boolean) => void this.#do(() => switchReminique(which, on));
     return html`<div class="page">
       <p class="say">${tr('starSay')}</p>
+      ${view.here ? '' : html`<p class="tell">${tr('starNotHere')} <a class="act" href="#settings/ai-connections">${tr('starConnect')}</a></p>`}
       ${toggle('shown', tr('starShown'), tr('starShownNote'), view.shown, false, on => this.#show(on))}
       ${!view.data ? html`<p class="tell">${say(view.status)}</p>` : html`
       ${toggle('speaks', tr('starSpeaks'), tr('starSpeaksNote'), view.data.speaks, view.disabled, on => this.#speak(on))}
@@ -52,15 +52,7 @@ export class ReminiquePage extends Leaf {
       ${toggle('enabled', tr('starRemembers'), say(view.data.remembersNote), view.data.enabled, view.disabled, change('enabled'))}
       ${toggle('dreaming', tr('starDreams'), tr('starDreamsNote'), view.data.dreaming, view.disabled, change('dreaming'))}
       </div><div class="apart">
-      ${toggle('reference', tr('starReference'), tr('starReferenceNote'), view.data.reference, view.disabled, change('reference'))}
-      ${toggle('sharing', tr('starSharing'), tr(view.data.reference ? 'starSharingNote' : 'starSharingOff'), view.data.sharing, view.disabled, change('sharing'))}
-      </div><div class="apart">
-      ${toggle('reasons', tr('starReasons'), tr('starReasonsNote'), view.data.reasons, view.disabled, change('reasons'))}
-      ${toggle('asking', tr('starAsks'), tr('starAsksNote'), view.data.asking, view.disabled || !view.data.reasons, change('asking'))}
-      ${view.data.kept.length ? row(tr('starKept'), view.data.kept.map(reason => { const { what, why } = reasonLabel(reason); return html`<p class="kept">${what} · ${why} <button type="button" class="act" data-action="forget-reason" ?disabled=${view.disabled} @click=${() => void this.#do(() => forgetReason(reason.token))}>${tr('starForget')}</button></p>`; }), tr('starKeptNote')) : ''}
-      </div><div class="apart">
-      <div class="row" data-toggle="writer"><span class="label">${tr('starWriter')}</span><div>${choices({ label: tr('starWriter'), size: 'large', value: view.data.writer, disabled: view.disabled,
-        onPick: mode => void this.#do(() => chooseWriter(mode as Writer)), options: (['auto', 'device', 'ask', 'app'] as const).map(id => ({ id, label: tr(`starWriter-${id}`) })) })}<small class="note">${tr(`starWriterNote-${view.data.writer}`)}</small></div></div>
+      ${toggle('sharing', tr('starSharing'), tr('starSharingNote'), view.data.sharing, view.disabled, change('sharing'))}
       </div><div class="apart">
       ${row(tr('starForget'), html`<button type="button" class="act danger" data-action="forget" ?disabled=${view.disabled} @click=${() => void this.#forget()}>${tr('starForgetAll')}</button>`, tr('starForgetNote'))}
       </div>`}

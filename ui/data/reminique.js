@@ -8,59 +8,31 @@ const read = (url, signal, fetcher) => appRequest(url, { signal, fetcher, cache:
 const send = (url, body, signal, fetcher) => appRequest(url, { body, signal, fetcher, cache: 'no-store' });
 const post = name => (body, signal, fetcher) => send(root + name, body, signal, fetcher);
 const setting = (name, body, signal) => body == null ? read(root + name, signal)
-  : appRequest(root + name, { method: 'PUT', body, signal, cache: 'no-store' }).then(data=>{
-      if(name!=='sharing')invalidateSuggestions();
-      return data;
-    });
-const experience = root + 'model-experience';
+  : appRequest(root + name, { method: 'PUT', body, signal, cache: 'no-store' });
 
 const picturePath = id => '/api/gallery/images/' + encodeURIComponent(id);
 export const thumbnail = id => picturePath(id) + '/thumbnail';
 export const mediaFile = id => picturePath(id) + '/file';
 
-/** Whether it may remember, dream and speak up by itself. */
-const continuity = post('continuity');
-
 export const memoryData = {
+  /** Whether it may remember, dream and speak up by itself. Screens that offer earlier works hear of a change. */
   async continuity(body, signal) {
-    const data = await continuity(body, signal);
+    const data = await send(root + 'continuity', body, signal);
     if (body.action !== 'read') invalidateSuggestions();
     return data;
   },
   quietTime: post('quiet-time'),
-  brief: signal => read(root + 'brief?' + new URLSearchParams({timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}), signal),
   brain: (force, signal) => read('/api/ai/brain' + (force ? '?refresh=1' : ''), signal),
   /** Whether works are written down, and what of it could not be brought back after a fault. */
   recording: (body, signal) => setting('history', body, signal),
-  assets(id, params, body, signal) {
-    const path = 'assets' + (id ? '/' + encodeURIComponent(id) : '');
-    return setting(params ? path + '?' + params : path, body, signal);
-  },
-  /** The reasons for choices that were told in Synavique. */
-  reasons: (body, signal) => setting('reasons', body, signal),
-  reference: (body, signal) => setting('reference', body, signal),
   sharing: (body, signal) => setting('sharing', body, signal),
-  model(body, {signal, fetcher, request} = {}) {
-    return request ? request(experience, body) : send(experience, body, signal, fetcher);
-  },
-  assetKnowledge: post('asset-knowledge'),
-  adoption: post('picture-adoption'),
-  draft: post('picture-draft'),
-  knowledge: post('picture-knowledge'),
-  visual: post('picture-visual'),
-  combinations: post('picture-combinations'),
-  evaluation: post('picture-evaluation'),
-  intentPairs: post('intent-pairs'),
-  promptPairs: post('prompt-pairs'),
   earlierWorks: post('earlier-works'),
   ask: post('ask'),
   speak: post('speak'),
-  pictures: (type, query, offset) => read('/api/gallery/images?' + new URLSearchParams({
-    mediaType:type, q:query, limit:'18', offset:String(offset), sort:'recent',
-  })),
-  waveform: (id, signal, fetcher) => read(picturePath(id) + '/waveform?bins=192', signal, fetcher),
-  firstPicture: (action, body, signal, fetcher) => send('/api/first-picture/' + action, body, signal, fetcher),
-  translate: (environmentId, prompt, signal) => send('/api/comfy/environments/' + encodeURIComponent(environmentId) + '/image/edit/prompt-assist/prepare', {
-    mode:'auto', engine:'native-inpaint', generationMode:'guided', operation:'modify', replacementPrompt:prompt, scenePrompt:'',
-  }, signal),
+  /** Pictures whose meaning is near the words. */
+  find: post('find'),
+  /** What a picture was made from, and the works it was used in. */
+  path: (asset, signal) => send(root + 'path', { asset }, signal),
+  /** Whether Remi does not know this one; `value` says so. */
+  hidden: (id, value, signal) => setting('images/' + encodeURIComponent(id), value === undefined ? null : { excluded: value }, signal),
 };

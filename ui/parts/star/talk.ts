@@ -1,13 +1,15 @@
 // Talking with the star, on any screen. What the person says rises into it, its answer comes in letters of light, the pictures it means are
 // brought beside it, and what it keeps goes round it as a small warm light. On a screen where something is made it also sees the work, says
-// what an earlier picture can be there and what it would change. Without a connected AI it says so and brings what they made.
+// what an earlier picture can be there and what it would change. When the connected AI is gone it says so, and goes as well.
 import { html, nothing } from 'lit';
 import { koEn } from '../../../shared/i18n.js';
 import { smallPicture } from '../../data/ask-star.ts';
 import type { Change, Part, Reply, StarTalk, Work } from '../../data/ask-star.ts';
 import type { Earlier } from '../../data/image-assistance.ts';
 import { mediaFile, thumbnail } from '../../data/reminique.js';
-import { find, lastWorks, mind } from '../../data/star-voice.ts';
+import { address } from '../work-words.ts';
+import { meetStar } from '../../data/star-presence.ts';
+import { find, mind } from '../../data/star-voice.ts';
 import { turnPage } from '../earlier-works.ts';
 import { openedWork } from '../library/subject.ts';
 import type { StarHost, Use } from './host.ts';
@@ -21,7 +23,6 @@ type Friend = {
   hears: (text: string) => (() => void) | undefined; later: (how: 'now' | 'until' | 'lively') => void; quiet: () => boolean; days: () => void;
 };
 const SHOWN = 3, short = (text: string) => text.length > 26 ? text.slice(0, 25) + '…' : text;
-export const address = ({ kind, id }: Work) => kind === 'canvas' ? '#director/canvas?board=' + encodeURIComponent(id) : `#${kind === 'edit' ? 'edit/video' : 'composer/' + (kind === 'character' ? 'character-studio' : kind)}?work=${encodeURIComponent(id)}`;
 
 /** The work that is open in the library, as the picture on the screen. */
 async function openedPicture() {
@@ -46,7 +47,7 @@ export class StarTalking {
   async begin(signal: AbortSignal, first = '') {
     const { voice, talk } = this.#at; voice.mood('warm'); this.#at.seat(); talk.wake(); voice.field = this.#said; voice.addEventListener('wheel', this.#wheel, { passive: true }); this.#foot(); await voice.updateComplete; voice.line?.focus({ preventScroll: true });
     // (Who answers is asked to the end, also when something is said meanwhile.)
-    try { await talk.meet(new AbortController().signal); } catch { talk.brain.met = false; } if (voice.isConnected) this.#foot(); if (signal.aborted) return; if (first) this.#said(first); else if (talk.brain.met && !talk.brain.id) await this.#alone(signal);
+    try { await talk.meet(new AbortController().signal); } catch { talk.brain.met = false; } if (voice.isConnected) this.#foot(); if (signal.aborted) return; if (first) this.#said(first); else if (talk.brain.met && !talk.brain.id) await this.#gone(signal);
   }
   /** Lets go of what is held; false when there is nothing. */
   free() {
@@ -67,7 +68,7 @@ export class StarTalking {
       // (What is there already is given too: "only the striped one" is about those.)
       const known = new Map<string, Row>([...before, ...[...items, ...near].map(item => ({ id: item.id, item }))].map(row => [row.id, row]));
       const reply = await talk.answer(text, location.hash.slice(1).split('?')[0] || 'home', seen, { found: [...new Set([...before.slice(0, 6).filter(row => row.item).map(row => row.id), ...items.map(item => item.id)])], near: near.map(item => item.id) }, canvas, signal);
-      if (reply === 'no-ai') return await this.#alone(signal, items.map(item => ({ id: item.id, item }))); if (reply === 'lost') return await this.#lost(signal);
+      if (reply === 'no-ai') return await this.#gone(signal); if (reply === 'lost') return await this.#lost(signal);
       await this.#tell(reply, reply.show.map(row => ({ ...known.get(row.id), ...row })), signal);
     } catch { if (!signal.aborted) await this.#lost(signal); } finally { if (!signal.aborted) this.thinking = false; }
   }
@@ -88,13 +89,11 @@ export class StarTalking {
     const { voice } = this.#at; this.thinking = false; voice.mood('still'); const text = voice.mine?.text; if (!await voice.say([koEn('어, 지금은 말이 잘 안 나오네.', 'I cannot find the words just now.')], signal, undefined, .6) || !text) return;
     voice.reply([{ label: koEn('다시 말해 볼래', 'Try again'), run: () => this.#said(text) }], null);
   }
-  /** Nobody is there to put it into words: what they made is brought instead. */
-  async #alone(signal: AbortSignal, found: Row[] = []) {
-    const { voice, close } = this.#at, looked = Boolean(voice.mine), rows = found.length ? found : looked ? [] : (await lastWorks(signal))?.items || []; if (signal.aborted) return;
-    voice.asleep = true; voice.mood('still'); await this.#bring(rows, signal); this.thinking = false; const last = [...this.#shown.values()].at(-1);
-    const lines = !looked ? [koEn('지금은 말을 지을 AI가 없어.', 'There is no AI to put my words together.'), ...last ? [koEn('그래도 [네가 만든 것들]은 여기 있어.', 'But [what you made] is here.')] : []] : rows.length ? [koEn('말은 못 해도, [비슷한 건] 찾았어.', 'I cannot talk now, but I found [some like it].')] : [koEn('비슷한 건 못 찾았어. 말은 AI가 있어야 할 수 있어.', 'I found nothing like it, and to talk I need an AI.')];
-    if (!await voice.say(lines, signal, () => { if (last) voice.link(last.at(.96, .5)); }, .6)) return;
-    voice.reply([{ label: koEn('AI 연결하기', 'Connect an AI'), run: () => { close(); location.hash = '#settings/ai-connections'; } }, { label: koEn('괜찮아', 'That is fine'), run: close }], null);
+  /** The AI it thinks with was there a moment ago and is not any more. It says so in words that need none, and goes once it is let go. */
+  async #gone(signal: AbortSignal) {
+    const { voice, close } = this.#at, leave = () => { close(); void meetStar(true); }; this.thinking = false; voice.asleep = true; voice.mood('still');
+    if (!await voice.say([koEn('어, AI 연결이 끊겼어.', 'Oh, the AI is not connected any more.'), koEn('[다시 이어 주면] 올게.', 'I will come back [once it is].')], signal, undefined, .6)) return;
+    voice.reply([{ label: koEn('AI 연결하기', 'Connect an AI'), run: () => { leave(); location.hash = '#settings/ai-connections'; } }, { label: koEn('알았어', 'All right'), run: leave }], null);
   }
 
   // --- the pictures it means -------------------------------------------------------

@@ -13,7 +13,7 @@ const only=(value,keys)=>value && typeof value==='object' && !Array.isArray(valu
 export async function findAsked({question,words='',made,...search}) {
   const {rest,from,to}=whenAsked(question),day=from!==undefined;
   const of=text=>text?earlierWorks({...search,text:text.slice(0,2000)}):{status:'ready',items:[]};
-  let asked=rest || !day ? await of(rest) : await earlierWorks({...search,text:question,assets:{promptWorks:()=>made({from,to})}});
+  let asked=rest || !day ? await of(rest) : await earlierWorks({...search,text:question,search:{works:()=>made({from,to})}});
   if (asked.status!=='ready') return asked;
   const then=day ? asked.items.filter(item=>item.at>=from && item.at<to) : asked.items;
   const near=day ? [] : (await of(words.trim())).items||[];
@@ -33,15 +33,17 @@ export function madeThen(rows,read) {
   return [...works.values()];
 }
 
+/** What a work is made with, as its screen says it. */
+export const validValues=values=>only(values,['model','size','seconds','steps','cfg','loras']) && [values.model,values.size].every(v=>v===undefined || line(v,300)) &&
+  [values.seconds,values.steps,values.cfg].every(v=>v===undefined || number(v)) &&
+  (values.loras===undefined || Array.isArray(values.loras) && values.loras.length<=64 && values.loras.every(row=>only(row,['name','strength']) && line(row.name,300) && number(row.strength)));
 /** What the screen says of itself, checked. Each part is there only while the person leaves it on. */
 export function validSeen(seen) {
   if (!only(seen,['words','values','picture','found','near','canvas'])) return false;
   const {words,values,picture,found=[],near=[],canvas}=seen;
   return (words===undefined || line(words,6000)) && (picture===undefined || line(picture,1_600_000) && picture.startsWith('data:image/jpeg;base64,')) &&
     Array.isArray(found) && Array.isArray(near) && found.length+near.length<=most && [...found,...near].every(id) && (canvas===undefined || id(canvas)) &&
-    (values===undefined || only(values,['model','size','seconds','steps','cfg','loras']) && [values.model,values.size].every(v=>v===undefined || line(v,300)) &&
-      [values.seconds,values.steps,values.cfg].every(v=>v===undefined || number(v)) &&
-      (values.loras===undefined || Array.isArray(values.loras) && values.loras.length<=64 && values.loras.every(row=>only(row,['name','strength']) && line(row.name,300) && number(row.strength))));
+    (values===undefined || validValues(values));
 }
 
 /** A change the AI would make, read against what is really there. */

@@ -8,7 +8,7 @@ export const arrangements = ['time','model','folder','shape'] as const;
 export type Arrangement = typeof arrangements[number];
 export type View = {x:number; y:number; k:number};
 export type Box = {x0:number; y0:number; x1:number; y1:number};
-export type Picture = { i:number; x:number; y:number; w:number; px:number; py:number; gone?:boolean; hit:boolean };
+export type Picture = { i:number; x:number; y:number; w:number; px:number; py:number; gone?:boolean; hit:boolean; /** Lit for what it means, not for its letters. */ near?:boolean };
 type Label = { key:string; title:string; sub?:string; order:string };
 type Group = Label & {
   x:number; y:number; w:number; h:number;
@@ -113,27 +113,28 @@ export class Camera {
     }
   }
 
-  match(query:string, hits?:Set<string>) {
+  match(query:string, hits?:Set<string>, near?:Set<string>) {
     const q=query.toLocaleLowerCase(), extension=/^\.[a-z0-9]{2,5}$/.test(q);
     const scoped=q.startsWith('#')||q.startsWith('@');
     const d=this.data;
     const found:number[]=[];
-    let box:Box|undefined;
+    let box:Box|undefined,letters=0;
     for(const u of this.units){
       const i=u.i;
       if(u.gone)continue;
       u.hit = !q || (extension ? d.files[i].toLocaleLowerCase().endsWith(q)
         : q==='★' ? this.favorites.has(i)
         : !!hits?.has(d.ids[i]) || (!scoped && (d.files[i]+' '+d.models[d.model[i]]+' '+d.folders[d.folder[i]]).toLocaleLowerCase().includes(q)));
+      u.near=!u.hit&&!!near?.has(d.ids[i]);u.hit||=u.near;
       if (!q || !u.hit) continue;
-      found.push(i);
+      found.push(i);if(!u.near)letters++;
       if(!box) box={x0:u.x,y0:u.y,x1:u.x+u.w,y1:u.y+H};
       else {
         box.x0=Math.min(box.x0,u.x); box.y0=Math.min(box.y0,u.y);
         box.x1=Math.max(box.x1,u.x+u.w); box.y1=Math.max(box.y1,u.y+H);
       }
     }
-    return {box,found};
+    return {box,found,letters};
   }
 
   fit(box?:Box,pad=70):View {

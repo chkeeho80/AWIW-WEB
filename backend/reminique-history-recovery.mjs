@@ -67,9 +67,9 @@ export function createHistoryRecovery(dataDir){
           db.exec('UPDATE recovery SET missing=missing+1 WHERE id=1');
           return;
         }
-        const insert=db.prepare('INSERT INTO pending(started,at,owner,action,asset,was,now,anchor,contextual) VALUES(?,?,?,?,?,?,?,?,?)');
-        for(const {owner,action,asset='',was='',now='',anchor='',contextual} of events){
-          if(!insert.run(started,at,owner,action,asset,was,now,anchor,contextual?1:0).changes)
+        const insert=db.prepare('INSERT INTO pending(started,at,owner,action,asset,was,now,anchor,contextual) VALUES(?,?,?,?,?,?,?,?,0)');
+        for(const {owner,action,asset='',was='',now='',anchor=''} of events){
+          if(!insert.run(started,at,owner,action,asset,was,now,anchor).changes)
             throw new Error('Recovery entry unavailable.');
         }
       });
@@ -132,7 +132,7 @@ export function createHistoryRecovery(dataDir){
   }
   function purge(db,condition,asset){
     if(!pending)return;
-    const remove=()=>db.prepare('DELETE FROM memory_retry.pending'+condition).run(asset,'a:'+asset,asset);
+    const remove=()=>db.prepare('DELETE FROM memory_retry.pending'+condition).run(asset,'a:'+asset);
     // Live exclusions attach before BEGIN. Standalone history callers have no surrounding transaction.
     if(db.isTransaction)remove();
     else withPending(db,remove);

@@ -1,10 +1,15 @@
 // What the star has to say first, from the server, and whether it may: it is lively until it is asked to be quiet.
 import { getLocale } from '../../shared/i18n.js';
 import { memoryData } from './reminique.js';
+import type { Values } from './ask-star.ts';
+import type { Earlier } from './image-assistance.ts';
 
 type Remembered = { picture?: string; first: string; then: string; add: string; answer: string; mark?: string; spot?: string; knows?: number };
 /** It would make one by its own taste: what it would change in the words, and what it says when both are there. */
 export type Wish = { first: string; then: string; mark?: string; changes: { from: string; to: string }[]; why: string; spot?: string; taken: string; kept: string };
+/** How their works like this one always were, and this one is not yet: `item` is an earlier picture a model or a LoRA is taken from. */
+export type Habit = { what: 'shape' | 'seconds' | 'model' | 'lora'; value: string | number; days: number; pictures: { id: string; at: number }[]; width?: number; height?: number; item?: Earlier };
+export type Always = { habit: Habit; first: string; then: string; answer: string };
 /** For today it takes the other side of everything, or theirs: they choose first, and it has a word for either. */
 export type Way = 'against' | 'with';
 export type Played = { way: Way; prefer: 'left' | 'right'; sides: { left: string; right: string } };
@@ -24,7 +29,7 @@ type Note = { words: string; picture: string };
 export type KnownLine = { n: number; text: string; guess?: true; yes?: string; pictures: string[] };
 export type Season = { id: string; season: 'now' | 'spring' | 'summer' | 'autumn' | 'winter'; last?: true; lines: KnownLine[] };
 /** An answer that is kept: to what it knows (the number of the line), to an idea of its own, or to its favourite of two. */
-type Learned = { about: 'known'; line: number; answer: 'yes' | 'no' | 'work' | 'was' } | { about: 'idea'; line: string; answer: 'taken' | 'passed' } | { about: 'choice'; line: string; answer: 'same' | 'other'; why?: string };
+type Learned = { about: 'known'; line: number; answer: 'yes' | 'no' | 'work' | 'was' } | { about: 'idea' | 'habit'; line: string; answer: 'taken' | 'passed' } | { about: 'choice'; line: string; answer: 'same' | 'other'; why?: string };
 /** A thing it was told and keeps, by its number. */
 export type Told = { n: number; short: string; changed?: true };
 /** A day they had; the night of a dream follows its day. `of`: the picture each line is about. */
@@ -44,8 +49,8 @@ const language = () => getLocale() === 'ko' ? 'ko' : 'en';
 /** Nothing to say and not being able to say it are the same to the person: it stays quiet. */
 async function heard<T>(asked: Promise<T | Quiet>): Promise<T | undefined> { try { const said = await asked; return said && !(said as Quiet).quiet ? said as T : undefined; } catch { return undefined; } }
 
-/** `make`: a picture can be made here when they say so. */
-export const remember = (words: string, canvas: string, make: boolean, signal: AbortSignal) => heard<Remembered | Wish>(speak({ moment: 'pause', words: words.slice(0, 6000), language: language(), ...(canvas ? { canvas } : {}), ...(make ? { make } : {}) }, signal));
+/** `make`: a picture can be made here when they say so. `now`: what the work has so far, for what they always do. */
+export const remember = (words: string, canvas: string, make: boolean, now: { values: Values; making: 'image' | 'video' } | undefined, signal: AbortSignal) => heard<Remembered | Wish | Always>(speak({ moment: 'pause', words: words.slice(0, 6000), language: language(), ...(canvas ? { canvas } : {}), ...(make ? { make } : {}), ...now }, signal));
 export const compare = (words: string, pictures: [string, string], signal: AbortSignal) => heard<Opinion | Played>(speak({ moment: 'result', words: words.slice(0, 6000), pictures, language: language() }, signal));
 export const greet = (signal: AbortSignal) => heard<Greeting>(speak({ moment: 'hello', language: language() }, signal));
 export const mull = (signal: AbortSignal) => heard<Mulled>(speak({ moment: 'mull', language: language() }, signal));
@@ -76,8 +81,6 @@ export const notice = (making: 'image' | 'video' | 'music', before: Chosen, afte
 export const mind = (n: number, act: 'forget' | 'no-more' | 'changed', text?: string) => heard<{ saved: true }>(speak({ moment: 'mind', act, n, ...(text ? { text } : {}), language: language() }));
 /** With `known` only the days it has thought back to before, at once. */
 export async function daysGone(signal: AbortSignal, known = false): Promise<{ days: Day[]; more?: true } | 'paused' | 'lost'> { try { const said = await speak<{ days: Day[]; more?: true }>({ moment: 'days', language: language(), ...(known ? { known } : {}) }, signal); return 'days' in said ? said : said.why === 'paused' ? 'paused' : 'lost'; } catch { return 'lost'; } }
-/** Their newest pictures, with the works they belong to. */
-export const lastWorks = (signal: AbortSignal) => heard<{ items: { id: string; work: { kind: string; id: string } }[] }>(speak({ moment: 'last', language: language() }, signal));
 /** False when it could not be kept. */
 export async function learn(answer: Learned) { try { await speak({ moment: 'learn', language: language(), ...answer }); return true; } catch { return false; } }
 /** Where in a picture (its number, or the picture itself) the thing is, in parts of its width and height. */

@@ -98,7 +98,7 @@ function speechModel(s:VoiceSession){
     ...(one.loras||[]).map(lora=>({id:one.modelId+'|'+lora.id,label:speechName(one.modelId)+' + '+lora.label,detail:'LoRA',disabled:!one.ready}))]);
   if(missing)options.unshift({id:d.model+'|'+d.lora,label:speechName(d.model),detail:tr(s.asked?'modelGone':'refreshing'),disabled:true,note:''});
   return html`<awiw-word-menu data-model-menu value=${d.model+'|'+d.lora} label=${spoken(s)} .options=${options} ?disabled=${s.busy}
-    @awiw-pick=${(e:CustomEvent<{value:string}>)=>{const at=e.detail.value.indexOf('|');s.ctx.workControls.invalidate();
+    @awiw-pick=${(e:CustomEvent<{value:string}>)=>{const at=e.detail.value.indexOf('|');
       d.model=e.detail.value.slice(0,at);d.lora=e.detail.value.slice(at+1);s.change()}}>
     <p slot="help">${k('VoxCPM2로 만든 다른 모델이나 LoRA는 ComfyUI의 models/tts 폴더에 폴더째 넣으면 여기에 떠요.','Put another model or LoRA made for VoxCPM2 in ComfyUI\'s models/tts, as its own folder, and it appears here.')}</p>
     </awiw-word-menu>`;
@@ -108,7 +108,7 @@ function model(s:VoiceSession){
   const d=s.draft,m=s.model as Record<string,string|boolean>|undefined;
   return html`<section class="models" data-section="model"><div class="line"><small>${k('모델','Model')}</small>
       ${s.tts?speechModel(s):choices({label:tr('transcriptionModel'),value:d.sttModel,disabled:s.busy,options:[ASR_MODEL,WHISPER_MODEL].map(id=>({id,label:listener(id)})),
-        onPick:id=>{s.ctx.workControls.invalidate();d.sttModel=id;s.change()}})}</div>
+        onPick:id=>{d.sttModel=id;s.change()}})}</div>
       ${s.asked?setup(s):nothing}</section>
     <details class="files" data-model-status><summary><small>${k('모델 상태','Model status')}</small><span>${s.asked?tr(m?.ready?'ready':'preparationNeeded'):tr('refreshing')}</span></summary>
       <p class="inset">${tr('executionEnvironment')} · ${m?.environmentName}</p>

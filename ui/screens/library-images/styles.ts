@@ -104,7 +104,6 @@ export const styles = css`
   .lt-fit { gap:6px; }
   .lt-home { justify-content:center; width:32px; padding:0; }
   .lt-home:hover, .lt-fit:hover { background:var(--color-line); color:var(--color-table-ink); }
-  [data-lt-reminique] svg { color:var(--color-table-memory); }
   .lt-folders { position:absolute; right:24px; top:18px; height:38px; padding:0 16px; box-shadow:var(--shadow-table-button);
     color:var(--color-table-folder); transition:background .2s,color .2s; }
   .lt-folders:hover { background:var(--color-line); color:var(--color-table-white); }
@@ -123,7 +122,6 @@ export const styles = css`
     :host-context([data-ui-viewport=mobile]) .lt-hint { left:20px; }
   }
   @media(max-width:1630px) { .lt-lens-label {display:none;} }
-  @media(max-width:1390px) { [data-lt-reminique] span {display:none;} }
   @media(max-width:1270px) { .lt-lens {gap:4px;} .lt-find input {width:150px;} }
   @container style(--motion:reduced) {
     .lt-cell, .lt-cell img, .lt-word, .lt-landing, .lt-descend,

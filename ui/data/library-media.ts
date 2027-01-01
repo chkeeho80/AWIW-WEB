@@ -1,5 +1,6 @@
 import {koEn as L} from '../../shared/i18n.js';
 import {readImage} from './comfy-workflow.ts';
+import {memoryData} from './reminique.js';
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, failureOf, isAbort, unread, type Reading } from './live.ts';
 
@@ -29,6 +30,15 @@ export async function findImages(q: string, signal: AbortSignal): Promise<Set<st
   else params.set('q', q);
   const { ids } = await appRequest('/api/gallery/images?mediaType=image&only=ids&' + params, { signal });
   return new Set(ids);
+}
+/** Pictures near the words in meaning, or nothing when that can not be told now. */
+export async function findByMeaning(q: string, signal: AbortSignal): Promise<Set<string> | undefined> {
+  for (let tries = 1; tries < 6 && !signal.aborted; tries += 1) {
+    const { status, items } = await memoryData.find({ text: q }, signal);
+    if (status === 'ready') return new Set<string>(items);
+    await new Promise(done => setTimeout(done, tries * 700));
+  }
+  return undefined;
 }
 export type FoundMedia = { id: string; mediaType: 'image' | 'video' | 'audio'; file: string; name?: string; format?: string; width?: number; height?: number };
 /** The first few pictures, videos and sounds that fit the words. */

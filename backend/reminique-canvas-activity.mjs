@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { canvasProduction } from './reminique-references.mjs';
 import { cardChoices, cardValue } from '../shared/reminique-director-fields.js';
-import { allowed } from './reminique-manual-edits.mjs';
 import { cardAnchor } from './reminique-keys.mjs';
 import { cardKinds, cardEdit } from '../shared/reminique-work-activity.js';
 
@@ -100,7 +99,7 @@ export function canvasEdits(before,after,owner,events,resolve,madeFrom){
 // Number by first recorded appearance on this board, not by current position.
 // Compute once per requested board and only when returning card activity.
 // The same numbers survive removal, restarts and keyset pagination.
-export function cardReader(db,omitted=new Set()){
+export function cardReader(db){
   const boards=new Map();
   return ({owner,anchor,now,was,action})=>{
     if(!boards.has(owner)){
@@ -112,8 +111,8 @@ export function cardReader(db,omitted=new Set()){
         if(!numbers.has(row.anchor))numbers.set(row.anchor,{number:numbers.size+1,count:0});
         if(!row.was)continue;
         const original=numbers.get(row.anchor);
-        const [prefix,seconds,shape]=row.now.split('~');
-        takes.set(row.was,{card:original.number,number:++original.count,kind:prefix.split(':')[1],seconds,shape});
+        const [,seconds,shape]=row.now.split('~');
+        takes.set(row.was,{card:original.number,number:++original.count,seconds,shape});
       }
       boards.set(owner,{numbers,takes});
     }
@@ -125,9 +124,7 @@ export function cardReader(db,omitted=new Set()){
       const take=takes.get(was);
       if(!take)return;
       number=take.card;
-      const seconds=allowed(take.kind,'seconds',omitted)?take.seconds:0;
-      const shape=allowed(take.kind,'shape',omitted)?take.shape:'none';
-      now=[now.split('~')[0],take.number,seconds,shape].join('~');
+      now=[now.split('~')[0],take.number,take.seconds,take.shape].join('~');
     }
     return cardEdit(now,number);
   };

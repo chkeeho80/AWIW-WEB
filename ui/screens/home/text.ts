@@ -13,6 +13,10 @@ registerMessages('homeCosmos',{
     idea1:'A lit bus stop on a snowy night',idea2:'A coffee by a sunny window',idea3:'An old movie poster that reads "AWIW"',saving:'Saving',reading:'The picture is made. Checking its model file once',aligning:'Placing the lyrics on the song',
     failed:'It could not be made: {message}',noEngine:'The drawing engine is not ready yet.',stop:'Stop',again:'Make another like it',openAsset:'Open in assets',close:'Close',
     today:'Today',yesterday:'Yesterday',fromAssets:'from assets',memory:'A forgotten memory',seconds:'{n} s',play:'Play',pause:'Pause',audio:'Sound',
+    writerAsk:'Who should write this draft?',writerNone:'No AI for drafts is ready. Use your exact text?',writerSends:'A subscription AI is sent your sentence once.',writerHere:'The AI on this PC',
+    writerAsIs_image:'Draw from my text',writerAsIs_video:'Make video from my text',writerAsIs_music:'Make music from my text',writerAsIs_sfx:'Make the sound from my text',writerAsIs_voice:'Read my text',
+    asWritten:'As you wrote it',draftHere:'Draft by the AI on this PC',draftBy:'Draft by {name}',drop:'Take it off',
+    sizeDiffers:'You asked for {asked}; this one is {made}.',lengthDiffers:'You asked for {asked} s; this one is {made} s.',
   },
   ko:{
     adjust:'초안 조정',ask:'무엇을 만들어 볼까요?',field:'떠오르는 걸 한 문장으로',auto:'AI가 정하기',image:'그림',video:'영상',music:'음악',sfx:'효과음',voice:'목소리',
@@ -25,6 +29,10 @@ registerMessages('homeCosmos',{
     idea1:'눈 내리는 밤, 불 켜진 정류장',idea2:'아침 햇살이 드는 창가의 커피 한 잔',idea3:'"AWIW"라고 적힌 오래된 영화 포스터',saving:'저장하는 중',reading:'그림은 다 됐어요. 모델 파일을 한 번 확인하는 중',aligning:'가사를 노래에 맞추는 중',
     failed:'만들지 못했어요: {message}',noEngine:'그림 엔진이 아직 준비되지 않았어요.',stop:'멈추기',again:'비슷하게 하나 더',openAsset:'자산에서 보기',close:'닫기',
     today:'오늘',yesterday:'어제',fromAssets:'자산에서',memory:'잊고 있던 기억',seconds:'{n}초',play:'재생',pause:'멈춤',audio:'소리',
+    writerAsk:'이번 초안은 누가 쓸까요?',writerNone:'초안을 쓸 AI가 없어요. 쓰신 문장 그대로 만들까요?',writerSends:'구독 AI를 고르면 쓰신 문장을 한 번 보내요.',writerHere:'이 PC의 AI',
+    writerAsIs_image:'문장 그대로 그리기',writerAsIs_video:'문장 그대로 영상 만들기',writerAsIs_music:'문장 그대로 음악 만들기',writerAsIs_sfx:'문장 그대로 효과음 만들기',writerAsIs_voice:'문장 그대로 읽기',
+    asWritten:'쓰신 문장 그대로',draftHere:'이 PC의 AI가 쓴 초안',draftBy:'{name}의 초안',drop:'빼기',
+    sizeDiffers:'{asked}로 부탁했는데 {made}로 나왔어요.',lengthDiffers:'{asked}초를 부탁했는데 {made}초로 나왔어요.',
   },
 });
 export const tr=(key:string,values?:Record<string,string|number>):string=>t('homeCosmos.'+key,values);

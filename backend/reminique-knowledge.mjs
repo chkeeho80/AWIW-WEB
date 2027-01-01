@@ -1,9 +1,7 @@
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { executedManagerStack, samplerManager } from './reminique-execution.mjs';
-import { modelExample, savedGeneration } from './reminique-recovery.mjs';
 import { comfySelection, embeddedCivitaiResources, parseGenerationJson } from './gallery-metadata.mjs';
-import { pairingScope, recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
-import { currentVisualModel as current, groupOf, imageModelReader, resourceIdentity } from './reminique-image-knowledge.mjs';
+import { groupOf, resourceIdentity } from './reminique-image-knowledge.mjs';
 
 const nameOf = value => typeof value === 'string' && !value.includes('://')
   ? value.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,180) : '';
@@ -167,25 +165,6 @@ export function recordedParameters(metadata) {
   });
 }
 
-// The existing relation index is continuously maintained by the gallery.
-// Count other indexed pictures, never conversations, filenames or preferences.
-function sharedPictures(db,asset,excluded,base,loras) {
-  const counts=new Map();
-  if (!db || !base || !loras.length) return counts;
-  const scope=pairingScope(excluded);
-  const query=db.prepare(`SELECT l.model_id FROM gallery_model_relations l
-    JOIN gallery_model_relations b ON b.image_id=l.image_id AND b.model_id=?
-    JOIN images i ON i.id=l.image_id JOIN sources s ON s.id=i.source_id
-    JOIN gallery_relation_documents d ON d.image_id=i.id
-    WHERE l.model_id IN (${loras.map(()=>'?').join(',')}) AND i.id<>?
-      AND b.confidence IN ('exact','resource') AND l.confidence IN ('exact','resource')
-      AND ${scope.sql}`);
-  for (const row of query.iterate(base,...loras,asset,...scope.args)) {
-    counts.set(row.model_id,(counts.get(row.model_id)||0)+1);
-  }
-  return counts;
-}
-
 // One interpretation of the recorded resources for details and visual examples.
 export function pictureResources(picture,reader,withWeights=true) {
   const meta=picture.originalMetadata;
@@ -218,101 +197,4 @@ export function pictureResources(picture,reader,withWeights=true) {
   const alias=reader.baseAlias(picture.relations,rows);
   if (alias>=0) rows.splice(alias,1);
   return {used,select,rows,weights};
-}
-
-export function pictureKnowledge({picture,library,db,excluded=new Set(),experience,cachedExamples,annotation,
-  reader=imageModelReader({getModel:id=>library.getModel(id)})}) {
-  const meta=picture.originalMetadata,pools=new Map();
-  const {used,select,rows}=pictureResources(picture,reader,!experience);
-  const {read}=reader;
-  const bases=rows.filter(row=>['checkpoints','diffusion'].includes(row.group));
-  const base=bases.length===1 ? bases[0] : null;
-  const known=rows.filter(row=>row.model);
-  const families=new Set(rows.map(row=>row.family).filter(Boolean));
-  if (experience) {
-    if (families.size>1) return {status:'conflict'};
-    if (bases.length>1 || (base && (!base.model || !base.family)) || meta.status==='invalid') return {status:'base'};
-    // With no source model (e.g. a plain image), only show a separately
-    // attributed example. Never fill in missing metadata on the source.
-    const lookup=id=>{
-      const model=read(id);
-      if (!model || !nameOf(model.file)) return null;
-      return {id,file:nameOf(model.file),group:model.group,family:familyOf(model.family)};
-    };
-    const capture=(slot,model,lora)=>experience.capture?.(slot,read(model),read(lora));
-    const recipes=new Map();
-    const verify=experience.visualRecipe && (source=>{
-      const recipe=experience.visualRecipe(source);
-      if (!recipe || !source.models.every(id=>recipe.ids.has(id))) return false;
-      recipes.set(source.id,recipe);
-      return true;
-    });
-    const {loraId,baseId,...nearby}=visualPairing({db,asset:picture.id,excluded,experience,lookup,verify,
-      baseId:base?.model.id,family:[...families][0]}) || {};
-    if (nearby.status==='found') {
-      const recipe=recipes.get(nearby.examples[0]);
-      if (recipe) nearby.example=recipe.card;
-      experience.capture?.('nearby',read(baseId),read(loraId),recipe);
-    }
-    const extra=nearby.status ? {nearby} : {};
-    if (!base) return {status:'base',...extra};
-    const page=library.listModels({group:'loras',family:base.family,domain:'visual',status:'available',view:'summary',limit:500});
-    const pool=page.items.filter(m=>current(m)&&m.group==='loras'&&m.family===base.family&&nameOf(m.file));
-    const catalog=library.listResourceModels();
-    // A second local copy of a known LoRA is not a new creative direction.
-    // Keep confirmed pair counts per file, but don't present ambiguous
-    // filenames or duplicate content as an unused model.
-    const duplicates=new Set(), identities=new Set();
-    const keys=m=>[stem(m.file),m.hashStatus==='ready'&&m.hash ? m.hash.toLowerCase() : ''].filter(Boolean);
-    for (const m of catalog) if (groupOf(m.kind)==='loras' && m.availability==='available') {
-      for (const key of keys(m)) {
-        if (identities.has(key)) duplicates.add(key);
-        identities.add(key);
-      }
-    }
-    const present=new Set(known.map(row=>row.model.id));
-    const avoidNames=new Set(rows.map(row=>stem(row.name)).filter(Boolean));
-    const candidates=pool.filter(m=>present.has(m.id)||(!used.has(m.id)&&!avoidNames.has(stem(m.file))))
-      .map(m=>({id:m.id,file:nameOf(m.file),role:roleFor('loras',m,m.file),present:present.has(m.id),
-        duplicate:keys(m).some(key=>duplicates.has(key))}));
-    const baseIds=catalog.filter(m=>['checkpoints','diffusion'].includes(groupOf(m.kind))).map(m=>m.id);
-    return {...recommendCombinations({db,asset:picture.id,baseIds,base:{id:base.model.id,file:nameOf(base.model.file),family:base.family},
-      candidates,excluded,experience,capture,nearbyId:loraId,limited:page.total>page.items.length}),...extra};
-  }
-  const other=sharedPictures(db,picture.id,excluded,base?.model?.id,known.filter(row=>row.group==='loras').map(row=>row.model.id));
-
-  function alternatives(row) {
-    if (row.state!=='missing' || families.size!==1 || !base) return [];
-    const lora=row.group==='loras';
-    if (lora && (!row.role || row.role==='subject')) return [];
-    const family=row.family || (lora?base.family:'');
-    if (!family || (lora && family!==base.family)) return [];
-    if (!pools.has(row.group)) {
-      const page=library.listModels({group:row.group,family,domain:'visual',status:'available',view:'summary',limit:500});
-      pools.set(row.group,page.items.filter(m=>current(m)&&m.family===family&&m.group===row.group&&!used.has(m.id)));
-    }
-    return pools.get(row.group).filter(m=>stem(m.file)!==stem(row.name) && (!lora || roleFor(row.group,m,m.file)===row.role))
-      .slice(0,2).map(m=>({file:nameOf(m.file),family}));
-  }
-
-  const settings=recordedParameters(meta);
-  const recovery=savedGeneration(meta,picture.file,annotation,select);
-  const examples=new Map();
-  if (cachedExamples && meta.status!=='invalid') {
-    for (const {model} of known) {
-      if (examples.size>=32) break;
-      if (!examples.has(model.id)) examples.set(model.id,modelExample(model,cachedExamples));
-    }
-  }
-  const status=meta.status==='invalid' ? 'unreadable' : !rows.length ? 'unknown' :
-    families.size>1 ? 'conflict' : !base || known.length!==rows.length ? 'partial' : 'matched';
-  return {
-    status, width:picture.width, height:picture.height, postprocessed:!!picture.postprocessing,
-    ...(recovery?{recovery:{settings:recordedParameters(recovery)}}:{}),
-    settings, resources:rows.map(({model,candidates,...row})=>({
-      ...(examples.get(model?.id)?{external:examples.get(model.id)}:{}),
-      ...row, file:nameOf(model?.file), alternatives:alternatives(row), shared:other.get(model?.id)||0,
-      triggers:row.group==='loras'&&Array.isArray(model?.triggerWords) ? model.triggerWords.slice(0,4).map(nameOf).filter(Boolean) : [],
-    })),
-  };
 }

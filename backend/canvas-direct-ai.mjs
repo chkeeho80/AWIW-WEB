@@ -110,7 +110,7 @@ export async function directWork(entry, on) {
   for (const item of before.flatMap(row => row.offer || [])) found.set(on.keyOf(item), item);
   const chosen = entry.use.length && on.ai.library ? await quiet(() => on.ai.library({ ids: entry.use }), []) : []; for (const item of chosen) found.set(item.assetId, item);
   let told = [], more = chosen.length ? `\n\nThe person chose these library items (source data): ${JSON.stringify(chosen)}. Put them on the canvas and go on with what was asked.` : '';
-  const think = async () => readDirectAnswer(await on.consult(entry, directPrompt({ outline: on.outline(on.owned(id)), cardIds: entry.cardIds, text: entry.text, thread, characters, voices, models, seen, heard, lessons: on.lessons(), log: entry.log, told, notDone: entry.notDone }) + more, seen, !entry.log.length));
+  const think = async () => readDirectAnswer(await on.consult(entry, directPrompt({ outline: on.outline(on.owned(id)), cardIds: entry.cardIds, text: entry.text, thread, characters, voices, models, seen, heard, lessons: on.lessons(), log: entry.log, told, notDone: entry.notDone }) + more, seen));
   /** An answer, after it has looked through the library as often as it may. */
   async function answered() {
     let answer = await think();

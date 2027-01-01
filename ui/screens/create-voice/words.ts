@@ -32,7 +32,6 @@ export class VoiceWords{
   /** What stands in the direction while the person is in it. */
   private typed?:string;
   private last='';
-  private pressed?:Event;
   private waiting?:number;
   private host:Host;
   constructor(host:Host){this.host=host}
@@ -45,7 +44,7 @@ export class VoiceWords{
 
   // ---- the direction in the person's own words
   private directing(s:VoiceSession,e:Event){
-    this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed,e.isTrusted);s.ctx.workControls.invalidate();
+    this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed,e.isTrusted);
     clearTimeout(this.waiting);this.waiting=window.setTimeout(()=>void s.translate(),1400);
   }
   settle(s:VoiceSession){
@@ -63,7 +62,7 @@ export class VoiceWords{
   // ---- the sentence
   private dial(s:VoiceSession,key:Key,after=''){
     return html`<span class="phrase">${wordDial({key,label:k(...NAMES[key]),words:dialWords(key),now:s.draft.dial[key],open:this.open===key,disabled:s.submitting,
-      turn:(to,e)=>s.turn(key,to,e),press:()=>this.toggle(key)})}${after?html`<span>${after}</span>`:nothing}</span>`;
+      turn:to=>s.turn(key,to),press:()=>this.toggle(key)})}${after?html`<span>${after}</span>`:nothing}</span>`;
   }
   sentence(s:VoiceSession){
     if(!s.tts)return html`<div class="sentence">${this.tongue(s)}</div>`;
@@ -110,8 +109,8 @@ export class VoiceWords{
     return html`<section class="tray"><header><strong>${title}</strong><i></i>${extra}<button type="button" class="shut" aria-label=${k('닫기','Close')} @click=${this.close}>×</button></header>${content}</section>`;
   }
   private turned(s:VoiceSession,key:Key){
-    return this.tray(k(...NAMES[key]),html`<div @click=${{capture:true,handleEvent:(e:Event)=>{this.pressed=e}}}>
-      ${choices({label:k(...NAMES[key]),value:String(s.draft.dial[key]),disabled:s.submitting,options:dialWords(key).map((word,i)=>({id:String(i),label:word})),onPick:id=>s.turn(key,Number(id),this.pressed!)})}</div>`);
+    return this.tray(k(...NAMES[key]),html`<div>
+      ${choices({label:k(...NAMES[key]),value:String(s.draft.dial[key]),disabled:s.submitting,options:dialWords(key).map((word,i)=>({id:String(i),label:word})),onPick:id=>s.turn(key,Number(id))})}</div>`);
   }
   private languages(s:VoiceSession){
     return this.tray(tr('language'),choices({label:tr('language'),value:s.draft.sttLanguage,disabled:s.busy,options:listenLanguages(s).map(id=>({id,label:label(id)})),

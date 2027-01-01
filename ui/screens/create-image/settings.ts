@@ -9,7 +9,7 @@ import {chooseImageShape, imageModelFields,manualTileSize,imageOutputDestination
 import {blendWith} from '../../../shared/model-blend.js';
 import {cleanupPrompt} from '../../../shared/prompt-cleanup.js';
 import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
-import {direction,type WorkControls} from '../../data/creation-context.ts';
+import {direction} from '../../data/creation-context.ts';
 import type {EarlierWorks} from '../../data/image-assistance.ts';
 import {imageText as tr, type ImageSession, type Draft} from '../../data/create-image.ts';
 import {slider} from '../../parts/create/slider.ts';
@@ -28,14 +28,11 @@ export class ImageSettings {
   }
   private manual=false;
   private refresh:()=>void;
-  private controls:()=>WorkControls<ImageSession["work"]>;
-  constructor(refresh:()=>void,controls:()=>WorkControls<ImageSession["work"]>){this.refresh=refresh;this.controls=controls}
-  shape(s:ImageSession,value:string,save:()=>void,event?:Event){
-    const d=s.draft,previous=direction(d);
+  constructor(refresh:()=>void){this.refresh=refresh}
+  shape(s:ImageSession,value:string,save:()=>void){
+    const d=s.draft;
     chooseImageShape(d,s.recipe,value);
-    const actual=direction(d);
-    if(event&&actual!==previous)this.controls().select(event,'shape',actual);
-    save();return actual===value;
+    save();return direction(d)===value;
   }
   clear(){this.picker.reset();this.undo=undefined;this.manual=false}
   modelLabel(s:ImageSession){return this.models.title(this.making(s,()=>{}))}
@@ -54,7 +51,6 @@ export class ImageSettings {
       loras:{source:s.loraSource,files:s.catalog?.options?.loras||[],rows:d.loras},
       use:({choice,values,loras})=>{
         if(s.draft!==d||s.busy||!choice.recipe)return;
-        this.controls().invalidate();
         if(choice.recipe!==d.recipeId)s.choose(choice.recipe);
         if(choice.file&&(s.recipe?.modelFields?.modelName||s.recipe?.modelSelection)){d.modelName=choice.file;if(d.blend)d.blend=blendWith(d.blend,0,choice.file)}
         g.steps=values.steps??choice.steps??g.steps;g.cfg=values.cfg??choice.cfg??g.cfg;
@@ -72,7 +68,7 @@ export class ImageSettings {
     const turn=(change:(step:number,e:Event)=>void)=>(step:number,e:Event)=>{if(!s.busy)change(step,e)};
     return [
       {section:'model',body:modelChip(this.modelLabel(s),s.asked?s.ready:undefined,s.work.environmentId)},
-      {section:'size',body:d.width+' × '+d.height,wheel:turn((step,e)=>this.shape(s,shapes[(shapes.indexOf(direction(d))+step+3)%3],save,e))},
+      {section:'size',body:d.width+' × '+d.height,wheel:turn(step=>this.shape(s,shapes[(shapes.indexOf(direction(d))+step+3)%3],save))},
       {section:'sampling',body:st('sampling',{...g}),wheel:turn(step=>{g.steps=Math.min(1000,Math.max(1,g.steps+step));save()})},
       {section:'lora',body:html`LoRA <strong>${d.loras.length}</strong>`},
       {section:'seed',body:s.work.random?st('randomSeed'):st('seed',{seed:g.seed}),wheel:turn(()=>{s.work.random=!s.work.random;save()})},
@@ -86,7 +82,7 @@ export class ImageSettings {
       const field=String(key),shaped=field==='width'||field==='height';
       return slider({...use,min,max,step,value:owner[key] as number,field:prefix+field,editing:shaped?'shape':undefined,
         label:tr(({pngCompression:'compression',tileSize:'upscaleTileSize',tileOverlap:'upscaleTileOverlap'} as Record<string,string>)[field]||field),
-        change:(value,e)=>{Object.assign(owner,{[key]:value});if(shaped)this.controls().select(e,'shape',direction(d));save()}});
+        change:value=>{Object.assign(owner,{[key]:value});save()}});
     };
     const select=(key:string,label:string,choices:string[],value:string,update:(val:string)=>void,read=modelStem)=>html`<label>${label}
       <select aria-label=${label} data-ci-field=${key} @change=${(e:Event)=>{update((e.target as HTMLSelectElement).value);save()}}>
@@ -109,7 +105,7 @@ export class ImageSettings {
       <section class="parameters" data-section="size">
         <div><small>${koEn('모양','Shape')}</small><div class="shapes">
           ${['square','portrait','landscape'].map(key=>html`<button data-ci-action="size" data-value=${key} aria-pressed=${key===shape}
-            @click=${(e:Event)=>this.shape(s,key,save,e)}><i></i>${key==='square'?koEn('정사각','Square'):tr(key)}</button>`)}
+            @click=${()=>this.shape(s,key,save)}><i></i>${key==='square'?koEn('정사각','Square'):tr(key)}</button>`)}
         </div></div>
         <div><small>${koEn('크기','Size')}</small>
           ${this.manual?html`<div class="pair">${numeric(d,'width',512,2048,64)}${numeric(d,'height',512,2048,64)}</div>`:html`<strong>${d.width} × ${d.height}</strong>`}
@@ -138,7 +134,7 @@ export class ImageSettings {
         ${recipe?.components?.length?html`<details class="files" ?open=${recipe.setupRequired||recipe.components.some(item=>!item.name)}>
           <summary><small>${koEn('파일','Files')}</small><span>${recipe.components.map(item=>item.name?modelStem(item.name):item.label+' · '+item.status).join('  ·  ')}</span></summary>
           ${fields.length?html`<div class="pick">${fields.map(field=>field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:
-            select(field.key,field.label||tr(field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>{this.controls().invalidate();d[field.key]=v}))}</div>
+            select(field.key,field.label||tr(field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>{d[field.key]=v}))}</div>
           <p>${tr('modelCompatibility')}</p>`:nothing}</details>`:nothing}
         <div data-section="lora" class="line loras"><small>LoRA</small>${d.loras.length?html`<b>${d.loras.length}</b>`:nothing}
           ${this.picker.view(s.loraSource,options?.loras||[],d.loras,add)}

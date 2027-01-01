@@ -7,6 +7,7 @@ import { koEn } from '../../../shared/i18n.js';
 import { StarTalk } from '../../data/ask-star.ts';
 import { comeIn } from '../../data/star-home.ts';
 import type { Came } from '../../data/star-home.ts';
+import { meetStar } from '../../data/star-presence.ts';
 import { starPlace } from '../../data/star-place.ts';
 import { be, mind } from '../../data/star-voice.ts';
 import { deepFocus, motionReduced } from '../../parts/base.ts';
@@ -45,6 +46,7 @@ export class StarHome extends LitElement implements Nest {
     const sized = new ResizeObserver(() => this.#fit()); sized.observe(this); signal.addEventListener('abort', () => sized.disconnect());
     window.addEventListener('pointermove', event => { const at = this.#units(event.clientX, event.clientY); if (!this.#talking) this.star?.look(at.x, at.y); }, { signal, passive: true });
     window.addEventListener('keydown', this.#key, { signal }); this.addEventListener('wheel', this.#wheeled, { signal, passive: true });
+    window.addEventListener('awiw:star-dreaming', event => { if (this.star) this.star.dreaming = (event as CustomEvent<boolean>).detail; }, { signal });
     window.addEventListener('awiw:star-out', this.#lend, { signal }); onWear(() => this.star?.become(worn(), 1900), { signal });
   }
   override disconnectedCallback() { super.disconnectedCallback(); this.#rooms.look.leave(); this.#goAlong(); this.#life.abort(); clearTimeout(this.#timer); this.star?.stop(); starFriend.crowded = false; }
@@ -75,7 +77,7 @@ export class StarHome extends LitElement implements Nest {
     const dx = (to.x + to.width / 2 - from.x - from.width / 2) / z, dy = (to.y + to.height / 2 - from.y - from.height / 2) / z, over = () => { copy.remove(); corner.style.opacity = ''; }; copy.animate([{ transform: 'none' }, { transform: `translate(${dx * .5}px,${dy * .5 - 60}px) scale(${(1 + size) * .42})`, offset: .5 }, { transform: `translate(${dx}px,${dy}px) scale(${size})` }], { duration: 950, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'forwards' }).finished.then(over, over);
   }
   async #arrive() {
-    const coming = comeIn(), corner = await this.#take(); if (this.signal.aborted) return; void this.#talk.meet(new AbortController().signal).catch(() => {}).then(() => { if (this.star) this.star.dreaming = this.#talk.brain.met && !this.#talk.brain.id; });
+    const coming = comeIn(), corner = await this.#take(); if (this.signal.aborted) return; void this.#talk.meet(new AbortController().signal).catch(() => {});
     const from = corner ? { ...this.#units(corner.x + corner.width / 2, corner.y + corner.height / 2), s: this.#local(corner.width) / 360 / this.#stage.u } : { ...this.#seat, s: .2 }; this.#here = true; this.requestUpdate();
     const flown = this.star.fly(from, 1.5), came = this.#came = await coming; if (this.signal.aborted) return; const just = Boolean(came.last && Date.now() - came.last < JUST && !came.away); await flown; if (this.signal.aborted) return; this.star.flash(1, just ? 20 : 70); this.#open = true; this.requestUpdate();
     this.say(came.strangers ? koEn('안녕. 나 레미야. 여기 살아.', 'Hello. I am Remi. I live here.') : came.away ? koEn(`왔네! ${came.away}이나 어디 갔었어.`, `There you are! Where were you for ${came.away}?`) : just ? koEn('응, 왔어?', 'Oh, back already?') : koEn('왔어? 기다렸어.', 'You came! I was waiting.'), came.strangers ? 0 : 2600);
@@ -161,12 +163,11 @@ export class StarHome extends LitElement implements Nest {
     const slow = setTimeout(() => this.say(koEn('음…', 'Hmm…'), 0), 2500);
     try {
       const { items, near } = await this.#talk.find(text, '', '', signal).catch(error => { if (signal.aborted) throw error; return { items: [], near: [] }; }), reply = await this.#talk.answer(text, 'reminique', {}, { found: items.map(item => item.id), near: near.map(item => item.id) }, '', signal); clearTimeout(slow); if (signal.aborted) return;
-      if (reply === 'no-ai') { this.star.dreaming = true; this.say(koEn('말을 지으려면 AI가 있어야 해. 설정에서 연결해 줘.', 'To talk I need an AI. Connect one in Settings.'), 0); this.#connect = true; this.requestUpdate(); return; } if (reply === 'lost') { this.say(koEn('어, 지금은 말이 잘 안 나오네. 다시 말해 줘.', 'I cannot find the words just now. Say it again.')); return; }
-      this.star.dreaming = false; this.#connect = false; this.say(reply.lines.join('\n').replace(/[[\]]/g, ''), 0); for (const kept of reply.kept) { this.#note = kept; (this.#came.told ||= []).unshift({ n: kept.n, short: kept.short }); this.star.flash(1, 30); } if (reply.hush) void starFriend.be(reply.hush !== 'lively').catch(() => {}); this.requestUpdate();
+      if (reply === 'no-ai') { this.say(koEn('어, AI 연결이 끊겼어. 다시 이어 주면 올게.', 'Oh, the AI is not connected any more. I will come back once it is.'), 0); await pause(3500); void meetStar(true); return; } if (reply === 'lost') { this.say(koEn('어, 지금은 말이 잘 안 나오네. 다시 말해 줘.', 'I cannot find the words just now. Say it again.')); return; }
+      this.say(reply.lines.join('\n').replace(/[[\]]/g, ''), 0); for (const kept of reply.kept) { this.#note = kept; (this.#came.told ||= []).unshift({ n: kept.n, short: kept.short }); this.star.flash(1, 30); } if (reply.hush) void starFriend.be(reply.hush !== 'lively').catch(() => {}); this.requestUpdate();
       const [first] = reply.show, held = await hold(first?.id); if (held && !signal.aborted) { if (this.#way === 'look') this.#rooms.look.leave(); const before = this.#way; this.#way = undefined; void this.show(() => html`${picture(this, held, false, linkOf(first.work))}${acts([{ label: first.work ? koEn('이 작업 열기', 'Open this work') : koEn('작품 보기', 'See this one'), go: true, run: () => { location.hash = linkOf(first.work) || '#assets/images?asset=' + encodeURIComponent(first.id); } }, { label: koEn('잘 봤어', 'Seen it'), run: () => this.#go(before || 'today') }], this.place([1010, 890], [150, 1380]))}`); }
     } catch { clearTimeout(slow); if (!signal.aborted) this.say(koEn('어, 지금은 말이 잘 안 나오네. 다시 말해 줘.', 'I cannot find the words just now. Say it again.')); } finally { clearTimeout(slow); over(); }
   }
-  #connect = false;
   async #forget() { const note = this.#note; if (!note) return; const done = await mind(note.n, 'forget'); this.#note = undefined; if (done) this.#came.told = this.#came.told?.filter(({ n }) => n !== note.n); this.say(done ? koEn('응, 잊었어.', 'Okay, forgotten.') : koEn('어, 방금 건 못 지웠어. 이따 다시 말해 줘.', 'I could not let go of that. Tell me again later.')); }
 
   protected override render() {
@@ -174,7 +175,7 @@ export class StarHome extends LitElement implements Nest {
     return html`<div class="wash" style="--sx:${this.#stage.ox + seat.x * this.#stage.u}px;--sy:${this.#stage.oy + seat.y * this.#stage.u}px"></div><canvas class="star" aria-hidden="true" ?data-away=${this.#away || !this.#here}></canvas>
       <div class="gone" inert aria-hidden="true"></div>${keyed(this.#turn, html`<div class="room">${this.#beside ? picture(this, this.#beside, true) : nothing}${this.#draw?.() ?? nothing}</div>`)}<canvas class="air" aria-hidden="true"></canvas>
       <button type="button" class="hit" ?hidden=${!this.#open} style=${this.place([seat.x - hit / 2, seat.y - hit / 2, hit, hit], [seat.x - hit / 2, seat.y - hit / 2, hit, hit])} aria-label=${koEn('레미', 'Remi')} @click=${() => { this.star.flash(.7); this.say(koEn('응?', 'Yes?')); this.talk(); }}></button>
-      <div class="below" ?data-away=${this.#away} style=${this.place([0, 650, 960, 302], [0, 340, 1080, 240])}><p class="hello" role="status" ?data-on=${on}>${text}</p>${this.#note ? html`<p class="kept">${koEn('기억해 둘게 · ', 'I will remember · ')}${this.#note.short}<button type="button" @click=${() => void this.#forget()}>${koEn('잊어 줘', 'Forget it')}</button></p>` : this.#connect ? html`<p class="kept"><a href="#settings/ai-connections">${koEn('AI 연결하기', 'Connect an AI')}</a></p>` : nothing}</div>
+      <div class="below" ?data-away=${this.#away} style=${this.place([0, 650, 960, 302], [0, 340, 1080, 240])}><p class="hello" role="status" ?data-on=${on}>${text}</p>${this.#note ? html`<p class="kept">${koEn('기억해 둘게 · ', 'I will remember · ')}${this.#note.short}<button type="button" @click=${() => void this.#forget()}>${koEn('잊어 줘', 'Forget it')}</button></p>` : nothing}</div>
       <div class="flown" aria-hidden="true" style=${this.place([480, 992], [540, 612])}></div>
       <input class="talk" ?hidden=${!this.#open} ?data-away=${this.#away} style=${this.place([230, 984, 500], [290, 604, 500])} aria-label=${koEn('레미에게 말하기', 'Talk to Remi')} placeholder=${koEn('레미에게 한마디…', 'Say something to Remi…')} maxlength="2000" autocomplete="off" @keydown=${this.#typed} @focus=${() => this.#talk.wake()}>
       <nav class="ways" ?hidden=${!this.#open || !ways.length} style=${this.place([1010, 996], [150, 1480])} aria-label=${koEn('레미의 집', 'Remi’s home')}>${ways.map(way => html`<button type="button" aria-current=${way === this.#way ? 'page' : nothing} @click=${() => this.#go(way)}>${nameOf(way)}</button>`)}</nav>`;

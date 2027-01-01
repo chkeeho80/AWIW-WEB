@@ -2,7 +2,6 @@ import {ModelPicker} from '../../parts/create/model-picker.ts';
 import {chooseAudio} from '../../data/audio-assets.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
-import {workGestures} from '../../data/creation-context.ts';
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {AudioCreationScreen} from '../../parts/create/audio-screen.ts';
@@ -95,8 +94,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     this.plan=new SongPlan({s,repaint:paint,toNotebook:lyrics,write:()=>this.words.write(),setUp:()=>void this.words.setUp(),
       openShelf:()=>this.stories(),leaveShelf:()=>{this.shelf=false;this.requestUpdate()}});
     this.words=new MusicWords({s,repaint:paint,opened:()=>{this.deck.open=false;this.rest.wake()},notebook:()=>this.writing,toNotebook:on=>this.notebook(on),openShelf:()=>this.stories()});
-    const opts={kind:'music',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,paint,
-      ...workGestures(ctx,()=>s.work,{show:this.menu.showOffer,prepare:(field,value)=>s.prepareSetting(field,value)}),
+    const opts={kind:'music',storage:ctx.storage,store:ctx.workStore,toast:ctx.toast,paint,
       hasLegacyWork:!!initial.draft,
       deferEmptyWork:true,saveSettingsOnlyDraft:false,
       hasAuthoredContent:(v:MusicWork)=>!!(v.draft?.lyrics?.trim()||v.materials?.theme?.trim()||v.materials?.keyphrase?.trim()||v.generationUncertain||v.writingAi?.uncertain||v.jobIds?.length||v.draft?.sourceAssetId||v.writingAi?.runIds?.length),
@@ -136,7 +134,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   async openAsset(value:Incoming){
     const s=this.s;
     if(!this.started||!this.isConnected||!value?.settings||this.session.blocked()||!s.reuse(value))return false;
-    s.ctx.workControls.fresh();this.pause();this.toStage();await s.refresh();return true;
+    this.pause();this.toStage();await s.refresh();return true;
   }
   private toStage(){this.writing=this.planning=this.shelf=false}
   private notebook(open:boolean){

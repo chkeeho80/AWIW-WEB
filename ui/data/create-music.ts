@@ -33,7 +33,7 @@ export type MusicWork={draft:Draft;materials:Material;sound:Sound;styleLocked:bo
   durationAuto:boolean;aceLanguageAuto:boolean;aceTempoAuto:boolean;random:boolean;environmentId:string;executionBinding:object|null;
   jobIds:string[];jobEnvironments:Record<string,string>;selectedJobId:string;generationUncertain:boolean;writingAi:ReturnType<typeof writingRecord>};
 export type Incoming={settings:Draft;environmentId?:string};
-export type MusicContext=CreationContext<MusicWork>&{
+export type MusicContext=CreationContext&{
   chooseAsset:ChooseAsset;
   preparation?:(value:unknown)=>{actionLabel?:string;detail?:string;title?:string}|null;
   openWorkflow?:(value:object)=>void;
@@ -147,30 +147,15 @@ export class MusicSession{
     this.lifetime.abort();
   }
   fail=(e:unknown)=>{if(!this.signal.aborted&&(e as Error).name!=='AbortError'){this.error=error(e);this.repaint()}};
-  setTiming(key:'maxDuration'|'bpm',value:number,event?:Event){
+  setTiming(key:'maxDuration'|'bpm',value:number){
     this.draft[key]=value;
     if(key==='bpm')this.work.aceTempoAuto=false;
     else this.work.durationAuto=false;
-    if(event)this.ctx.workControls.select(event,key==='bpm'?'bpm':'seconds',value);
     this.change();
-    return this.draft[key]===value;
   }
   setStyle(value:string){
     const next=mergeMusicSoundStyle(this.work.sound,value);
     this.draft.style=next.style;this.work.sound=next.sound;this.change();
-  }
-  prepareSetting(field:string,value:unknown){
-    if(this.busy||this.sourceLoading||this.editing)return;
-    const limits=this.recipe?.limits;
-    if(field==='style'&&typeof value==='string'&&value.length<=(limits?.styleMaxLength||10000)){
-      if(this.work.sound.preset==='custom'&&this.work.sound.customStyle!==this.draft.style)return;
-      return ()=>{this.setStyle(value);return true};
-    }
-    if(typeof value!=='number'||!Number.isFinite(value))return;
-    if(field!=='seconds'&&!(field==='bpm'&&this.ace&&Number.isInteger(value)))return;
-    const key=field==='bpm'?'bpm':'maxDuration',bounds=limits?.[key];
-    if(value<(bounds?.min??(key==='bpm'?10:1))||value>(bounds?.max??(key==='bpm'?300:Infinity)))return;
-    return ()=>this.setTiming(key,value);
   }
   change(edit=true){
     if(this.ace)followMusicHints(this.work,this.recipe);
@@ -228,15 +213,14 @@ export class MusicSession{
     this.sounds();
   }
   /** Zero follows the lyrics. */
-  length(seconds:number,event?:Event){
-    if(seconds)return this.setTiming('maxDuration',seconds,event);
-    this.ctx.workControls.invalidate();this.work.durationAuto=true;this.change();
+  length(seconds:number){
+    if(seconds)return this.setTiming('maxDuration',seconds);
+    this.work.durationAuto=true;this.change();
   }
   switchEngine(id:string){
     const r=this.recipes.find(x=>x.id===id);
     if(!r||this.busy||id===this.draft.recipeId)return;
     const w=this.work;
-    this.ctx.workControls.invalidate();
     Object.assign(w,changeMusicEngine(w.draft,w.durationAuto,w.engineDrafts,id,r,w.materials.language));
     this.source=undefined;this.sourceError='';this.change();
     if(this.editing&&this.draft.sourceAssetId)void this.resolve(this.draft.sourceAssetId);

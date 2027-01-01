@@ -153,8 +153,6 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
     return next?{saved:true,n:next.n}:{quiet:true};
   }
 
-  /** Their newest pictures, for when there is nobody to put anything into words. */
-  const last=async()=>asked()?{items:(await works(12)).filter(({picture})=>picture).slice(0,3).map(({picture:id,work})=>({id,work}))}:{quiet:true,why:'paused'};
   /** Every day they had something in, the oldest first; the night of a dream follows its day. What is new is put into words by the AI once. */
   // Thinking back takes a while: it is finished also when they have left meanwhile, and is not begun twice.
   const thinking=new Map();let begun=0;
@@ -212,7 +210,7 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
   const plans=()=>all().filter(({kind})=>kind==='plan').reverse();
   /** All of it, for them to look through. */
   const kept=()=>all().map(({n,short})=>({n,short})).reverse();
-  return {talk,mull,stuck,said,plans,kept,talked:write,notice,mind,days,last,remembered,keep,
+  return {talk,mull,stuck,said,told:all,plans,kept,talked:write,notice,mind,days,remembered,keep,
     forget() {begun++;db.exec('DELETE FROM companion_told;DELETE FROM companion_talk;DELETE FROM companion_days');}};
 }
 
@@ -227,5 +225,4 @@ export const friendForms={
   mull:b=>only(b,['moment','language']),
   stuck:b=>only(b,['moment','words','times','values','language']) && words(b.words,6000) && Number.isInteger(b.times) && b.times>2 && b.times<100 && (b.values===undefined || setting(b.values)),
   days:b=>only(b,['moment','language','known']) && [undefined,true].includes(b.known),
-  last:b=>only(b,['moment','language']),
 };

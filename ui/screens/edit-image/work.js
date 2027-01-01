@@ -1,6 +1,5 @@
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {imageWorkSupportsWorkspace} from '../../../shared/image-workspace-kind.js';
-import {workGestures} from '../../data/creation-context.ts';
 import {reportEngineError} from '../../../shared/comfy-engine.js';
 import {EditImages,emptyEdit,restoreEdit,editSnapshot,duplicateEdit,authoredEdit,pictureChoice} from '../../data/edit-image.js';
 import {enlargeWays,finishEnlarge} from '../../data/image-enlarge.ts';
@@ -19,8 +18,8 @@ export class ImageWork{
       if(saved&&imageWorkSupportsWorkspace(saved,'edit'))this.work=restoreEdit(saved);
     }catch{/* The server collection can still be opened. */}
     this.session=createCreationSession({
-      kind:'image',storage:ctx.storage,controls:ctx.workControls,store:ctx.workStore,toast:ctx.toast,
-      ...workGestures(ctx,()=>this.work),acceptsWork:w=>imageWorkSupportsWorkspace(w,'edit'),
+      kind:'image',storage:ctx.storage,store:ctx.workStore,toast:ctx.toast,
+      acceptsWork:w=>imageWorkSupportsWorkspace(w,'edit'),
       deferEmptyWork:true,saveSettingsOnlyDraft:false,hasLegacyWork:authoredEdit(this.work)||!!this.work.editor.basic.source,
       hasAuthoredContent:authoredEdit,createSnapshot:emptyEdit,getSnapshot:()=>editSnapshot(this.work,this.session?.current()?.snapshot),duplicateSnapshot:duplicateEdit,
       applySnapshot:w=>this.install(w),isBusy:()=>this.busy||this.loading,

@@ -9,49 +9,6 @@ export const liveWork=work=>!!work && !work.deletedAt && !work.purgedAt && !work
 // Video saves provide the changed projects together. A finished take names one project.
 export const videoProjects=state=>Array.isArray(state)?state:state?[state]:[];
 
-// A first save may have no previous row. A restored work begins a new history.
-export const continuesWork=(old,item)=>liveWork(item)&&(!old||liveWork(old))&&
-  item.restoredAt===old?.restoredAt;
-
-// An image opened for editing is a source, even when its edit is saved.
-const inputs={
-  image:['reference'],motion:['input','reference'],music:['input'],voice:['input','reference'],
-  canvas:['reference'],edit:['input'],video:['clip','timeline','sound','input','reference','end'],
-  character:['canonical','portrait','front','back','fullbody','fullbodyBack','bodyFront','bodyBack','reference'],
-};
-export function inputUse(kind,action,was,added){
-  if(!Object.hasOwn(inputs,kind)||!['added','role'].includes(action))return false;
-  const input=text=>text.split(',').some(role=>inputs[kind].includes(role));
-  return !input(was)&&input(added);
-}
-
-// Replayed journal entries only have an opaque owner. In that case
-// withdraw only when no supported surface can still treat this as input.
-export function inputWithdrawn(kind,action,was,now){
-  if(action==='removed')return true;
-  if(action!=='role')return false;
-  if(kind)return inputUse(kind,'role',now,was);
-  return !Object.keys(inputs).some(k=>inputUse(k,'added','',now));
-}
-
-function pictureRole(kind,role){
-  if(kind==='image'&&role==='original')return 'editing';
-  if(!Object.hasOwn(inputs,kind)||!inputs[kind].includes(role))return;
-  if(kind==='character')return 'reference';
-  if(['image','motion','canvas','video'].includes(kind)&&['input','reference','end'].includes(role))return role;
-}
-
-export function pictureReferences(catalog){
-  const referenced=new Set();
-  for (const {kind,members} of catalog?.values()||[]) {
-    for (const [id,roles] of members) for (const role of roles) {
-      const use=pictureRole(kind,role);
-      if (use && use!=='editing') referenced.add(id);
-    }
-  }
-  return referenced;
-}
-
 // A copied card can still point to the same render. Identify the output,
 // independently of the card's current title, position and modification time.
 export function canvasProduction(board,node,item) {

@@ -33,6 +33,7 @@ import { createWorkFaces } from './backend/work-faces.mjs';
 import { discoverAssetFolders, inspectAssetFolder, comfyOutputFolder } from './backend/asset-folder-discovery.mjs';
 import { createOnboarding } from './backend/onboarding.mjs';
 import { createFirstPicture } from './backend/first-picture.mjs';
+import { createHomeWriter } from './backend/home-writer.mjs';
 import { createRemix } from './backend/remix.mjs';
 import { createRemixMaterials } from './backend/remix-materials.mjs';
 import { createRemixRecords } from './backend/remix-records.mjs';
@@ -44,8 +45,7 @@ import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createStorageCleanupService } from './backend/storage-cleanup-service.mjs';
 import { createMemoryHistory } from './backend/reminique-history.mjs';
-import { withWorkspaceReferences } from './backend/reminique-assist.mjs';
-import { readAssistantPair } from './backend/reminique-assistant-pairs.mjs';
+import { inWorkspace } from './backend/workspace-request.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
 import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
 import { createImagePostprocessingService, POSTPROCESS_JSON_LIMIT } from './backend/image-postprocessing.mjs';
@@ -128,7 +128,7 @@ function isPublicFile(path) {
   if(isAbsolute(local)||local==='..'||local.startsWith('..'+sep))return false;
   const segments=local.split(sep);
   if(segments.some(s=>s.startsWith('.')))return false;
-  return local==='index.html'||segments[0]==='src'||segments[0]==='public';
+  return local==='index.html'||segments[0]==='public';
 }
 // A large list (the library table is a few megabytes) goes compressed when the browser accepts it: a quick gzip level
 // turns 4 MB into well under 1 MB, which matters most when the app is opened from another device. On this computer
@@ -240,21 +240,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // A work deleted for good hands the working copies only it named to storage cleanup (set up once the owners exist).
   let storageCleanup=null;const releaseCopies=request=>storageCleanup?.release(request);
   try {
-  const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),registeredAsset:id=>gallery.getDeletionAsset(id),
-    resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
-    resultAssets:assetIds=>gallery.productionCatalog({assetIds}).items,
-    workMedia:()=>({
-      audioSource:async()=>(await reminique.ready()).audioSource(),
-      tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
-      keptDirections:ids=>voice.keptDirections(ids),
-      savedDirections:ids=>voice.savedDirections(ids),
-      voiceRuntime:()=>voiceRuntime,
-      jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
-      receipts:(collect,evidence)=>gallery.reminiqueReceipts(collect,evidence),
-      imageLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests),
-      image:id=>gallery.readImageForEdit(id,{original:true}),video:videoAssets.resolve,audio:audioAssets.resolve,
-    }),
-    allowPictureSuggestion:async()=>!(await synavique.directorConversationStore()).reasons.read().relationship.quietUntil});
+  const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir)});
   lifecycle.register('memoryHistory',()=>memoryHistory.close());
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
   for(const {file,aside} of setAside)activity.capture({kind:'history-set-aside',data:{file,aside}});
@@ -292,19 +278,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     })();
     return (await synaviqueMedia)(request);
   };
-  const readPairAdvice=(input,signal)=>readAssistantPair(()=>reminique.ready(),input,signal);
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),onHistorySetAside:data=>activity.capture({kind:'history-set-aside',data}),
-    readPairAdvice,workMemory:async()=>(await reminique.ready()).workMemory,
-    readCreativeBrief:async(timeZone,signal)=>{
-      const owner=await reminique.ready();
-      signal.throwIfAborted();
-      return (await owner.handle({method:'GET',path:'/api/reminique/brief',query:new URLSearchParams({timeZone}),signal})).data;
-    },
+    workMemory:async()=>(await reminique.ready()).workMemory,
     gallery,mediaOwner:synaviqueMediaOwner,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true;
-  const {resultReviews:reviews,voiceReviews}=memoryHistory.modelExperience;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
   const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
   const modelPresets=createModelPresets({dataDir:resolve(dataDir)});
@@ -323,7 +302,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const executionAdmissionContext=new AsyncLocalStorage();
   const videoAssets=createComfyVideoAssetResolver({gallery});
   const audioAssets=createRegisteredGalleryMediaResolver({gallery,mediaTypes:AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024});
-  comfy=await start('comfy',createComfyService,{memoryHistory,onVideoRunFinished:promptId=>void Promise.resolve().then(()=>composerWorks.ready()).then(service=>service.videoRunFinished(promptId)).catch(()=>{}),dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await modelPresets.list()).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),onActivity,onEnvironmentRegistered:async item=>{components?.requestFolders();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,askAi:input=>aiBrain.ask(input),imageEditGuidance:()=>imageEditGuidance});
+  comfy=await start('comfy',createComfyService,{onVideoRunFinished:promptId=>void Promise.resolve().then(()=>composerWorks.ready()).then(service=>service.videoRunFinished(promptId)).catch(()=>{}),dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await modelPresets.list()).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),onActivity,onEnvironmentRegistered:async item=>{components?.requestFolders();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,askAi:input=>aiBrain.ask(input),imageEditGuidance:()=>imageEditGuidance});
   const outsideAssetUsage=async()=>{const composer=await composerWorks.referenceUsage(),characters=await characterStudio.referenceUsage(),edits=await editVideo.referenceUsage();return{
       assetIds:new Set([...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
       promptIds:new Set(composer.promptIds),complete:characters.complete!==false};};
@@ -336,7 +315,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const canvasAssets=createCanvasAssets({directory:resolve(dataDir,'director-canvas'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),
     outputFolderOf:async environmentId=>comfy.outputFolderOf?.(environmentId)||null,outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
     signaturesOf:async ids=>new Map((gallery.productionCatalog({assetIds:ids}).items||[]).map(item=>[item.id,item.signature]))});
-  memoryHistory.modelExperience.renders.wake();
   // Asked before a list is shown: tests are noted by their folders (read again only when the library's pictures changed), and
   // the canvases say what is theirs.
   gallery.setProductionLinksProvider?.(async()=>{gallery.recordOrigins?.();return canvasAssets.links();});
@@ -465,7 +443,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // Reconcile runtime-verified package locations before the first visual
   // browse, including compatible snapshots whose folder was renamed.
   await voiceModelAssets.list();
-  const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({works:composerWorks,onKeptVoice:memoryHistory.modelExperience.keepVoiceDirection,directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.voice),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),askAi:input=>aiBrain.ask(input),onActivity}))();});
+  const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({works:composerWorks,directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.voice),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),askAi:input=>aiBrain.ask(input),onActivity}))();});
   let mcpComposers;
   const mcpAssets=await start('mcpAssets',createMcpAssets,{gallery,readRecordedComposerAsset:assetId=>mcpComposers?.recordedAssetSettings(assetId)});
   const assetMediaAnalysis=defer('assetMediaAnalysis','media-analysis','/api/mcp/media-analysis',featureFactory('assetMediaAnalysis','./backend/asset-media-analysis.mjs','createAssetMediaAnalysis',()=>({
@@ -625,28 +603,22 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const curateImagePreview=await start('curateImagePreview',createCurateImagePreview,{client:civitai.client,mediaURL:civitai.mediaURL,
     readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
-  civitai.setSettingsEffects({onCredentialsChanged:()=>{refreshCreatorKnowledge();curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
+  civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
   const settings=await start('settings',createSettingsService,{civitai,language:createAppLanguage({file:resolve(dataDir,'app-language.json')})});
   // App features ask the AI picker: a signed-in paid AI first, else the small local AI.
   const aiBrain=createAiBrain({
     providerHealth:async force=>{const store=await synavique.directorConversationStore(),defaults=store.getDefaults();return synavique.health(force,defaults.commands,defaults.projectPath||resolve(appRoot));},
-    draftSettings:async()=>{
-      const {models,reasoning}=(await synavique.directorConversationStore()).getDefaults();
-      return {models:{...models},reasoning:{...reasoning}};
-    },
-    runPaid:async({provider,prompt,attachments,signal,quiet,draftSettings,onText})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+    runPaid:async({provider,prompt,attachments,signal,quiet,onText})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const defaults=store.getDefaults(),cwd=resolve(dataDir,'ai-brain');await mkdir(cwd,{recursive:true});
-      if(draftSettings && (draftSettings.model!==defaults.models?.[provider] ||
-          draftSettings.reasoning!==defaults.reasoning?.[provider]))
-        throw failure(409,'The AI settings changed. Check the draft again.','writer-changed');
       return (await runProvider({provider,cwd,prompt,attachments,signal,quiet,...(onText?{onEvent:event=>{if(event?.type==='text'&&typeof event.text==='string')onText(event.text);}}:{}),readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
         reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
     localRuntime:promptAi.runtime||null,
   });
   activity.setAiHandover(aiBrain.handover);
   const imageRequest=async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;};
-  const firstPicture=createFirstPicture({stateFile:resolve(dataDir,'first-picture.json'),modelExperience:memoryHistory.modelExperience,ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
-    readPicture:id=>gallery.readImageForEdit(id,{original:true}),pictureEditor:imagePostprocessing,visionRuntime:promptAi.runtime,
+  const homeWriter=createHomeWriter({file:resolve(dataDir,'home','writer.json')});
+  const firstPicture=createFirstPicture({writer:homeWriter,stateFile:resolve(dataDir,'first-picture.json'),ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
+    readPicture:id=>gallery.readImageForEdit(id,{original:true}),
     comfyRequest:imageRequest});
   const remix=createRemix({records:remixRecords,stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
     fetchPicture:async path=>{const result=await civitai.handle({method:'GET',path});await result?.file?.handle?.close?.();},
@@ -660,7 +632,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     lyrics:songLyrics,
     audioDuration:songLength});
   const videoMoves=createVideoMovesService({runtime:promptAi.runtime,askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose()});
-  const homeCreate=createHomeCreate({readPairAdvice,modelExperience:memoryHistory.modelExperience,dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
+  const homeCreate=createHomeCreate({writer:homeWriter,dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
     assetExists:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}).catch(error=>error?.status===404||error?.statusCode===404?{status:404}:Promise.reject(error));return result?.status===404?false:true;}});
   const onboarding=createOnboarding({dataDir:resolve(dataDir),appRoot:resolve(appRoot),listModelSources:()=>library.listSources(),listImageSources:()=>gallery.listSources()});
   const aiConnections=await start('aiConnections',createAiConnections,{dataDir:resolve(dataDir),appRoot,getBaseUrl:()=>{
@@ -759,18 +731,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   }
   let yieldDream;
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
-    pairHost:{library,comfy,creatorPage:civitai.creatorPage,creatorSource:civitai.creatorSource,cachedModelTerms:civitai.cachedModelTerms,cachedExamples:civitai.cachedExamples},
+    pairHost:{library,comfy},
     dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
       busy:()=>creationBusy(1),
       // Something is being made. Saving a draft is not.
       making:()=>creationBusy(Infinity) },
-    memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
-    videoWorks:async(id,collect)=>(await composerWorks.ready()).reminiqueVideos((projects,videoFile)=>{
-      for (const project of projects) if (project.id===id) return collect([project],videoFile);
-    }),
+    memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,films:()=>directorCanvas.ready(),
     libraryOrigin:(env,id)=>comfy.videoSources.libraryOrigin(env,id),
     jobAssets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
-    jobEvidence:()=>comfy.reminiqueJobEvidence(),
     creations:graph=>Promise.allSettled([
       composerWorks.ready().then(service=>service.reminiqueWorks(graph.composers)),
       characterStudio.ready().then(service=>service.reminiqueWorks(graph.characters)),
@@ -801,17 +769,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const modelNotes=await start('modelNotes',createModelNotes,{dataDir:resolve(dataDir)});
   const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{warmAfterMs:process.env.AWIW_WARM_LIBRARY==='0'?0:3000,library,modelQueries,roleOverrides:modelRoleOverrides,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
   const modelChoices=createModelChoices({imageCatalog:id=>comfy.images.catalog(id),videoCatalog:id=>comfy.videos.catalog(id),musicCatalog:id=>comfy.music.catalog(id),listModels:query=>modelAssetCatalog.list(query),presets:modelPresets});
-  async function readWorkspaceBrief(signal){
-    const owner=await reminique.ready();
-    signal.throwIfAborted();
-    const get=async path=>(await owner.handle({method:'GET',path:'/api/reminique/'+path,query:new URLSearchParams(),signal})).data;
-    const before=await get('reference');
-    if(!before.recording||!before.reference.enabled)return null;
-    const brief=await get('brief');
-    return brief.reference.revision===before.reference.revision?brief:null;
-  }
-  const server=createServer((request,response)=>withWorkspaceReferences(request.headers,readWorkspaceBrief,
-    ()=>httpLifecycle.track(request,response,async signal=>{
+  const server=createServer((request,response)=>inWorkspace(request.headers,()=>httpLifecycle.track(request,response,async signal=>{
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
     request.civitaiVisitDomain=civitai.preferredVisitDomain;
@@ -1121,7 +1079,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Signal request-producing workers without disposing their stores. An
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
-    const results=await Promise.allSettled([reviews,voiceReviews,synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
+    const results=await Promise.allSettled([synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
     const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });
@@ -1131,30 +1089,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   library.reconcileSources?.();
   // The Library's image list is made once shortly after start (or read back from its saved file), so the first visit to
   // Images finds it ready. It only reads the catalog; a failure leaves the visit to make it as before.
-  // A first sync can precede any visit to Reminique. Ignore unrelated
-  // provider activity (previews, search, filename lookups).
-  function refreshCreatorKnowledge(id) {
-    if (lifecycle.closing||!civitai.creatorPage) return;
-    reminique.ready().then(owner=>owner.creatorKnowledge?.refresh(id)).catch(()=>{});
-  }
-  civitai.subscribeRelations?.(event=>{
-    if (event?.type==='model-match') refreshCreatorKnowledge(event.modelId);
-  });
-  // Discover already synced models even without a pre-existing image index.
-  const resumeAssets=setTimeout(async()=>{
-    if(lifecycle.closing)return;
-    try {
-      if (!civitai.creatorPage?.('',1).length) await (await import('node:fs/promises')).access(resolve(dataDir,'reminique-assets.sqlite'));
-      if(!lifecycle.closing)await reminique.ready();
-      // An AI request waits three seconds at most for these patterns, and the first reading takes longer: it is done here.
-      // (Right after the start ComfyUI is still being looked for and pictures are still being matched to models: it waits for both.)
-      for(let tries=0;tries<120&&!lifecycle.closing&&(!gallery.relationsSettled()||await creationBusy(0));tries++)await new Promise(next=>{setTimeout(next,5000).unref();});
-      if(!lifecycle.closing)await readWorkspaceBrief(AbortSignal.timeout(60000));
-    } catch { /* Optional index. A direct request can retry initialization. */ }
-  },10000);
-  resumeAssets.unref?.();
-  reviews.start(()=>creationBusy(0));
-  voiceReviews.start(()=>creationBusy(0));
+  // The star is there from the start: it may look and dream before anyone opens its page.
+  const wakeStar=setTimeout(()=>{if(!lifecycle.closing)reminique.ready().catch(()=>{});},10000);
+  wakeStar.unref?.();
   // What an earlier AWIW was doing itself when it went off (an import, its own AI engine) holds no ComfyUI any more.
   await executionEnvironments.reconcile(undefined,{ownWork:true});
   if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}

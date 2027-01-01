@@ -237,8 +237,6 @@ export class VideoIdeas {
       entry.undo={before:s.draft.prompt,after:idea.prompt};s.draft.prompt=idea.prompt;
     }else{this.error=invalidMessage();this.update();return}
     this.save();s.changed();
-    const action=!idea?'undoIdea':result?.mode==='prompt'?'rewrite':result?.mode==='revision'?'revision':'idea';
-    void this.request('/api/reminique/video-choice',{projectId:s.id,action,approach:idea?.approachId||''}).catch(s.fail);
   }
 }
 function invalidMessage(){return invalid().message}

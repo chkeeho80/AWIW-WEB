@@ -1,5 +1,4 @@
 import { createAiRuns } from './ai-runs.mjs';
-import { referenceFor } from './reminique-assist.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
@@ -365,10 +364,6 @@ export async function createMusicAiService({ dataDir, runtime, askBrain = null, 
         const approachIndex = run.sourceIdea ? approaches.findIndex(item => item.id === candidate.approachId) : index;
         const earlier = run.candidates.filter(item => item.status === 'ready');
         let messages = musicCandidateMessages(writingInput, approachIndex, earlier);
-        if (!writingInput.styleLocked && run.kind!=='refine') {
-          const {style,direction,materials}=writingInput;
-          messages=await referenceFor(messages,{task:'music',text:[style,direction,materials.theme,materials.mood,materials.keyphrase].join(' ')},signal);
-        }
         const maxTokens = run.kind === 'refine' ? Math.min(4096, Math.max(1800, Math.ceil(run.input.lyrics.length / 2) + 700)) : 1800;
         const schema = run.kind === 'ideas' ? musicIdeaSchema : musicCandidateSchema;
         const normalize = output => {

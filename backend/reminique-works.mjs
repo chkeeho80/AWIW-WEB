@@ -68,11 +68,11 @@ export function createWorkReader({films,creations,memoryHistory,resolveAssets}) 
   async function review(key){
     const version=memoryHistory?.workVersion?.(),focus={key};
     const work=(await catalog(null,focus)).get(key);
-    return {work,activity(omitted){
+    return {work,activity(){
       if(!work||version===undefined||version!==memoryHistory.workVersion())return [];
       try{
         const {recording,incomplete}=memoryHistory.status();
-        return recording&&!incomplete?memoryHistory.recentChanges(work,focus.members,resolveAssets,omitted):[];
+        return recording&&!incomplete?memoryHistory.recentChanges(work,focus.members,resolveAssets):[];
       }catch{return [];} // Optional facts must not block a reply.
     }};
   }

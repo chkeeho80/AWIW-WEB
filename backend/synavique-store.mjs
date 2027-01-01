@@ -6,7 +6,6 @@ import { randomUUID, createHash } from 'node:crypto';
 import { normalizeActivity } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_APPROVAL_MODES } from './synavique-app-permissions.mjs';
 import { normalizeSynaviqueMediaPreview } from './synavique-media-previews.mjs';
-import { createReasonJournal } from './reminique-reasons.mjs';
 
 export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
   return Object.assign(new Error(message), { statusCode, code });
@@ -128,6 +127,9 @@ function openStore(db, { memoryHistory, appRoot }) {
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+    -- (Why something was chosen is told to Remi now and kept in her memory.)
+    DROP TABLE IF EXISTS choice_reasons; DROP TABLE IF EXISTS choice_reason_settings; DROP TABLE IF EXISTS choice_question_settings;
+    DROP TABLE IF EXISTS conversation_adjustment; DROP TABLE IF EXISTS conversation_reactions;
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
       settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
@@ -367,9 +369,7 @@ function openStore(db, { memoryHistory, appRoot }) {
       parents,
     };
   }
-  let referenceCache;
   return {
-    reasons:createReasonJournal(db),
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     // Never put the work link in room settings, exported messages or the transcript.
     handoff(id) {
@@ -388,33 +388,6 @@ function openStore(db, { memoryHistory, appRoot }) {
       if(!result.changes)throw synaviqueError('작품 연결이 바뀌었어요. 다시 확인해 주세요.',409);
       return token;
     },
-    // Only explicit Library references in completed, visible conversations.
-    // An uploaded file, a generatedImageId and a Civitai id are different namespaces.
-    reminiqueReferences() {
-      // Local writes and commits made by another connection invalidate the index.
-      const { generation } = db.prepare("SELECT total_changes() || '/' || data_version AS generation FROM pragma_data_version").get();
-      if (referenceCache?.generation === generation) return referenceCache.rows;
-      const rows = db.prepare(`SELECT DISTINCT
-        a.value ->> '$.assetId' AS asset, m.room_id AS owner, m.id AS anchor,
-        CASE WHEN m.role='user' THEN 'attachment' ELSE 'preview' END AS kind,
-        CASE WHEN m.role='user' THEN a.value ->> '$.revision' END AS revision,
-        m.created_at AS at
-        FROM messages m JOIN rooms r ON r.id=m.room_id,
-          json_each(CASE WHEN m.role='user' AND json_valid(m.attachments) THEN m.attachments
-            WHEN m.role='assistant' AND json_valid(m.media_previews) THEN m.media_previews END) a
-        WHERE r.deleted_at IS NULL AND r.purpose='general' AND m.status='complete'
-          AND a.type='object' AND json_type(a.value,'$.assetId')='text'
-          AND COALESCE(a.value ->> '$.kind',a.value ->> '$.mediaType','image') IN ('image','video','audio')
-          AND ((m.role='user' AND a.value ->> '$.origin'='asset')
-            OR (m.role='assistant' AND a.value ->> '$.source'='asset'))`).all();
-      referenceCache = { generation, rows };
-      return rows;
-    },
-    reminiqueExcerpt(owner, anchor) {
-      return db.prepare(`SELECT r.title,substr(m.content,1,240) AS label FROM rooms r
-        JOIN messages m ON m.room_id=r.id WHERE r.id=? AND m.id=? AND m.status='complete'
-        AND r.deleted_at IS NULL AND r.purpose='general'`).get(owner, anchor);
-    },
     listRooms() {
       return db.prepare(`SELECT r.*, ${roomSummaryColumns}, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);
@@ -428,7 +401,6 @@ function openStore(db, { memoryHistory, appRoot }) {
       if (!room.deletedAt) {
         const now = new Date().toISOString();
         db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
-        try { memoryHistory?.modelExperience?.forgetTarget?.('t:'+id); } catch { /* Optional use evidence. */ }
       }
       return getRoom(id, { includeDeleted: true });
     },

@@ -74,7 +74,7 @@ export class OpenCard extends DeskPart {
   connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); this.addEventListener('input', this.#wrote);
     this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.#star.speaking || this.over || this.choosing || this.unfolding || this.#marking || this.desk.view.working(this.#card)) });
     this.#star = new CardStar({ desk: () => this.desk, card: () => this.desk.view.card(this.desk.opened), root: () => this.renderRoot as ShadowRoot, earlier: () => this.#earlier!, choose: id => { const take = this.#takes.find(take => take.id === id); if (take) this.#choose(take); }, free: () => !this.choosing && !this.unfolding && !this.#marking, repaint: () => { this.over = null; this.requestUpdate(); } }); }
-  disconnectedCallback() { super.disconnectedCallback(); this.desk.boards.recall?.cancel(); this.#size.disconnect(); this.#threads?.stop(); this.#lights?.stop(); this.#threads = this.#lights = undefined; this.#earlier?.stop(); this.#star.stop(); this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
+  disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); this.#threads?.stop(); this.#lights?.stop(); this.#threads = this.#lights = undefined; this.#earlier?.stop(); this.#star.stop(); this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
   #wrote = (event: Event) => { const field = event.composedPath()[0]; if (field instanceof Element && field.matches('textarea.words')) starFriend.wrote(this.#star); };
   /** What to put in was being chosen as the press began: that goes first, alone. */
   #chose = false;
@@ -134,11 +134,11 @@ export class OpenCard extends DeskPart {
   get #room() { const { width, height } = this; return this.#star.aside ? { width: width * .6 / ASIDE, height: height / ASIDE } : { width, height }; }
   #layout() {
     const { width: W, height: H } = this.#room, card = this.#card, join = kindOf(card) === 'join', u = unitOf(this.width, this.height), edge = SIDE * u / (this.#star.aside ? ASIDE : 1), takes = !join && this.#takes.length > 0, r = this.#ratio(), under = this.#under() * u;
-    const rows = join ? [] : materials(this.desk.board!, card), floats = this.#earlier!.rows, least = rows.length ? 24 * u : floats.length ? 22.5 * u : join && this.#takes.length ? 18 * u : 12 * u;
+    const rows = join ? [] : materials(this.desk.board!, card), floats = this.#earlier!.rows, held = rows.length + this.#earlier!.places, least = rows.length ? 24 * u : floats.length ? 22.5 * u : join && this.#takes.length ? 18 * u : 12 * u;
     // (On a narrow screen the frame gives way to what stands on its left, so that what is made from it still has its place.)
     const room = H - (takes ? 15.5 : 7) * u - under, sideW = Math.min(31 * u, W * .32), gap = 3.6 * u, w = Math.min(44 * u, room / r, Math.max(22 * u, W - least - gap - sideW - 12 * u)), h = w * r, all = w + gap + sideW;
     const x = Math.max(least, Math.min((W - all) / 2 + 2 * u, W - all - 12 * u)), y = Math.max(4 * u, (H - (takes ? 9 * u : 0) - under - h) / 2), big: Box = { x, y, w, h };
-    const each = Math.min(13 * u, (H - 12 * u) / Math.max(1, rows.length + floats.length) - 1.6 * u), total = (rows.length + floats.length) * (each + 1.6 * u) - 1.6 * u, top = (H - total) / 2 - (takes ? 3 * u : 0);
+    const each = Math.min(13 * u, (H - 12 * u) / Math.max(1, held) - 1.6 * u), total = held * (each + 1.6 * u) - 1.6 * u, top = (H - total) / 2 - (takes ? 3 * u : 0);
     const mats = rows.map((row, at) => { const part = row.wire.view?.box, shape = this.desk.shape(row.card) * (part ? part[3] / part[2] : 1), mw = Math.min(each / shape, 11 * u), mh = mw * shape; return { row, box: { x: Math.max(edge, x - 11.5 * u - mw), y: top + at * (each + 1.6 * u) + (each - mh) / 2, w: mw, h: mh }, into: y + h * (at + .5) / rows.length }; });
     // (An earlier picture is a little smaller than what is really wired in, and stands at the edge.)
     const pics = floats.map(({ ratio }, at): Box => { const small = each * .84, pw = Math.min(small * ratio, 11 * u), ph = pw / ratio; return { x: SIDE * u, y: top + (rows.length + at) * (each + 1.6 * u) + (each - ph) / 2, w: pw, h: ph }; });

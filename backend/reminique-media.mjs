@@ -1,4 +1,3 @@
-import { paletteSample } from './reminique-palette.mjs';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
@@ -55,46 +54,12 @@ function envelope(pcm) {
 // the journal, a transcript service or the gallery. Seeks are approximate.
 const mediaOptions=kind=>['-v','error','-max_alloc','268435456','-protocol_whitelist','file,pipe','-format_whitelist',
   kind==='audio'?'wav,mp3,flac,ogg,mov,aac':'mov,matroska,webm,avi'];
-export async function probeRegisteredMedia(source,kind,signal) {
+async function probeRegisteredMedia(source,kind,signal) {
   const entries='stream=codec_type,width,height,duration:stream_disposition=attached_pic:stream_side_data=rotation:format=duration';
   const info=JSON.parse(await decode(require('@ffprobe-installer/ffprobe').path,
     [...mediaOptions(kind),'-show_entries',entries,'-of','json',source.path],signal,131072));
   await source.assertCurrent();
   return info;
-}
-export async function audioExcerpt(source,at,span,signal){
-  if(!(span>0&&span<=60))throw new RangeError('Invalid audio window');
-  await source.assertCurrent();
-  const pcm=await decode(require('ffmpeg-static'),[...mediaOptions('audio'),'-nostdin','-threads','2',
-    '-ss',String(round(at)),'-i',source.path,'-t',String(span),'-map','0:a:0','-vn','-sn','-dn',
-    '-ac','1','-ar','8000','-c:a','pcm_s16le','-f','s16le','pipe:1'],signal,Math.max(260000,Math.ceil(span*16000)+4096));
-  await source.assertCurrent();
-  return pcm;
-}
-// A mono mix can cancel stereo effects. Check the entire short clip so a
-// single transient between excerpts isn't mistaken for silence.
-export async function effectPcm(source,signal,{rate=48000,seconds=31.2}={}){
-  // Limit stereo buffers to the Home check or the longest Composer effect.
-  const limit=rate===48000?31.2:rate===16000?120.3:0;
-  if(!Number.isFinite(seconds)||seconds<=0||seconds>limit)
-    throw new RangeError('Invalid sound effect window');
-  await source.assertCurrent();
-  const pcm=await decode(require('ffmpeg-static'),[...mediaOptions('audio'),'-nostdin','-threads','2','-xerror',
-    '-i',source.path,'-t',String(seconds),'-map','0:a:0','-vn','-sn','-dn','-ac','2','-ar',String(rate),
-    '-c:a','pcm_f32le','-f','f32le','pipe:1'],signal,Math.ceil(seconds*rate)*8+4096);
-  await source.assertCurrent();
-  if(!pcm.length || pcm.length%8)throw new Error('Incomplete sound effect');
-  return pcm;
-}
-export async function effectSignal(source,signal){
-  const pcm=await effectPcm(source,signal);
-  let peak=0;
-  for(let offset=0;offset<pcm.length;offset+=4)peak=Math.max(peak,Math.abs(pcm.readFloatLE(offset)));
-  if(!Number.isFinite(peak))throw new Error('Invalid sound effect');
-  return {duration:pcm.length/(48000*8),signal:{
-    actual:peak===0?'silent':peak<.0001?'faint':'present',
-    state:peak===0?'different':peak<.0001?'uncertain':'match',
-  }};
 }
 export async function sampleMedia(gallery,id,kind,signal){
   const frames=[],segments=[];
@@ -148,25 +113,4 @@ export async function sampleMedia(gallery,id,kind,signal){
   const stats=pcm?envelope(pcm):{};
   const sample={frames:frames.map(({at,color})=>({at,color})),segments,...stats,...(duration?{duration:round(duration)}:{})};
   return {sample,images:frames.map(f=>f.url),pcm,verify};
-}
-
-// Only short, registered clips. A cut between different palettes, a timeout
-// or an unavailable frame leaves color unknown without losing metadata.
-export async function videoPalette(source,seconds,signal){
-  if(!(seconds>=.8&&seconds<=30))return;
-  const budget=AbortSignal.any([signal,AbortSignal.timeout(2500)]);
-  let previous;
-  for(const fraction of [.12,.5,.86]){
-    await source.assertCurrent();
-    const bytes=await decode(require('ffmpeg-static'),[...mediaOptions('video'),'-nostdin','-threads','1',
-      '-ss',String(round(seconds*fraction)),'-i',source.path,'-map','0:V:0','-frames:v','1','-an','-sn','-dn',
-      '-vf','scale=32:32:flags=area','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],budget,8192);
-    if(bytes.length!==3072)return;
-    const value=paletteSample(bytes,32,32,3);
-    if(!value||previous&&previous!==value)return;
-    previous=value;
-  }
-  await source.assertCurrent();
-  budget.throwIfAborted();
-  return previous;
 }

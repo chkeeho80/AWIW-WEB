@@ -123,12 +123,6 @@ function frameRange(native, step, offset, policy = null) {
   return Number.isSafeInteger(min) && Number.isSafeInteger(max) && min <= max ? { min, max, step, offset } : null;
 }
 
-// The saved scene retains frames and fps, while the dial uses seconds.
-export function videoFrameGrid(recipeId) {
-  const profile = PROFILES.find(item => item.id === recipeId);
-  if (profile) return { frameStep: profile.frameStep, frameOffset: profile.frameOffset ?? 1 };
-}
-
 function videoDurationLimits(profile, schemas) {
   const node = profile.family === 'ltx23' ? 'EmptyLTXVLatentVideo' : profile.family === 'wan22' ? 'WanImageToVideo'
     : profile.conditioning === 'reference' ? 'MiniMaxH3ReferenceToVideo' : 'MiniMaxH3ImageToVideo';

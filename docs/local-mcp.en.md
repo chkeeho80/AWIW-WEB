@@ -141,7 +141,7 @@ With full app use, the AI can do what you do on the screens. Some examples:
 - **Civitai:** browse Featured Images, your feeds and collections; reorder collections. Use `awiw_civitai_image_results_get` to look at the actual pictures. Make a Remix, follow it, stop it and read past ones.
 - **SYNAVIQUE:** read conversations, change the default model, read AI usage and check AI CLI updates. Sending messages and folder or permission settings stay on the screen.
 - **Settings → Version:** check for updates; installing needs your approval. Node.js is checked and changed the same way.
-- **Reminique:** `awiw_reminique_context` reads a short summary of your creative patterns (see [SYNAVIQUE and Reminique](synavique.en.md#reminique)).
+- **Reminique:** `awiw_reminique_context` reads what you told Remi and what you nearly always do (see [SYNAVIQUE and Reminique](synavique.en.md#reminique)).
 
 Some things stay on the screen only: exporting and importing character packs, text signatures (they need the browser's fonts) and the ready-made filters in Edit → Image.
 

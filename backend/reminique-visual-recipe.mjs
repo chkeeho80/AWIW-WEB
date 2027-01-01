@@ -4,33 +4,9 @@ import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { pictureResources, recordedParameters } from './reminique-knowledge.mjs';
-import { pairingScope } from './reminique-lora-pairs.mjs';
-import { validateRecipeInputs } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
+import { pairingScope } from './reminique-library-scope.mjs';
 
 const fields=['Size','Steps','CFG','Sampler','Scheduler'];
-
-// Reuse only a complete, bounded set. Keep the user's new prompt and seed.
-// Upscale, partial denoising and other passes cannot be replayed as a plain
-// text-to-image draft. Missing strengths are not default weights.
-function transferable(card,parameters,stack) {
-  if (card.incomplete || card.postprocessed || !stack.length ||
-      parameters.some(p=>p.label==='Denoise' && Number(p.value)!==1)) return;
-  const values=Object.fromEntries(card.settings.map(p=>[p.label,p.value]));
-  if (Object.keys(values).length!==fields.length) return;
-  const [width,height]=values.Size.split(/[x×]/i).map(Number);
-  if (![width,height].every(n=>Number.isSafeInteger(n) && n>=512 && n<=2048 && n%64===0)) return;
-  const generation={steps:Number(values.Steps),cfg:Number(values.CFG),sampler:values.Sampler,scheduler:values.Scheduler};
-  const loras=[];
-  for (const row of stack) {
-    if (!row.strength?.model || !row.strength.clip || !row.model.fileRevision) return;
-    const strengthModel=Number(row.strength.model),strengthClip=Number(row.strength.clip);
-    if (!strengthModel && !strengthClip) return;
-    loras.push({name:row.model.file,strengthModel,strengthClip});
-  }
-  try {validateRecipeInputs({generation,loras});}
-  catch {return;}
-  return {width,height,generation,loras};
-}
 
 // Per-request only. What one current picture recorded about how it was made.
 function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests,canvas}) {
@@ -71,51 +47,22 @@ function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests,canva
 const plain=file=>!!file && !/[:\\/\p{Cc}\p{Cf}]/u.test(file);
 const once=parameters=>parameters.filter(p=>fields.includes(p.label) && parameters.filter(q=>q.label===p.label).length===1);
 
-// Evaluate the small visual shortlist against the same Gallery projection as
-// ordinary pairings. The compact relation table alone cannot establish a
-// recipe, even when two model IDs happen to be present.
-export function createVisualRecipeReader(options) {
-  const memo=new Map(),read=pictureRecords(options);
-  function inspect(id,revision) {
-    const picture=read(id,revision);
-    if (!picture) return;
-    const {rows,weights,parameters,postprocessed}=picture;
-    const bases=rows.filter(r=>r.group==='checkpoints' || r.group==='diffusion');
-    if (bases.length!==1 || !bases[0].model || !bases[0].family) return;
-    const base=bases[0].model;
-    if (rows.some(r=>r.family && r.family!==base.family)) return;
-    const stack=rows.filter(r=>r.group==='loras' && r.model && r.family===base.family);
-    if (!stack.length || stack.length>64 || stack.some(r=>!plain(r.model.file))) return;
-    // Catalog order can differ from the recorded stack. Never drop an
-    // extra loader just because the local catalog has no matching row.
-    const order=[...weights].filter(([key])=>!key.startsWith('version:')).map(([,strength])=>strength);
-    const fullOrder=order.length===stack.length && order.every(value=>value && stack.some(r=>r.strength===value));
-    if (fullOrder) stack.sort((a,b)=>order.indexOf(a.strength)-order.indexOf(b.strength));
-    const ids=new Set([base.id,...stack.map(r=>r.model.id)]);
-    const card={id,settings:once(parameters),postprocessed,incomplete:ids.size!==rows.length,
-      loras:stack.map(r=>({file:r.model.file,strength:r.strength}))};
-    const values=fullOrder ? transferable(card,parameters,stack) : undefined;
-    return {ids,base,revision,card,values,models:stack.map(r=>r.model)};
-  }
-  return ({id,revision})=>{
-    if (!revision) return;
-    const key=revisionKey(id,revision);
-    if (!memo.has(key)) {
-      let result;
-      try {result=inspect(id,revision);}
-      catch { /* An unreadable example supplies no model or settings evidence. */ }
-      memo.set(key,result);
-    }
-    return memo.get(key);
-  };
-}
-
 // Pictures of a day someone named, the newest first.
 export function picturesMade(db,{from,to,excluded,canvas}) {
   const scope=pairingScope(excluded,{canvas});
   return db.prepare(`SELECT i.id,i.signature AS revision FROM images i JOIN sources s ON s.id=i.source_id
     JOIN gallery_relation_documents d ON d.image_id=i.id
     WHERE ${scope.sql} AND i.modified>=? AND i.modified<? ORDER BY i.modified DESC LIMIT 120`).all(...scope.args,new Date(from).toISOString(),new Date(to).toISOString());
+}
+
+/** The size and the day of what was made in the last months; for films also how long they are. */
+export function recentMade(db,{media,excluded}) {
+  const scope=pairingScope(excluded,{}),since=new Date(Date.now()-90*86_400_000).toISOString(),row=({id,modified,...rest})=>({id,at:Date.parse(modified),...rest});
+  if (media==='image') return db.prepare(`SELECT i.id,i.signature AS revision,i.modified,i.width,i.height FROM images i JOIN sources s ON s.id=i.source_id JOIN gallery_relation_documents d ON d.image_id=i.id
+    WHERE ${scope.sql} AND i.modified>=? ORDER BY i.modified DESC LIMIT 4000`).all(...scope.args,since).map(row);
+  return db.prepare(`SELECT i.id,i.modified,i.width,i.height,json_extract(g.generation,'$.settings.frames')*1.0/nullif(json_extract(g.generation,'$.settings.fps'),0) AS seconds
+    FROM gallery_video_generations g JOIN images i ON i.id=g.image_id AND i.signature=g.signature WHERE i.availability='available' AND i.modified>=? AND json_valid(g.generation)
+      AND coalesce(json_extract(g.generation,'$.creationSource'),'') NOT IN ('test','automatic') ORDER BY i.modified DESC LIMIT 1000`).all(since).filter(({id})=>!excluded.has(id)).map(row);
 }
 
 // The words of the pictures that were made to be looked at, in pages so that a large library holds nothing up. Folders the app

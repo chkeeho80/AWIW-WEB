@@ -12,7 +12,7 @@ import {lostFolders} from '../../data/library-folders.ts';
 import {Selection} from './selection.ts';
 import {pickStyle} from './pick-style.ts';
 import { readTable,readStatus,type ImageTable } from '../../data/library-table.ts';
-import { findImages,Shelves } from '../../data/library-media.ts';
+import { findImages,findByMeaning,Shelves } from '../../data/library-media.ts';
 import { styles } from './styles.ts';
 import { Wall,searchHelp,type Door } from './wall.ts';
 import { arrangements,clamp,H,type Arrangement,type Box,type Picture,type View } from './camera.ts';
@@ -79,6 +79,8 @@ export class ImageLibrary extends LitElement {
   private arrived=false;
   private query='';
   private hits?:Set<string>;
+  private near?:Set<string>;
+  private nearCount=0;
   private box?:Box;
   private count=0;
   private debounce=0;
@@ -252,7 +254,7 @@ export class ImageLibrary extends LitElement {
     this.detail?.back(false);
     this.destination=undefined;
     this.query='';
-    this.hits=undefined;
+    this.hits=this.near=undefined;this.nearCount=0;
     this.box=undefined;
     d.tiles.hover=undefined;
     d.tiles.searching=false;
@@ -314,7 +316,7 @@ export class ImageLibrary extends LitElement {
     if(!d||by===d.camera.by)return;
     d.arrange(by);
     if(this.query){
-      this.box=d.camera.match(this.query,this.hits).box;
+      this.box=d.camera.match(this.query,this.hits,this.near).box;
       d.fly(d.camera.fit(this.box),950,false);
     }
     this.requestUpdate();
@@ -343,14 +345,15 @@ export class ImageLibrary extends LitElement {
     if(!d)return;
     this.stopSearch();
     const q=this.query=value.trim();
-    this.hits=undefined;
+    this.hits=this.near=undefined;this.nearCount=0;
     if(this.landing)this.renderRoot.querySelector<HTMLInputElement>('.lt-find input')!.value=q;
-    const show=(remote:boolean)=>{
-      const {box,found}=d.camera.match(q,this.hits);
-      this.box=box; this.count=found.length;
+    const show=(remote:boolean,near?:Set<string>)=>{
+      const {box,found,letters}=d.camera.match(q,this.hits,near);
+      this.near=near;this.box=box; this.count=letters;this.nearCount=found.length-letters;
       d.tiles.searching=!!q;
       d.tiles.invalidate();
       if(this.landing)this.wall.results(q,found);
+      else if(near&&letters){this.requestUpdate();return;}
       else if(this.detail?.active){this.requestUpdate();return;}
       else if(!remote)this.findTimer=window.setTimeout(()=>d.fly(d.camera.fit(box,box?150:70)),280);
       else if(box)d.fly(d.camera.fit(box,150));
@@ -365,6 +368,9 @@ export class ImageLibrary extends LitElement {
         if(request.signal.aborted||this.desk!==d)return;
         this.hits=hits;
         show(true);
+        if(/^[#@]/.test(q)||[...q].length<2)return;
+        const near=await findByMeaning(q,request.signal);
+        if(near&&!request.signal.aborted&&this.desk===d)show(true,near);
       }catch{ if(!request.signal.aborted&&this.desk===d&&this.landing&&!this.count)this.wall.unread(); }
     },320);
   }
@@ -385,9 +391,7 @@ export class ImageLibrary extends LitElement {
           <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search"
             placeholder=${L('비추기 — 이름, 모델, 프롬프트, #태그, @컬렉션','Light up — name, model, prompt, #tag, @collection')}
             title=${searchHelp()} autocomplete="off" spellcheck="false"
-            @input=${(e:Event)=>this.search((e.target as HTMLInputElement).value)}><span>${this.query?L(`${countText(this.count)}장 비춤`,`${countText(this.count)} lit`):''}</span></label>
-          <button type="button" class="lt-fit" data-lt-reminique @click=${()=>this.context.openReminique({signal:this.life.signal})}
-            title=${L('레미니크','Reminique')} aria-label=${L('레미니크','Reminique')}><svg viewBox="0 0 24 24" aria-hidden="true">${this.context.memoryIcon?.()}</svg><span>${L('레미니크','Reminique')}</span></button>
+            @input=${(e:Event)=>this.search((e.target as HTMLInputElement).value)}><span>${!this.query?'':!this.nearCount?L(`${countText(this.count)}장 비춤`,`${countText(this.count)} lit`):html`${L(html`<b>${countText(this.count)}</b>장에 그 글자`,html`<b>${countText(this.count)}</b> with these letters`)} · ${L(html`뜻이 닿는 그림 <b>${countText(this.nearCount)}</b>장`,html`<b>${countText(this.nearCount)}</b> near in meaning`)}`}</span></label>
           <button type="button" class="lt-fit" @click=${()=>{if(c)d?.fly(c.fit());}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>${L('전체','All')}</button>
           <button type="button" class=${d?.picking?'lt-fit is-on':'lt-fit'} data-lt-pick @click=${()=>this.pick?.set(!d?.picking)}
             title=${L('여러 장을 골라 한꺼번에 옮기고, 지우고, 컬렉션에 넣어요. Ctrl을 누른 채 그림을 눌러도 돼요','Pick many to move, delete or collect at once. Ctrl+click a picture also works')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10v10H4zM10 9h10v10H10z"/></svg>${L('고르기','Pick')}</button>

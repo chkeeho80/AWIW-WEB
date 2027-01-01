@@ -1,14 +1,15 @@
 // The star in an opened card of the canvas: what it sees of the card, what an earlier picture can be in it, and the changes it may put in.
 import type { Change } from '../../data/ask-star.ts';
 import type { Card, Settings } from '../../data/director-types.ts';
+import type { Habit } from '../../data/star-voice.ts';
 import type { Earlier } from '../../data/image-assistance.ts';
 import { kindOf } from '../../../shared/canvas-direct.js';
 import { fileUrl, shownTake } from '../../data/director-board.ts';
-import { changedText, StarHost, swapped } from '../../parts/star/host.ts';
+import { changedText, habitText, StarHost, swapped } from '../../parts/star/host.ts';
 import { starFriend } from '../../parts/star/friend.ts';
 import type { Done, Use } from '../../parts/star/host.ts';
 import type { Desk } from './desk.ts';
-import { editorOf, fromPictures, modelIn, say } from './direct.ts';
+import { editorOf, fromPictures, modelIn, say, sizeFor } from './direct.ts';
 import type { EarlierHere } from './earlier.ts';
 import { fileStem } from './form.ts';
 
@@ -52,6 +53,16 @@ export class CardStar extends StarHost {
   named(item: Earlier) { return this.#at.earlier().said(item); }
   short(file: string) { return fileStem(file); }
   uses(item: Earlier): Use[] { const earlier = this.#at.earlier(); return earlier.uses(item).map(use => ({ id: use, label: say('earlierTo.' + use), to: use === 'set' ? 'values' : 'picture', run: () => earlier.useThere(use, item) })); }
+  habitual() {
+    const card = this.#card, own = card.settings || {}, { choice } = modelIn(this.#at.desk(), card), video = kindOf(card) === 'video'; if (this.#edits) return;
+    const size = own.width && own.height ? { size: `${own.width} × ${own.height}` } : {}; return video ? { making: 'video' as const, values: { ...size, ...(own.seconds ? { seconds: own.seconds } : {}) } } : { making: 'image' as const, values: { ...size, ...(choice?.file ? { model: choice.file } : {}), loras: (own.loras || []).map(row => ({ name: row.name, strength: row.strengthModel })) } };
+  }
+  settle(habit: Habit) {
+    const desk = this.#at.desk(), card = this.#card, { id } = card, own = card.settings || {}, { what, value, item } = habit; if (desk.view.working(card)) return;
+    if (what === 'model' || what === 'lora') { const earlier = this.#at.earlier(); return item && earlier.uses(item).includes('set') ? () => earlier.useThere('set', item) : undefined; }
+    const next: Partial<Settings> = what === 'seconds' ? { seconds: Number(value) } : sizeFor(card, String(value), Math.max(own.width || 1024, own.height || 1024)), was = Object.fromEntries(Object.keys(next).map(key => [key, own[key as keyof Settings]]));
+    return () => { desk.setValues(card, next); return { text: habitText(habit), undo: () => { const now = desk.view.card(id); if (now) desk.setValues(now, was); } }; };
+  }
   settled() { const desk = this.#at.desk(), { id } = this.#card, { prompt: _, ...was } = structuredClone(this.#card.settings || {}); return () => { const card = desk.view.card(id); if (card) desk.setValues(card, was); }; }
   change(change: Change): Done | undefined {
     const desk = this.#at.desk(), card = this.#card, { id } = card, own = card.settings || {}, now = () => desk.view.card(id), put = (values: Partial<Settings>) => { const card = now(); if (card) desk.setValues(card, values); };

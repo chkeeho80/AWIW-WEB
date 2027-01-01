@@ -1,11 +1,8 @@
 import { activityLabel } from '../../../shared/reminique-work-activity.js';
+import { kindName } from '../../parts/work-words.ts';
 import { getLocale, koEn as L } from '../../../shared/i18n.js';
 
 const icon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 17C5 9 19 15 19 7M5 17C5 9 8 6 12 6"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="6" r="1" fill="currentColor"/></svg>';
-const kindName=kind=>({
-  canvas:L('필름','Film'),edit:L('영상 편집','Video edit'),image:L('이미지','Image'),video:L('영상','Video'),
-  character:L('캐릭터','Character'),motion:L('모션','Motion'),music:L('음악','Music'),voice:L('음성','Voice'),
-})[kind];
 const titleOf=work=>work.title||L('제목 없는 작품','Untitled');
 function progress(work){
   if(work.cards!=null)return L('완료 결과가 있는 카드 '+work.done+' / '+work.cards,'Cards with completed results '+work.done+' / '+work.cards);
@@ -29,12 +26,12 @@ export function handoffReceipt(context,esc){
   return text?'<small class="syt-remembered">'+icon+esc(text)+'</small>':'';
 }
 
-export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom,hasDraft,esc,fail}){
+export function createWorkChoice({root,trigger,request,room,ensure,openRoom,hasDraft,esc,fail}){
   let link=null,active=true,dialog=null,epoch=0,busy=false,loading=false;
   const ask=(action,extra={},roomId=room()||null)=>request('/work-memory',{method:'POST',body:{action,roomId,...extra}});
   function paint(running=busy){
     busy=running;
-    const on=link?.enabled&&active&&auto();
+    const on=link?.enabled&&active;
     const name=link?.enabled?(on&&link.work?titleOf(link.work):L('작품 기억 멈춤','Work paused')):L('작품 이어가기','Continue work');
     trigger.disabled=busy||loading;
     trigger.toggleAttribute('data-linked',!!on&&!!link.work);
@@ -68,7 +65,7 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
     let items=[],selected=null,saving=false,filter='',version=0;
     const alive=()=>dialog===box&&box.open;
     const waiting=L('작품을 확인하고 있어요…','Checking saved work…');
-    const paused=L('설정 › 레미니크의 ‘만든 것 적어 두기’, ‘기억하기’, ‘앱 안의 AI가 내 흐름 참고’가 모두 켜져 있어야 이어갈 수 있어요.','“Write down what I make”, “Remembers” and “AIs in the app may use my patterns” in Settings › Reminique, must all be on to continue.');
+    const paused=L('설정 › 레미니크의 ‘만든 것 적어 두기’, ‘기억하기’가 모두 켜져 있어야 이어갈 수 있어요.','“Write down what I make” and “Remembers” in Settings › Reminique, must all be on to continue.');
     const details=w=>[kindName(w.kind),w.at?new Date(w.at).toLocaleString(getLocale(),{dateStyle:'medium',timeStyle:'short'}):'',w.key.slice(0,6)].filter(Boolean).join(' · ');
     function list(){
       selected=null;actions.hidden=true;alert.textContent='';
@@ -93,7 +90,7 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
       if(data)link=data.link;
       selected=data?.work;
       alert.textContent='';
-      const enabled=link?.enabled,active=auto()&&data?.active;
+      const enabled=link?.enabled,active=data?.active;
       const changes=(data?.activity||[]).map(item=>
         `<div data-type="activity"><b>${L('변경','Edit')}</b><span>${esc(activityLabel(item,L))}</span></div>`).join('');
       const back=link?'':`<button type="button" data-back>‹ ${L('작품 목록','All works')}</button>`;
@@ -146,5 +143,5 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
       else{items=data.works;list();}
     }catch(error){failed(error);}
   }
-  return {open,reset,load,paint,token:()=>link?.enabled&&active&&auto()?link.token:null};
+  return {open,reset,load,paint,token:()=>link?.enabled&&active?link.token:null};
 }

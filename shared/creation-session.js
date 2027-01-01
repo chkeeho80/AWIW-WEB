@@ -52,8 +52,8 @@ export async function mountCreationScreen(session,root,restoreCurrent,signal){
   if(!signal.aborted&&!session.hasCurrent())await session.createWork();
 }
 
-/** @param {{kind:string,controls:object,storage:Storage|null,store:object,paint?:Function,connect?:Function,disconnect?:Function,getSnapshot:Function,applySnapshot:Function,createSnapshot:Function,hasLegacyWork?:boolean,legacyWorkId?:string,legacyTitle?:string,duplicateSnapshot?:Function,isBusy?:Function,isTitleBusy?:Function,toast?:Function,onChange?:Function,acceptsWork?:Function,deferEmptyWork?:boolean,hasAuthoredContent?:Function,saveSettingsOnlyDraft?:boolean}} options */
-export function createCreationSession({controls,paint=()=>{},connect=()=>{},disconnect=()=>{},kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,isTitleBusy=isBusy,toast=()=>{},onChange=()=>{},acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,saveSettingsOnlyDraft=true}) {
+/** @param {{kind:string,storage:Storage|null,store:object,paint?:Function,getSnapshot:Function,applySnapshot:Function,createSnapshot:Function,hasLegacyWork?:boolean,legacyWorkId?:string,legacyTitle?:string,duplicateSnapshot?:Function,isBusy?:Function,isTitleBusy?:Function,toast?:Function,onChange?:Function,acceptsWork?:Function,deferEmptyWork?:boolean,hasAuthoredContent?:Function,saveSettingsOnlyDraft?:boolean}} options */
+export function createCreationSession({paint=()=>{},kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,isTitleBusy=isBusy,toast=()=>{},onChange=()=>{},acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,saveSettingsOnlyDraft=true}) {
   const key='awiw.composer.works.'+kind+'.v1';
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
@@ -144,7 +144,6 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     // Adapters install authoring synchronously, then await catalog/media
     // readiness. Inputs already belong to this work during that wait, so a
     // reload or navigation must be able to cache them before readiness ends.
-    if(!draftActive)controls.fresh();
     const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;openedAs={id:work.id,key:changeKey(getSnapshot())};
     return pending;
   }
@@ -200,7 +199,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
           if(refreshNeeded){await reload();refreshNeeded=false;}
           const payload=savePayload();if(!dirty&&!payload.requests.length)continue;
           const snapshot=payload.state;dirty=false;workSaving=workSaving||workDirty||payload.requests.length>0;workDirty=false;
-          try{const result=await store.save(kind,{revision,state:snapshot},controls.take());finishManual(payload.requests);await reconcile({revision:result.revision,state:result.state||snapshot},{baseline:snapshot});serverError='';writeError='';}
+          try{const result=await store.save(kind,{revision,state:snapshot});finishManual(payload.requests);await reconcile({revision:result.revision,state:result.state||snapshot},{baseline:snapshot});serverError='';writeError='';}
           catch(cause){
             dirty=true;workDirty=workDirty||workSaving;serverError=cause.message;writeCache();
             if(cause.status!==409||attempts++>=3)throw cause;
@@ -225,7 +224,6 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
   }
   async function mount(element,{restoreCurrent=false}={}){
     const reveal=(explicitOpenPending||restoreCurrent&&!home)&&!requestedEntry(element,kind);unmount();home=!reveal;explicitOpenPending=false;const own=lifecycle,startVersion=stateVersion;root=element;
-    connect(root,()=>own===lifecycle,()=>!home&&!applying&&!recovering&&current()?.id===appliedWorkId?{work:appliedWorkId}:null);
     if(loaded){notify();await applyRequestedEntry(own);return;}
     loading=true;notify();
     try{
@@ -241,11 +239,10 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     finally{if(own===lifecycle){loading=false;notify();}}
     if(own===lifecycle)await applyRequestedEntry(own);
   }
-  const canSuggest=snapshot=>!snapshot.pendingImage&&snapshot.workspace!=='edit-image'&&!hasAuthoredContent(snapshot);
   async function applyRequestedEntry(own){
     const win=root?.ownerDocument.defaultView,entry=requestedEntry(root,kind);
     if(!entry||own!==lifecycle||blocked())return;
-    const hash=win.location.hash;let applied=false,newIdea=false;
+    const hash=win.location.hash;let applied=false;
     if(entry.work){
       // Older recall links point at Create even for edit-only images. Keep mixed works on the requested screen.
       if(kind==='image'&&hash.startsWith('#composer/image?')){
@@ -261,19 +258,17 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
       const snapshot=await createSnapshot();if(own!==lifecycle||!snapshot||typeof snapshot!=='object')return;
       // A new-work link saves straight away. Check the blank template before
       // inserting its idea, without treating other saved/imported snapshots as fresh.
-      newIdea=hash.startsWith('#composer/')&&canSuggest(snapshot);
       const field=['image','video'].includes(kind)?'prompt':kind==='voice'?'text':'style';
       snapshot.draft={...snapshot.draft,[field]:entry.idea};
       applied=await createWork({snapshot});
     }
     if(applied&&own===lifecycle&&win.location.hash===hash){
       consumeWorkLink(win,['work','newWork','idea'],kind==='image'?entry.work:'');
-      if(newIdea)controls.fresh(appliedWorkId,Boolean(entry.idea.trim()));
     }
   }
   function unmount(){
     lifecycle++;loading=false;pickerRefreshPromise=null;
-    if(root){capture();disconnect();}
+    if(root){capture();}
     root=null;clearTimeout(timer);if(loaded&&dirty)void flush().catch(()=>{});
   }
   function getSaveStatus(){
@@ -320,7 +315,6 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId,previousId=state.activeId,previousOpen=[...state.openIds];
     const created={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};
     draftWork=created;draftActive=true;home=false;appliedWorkId='';
-    controls.fresh(canSuggest(next)?created.id:undefined);
     const finish=beginApply();paint();
     try{
       await installSnapshot(draftWork);

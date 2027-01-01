@@ -40,7 +40,7 @@ export class EditVideos {
   save(work,settings){
     const fresh=work.transient,body={name:work.name,...(work.sourceId?{sourceId:work.sourceId}:{}),settings};
     return this.request(fresh?'/works':'/works/'+work.id,fresh?body:{expectedRevision:work.revision,settings},{
-      method:fresh?'POST':'PUT',signal:null,headers:this.ctx.workControls.take(fresh?'new':work.id)
+      method:fresh?'POST':'PUT',signal:null
     });
   }
   update(work,patch){

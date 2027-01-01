@@ -300,6 +300,12 @@
      (old 10px), an empty mark's ring (old 1.5px); a hairline between rows of a list (old white .05). */
   --shadow-glow-line: 0 0 18px currentcolor;
   --shadow-glow-mark: 0 0 10px currentcolor;
+  /* Remi's light: a small mark, and the star that waits. */
+  --shadow-star-mark: 0 0 12px var(--star-look);
+  --shadow-star-waiting: 0 0 34px 10px color-mix(in srgb, var(--star-look) 45%, transparent);
+  /* This picture among the ones it came from, and the end of a way. */
+  --shadow-way-here: 0 0 0 2px var(--color-library-accent), 0 0 26px color-mix(in srgb, var(--color-library-accent) 26%, transparent);
+  --shadow-way-end: 0 0 10px var(--color-table-ink);
   --shadow-ring-current: inset 0 0 0 1.5px currentcolor;
   --shadow-divider: 0 -1px 0 var(--color-line);
   /* What lies behind a window or a board blurs (old blur 22px, saturate .6). */
@@ -507,7 +513,6 @@
   --color-table-chip: rgb(255 255 255 / .06);
   --color-table-lens: rgb(30 30 32 / .82);
   --color-table-hint: rgb(18 18 19 / .78);
-  --color-table-memory: #88e6dc;
   --color-table-tile-back: #1d1d1f;
   --color-table-hover: rgb(255 255 255 / .85);
   --color-table-badge: rgb(12 12 13 / .84);
@@ -797,13 +802,7 @@
   --syn-color-3a3a3e: #3a3a3e;
   --syn-size-21: 21px;
   --syn-size-15-5: 15.5px;
-  --syn-color-a7f3e844: #a7f3e844;
   --syn-color-a7f3e8: #a7f3e8;
-  --syn-shadow-depth-2: 0 0 10px #91f7e796;
-  --syn-color-b3b3bf: #b3b3bf;
-  --syn-color-f3f3f5: #f3f3f5;
-  --syn-color-adf2e9: #adf2e9;
-  --syn-color-c1c1ca: #c1c1ca;
   --syn-color-55544f: #55544f;
   --syn-font-code: 13px/1.5 "Cascadia Mono",Consolas,monospace;
   --syn-color-101013: #101013;
@@ -847,30 +846,17 @@
   --syn-color-b9b9ca: #b9b9ca;
   --syn-color-59f8de80: #59f8de80;
   --syn-color-91bdb9: #91bdb9;
-  --syn-color-bec3cd: #bec3cd;
   --syn-size-compact-title: clamp(23px,6.7vw,31px);
   --syn-color-ffffff26: #ffffff26;
   --syn-color-1e2830: #1e2830;
   --syn-color-131419: #131419;
   --syn-shadow-depth-6: 0 22px 94px #000a;
   --syn-color-050609ac: #050609ac;
-  --syn-color-909aaa: #909aaa;
   --syn-color-9aeade: #9aeade;
   --syn-color-76feee75: #76feee75;
   --syn-color-b3d5ff4a: #b3d5ff4a;
-  --syn-color-ffffff1a: #ffffff1a;
-  --syn-color-05091280: #05091280;
-  --syn-color-b0b4be: #b0b4be;
-  --syn-color-334448: #334448;
-  --syn-color-c5fff5: #c5fff5;
   --syn-color-ffffff15: #ffffff15;
   --syn-color-b5b9c4: #b5b9c4;
-  --syn-color-ffffff20: #ffffff20;
-  --syn-color-b8c5f7: #b8c5f7;
-  --syn-color-ffffff13: #ffffff13;
-  --syn-color-abeee2: #abeee2;
-  --syn-color-c5c9d5: #c5c9d5;
-  --syn-color-96eada: #96eada;
   --syn-color-c4c8d3: #c4c8d3;
   --syn-color-121410: #121410;
   --syn-color-ffffff16: #ffffff16;
@@ -891,13 +877,11 @@
   --syn-color-ffd09b: #ffd09b;
   --syn-time-100: 100ms;
   --syn-time-150: 150ms;
-  --syn-time-180: 180ms;
   --syn-time-200: 200ms;
   --syn-time-250: 250ms;
   --syn-time-300: 300ms;
   --syn-time-350: 350ms;
   --syn-time-400: 400ms;
-  --syn-time-420: 420ms;
   --syn-time-450: 450ms;
   --syn-time-500: 500ms;
   --syn-time-550: 550ms;
@@ -910,40 +894,8 @@
   --syn-time-1200: 1200ms;
   --syn-time-1600: 1600ms;
   --syn-time-2400: 2400ms;
-  --syn-layer-10: 10;
-  --syn-color-e8f3ff: #e8f3ff;
-  --syn-color-183b46: #183b46;
-  --syn-color-131828f7: #131828f7;
-  --syn-color-91e3ed40: #91e3ed40;
-  --syn-shadow-depth-11: 0 7px 24px #0309174a,inset 0 1px 0 #ecffff0d;
-  --syn-color-9decf2: #9decf2;
   --syn-color-9df5e4: #9df5e4;
-  --syn-color-e1ebfc: #e1ebfc;
-  --syn-color-91d9ff91: #91d9ff91;
-  --syn-shadow-depth-12: inset 0 0 7px #56f7e44d,0 0 12px #41dfdd5c;
-  --syn-color-98fff0: #98fff0;
-  --syn-color-fcfcff: #fcfcff;
-  --syn-color-b3a0ff: #b3a0ff;
-  --syn-color-d9feff: #d9feff;
-  --syn-color-9cacc2: #9cacc2;
-  --syn-color-b0ceff21: #b0ceff21;
-  --syn-color-a4dace: #a4dace;
-  --syn-color-99abcd: #99abcd;
-  --syn-color-7ee9d81c: #7ee9d81c;
-  --syn-color-75e6d541: #75e6d541;
-  --syn-color-abfaeb: #abfaeb;
-  --syn-color-7ee9d832: #7ee9d832;
-  --syn-color-b4c4da: #b4c4da;
-  --syn-color-c5ccd9: #c5ccd9;
-  --syn-color-c6ecea: #c6ecea;
-  --syn-radius-11: 11px;
   --syn-color-c0fff0: #c0fff0;
-  --syn-color-41cbb927: #41cbb927;
-  --syn-color-9585fb23: #9585fb23;
-  --syn-color-7ce0d442: #7ce0d442;
-  --rm-choose-background: linear-gradient(112deg,var(--syn-color-41cbb927),var(--syn-color-9585fb23));
-  --syn-color-93eedea6: #93eedea6;
-  --syn-time-7000: 7000ms;
 
   /* Home (ui/screens/home; moved from src/home-workspace.css, 2026-12-22). Each kind of result has its own light: its
      galaxy, player and links wear it. The canvases read the same values. */
@@ -969,8 +921,6 @@
   --color-home-video: #000;
   --color-home-lyric: #ecebe8;
   --color-home-veil: rgb(3 4 8 / .78);
-  --color-home-review: #a6e6e5;
-  --color-home-review-hover: #e2ffff;
   --shadow-home-item: 0 0 0 1px rgb(255 255 255 / .06), 0 0 40px rgb(170 190 255 / .18), 0 0 90px rgb(212 242 90 / .06);
   --shadow-home-video: 0 0 0 1px rgb(255 255 255 / .06), 0 0 40px rgb(255 170 90 / .18), 0 0 90px rgb(255 170 90 / .06);
   --shadow-home-joined: 0 0 0 1px rgb(212 242 90 / .5), 0 0 60px rgb(212 242 90 / .35);
@@ -993,7 +943,6 @@
   --color-home-adjust-ink: #f6f8ff;
   --color-home-adjust-quiet: #9aa5bd;
   --color-home-adjust-soft: #c3cbdd;
-  --color-home-adjust-note: #92deca;
   --color-home-adjust-line: #e1ecff18;
   --color-home-adjust-edge: #e1ecff26;
   --color-home-adjust-field: #111420;
@@ -1192,6 +1141,7 @@ awiw-home-first-run {
   --star-ink: #f4f1ea; --star-soft: #aeb4c4; --star-off: #6f7484; --star-lit: #c5e6ff; --star-look: #9fd8ff; --star-gold: #ffe0b0;
   --star-ground: #0b0d14;
   --star-hush: rgb(9 11 18 / .84); --star-dusk: rgb(24 38 92 / .5); --star-answer: rgb(35 42 66 / .94); --star-rose: rgb(92 24 74 / .5); --star-kept: #ffd58a; --star-dream: #e3bfff; --star-dream-off: #8a6fa8; --star-dream-night: rgb(70 34 92 / .55); --star-far: rgb(9 10 14 / .93);
+  --shadow-star-frame: 0 0 0 1.5px rgb(159 216 255 / .75), 0 0 26px rgb(110 170 255 / .35);
   --star-lift: 0 30px 80px rgb(0 0 0 / .6);
   /* Its home (ui/screens/reminique) stands on a stage of 1920 by 1080, or of 1080 by 1560 in an upright window: whichever lets it be larger. */
   --nest: max(min(calc(100cqw / 1920), calc(100cqh / 1080)), min(calc(100cqw / 1080), calc(100cqh / 1560)));

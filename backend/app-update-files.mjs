@@ -9,6 +9,7 @@ import { fail as appFail } from './app-error.mjs';
 const executeFile = promisify(execFile);
 const sourceManifest = 'resources/app-update-source-files.json';
 const contractPath = 'resources/app-update-contract.json';
+// `src` is gone since 2027, but what an installed version up to 0.3.0 lists of itself still has it.
 const roots = new Set(['backend', 'src', 'public', 'resources', 'mcp', 'scripts', 'docs', 'ui', 'shared']);
 const rootFiles = new Set(['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'README.ko.md', 'index.html', 'server.mjs', 'start.cmd', '.gitignore', '.gitattributes']);
 const excludedDirectories = new Set(['.development', '.git', '.awiw-data', 'runtimes', 'output', 'tests', 'test', 'tools', 'node_modules', '__tests__', '__pycache__', 'fixtures', 'benchmarks', '.venv', 'venv', 'logs']);

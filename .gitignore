@@ -7,7 +7,6 @@
 !/resources/
 !/scripts/
 !/shared/
-!/src/
 !/ui/
 !/.gitattributes
 !/.gitignore

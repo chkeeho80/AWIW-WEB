@@ -36,36 +36,12 @@ export function direction({width,height}:{width:number;height:number}){
   return width===height?'square':width>height?'landscape':'portrait';
 }
 
-// A proposed setting must use the same edit as a direct change. Preparing it never writes.
-type WorkEditor={
-  show:(offer?:HTMLElement)=>void;
-  prepare:(field:string,value:unknown)=>(()=>boolean)|undefined;
-};
-export type WorkControls<Work=unknown>={
-  mount:(root:ShadowRoot,signal:AbortSignal,current:()=>unknown,read:()=>Work,editor?:WorkEditor)=>void;
-  select:(event:Event,field:string,value:unknown)=>void;
-  invalidate:()=>void;fresh:(key?:string,seeded?:boolean)=>void;ready:()=>void;
-  take:(id?:string)=>Record<string,string>|undefined;
-};
-
-export type CreationContext<Work>={
+export type CreationContext={
   fetcher:typeof fetch;storage:Storage|null;toast:(message:string,details?:{kind:string})=>void;
-  workStore:{load:(kind:string)=>Promise<unknown>;save:(kind:string,body:unknown,headers:unknown)=>Promise<unknown>};
-  workControls:WorkControls<Work>;
+  workStore:{load:(kind:string)=>Promise<unknown>;save:(kind:string,body:unknown)=>Promise<unknown>};
   watch?:(cb:()=>void,signal:AbortSignal)=>void;pollMs?:number;
   navigate?:(page:string,leaf:string)=>void;chooseFolder?:(root:string)=>Promise<string|null>;
 };
 
-
-export function workGestures<T>(ctx:CreationContext<T>,snapshot:()=>T,editor?:WorkEditor){
-  let gestures:AbortController|undefined;
-  return {
-    connect(root:ShadowRoot,_alive:()=>boolean,current:()=>unknown){
-      gestures?.abort();gestures=new AbortController();
-      ctx.workControls.mount(root,gestures.signal,current,snapshot,editor);
-    },
-    disconnect(){gestures?.abort()}
-  };
-}
 /** The browser's own way to ask the server; a test hands its own. */
 export const fetcher:typeof fetch=(...request)=>fetch(...request);

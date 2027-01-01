@@ -41,7 +41,7 @@ export type VideoWork={environmentId:string;executionBinding:object|null;sourceE
   camera:string;
   jobIds:string[];jobEnvironments:Record<string,string>;selectedJobId:string;generationUncertain:boolean;submittedAt:string;
   takeNames:Record<string,string>;hiddenJobIds:string[];clip:{source:Source;name:string}|null;trim:object|null;audioTrack:object|null};
-export type VideoContext=CreationContext<{draft:Draft;recipe:VideoSession['recipe']}|undefined>&{
+export type VideoContext=CreationContext&{
   chooseAsset?:ChooseAsset;launcher?:()=>void;openWorkflow?:(value:object)=>void;
   preparation?:(info:unknown)=>{title:string;detail:string}|null;
 };
@@ -261,7 +261,6 @@ export class VideoSession {
   async changeModel(id:string,preset?:Preset,mode?:string){
     const r=this.recipes.find(r=>r.id===(preset?videoPresetRecipe(preset,id):id));
     if(!r||this.locked)return false;
-    this.ctx.workControls.invalidate();
     if(preset&&!r.models?.primary?.includes(preset.primary))throw Error(tr('presetFileMissing',{file:preset.primary}));
     return this.exclusive(async()=>{
       const d=this.draft;

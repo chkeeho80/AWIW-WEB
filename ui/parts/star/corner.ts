@@ -1,9 +1,10 @@
-// Where the star is at home: at the edge of the window, on every page. It is dragged where it is wanted, pressed (or Alt+Shift+R) to be
+// Where the star stands: at the edge of the window, on every page, as long as an AI is connected for it to think with. It is dragged where it is wanted, pressed (or Alt+Shift+R) to be
 // talked to, and leaves its place to friend.ts when it has something to say. Asked to be quiet it is small and dim, and still there.
 import { css, html, LitElement } from 'lit';
 import { koEn } from '../../../shared/i18n.js';
 import { placeStar, starPlace, watchStarPlace } from '../../data/star-place.ts';
 import type { StarPlace } from '../../data/star-place.ts';
+import { followStar, starIsHere, watchStarPresence } from '../../data/star-presence.ts';
 import { base } from '../base.ts';
 import { starFriend } from './friend.ts';
 import { whileIdle } from './idle.ts';
@@ -14,13 +15,14 @@ import type { Taken } from './voice.ts';
 const covered = () => Boolean(document.fullscreenElement || document.querySelector('[data-shadow-modal], [data-alone], dialog:modal'));
 
 class StarCorner extends LitElement {
-  #place: StarPlace = starPlace(); #out = false; #light?: StarLight; #life = new AbortController();
+  #place: StarPlace = starPlace(); #out = false; #begun = false; #light?: StarLight; #life = new AbortController();
   #drag?: { id: number; x: number; y: number; moved?: true }; #dragged = false;
 
   connectedCallback() {
     super.connectedCallback(); const { signal } = this.#life = new AbortController();
     signal.addEventListener('abort', watchStarPlace(() => { if (!this.#drag) { this.#place = starPlace(); this.#stand(); } }));
-    window.addEventListener('awiw:star-out', event => { const { detail } = event as CustomEvent<{ taken?: Taken }>; if (!this.#out && !this.#drag && !this.#place.hidden && !covered()) detail.taken = this.#leave(); }, { signal });
+    watchStarPresence(() => { if (!starIsHere()) void starFriend.aside(); this.#stand(); this.#begin(); }, signal); followStar(signal);
+    window.addEventListener('awiw:star-out', event => { const { detail } = event as CustomEvent<{ taken?: Taken }>; if (!this.#out && !this.#drag && !this.#place.hidden && starIsHere() && !covered()) detail.taken = this.#leave(); }, { signal });
     window.addEventListener('awiw:star-quiet', event => { this.toggleAttribute('data-quiet', (event as CustomEvent<{ quiet: boolean }>).detail.quiet); }, { signal });
     window.addEventListener('awiw:call-companion', () => this.#summon(), { signal });
     window.addEventListener('awiw:languagechange', () => this.requestUpdate(), { signal });
@@ -28,20 +30,22 @@ class StarCorner extends LitElement {
       if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== 'KeyR' || event.repeat || covered()) return;
       event.preventDefault(); event.stopImmediatePropagation(); this.#summon();
     }, { capture: true, signal });
-    whileIdle(on => { if (this.#light) { this.#light.dreaming = on; this.#light.wake(); } }, signal);
+    whileIdle(on => { if (this.#light) { this.#light.dreaming = on; this.#light.wake(); } window.dispatchEvent(new CustomEvent('awiw:star-dreaming', { detail: on })); }, signal);
     this.#stand();
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#life.abort(); }
-  firstUpdated() { this.#light = new StarLight(this.renderRoot.querySelector('canvas')!, this.#life.signal); void starFriend.start(); }
+  firstUpdated() { this.#light = new StarLight(this.renderRoot.querySelector('canvas')!, this.#life.signal); this.#begin(); }
+  /** Its friend wakes the first time it is here. */
+  #begin() { if (!this.#light || this.#begun || !starIsHere()) return; this.#begun = true; void starFriend.start(); }
 
-  #stand() { const { left, y, hidden } = this.#place; this.toggleAttribute('data-left', left); this.style.setProperty('--at', y * 100 + '%'); this.hidden = hidden || this.#out; if (!this.hidden) this.#light?.wake(); }
+  #stand() { const { left, y, hidden } = this.#place; this.toggleAttribute('data-left', left); this.style.setProperty('--at', y * 100 + '%'); this.hidden = hidden || this.#out || !starIsHere(); if (!this.hidden) this.#light?.wake(); }
   #leave(): Taken {
     const from = this.renderRoot.querySelector('canvas')!.getBoundingClientRect(); this.#out = true; this.#stand();
     return { from, back: () => { this.#out = false; this.#stand(); } };
   }
-  async #press() { if (covered()) return; if (starFriend.speaking) await starFriend.aside(); else if (!await starFriend.called(() => void starFriend.talk())) await starFriend.talk(); }
+  async #press() { if (covered() || !starIsHere()) return; if (starFriend.speaking) await starFriend.aside(); else if (!await starFriend.called(() => void starFriend.talk())) await starFriend.talk(); }
   /** Called from somewhere else: it is shown again as well. */
-  #summon() { if (covered()) return; if (this.#place.hidden) placeStar({ hidden: false }); void this.#press(); }
+  #summon() { if (covered() || !starIsHere()) return; if (this.#place.hidden) placeStar({ hidden: false }); void this.#press(); }
 
   #down = (event: PointerEvent) => { if (!event.isPrimary || event.button) return; this.#drag = { id: event.pointerId, x: event.clientX, y: event.clientY }; (event.currentTarget as Element).setPointerCapture(event.pointerId); };
   #move = (event: PointerEvent) => {

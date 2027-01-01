@@ -2,10 +2,11 @@
 import {koEn} from '../../../shared/i18n.js';
 import type {Change} from '../../data/ask-star.ts';
 import type {VideoSession} from '../../data/create-video.ts';
+import type {Habit} from '../../data/star-voice.ts';
 import type {Earlier} from '../../data/image-assistance.ts';
-import {changedText,StarHost,swapped,type Done,type Use} from '../../parts/star/host.ts';
+import {changedText,habitText,StarHost,swapped,type Done,type Use} from '../../parts/star/host.ts';
 
-type Hooks={session:()=>VideoSession;root:()=>ShadowRoot;id:()=>string;usable:()=>boolean;model:()=>string;/** Whatever lay over the work is put away. */ready:()=>void;repaint:()=>void};
+type Hooks={session:()=>VideoSession;root:()=>ShadowRoot;id:()=>string;usable:()=>boolean;model:()=>string;/** One setting as it shall be, when the model can. */prepare:(field:string,value:unknown)=>(()=>boolean)|undefined;/** Whatever lay over the work is put away. */ready:()=>void;repaint:()=>void};
 
 export class VideoStar extends StarHost{
   private at:Hooks;
@@ -29,6 +30,15 @@ export class VideoStar extends StarHost{
     return this.s.locked?[]:[{id:'start',label:koEn('이 그림에서 시작','Start from this picture'),to:'picture',run:async()=>{
       try{return await this.s.handoff('image',{assetId:item.id})?'leave':undefined}catch(error){this.s.fail(error);return 'leave'}
     }}];
+  }
+  habitual(){const {draft:d}=this.s;return {making:'video' as const,values:{size:`${d.width} × ${d.height}`,seconds:d.frames/d.fps}}}
+  settle(habit:Habit){
+    const {s}=this,{work}=s,{draft}=work,put=this.at.prepare(habit.what,habit.value);
+    return put&&(()=>{
+      const {width,height,frames}=draft;
+      if(!put())return;
+      return {text:habitText(habit),undo:()=>{if(this.s.work===work&&s.canEdit()){Object.assign(draft,{width,height,frames});s.changed()}}};
+    });
   }
   settled(){
     const {work}=this.s,{prompt:_,...was}=structuredClone(work.draft);

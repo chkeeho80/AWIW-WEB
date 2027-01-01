@@ -2,7 +2,6 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { openAppDatabase, openHistory } from './app-database.mjs';
-import { queuedReferences } from './reminique-assist.mjs';
 
 export const isActive = run => run.status === 'queued' || run.status === 'running';
 
@@ -31,7 +30,7 @@ function openRuns(db, { table, updatedColumn = false, shown, keep = 0, maxBytes,
   const upsert = db.prepare(updatedColumn
     ? `INSERT INTO ${table}(id,status,created_at,updated_at,payload) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at,payload=excluded.payload`
     : `INSERT INTO ${table}(id,status,created_at,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload`);
-  const waiting = [], references = queuedReferences();
+  const waiting = [];
   let starting = 0, closed = false, closing = null, active = null, draining = null;
   const stamp = () => new Date().toISOString();
   const assertOpen = () => { if (closed) throw errors.stopping(); };
@@ -63,7 +62,7 @@ function openRuns(db, { table, updatedColumn = false, shown, keep = 0, maxBytes,
     while (!closed && waiting.length) {
       const { run, work } = waiting.shift(), controller = new AbortController();
       active = { run, controller };
-      try { await references.run(run.id, () => work(run, controller.signal)); }
+      try { await work(run, controller.signal); }
       catch (error) {
         if (closed) finish(run, 'interrupted', ...interrupted);
         else if (controller.signal.aborted || error.name === 'AbortError') finish(run, 'canceled');
@@ -83,7 +82,7 @@ function openRuns(db, { table, updatedColumn = false, shown, keep = 0, maxBytes,
     try {
       const { run: fields, work } = await prepare(); assertOpen();
       const createdAt = stamp(), run = { id: idPrefix + randomUUID(), status: 'queued', phase: 'queued', createdAt, updatedAt: createdAt, finishedAt: '', error: '', errorCode: '', completedStages: 0, cancelRequested: false, ...fields };
-      save(run); references.capture(run.id); waiting.push({ run, work });
+      save(run); waiting.push({ run, work });
       const answer = structuredClone(run); kick(); return answer;
     } finally { starting--; }
   }
@@ -93,7 +92,7 @@ function openRuns(db, { table, updatedColumn = false, shown, keep = 0, maxBytes,
     if (!isActive(run)) return run;
     if (active?.run.id === id) { active.run.cancelRequested = true; save(active.run); active.controller.abort(); return structuredClone(active.run); }
     const place = waiting.findIndex(entry => entry.run.id === id); if (place >= 0) waiting.splice(place, 1);
-    references.forget(id); run.cancelRequested = true; finish(run, 'canceled'); return run;
+    run.cancelRequested = true; finish(run, 'canceled'); return run;
   }
   const summaries = () => { assertOpen(); return list().map(summary); };
   /** What a status answer says of the requests. */

@@ -32,16 +32,16 @@ export function arrange(cards) {
   return order;
 }
 
-const card=({id,score,count,used})=>({id,score,count,at:used.at,key:used.key,base:used.base.name,loras:used.loras.map(row=>row.name),
+export const earlierCard=({id,score=1,count=1,used})=>({id,score,count,at:used.at,key:used.key,base:used.base.name,loras:used.loras.map(row=>row.name),
   steps:used.settings.Steps,cfg:used.settings.CFG,sampler:used.settings.Sampler,
   ready:runnable(used),byName:used.base.byName || used.loras.some(row=>row.byName),
   missing:used.loras.filter(row=>!row.model).map(row=>row.name)});
 
-export async function earlierWorks({text,signal,scope,assets,readUsed,canvas}) {
+export async function earlierWorks({text,signal,scope,search,readUsed,canvas}) {
   if (typeof text!=='string' || !text.trim() || text.length>2000) throw fail(400,'Describe your picture.');
   const initial=scope(),paused={status:'paused'};
   if (!initial || skipsSuggestions(text)) return paused;
-  const works=await assets.promptWorks(text.trim(),signal,()=>initial===scope(),{canvas});
+  const works=await search.works(text.trim(),signal,()=>initial===scope(),{canvas});
   signal?.throwIfAborted();
   if (initial!==scope()) return paused;
   // It could not look just now, which is not the same as finding nothing.
@@ -63,7 +63,7 @@ export async function earlierWorks({text,signal,scope,assets,readUsed,canvas}) {
     await yieldTurn();
     signal?.throwIfAborted();
   }
-  return {status:'ready',items:arrange(cards.map(card)).map(({key,...item})=>item)};
+  return {status:'ready',items:arrange(cards.map(earlierCard)).map(({key,...item})=>item)};
 }
 
 // The settings of one picture that was offered. The words, the size and the

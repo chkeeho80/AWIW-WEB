@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { waitForJob } from './job-wait.mjs';
-import { reviewVideo } from './reminique-video.mjs';
-import { reviewMusic } from './reminique-music-review.mjs';
-import { reviewVoice } from './reminique-voice.mjs';
-import { reviewSfx } from './reminique-sfx.mjs';
+import { differs } from './home-review.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
 import { fail } from './app-error.mjs';
 import { plainLyricLines, timeSongLyrics } from './song-lyrics.mjs';
@@ -33,12 +30,6 @@ export const HOME_MEDIA_MODELS = Object.freeze({
   ]),
 });
 export const HOME_MEDIA_KINDS = Object.freeze(Object.keys(HOME_MEDIA_MODELS));
-// Read-only identifiers for historical Reminique choices. VoxCPM2 has no preset speaker.
-export const HOME_VOICES = Object.freeze([
-  { id: 'sohee', gender: 'female', language: 'Korean' }, { id: 'ryan', gender: 'male', language: 'English' }, { id: 'aiden', gender: 'male', language: 'English' },
-  { id: 'ono_anna', gender: 'female', language: 'Japanese' }, { id: 'vivian', gender: 'female', language: 'Chinese' }, { id: 'serena', gender: 'female', language: 'Chinese' },
-  { id: 'eric', gender: 'male', language: 'Chinese' }, { id: 'dylan', gender: 'male', language: 'Chinese' }, { id: 'uncle_fu', gender: 'male', language: 'Chinese' },
-]);
 const ACTIVE = ['downloading', 'preparing', 'generating', 'saving', 'aligning'];
 const DONE = ['complete', 'failed', 'canceled', 'cancelled', 'interrupted', 'error', 'unknown'];
 const owned = status => status === 'verified' || status === 'present';
@@ -179,7 +170,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     return { assetId: saved.assetId, url: fileUrl(saved.assetId), previewUrl: file.url || null };
   }
 
-  async function makeVoice(current,record) {
+  async function makeVoice(current) {
     current.status = 'generating';
     const settings = { modelId: current.model, text: current.prompt, direction: current.instruction, seed: seed() };
     let run = (await voiceRequest('POST', '/api/voice/runs', { kind: 'tts', settings })).run;
@@ -197,14 +188,10 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const saved = await voiceRequest('POST', `/api/voice/runs/${run.id}/save`, { name: current.name });
     const assetId = saved?.asset?.assetId;
     if (!assetId) throw fail(502, 'The voice was made but not saved to Assets.', 'save-failed');
-    if (resolveAudio) {
-      current.review=await reviewVoice(resolveAudio,assetId,current,run);
-      if (!current.controller.signal.aborted) record?.(assetId,current.review);
-    }
     return { assetId, url: fileUrl(assetId) };
   }
 
-  async function makeVideo(current,record) {
+  async function makeVideo(current) {
     const catalog = await comfyRequest('GET', `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/video/catalog`);
     const recipe = catalog.recipes?.find(item => item.id === current.model);
     if (!recipe) throw fail(409, 'This video model is not offered on this PC.', 'no-model');
@@ -214,12 +201,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const [width,height]=VIDEO_SIZE[current.model][current.shape];
     const settings={ ...recipe.defaults, recipeId:recipe.id, mode:'text', prompt:current.prompt, width,height,
       ...videoTiming(recipe,current.seconds,generateAudio),seed:seed(),generateAudio,output:{...(recipe.defaults?.output || {}),format:'mp4'} };
-    const result=await makeComfy(current,'video',settings);
-    if (resolveVideo) {
-      current.review=await reviewVideo(resolveVideo,result.assetId,current,settings,AbortSignal.timeout(5000),record?.palette?.());
-      if (!current.controller.signal.aborted) record?.(result.assetId,current.review);
-    }
-    return result;
+    return makeComfy(current,'video',settings);
   }
   async function makeMusic(current) {
     const {model,bpm,prompt,seconds}=current;
@@ -235,7 +217,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
   }
   const makeSfx = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, maxDuration: current.seconds, seed: seed() });
 
-  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, instruction, name = 'Home' } = {}, claimMedia) {
+  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, instruction, name = 'Home' } = {}) {
     if (!HOME_MEDIA_KINDS.includes(kind)) throw fail(400, 'Choose video, music, sfx or voice.', 'invalid-kind');
     const chosen = model(kind, id) || HOME_MEDIA_MODELS[kind][0];
     if(kind==='sfx'){
@@ -274,18 +256,17 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       shape: ['landscape', 'portrait', 'square'].includes(shape) ? shape : 'landscape', seconds: clamp(Number(seconds) || range[2], range[0], range[1]),
       instruction: typeof instruction === 'string' ? instruction.trim() : '', name: String(name).slice(0, 80) || 'Home',
       status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
-    const record=claimMedia?.(current);
     (async () => {
       try {
         if (kind === 'voice') await readyVoice(current); else await downloadBundle(current, current.environmentId, chosen.bundleId);
         stopped(current);
-        current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current,record)) };
+        current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current)) };
         if (kind === 'music' && current.lyrics.trim()) current.result.lyrics = await timeLyrics(current, current.result.assetId);
-        if ((kind==='music'||kind==='sfx') && resolveAudio) {
-          current.status='saving';
-          const review=kind==='sfx'?reviewSfx:reviewMusic;
-          current.review=await review(resolveAudio,current.result.assetId,current,AbortSignal.timeout(8000));
-          if (!current.controller.signal.aborted) record?.(current.result.assetId,current.review);
+        const resolver = kind === 'video' ? resolveVideo : kind === 'voice' ? null : resolveAudio;
+        if (resolver) {
+          const [width, height] = kind === 'video' ? VIDEO_SIZE[current.model][current.shape] : [];
+          const differ = await resolver(current.result.assetId).then(source => differs({ source, width, height, seconds: current.seconds }), () => null);
+          if (differ) current.differs = differ;
         }
         current.status = 'complete';
       } catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }

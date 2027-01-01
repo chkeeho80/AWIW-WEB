@@ -246,7 +246,7 @@ export class Stage {
       this.drag=null;
       const done=event.type==='pointerup'&&tap.owner===this.owner;
       if(done&&tap.next)this.w.put(Object.fromEntries(Object.keys(tap.next).filter(key=>tap.next[key]!==this.w.draft[key]).map(key=>[key,tap.next[key]])),Symbol());
-      end({tap,done,event});this.w.paint();
+      end({tap,done});this.w.paint();
     };
     for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,finish,{signal});
   }
@@ -273,12 +273,12 @@ export class Stage {
         this.preview({color:{...before.color,[color]:Math.round(rule.keep(value)*1000)/1000}});
       }
       this.told.add(panel);
-    },({tap,done,event})=>{
+    },({tap,done})=>{
       clearTimeout(this.hold);
       if(this.original)this.original=false;
       else if(!done||tap.moved)return;
       else if(key==='caption')this.write(this.cueAt(this.time));
-      else if(held&&shape&&!w.crop&&!before.canvas.width)pickShape(w,event,shape);
+      else if(held&&shape&&!w.crop&&!before.canvas.width)pickShape(w,shape);
       else this.toggle();
     });
   };

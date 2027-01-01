@@ -15,10 +15,6 @@ export function waveformLines(peaks,width=1000,height=100,fill=.9,swings=0){
     points.push([at*width,mid+Math.sin(phase)*loudnessAt(eased,at)*half*strand.scale]);
     phase+=cycles*Math.PI*2/steps*strand.rate*(.7+.6*(.5+.5*Math.sin(at*9.1+strand.shift*2)));}return {...strand,points};});
 }
-// SVG path data for the lines (used where the waveform is SVG).
-export function waveformPaths(peaks,width=1000,height=100,fill=.9,swings=0){
-  return waveformLines(peaks,width,height,fill,swings).map(line=>({...line,d:'M'+line.points.map(([x,y])=>x.toFixed(1)+' '+y.toFixed(1)).join('L')}));
-}
 // shownWidth: the CSS width it is seen at, so thin lines stay thin and the
 // swings stay about 16 px apart however large the canvas is.
 // spacing: about how many shown pixels one swing takes (wider = calmer).

@@ -45,7 +45,7 @@ class CreateVideo extends LitElement {
   private view!:VideoMedia;
   private ideas!:VideoIdeas;
   private words!:VideoWords;
-  private star=new VideoStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),model:()=>this.settings.modelName(this.s),repaint:()=>this.requestUpdate(),
+  private star=new VideoStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),model:()=>this.settings.modelName(this.s),prepare:(field,value)=>this.settings.prepareSetting(this.s,field,value),repaint:()=>this.requestUpdate(),
     usable:()=>this.started&&this.session.hasCurrent()&&!this.menu.open,ready:()=>{this.fold();this.rest.wake()}});
   s!:VideoSession;
   private session!:ReturnType<typeof createCreationSession>;
@@ -61,15 +61,7 @@ class CreateVideo extends LitElement {
     const update=()=>{if(this.isConnected)this.requestUpdate()};
     const s=this.s=new VideoSession(ctx,{id:()=>this.session?.getActiveId()||'',title:()=>this.session.current()?.title||'',repaint:update,save:this.save,
       fill:apply=>this.session.fillDefaults(apply),open:(snapshot,title)=>this.session.createWork({snapshot,title})});
-    let gestures:AbortController|undefined;
-    const options={kind:'video',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,paint:update,
-      connect:(root:ShadowRoot,_alive:()=>boolean,current:()=>{work:string}|null)=>{
-        gestures?.abort();gestures=new AbortController();
-        const place=()=>{const on=s.canEdit()&&current();return on?{...on,scene:on.work}:null};
-        ctx.workControls.mount(root,gestures.signal,place,()=>s.canEdit()&&!s.jobs.length?{draft:s.draft,recipe:s.recipe}:undefined,
-          {show:this.menu.showOffer,prepare:(field,value)=>this.settings.prepareSetting(s,field,value)});
-      },
-      disconnect:()=>gestures?.abort(),
+    const options={kind:'video',storage:ctx.storage,store:ctx.workStore,toast:ctx.toast,paint:update,
       hasLegacyWork:false,deferEmptyWork:true,saveSettingsOnlyDraft:false,hasAuthoredContent:authoredVideo,
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:VideoWork)=>s.duplicate(v),
       applySnapshot:(v:VideoWork)=>{s.install(v);if(this.started)return s.refresh()},

@@ -1,8 +1,11 @@
 // The star speaks first. It says something only when it has something to say: a wish of its own, a picture made before that is like what is being
-// written, two results it likes differently, or the work that was left when the person has been away. Otherwise it stays quiet.
+// written, something they always do with work like this, two results it likes differently, or the work that was left when the person has been away. Otherwise it stays quiet.
 // The words come from the connected AI, which is given words only. Pictures are looked at by the small AI on this PC and stay here.
+import {framing} from './home-picture.mjs';
+import {exactLength,quantities} from './request-words.mjs';
 import { fail } from './app-error.mjs';
 import { createFriend, friendForms } from './reminique-friend.mjs';
+import { validValues } from './reminique-ask.mjs';
 import { createHome, homeForms } from './reminique-home.mjs';
 import { createKnown, isIntimate } from './reminique-known.mjs';
 import { createLooks } from './reminique-looks.mjs';
@@ -30,6 +33,15 @@ const pauseSystem=[friend[0],
   'knows: the `n` of what you know of them if first or then says or leans on it, otherwise 0.',
   'first and then at most 45 characters each.',friend[1]].join('\n');
 const pauseSchema=answer({told:{type:'integer',minimum:0},knows:{type:'integer',minimum:0},picture:{type:'integer',minimum:0,maximum:6},mark:string(),spot:string(80),first:string(),then:string(),add:string(),answer:string(60)});
+
+// What they always do with work like this is counted by the app; here it is only said.
+const habitSystem=[friend[0],
+  'They have just stopped writing. `words` is what they are about to make. `habit` is how their earlier works like this one always were, and this one is not so yet: counted by the app, on `days` different days. Remind them of it and ask whether it shall be so again.',
+  'first: what you remember of them, about the kind of work `words` is, with [ ] around how it always was. then: you ask whether it shall be like that this time too. answer: two to four words they press to say yes, naming it.',
+  'Say the shape as people do (upright, wide, square), a length in seconds, and a model or a LoRA by its name without the file part. No numbers of days.',
+  'If something in `told` goes against it, or `words` itself asks for something else, leave everything empty.',
+  'Each line at most 40 characters.',friend[1]].join('\n');
+const habitSchema=answer({first:string(),then:string(),answer:string(60)});
 
 const resultSystem=[friend[0],
   'Two results of the same work have just come out: `left` and `right`, each told by someone who looked at it. `words` is what they were made from. Say which one you like and why.',
@@ -104,37 +116,22 @@ export function readChanges(data,words) {
   return {first,then,changes,why,taken,kept,...(mark && words.includes(mark)?{mark}:{}),...(data.spot.trim()?{spot:data.spot.trim()}:{})};
 }
 
-export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told,preview,lastWork,works,pictures,journal,met,musings,readWords,showable}) {
+export function createSpeaker({db,aiBrain,think,runtime,making,unasked,asked,near,told,preview,lastWork,works,pictures,journal,met,musings,readWords,showable,habits}) {
   db.exec(`CREATE TABLE IF NOT EXISTS companion_said(at INTEGER NOT NULL,moment TEXT NOT NULL,picture TEXT,line TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS companion_seen(id INTEGER PRIMARY KEY CHECK(id=1),at INTEGER NOT NULL)`);
+    CREATE TABLE IF NOT EXISTS companion_seen(id INTEGER PRIMARY KEY CHECK(id=1),at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS companion_habits(habit TEXT PRIMARY KEY,until INTEGER NOT NULL)`);
   const recent=()=>db.prepare("SELECT line FROM companion_said WHERE line<>'' ORDER BY at DESC,rowid DESC LIMIT 8").all().map(row=>row.line);
   const brought=()=>new Set(db.prepare('SELECT picture FROM companion_said WHERE at>? AND picture IS NOT NULL').all(Date.now()-repeat).map(row=>row.picture));
   function keep(moment,line,picture=null) {
     db.prepare('INSERT INTO companion_said VALUES(?,?,?,?)').run(Date.now(),moment,picture,line);
     db.prepare('DELETE FROM companion_said WHERE rowid NOT IN (SELECT rowid FROM companion_said ORDER BY at DESC,rowid DESC LIMIT ?)').run(kept);
   }
-  // The connected AI first. Without one the small AI that also sees writes: the larger text model on this PC says nothing usable here.
-  async function write(system,schema,context,language,signal,{maxTokens,alone}={}) {
-    const prompt=JSON.stringify({language:language==='ko'?'Korean':'English',...context,...(alone?{}:{said:recent()})});
-    const brain=await aiBrain.choose();
-    signal?.throwIfAborted();
-    if (brain.kind==='paid') return (await aiBrain.ask({system,schema,prompt,maxTokens:maxTokens||700,signal,expectedBrain:brain.provider})).data;
-    const status=await runtime?.status(),model=status?.vision?.ready && status.vision.modelId;
-    if (!model || await making?.()) return;
-    return runtime.generate({modelId:model,schema,maxTokens:maxTokens||500,signal,messages:[{role:'system',content:system},{role:'user',content:prompt}]});
-  }
-  const known=createKnown({db,readWords,write,showable});
-  const own=createOwn({db,readWords,write,showable,theirs:language=>known.lines(language).map(row=>row.text)});
+  // Everything it says comes from the connected AI. Without one it says nothing.
+  const ask=(system,schema,context,language,signal,{alone,maxTokens}={})=>think(system,schema,{language:language==='ko'?'Korean':'English',...context,...(alone?{}:{said:recent()})},{maxTokens,signal});
+  const known=createKnown({db,readWords,ask,showable});
+  const own=createOwn({db,readWords,ask,showable,theirs:language=>known.lines(language).map(row=>row.text)});
   const looks=createLooks({db,aiBrain,own});
   const knowing=language=>({knows:known.lines(language).map(row=>row.text),answers:known.answers(),yours:own.lines(language),both:own.answers()});
-  // Talking needs an AI that can: the small one on this PC is not asked.
-  async function ask(system,schema,context,language,signal,how={}) {
-    const brain=await aiBrain.choose();
-    signal?.throwIfAborted();
-    if (brain.kind!=='paid') return;
-    return (await aiBrain.ask({system,schema,prompt:JSON.stringify({language:language==='ko'?'Korean':'English',...context,...(how.alone?{}:{said:recent()})}),maxTokens:how.maxTokens||1000,signal,
-      expectedBrain:brain.provider})).data;
-  }
   // A picture on the screen is looked at on this PC: only what is in it, in words, goes on.
   const see=async(picture,signal)=>look(await pixels(picture,signal),lookSystem,lookSchema,signal);
   const friend=createFriend({db,ask,see,asked,knowing,works,pictures,showable,journal,met});
@@ -166,14 +163,30 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   async function mine({words,language},signal) {
     const mine=friendly(language);
     if (!mine.yours.length || mine.today || [...words.trim()].length<16 || db.prepare("SELECT 1 FROM companion_said WHERE moment='own' AND at>?").get(Date.now()-ownRest)) return;
-    const data=await write(ownSystem,ownSchema,{words,...mine},language,signal),said=data && readChanges(data,words);
+    const data=await ask(ownSystem,ownSchema,{words,...mine},language,signal),said=data && readChanges(data,words);
     // Having nothing to say to these words counts for a while too, so that it is not asked at every pause.
     if (data && !said) db.prepare("INSERT INTO companion_said VALUES(?,'own',NULL,'')").run(Date.now()-ownRest+3_600_000);
     return said;
   }
-  async function pause({words,language,canvas,make},signal) {
+  const habitOf=({what,value})=>what+':'+value;
+  const rest=(habit,until)=>db.prepare('INSERT OR REPLACE INTO companion_habits VALUES(?,?)').run(habit,until);
+  /** One thing they always do, once in a day; told that it is to be otherwise, not for two weeks. */
+  async function always({words,language,canvas,values,making},signal) {
+    if (!values) return;
+    const found=(await habits({words:words.slice(0,2000),values,making,canvas},signal)).find(row=>!(row.what==='shape' && framing(words)) && !(row.what==='seconds' && exactLength(quantities(words))) && !(db.prepare('SELECT until FROM companion_habits WHERE habit=?').get(habitOf(row))?.until>Date.now()));
+    if (!found) return;
+    const {told}=friendly(language),{what,value,days}=found,data=await ask(habitSystem,habitSchema,{words,habit:{what,was:value,days},...(told?{told}:{})},language,signal);
+    if (!data) return;
+    rest(habitOf(found),Date.now()+day*.75);
+    const first=clean(data.first),then=plain(data.then),reply=plain(data.answer);
+    if (first && then && reply) return {habit:found,first,then,answer:reply};
+  }
+  async function pause({words,language,canvas,make,values,making},signal) {
     const scope=await unasked(signal);
     if (!scope) return quiet('paused');
+    const same=await always({words,language,canvas,values,making},signal);
+    signal?.throwIfAborted();
+    if (same && scope()) {keep('habit',plain(same.first)+' '+same.then);return same;}
     const own=make && await mine({words,language},signal);
     signal?.throwIfAborted();
     if (own && scope()) {keep('own',plain(own.first)+' '+plain(own.then));return own;}
@@ -184,7 +197,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     signal?.throwIfAborted();
     const friends=friendly(language),{knows,told:kept=[]}=friends;
     if (!rows.length && !kept.length) return quiet();
-    const data=await write(pauseSystem,pauseSchema,{words,...friends,pictures:rows.map(({id,made,words})=>({n:rows.findIndex(row=>row.id===id)+1,made,words}))},language,signal);
+    const data=await ask(pauseSystem,pauseSchema,{words,...friends,pictures:rows.map(({id,made,words})=>({n:rows.findIndex(row=>row.id===id)+1,made,words}))},language,signal);
     signal?.throwIfAborted();
     if (!data || before!==scope()) return quiet(data?'paused':'no-ai');
     const said=readPause(data,words,rows,kept);
@@ -201,11 +214,11 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     const left=await look(images[0],lookSystem,lookSchema,signal,false),right=left && await look(images[1],lookSystem,lookSchema,signal);
     if (!right) return quiet('unseen');
     if (today) {
-      const data=await write(sideSystem,sideSchema,{words:words.slice(0,2000),left,right,...friendly(language)},language,signal),sides=data && {left:plain(data.left),right:plain(data.right)};
+      const data=await ask(sideSystem,sideSchema,{words:words.slice(0,2000),left,right,...friendly(language)},language,signal),sides=data && {left:plain(data.left),right:plain(data.right)};
       signal?.throwIfAborted();
       return !data || before!==scope()?quiet(data?'paused':'no-ai'):sides.left && sides.right?{way:today,prefer:data.prefer,sides}:quiet();
     }
-    const data=await write(resultSystem,resultSchema,{words:words.slice(0,2000),left,right,...friendly(language)},language,signal);
+    const data=await ask(resultSystem,resultSchema,{words:words.slice(0,2000),left,right,...friendly(language)},language,signal);
     signal?.throwIfAborted();
     if (!data || before!==scope()) return quiet(data?'paused':'no-ai');
     const [first,then,agree,differ]=[data.first,data.then,data.agree,data.differ].map(clean);
@@ -246,7 +259,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     const work=await lastWork(signal);
     if (!work) return quiet();
     const midnight=at=>new Date(at).setHours(0,0,0,0),days=daysSaid(Math.round((midnight(now)-midnight(seen))/day),language);
-    const data=await write(helloSystem,helloSchema,{days,work:work.told,...friendly(language)},language,signal);
+    const data=await ask(helloSystem,helloSchema,{days,work:work.told,...friendly(language)},language,signal);
     signal?.throwIfAborted();
     if (!data) return quiet('no-ai');
     const [first,then,on,later,bye]=[data.first,data.then,data.on,data.later,data.bye].map(clean);
@@ -266,7 +279,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     const rows=await told(notes.map(row=>row.picture),''),of=id=>rows.find(row=>row.id===id);
     const list=notes.filter(({picture})=>of(picture));
     if (!list.length) return quiet();
-    const data=await write(notesSystem,notesSchema,{notes:list.map(({words,picture})=>({words:words.slice(0,1000),picture:{made:of(picture).made,words:of(picture).words}}))},language,signal);
+    const data=await ask(notesSystem,notesSchema,{notes:list.map(({words,picture})=>({words:words.slice(0,1000),picture:{made:of(picture).made,words:of(picture).words}}))},language,signal);
     const lines=(data?.lines||[]).map(plain).filter(Boolean).slice(0,list.length);
     if (!lines.length) return quiet('no-ai');
     keep('notes',lines.join(' '));
@@ -279,7 +292,12 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     signal?.throwIfAborted();
     return !asked()?quiet('paused'):said||quiet('little');
   }
-  const learn=({moment:_,...body})=>asked()?known.learn(body):quiet('paused');
+  function learn({moment:_,...body}) {
+    if (!asked()) return quiet('paused');
+    if (body.about!=='habit') return known.learn(body);
+    if (body.answer==='passed') rest(body.line,Date.now()+repeat);
+    return {saved:true};
+  }
   // Its own taste, told when it is asked, and what they make of a picture it had its say on.
   async function taste({language},signal) {
     if (!asked()) return quiet('paused');
@@ -304,7 +322,8 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   const spoken=body=>['ko','en'].includes(body.language);
   const canvas=body=>body.canvas===undefined || picture(body.canvas);
   const moments={
-    pause:[pause,b=>exact(b,'moment','words','language','canvas','make') && text(b.words,6000) && spoken(b) && canvas(b) && (b.make===undefined || b.make===true)],
+    pause:[pause,b=>exact(b,'moment','words','language','canvas','make','values','making') && text(b.words,6000) && spoken(b) && canvas(b) && (b.make===undefined || b.make===true) &&
+      (b.values===undefined?b.making===undefined:['image','video'].includes(b.making) && validValues(b.values))],
     note:[note,b=>exact(b,'moment','words','canvas') && text(b.words,6000) && canvas(b)],
     notes:[notes,b=>exact(b,'moment','notes','language') && spoken(b) && Array.isArray(b.notes) && b.notes.length>0 && b.notes.length<=3 && b.notes.every(n=>exact(n,'words','picture') && text(n.words,6000) && picture(n.picture))],
     result:[result,b=>exact(b,'moment','words','pictures','language') && (b.words===undefined || typeof b.words==='string' && b.words.length<=6000) && spoken(b) && Array.isArray(b.pictures) && b.pictures.length===2 && b.pictures.every(shown) && b.pictures[0]!==b.pictures[1]],
@@ -315,14 +334,13 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     look:[looking,b=>exact(b,'moment','act','language','id','picture','dim') && spoken(b) && ['state','begin','seen','offered','pass','wear'].includes(b.act) && (['state','begin'].includes(b.act)?b.id===undefined:Number.isInteger(b.id) && b.id>=(b.act==='wear'?0:1)) &&
       (b.act==='seen'?typeof b.picture==='string' && b.picture.length<=1_600_000 && b.picture.startsWith(drawn):b.picture===undefined) && (b.dim===undefined || b.act==='wear' && typeof b.dim==='boolean')],
     learn:[learn,b=>exact(b,'moment','about','answer','line','why','language') && spoken(b) && (b.about==='known'?Number.isInteger(b.line) && ['yes','no','work','was'].includes(b.answer) && b.why===undefined:
-      text(b.line,300) && (b.why===undefined || text(b.why,80)) && (b.about==='idea'?['taken','passed']:b.about==='choice'?['same','other']:[]).includes(b.answer))],
+      text(b.line,300) && (b.why===undefined || text(b.why,80)) && (b.about==='idea'?['taken','passed']:b.about==='choice'?['same','other']:b.about==='habit' && b.why===undefined?['taken','passed']:[]).includes(b.answer))],
     hello:[hello,b=>exact(b,'moment','language') && spoken(b)],
     talk:[friend.talk,b=>friendForms.talk(b) && spoken(b)],
     notice:[notice,b=>friendForms.notice(b) && spoken(b)],
     mull:[mull,b=>friendForms.mull(b) && spoken(b)],
     stuck:[stuck,b=>friendForms.stuck(b) && spoken(b)],
     mind:[friend.mind,b=>friendForms.mind(b) && spoken(b)],
-    last:[friend.last,b=>friendForms.last(b) && spoken(b)],
     days:[friend.days,b=>friendForms.days(b) && spoken(b)],
     home:[home.come,b=>homeForms.home(b) && spoken(b)],
     story:[home.story,b=>homeForms.story(b) && spoken(b)],
@@ -335,5 +353,5 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     if (!row || !row[1](body)) throw fail(400,'Choose a moment the star can speak in.');
     return row[0](body,signal);
   }
-  return Object.assign(speak,{likes:own.likes,forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();looks.forget();friend.forget();home.forget();}});
+  return Object.assign(speak,{likes:own.likes,told:friend.told,forget() {db.exec('DELETE FROM companion_said;DELETE FROM companion_habits');known.forget();own.forget();looks.forget();friend.forget();home.forget();}});
 }

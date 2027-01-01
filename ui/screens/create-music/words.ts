@@ -50,7 +50,7 @@ export class MusicWords{
       ${this.dial('singer',tr('sound_vocalist'),SINGER,w.sound.vocalist,!!w.sound.locks.vocalist,id=>s.pickSound('vocalist',id))}
       ${this.dial('tongue',tr('language'),tongues,m.language,!!m.locks.language,id=>s.pickMaterial('language',id))}
       ${this.dial('mood',tr('mood'),MOOD,m.mood,!!m.locks.mood,id=>s.pickMaterial('mood',id),k(' 부르는 노래,',','))}
-      ${s.editing?nothing:this.dial('length',k('길이','Length'),times,w.durationAuto?'0':String(seconds),!w.durationAuto,(id,e)=>s.length(Number(id),e))}
+      ${s.editing?nothing:this.dial('length',k('길이','Length'),times,w.durationAuto?'0':String(seconds),!w.durationAuto,id=>s.length(Number(id)))}
       <button class="mix" title=${k('섞어 보기: 직접 고른 말은 그대로 둬요','Mix: the words you chose stay')} aria-label=${k('섞어 보기','Mix')} ?disabled=${s.sending} @click=${()=>s.mix()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3c5 0 6 10 11 10h4M3 17h3c2 0 3.300-1.600 4.500-3.500M13.500 9.500C14.600 8 15.700 7 17 7h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
       ${this.tools()}</div>`;
   }

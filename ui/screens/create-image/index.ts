@@ -10,7 +10,7 @@ import { WorkMenu,stopped, workStyles } from '../../parts/create/work-menu.ts';
 import { SettingsDeck, stageText as st } from '../../parts/create/settings-deck.ts';
 import { ImageSession, imageActive, imageText as tr, type Draft } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
-import {EarlierWorks, pairMatches, type Recommendation} from '../../data/image-assistance.ts';
+import {EarlierWorks} from '../../data/image-assistance.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
@@ -34,7 +34,7 @@ import { imageWorkSupportsWorkspace } from '../../../shared/image-workspace-kind
 import { imageGenerationSettings } from '../../../shared/image-generation-settings.js';
 import { imageFileTarget, imageJobPreview, imageJobBasePreview, imageOutputFiles, authoredCreation, hasLegacyImage, restoreImageDraft, starterIdeas } from '../../../shared/image-draft.js';
 import { composerJobEnvironment } from '../../../shared/composer-job-environments.js';
-import {direction,outputSubfolder,workGestures,type ChooseAsset,type CreationContext} from '../../data/creation-context.ts';
+import {outputSubfolder,type ChooseAsset,type CreationContext} from '../../data/creation-context.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import { koEn } from '../../../shared/i18n.js';
@@ -43,17 +43,11 @@ import { preparingWords, sentWords } from '../../parts/create/sent-words.ts';
 
 type Snapshot=ImageSession['work'];
 type Target={environmentId:string;promptId:string;fileIndex:number;name?:string}|{sourceId:string;environmentId:string;name?:string}|{assetId:string;name?:string};
-type Context=CreationContext<Snapshot>&{
+type Context=CreationContext&{
   preparation:(value:unknown)=>{actionLabel:string;detail:string};
   launcher:()=>void; hub:(environmentId:string)=>void; chooseAsset?:ChooseAsset; character?:Record<string,Function>; receiveEditedAsset?:(input:unknown)=>Promise<unknown>; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
   workflow?:(value:{name:string;environmentId:string;workflow:object;format:string})=>void;
   gallery?:()=>void;
-  review?:(args:{header:HTMLElement;job:ImageSession['selected'];environmentId:string;file:unknown;storage:Storage|null;
-    fetcher:typeof fetch;signal:AbortSignal;ko:boolean})=>void;
-  takeOnePicture?:(value:Recommendation)=>null|{
-    current:()=>boolean;recheck:(fetcher:typeof fetch,signal:AbortSignal,storage:Storage|null)=>Promise<boolean>;reviewTicket?:unknown;
-  };
-  recordReview?:(storage:Storage|null,environment:string,job:string,review:unknown)=>void;
 };
 
 const ratio=(w:number,h:number)=>{
@@ -70,28 +64,26 @@ class CreateImage extends LitElement {
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),{kind:'image',sentence:row=>workSentence('image',row)});
   private works!:EarlierWorks;
-  private settings=new ImageSettings(()=>this.requestUpdate(),()=>this.context.workControls);
+  private settings=new ImageSettings(()=>this.requestUpdate());
   private deck!:SettingsDeck;
   private observer?:ResizeObserver;
   private mounted=false;
   private starting=true;
   private refreshTimer?:number;
-  private installing?:Promise<boolean>;
-  private automatic=false;
   private lifetime=new AbortController();
   private words=new ImageWords({session:()=>this.s,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),opened:()=>{this.deck.open=false;this.rest.wake()}});
   private blend=new ImageBlend({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),validate:()=>this.validate(),
     opened:()=>{this.words.close();this.deck.open=false;this.rest.wake()},names:files=>this.settings.fileLabels(files),list:()=>this.settings.modelList});
   private fix=new ImageFix({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),usable:()=>this.usable(),
-    elsewhere:()=>this.remixing||this.blend.open||this.earlier.beside||this.automatic,canRepeat:()=>this.s.ready&&!!this.s.draft.prompt.trim(),finish:()=>this.characterReady?{label:koEn('캐릭터에 쓰기','Use for the character'),run:()=>this.toCharacter()}:null,again:()=>this.make(),leave:()=>{this.fix.write(true);this.rest.wake()},
+    elsewhere:()=>this.remixing||this.blend.open||this.earlier.beside,canRepeat:()=>this.s.ready&&!!this.s.draft.prompt.trim(),finish:()=>this.characterReady?{label:koEn('캐릭터에 쓰기','Use for the character'),run:()=>this.toCharacter()}:null,again:()=>this.make(),leave:()=>{this.fix.write(true);this.rest.wake()},
     hub:id=>this.context.hub(id),chooseAsset:request=>this.context.chooseAsset!(request),character:()=>this.context.character?.characterEditOutputContext(this.s.work.characterEdit)??null});
   private earlier=new EarlierPictures({session:()=>this.s,works:()=>this.works,root:()=>this.root,repaint:()=>this.requestUpdate(),drawn:()=>this.updateComplete,report:e=>this.report(e),
     save:()=>{this.settings.clear();this.save()},toast:text=>this.context.toast(text),names:files=>this.settings.fileLabels(files),usable:()=>this.usable()&&!this.s.submissionBlocked,
-    covered:()=>!!this.star.speaking||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||this.remixing||this.automatic,
+    covered:()=>!!this.star.speaking||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||this.remixing,
     start:id=>void this.openPicture({assetId:id},{branch:{ways:{},on:true}})});
-  private star=new ImageStar({make:()=>this.s.generate(()=>this.validate()),session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,repaint:()=>this.requestUpdate(),
+  private star=new ImageStar({make:()=>this.s.generate(()=>this.validate()),session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,shape:value=>this.settings.shape(this.s,value,()=>this.save()),repaint:()=>this.requestUpdate(),
     writable:()=>this.mounted&&this.session.hasCurrent()&&!this.session.transitioning(),
-    usable:()=>this.usable()&&!this.starting&&!this.menu.open&&!this.blend.open&&!this.remixing&&!this.earlier.comparing&&!this.automatic,
+    usable:()=>this.usable()&&!this.starting&&!this.menu.open&&!this.blend.open&&!this.remixing&&!this.earlier.comparing,
     // (What it speaks of is the writing and the values the picture is made from, so those are shown.)
     ready:()=>{this.words.close();this.deck.open=false;if(this.fix.on)this.fix.write(true);this.rest.wake()}});
   private spread=new Spread(()=>this.s,()=>this.requestUpdate());
@@ -120,24 +112,16 @@ class CreateImage extends LitElement {
     this.works=new EarlierWorks(ctx.storage,ctx.fetcher,()=>this.requestUpdate(),this.lifetime.signal);
     const s=this.s;
     const options={
-      kind:'image',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,
-      ...workGestures(ctx,()=>s.work,{
-        show:this.menu.showOffer,
-        prepare:(field,value)=>{
-          if(s.busy||this.automatic||this.session.waiting||typeof value!=='string')return;
-          if(field==='shape'&&direction(s.draft)!==value&&['portrait','landscape','square'].includes(value))return ()=>this.settings.shape(s,value,this.save);
-          if(field==='prompt'&&value.length<=262144)return ()=>{s.draft.prompt=value;this.save();return true};
-        }
-      }),
+      kind:'image',storage:ctx.storage,store:ctx.workStore,toast:ctx.toast,
       deferEmptyWork:true,saveSettingsOnlyDraft:false,hasLegacyWork:hasLegacyImage(initial),
       acceptsWork:(work:unknown)=>imageWorkSupportsWorkspace(work,'create'),hasAuthoredContent:authoredCreation,
       createSnapshot:()=>s.fresh(),getSnapshot:()=>s.work,duplicateSnapshot:(value:Snapshot)=>s.duplicate(value),
       applySnapshot:(snapshot:Snapshot)=>{
         this.resetView();s.install(snapshot);
-        if(this.mounted && !this.starting)this.installing=s.refresh();
+        if(this.mounted && !this.starting)void s.refresh();
       },
-      isTitleBusy:()=>s.submissionBlocked||this.automatic,
-      isBusy:()=>!this.starting && this.session.hasCurrent() && (s.busy||this.automatic),paint:()=>this.requestUpdate()
+      isTitleBusy:()=>s.submissionBlocked,
+      isBusy:()=>!this.starting && this.session.hasCurrent() && (s.busy),paint:()=>this.requestUpdate()
     };
     this.session=createCreationSession(options);
     this.mounted=true;
@@ -166,7 +150,7 @@ class CreateImage extends LitElement {
     });
     ctx.watch?.(()=>{if(!s.busy&&!s.loading)void s.refresh()},this.lifetime.signal);
     this.refreshTimer=window.setInterval(()=>{
-      if(!document.hidden&&!s.busy&&!s.loading&&!this.automatic&&!this.spread.busy&&!s.catalog&&this.session.hasCurrent())void s.refresh();
+      if(!document.hidden&&!s.busy&&!s.loading&&!this.spread.busy&&!s.catalog&&this.session.hasCurrent())void s.refresh();
     },8000);
     this.observer.observe(this);this.observer.observe(this.root.querySelector('.dock')!);
   }
@@ -291,7 +275,6 @@ class CreateImage extends LitElement {
   private reuse(settings:Draft,id:string){
     if(!this.usable())return;
     const work=this.s.work,run=work.materialRuns[id];
-    this.context.workControls.fresh();
     work.draft=restoreImageDraft(settings);
     work.materials=run?.materials||[];
     if(run)work.draft.prompt=run.prompt;
@@ -307,47 +290,12 @@ class CreateImage extends LitElement {
       <p>${sent.high_level_description}</p><p>${koEn('배경','Background')} · ${background}</p>
       ${elements.map((one:{text?:string;desc:string})=>html`<p>${one.text?`“${one.text}” · `:''}${one.desc}</p>`)}</details>`;
   }
-  async openRecommendedPair(value:Recommendation){
-    const {signal,work}=this.s;
-    const current=()=>!signal.aborted && this.usable() && work===this.s.work &&
-      (value.promptAtClick===undefined||value.promptAtClick===work.draft.prompt);
-    // The automatic one-image admission lives with its owner and its in-memory consent.
-    if(!current()||!value?.settings?.modelName||!value.settings.loras?.length||!value.environment?.environmentId)return false;
-    const grant=value.approval?this.context.takeOnePicture?.(value):null;
-    if(value.approval&&!grant)return false;
-    if(!await pairMatches(value,signal)||!current())return false;
-    const snapshot={...this.s.fresh(),...value.environment,draft:restoreImageDraft(value.settings),preserveModelSelection:true};
-    const previous=this.session.getActiveId();
-    const opened=await this.session.createWork({snapshot,title:value.title||tr('title')});
-    if(!opened||!grant)return opened;
-    const active=this.session.getActiveId(),s=this.s,owner=s.work;
-    const match=()=>!!active && active!==previous && this.mounted && !document.hidden &&
-      this.session.getActiveId()===active && !s.signal.aborted && grant.current() && s.work===owner &&
-      !owner.selectedId && !owner.jobIds.length && !owner.materials.length && owner.random &&
-      owner.environmentId===snapshot.environmentId && JSON.stringify(owner.executionBinding)===JSON.stringify(snapshot.executionBinding) &&
-      JSON.stringify(owner.draft)===JSON.stringify(snapshot.draft);
-    this.automatic=true;this.requestUpdate();
-    try{
-      if(!await this.installing||!match()||!await this.session.flush()||!match())return true;
-      const id=await s.generate(()=>match()&&this.validate(),async()=>match() &&
-        await grant.recheck(this.context.fetcher,s.signal,this.context.storage) && match());
-      if(id&&grant.reviewTicket)this.context.recordReview?.(this.context.storage,owner.environmentId,id,grant.reviewTicket);
-    }finally{
-      this.automatic=false;this.requestUpdate();
-      if(this.mounted&&s.work===owner&&!owner.selectedId&&!owner.imageUncertain)this.context.toast(koEn('생성 조건을 확인할 수 없어 초안만 열었어요.','Could not verify the approved settings. Only the draft was opened.'));
-    }
-    return true;
-  }
   protected willUpdate(){if(this.mounted&&!this.starting){this.blend.before();this.earlier.before()}}
   protected updated(){
     if(!this.mounted||this.starting)return;
     this.root.querySelector<ImageRemix>('awiw-image-remix')?.requestUpdate();
     this.words.updated(this.root);this.blend.updated();this.earlier.updated();this.fix.updated();this.star.made();
     if(this.deck.open)this.settings.hydrate(this.s);
-    const header=this.root.querySelector<HTMLElement>('.review');
-    const {work,selected:job,signal}=this.s;
-    if(header&&job)this.context.review?.({header,job,environmentId:composerJobEnvironment(work,job.promptId),
-      file:imageOutputFiles(job)[work.file],signal,storage:this.context.storage,fetcher:this.context.fetcher,ko:koEn(true,false)});
   }
   private async transfer(target:Extract<Target,{promptId:string}>,open:(value:Target)=>void){
     const {work}=this.s;
@@ -381,7 +329,6 @@ class CreateImage extends LitElement {
       ${ahead?.status==='running'?imageProgress(ahead,tr):nothing}
       ${job.error||imageProgress(job,tr)}
       ${file?this.fix.over():nothing}
-      ${file?html`<span class="review"></span>`:nothing}
       ${file&&job.settings?.blend?this.blend.label(job.settings.blend,()=>this.remixAgain(job)):nothing}
       <div class="result-actions">
         ${this.earlier.paired?html`<button @click=${()=>{this.earlier.together=true;this.requestUpdate()}} title=${koEn('나란히 보기','Side by side')} aria-label=${koEn('나란히 보기','Side by side')}>${stageIcon('columns-2')}</button>`:nothing}
@@ -438,7 +385,7 @@ class CreateImage extends LitElement {
   private runControls(){
     const s=this.s;
     return html`${s.stoppable?html`<button class="stop" ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
-    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.make()}>
+    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.make()}>
         ${s.layingOut?preparingWords():s.dispatching?tr('submitting'):this.blend.runLabel||this.earlier.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
   }
   /** What was sent, but no answer came. */
@@ -466,7 +413,7 @@ class CreateImage extends LitElement {
         ${fixing?this.fix.box():html`${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.works,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
         ${this.words.pane(s.submissionBlocked)}
         <div class="ask"><textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
-          .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;if(!this.earlier.comparing)this.works.schedule(writingOf(s));starFriend.wrote(this.star);this.save()}}></textarea>
+          .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;if(!this.earlier.comparing)this.works.schedule(writingOf(s));starFriend.wrote(this.star);this.save()}}></textarea>
         ${hint?html`<button class="launcher" @click=${this.context.launcher}>${hint.actionLabel}</button>`:nothing}${this.runControls()}</div>
         ${this.blend.open?this.blend.sentence(s.submissionBlocked):this.words.sentence(s.submissionBlocked)}`}
         ${w.imageUncertain&&!s.dispatching?this.uncertain():
@@ -488,7 +435,6 @@ export function mount(host:HTMLElement,context:Context,options:{restoreCurrent?:
     ready,unmount:()=>screen.remove(),
     openPrompt:async (value:Parameters<CreateImage['openPrompt']>[0])=>{await ready;return screen.openPrompt(value)},
     openSettings:async (value:Parameters<CreateImage['openSettings']>[0])=>{await ready;return screen.openSettings(value)},
-    openRecommendedPair:async (value:Recommendation)=>{await ready;return screen.openRecommendedPair(value)},
     openFix:async (value:Parameters<CreateImage['openFix']>[0])=>{await ready;return screen.openFix(value)},
     openRemix:async (value:Parameters<CreateImage['openRemix']>[0])=>{await ready;return screen.openRemix(value)}
   };

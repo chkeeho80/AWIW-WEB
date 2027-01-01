@@ -105,7 +105,7 @@ export function readKnown(data,list,denied=[]) {
   });
 }
 
-export function createKnown({db,readWords,write,showable}) {
+export function createKnown({db,readWords,ask,showable}) {
   db.exec(`CREATE TABLE IF NOT EXISTS companion_learned(at INTEGER NOT NULL,about TEXT NOT NULL,answer TEXT NOT NULL,line TEXT NOT NULL,why TEXT NOT NULL DEFAULT '',terms TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS companion_known(language TEXT PRIMARY KEY,at INTEGER NOT NULL,texts INTEGER NOT NULL,seasons TEXT NOT NULL)`);
   let writing;
@@ -124,7 +124,7 @@ export function createKnown({db,readWords,write,showable}) {
     if (!list.length) return;
     const counted=standsOut(list,{without:(word,id)=>never.has(word) || id===list[0].id && past.has(word)}).map(season=>({...season,all:[...season.terms,...season.gone]}));
     const entry=({word,own,other},at)=>`${at+1}: ${word}, ${Math.round(own)} (${Math.round(other)})`;
-    const data=await write(system,schema,{seasons:counted.map(({id,season,last,terms,gone,all})=>({id,season:(last?'last ':'')+season,words:terms.map((row,at)=>entry(row,at)),...(gone.length?{gone:gone.map((row,at)=>entry(row,all.length-gone.length+at))}:{})})),answers:answers()},language,signal,{maxTokens:2600,alone:true});
+    const data=await ask(system,schema,{seasons:counted.map(({id,season,last,terms,gone,all})=>({id,season:(last?'last ':'')+season,words:terms.map((row,at)=>entry(row,at)),...(gone.length?{gone:gone.map((row,at)=>entry(row,all.length-gone.length+at))}:{})})),answers:answers()},language,signal,{maxTokens:2600,alone:true});
     signal?.throwIfAborted();
     const seasons=data && readKnown(data,counted,no.map(row=>row.line));
     if (!seasons?.length) return;

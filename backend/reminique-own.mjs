@@ -52,7 +52,7 @@ export function readOwn(data,rows) {
 /** Until when "today" lasts: a night goes on till five. */
 const today=(now=Date.now())=>new Date(now-5*3_600_000).toDateString();
 
-export function createOwn({db,readWords,write,showable,theirs}) {
+export function createOwn({db,readWords,ask,showable,theirs}) {
   db.exec(`CREATE TABLE IF NOT EXISTS companion_own(language TEXT PRIMARY KEY,at INTEGER NOT NULL,taste TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS companion_shared(picture TEXT PRIMARY KEY,at INTEGER NOT NULL,mine INTEGER NOT NULL,yours INTEGER NOT NULL,thing TEXT NOT NULL,kind TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS companion_today(id INTEGER PRIMARY KEY CHECK(id=1),day TEXT NOT NULL,way TEXT NOT NULL)`);
@@ -64,7 +64,7 @@ export function createOwn({db,readWords,write,showable,theirs}) {
     const rows=unlike(words.filter(({id})=>!known.has(id) && may(id)));
     if (rows.length<fewest) return;
     const before=db.prepare('SELECT taste FROM companion_own ORDER BY at DESC LIMIT 1').get();
-    const data=await write(system,schema,{pictures:rows.map(({words},at)=>({n:at+1,words:words.slice(0,260)})),theirs:theirs(language),
+    const data=await ask(system,schema,{pictures:rows.map(({words},at)=>({n:at+1,words:words.slice(0,260)})),theirs:theirs(language),
       ...(before?{before:JSON.parse(before.taste).likes.map(row=>plain(row.text))}:{})},language,undefined,{maxTokens:4200,alone:true});
     const taste=data && readOwn(data,rows);
     if (!taste) return;

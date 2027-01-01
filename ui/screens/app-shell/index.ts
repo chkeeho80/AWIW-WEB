@@ -1,5 +1,5 @@
 // The app shell: which page is on show, how it changes, the side menu's sections, the search, the notices and what AI
-// apps ask for. index.html holds the places; page.css draws them. src/app.js starts it.
+// apps ask for. index.html holds the places; page.css draws them. ui/main.ts starts it.
 import { mountStar } from '../../parts/star/corner.ts';
 import { getLocale, koEn } from '../../../shared/i18n.js';
 import { mountCivitaiVisitLinks } from '../../../shared/civitai-visit-links.js';
@@ -16,7 +16,6 @@ import '../notices/index.ts';
 import type { MenuItem, SideMenu } from '../side-menu/menu.ts';
 import '../side-menu/index.ts';
 import { Address, type Asked, type Way } from './address.ts';
-import type { Guests } from './guests.ts';
 import { changeKind, changePage } from './page-change.ts';
 import { createPages } from './pages.ts';
 import { startMotion } from './preferences.ts';
@@ -33,7 +32,7 @@ const READS_QUERY = ['composer', 'edit', 'director', 'activity', 'tasks'];
 /** Going back to a used link can meet the same address: these pages look at it again. */
 const TAKES_LINKS = ['composer', 'edit'];
 
-export function startApp(guests: Guests) {
+export function startApp() {
   startMotion();
   onNoticeNeeded(() => h3NoticeRead(askH3Notice));
   closeWindowsBeside();
@@ -48,7 +47,7 @@ export function startApp(guests: Guests) {
     const next = pageAt(asked.base);
     changePage(asked.item || way.again || !shown ? '' : changeKind(shown.route, next.route), () => apply(next, asked, way));
   });
-  const pages = createPages({ slot, address, toast: notices.show, guests });
+  const pages = createPages({ slot, address, toast: notices.show });
 
   function apply(page: PageName, { item, params }: Asked, way: Way) {
     if (page.route === 'assets/components') { pages.doors['assets/models']!.aux = true; location.replace('#assets/models'); return; }

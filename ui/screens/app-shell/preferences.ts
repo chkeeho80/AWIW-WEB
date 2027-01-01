@@ -1,5 +1,5 @@
 // The size of the app's text and buttons, and whether it moves: kept in each browser, because screens differ.
-// The size is measured before the page draws (src/ui-scale.js, a script of its own in index.html).
+// The size is measured before the page draws (public/ui-scale.js, a script of its own in index.html).
 import type { SettingsContext } from '../settings/index.ts';
 
 type Size = ReturnType<SettingsContext['screen']['scale']>;
