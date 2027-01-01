@@ -5,14 +5,14 @@ const invalid=()=>fail(400,'Invalid memory request.');
 const stale=()=>fail(409,'Memory settings have changed.');
 
 /** Whether the star may remember, and whether it may speak up by itself. Everything it does with the records asks here first. */
-export function createContinuity({db,reference,controls,memoryHistory,conversations}) {
+export function createContinuity({db,reference,memoryHistory,conversations}) {
   db.exec('CREATE TABLE IF NOT EXISTS companion_control(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO companion_control VALUES(1,1,0)');
   const prefs=db.prepare('SELECT enabled,revision FROM companion_control WHERE id=1');
   function settings() {
     const {enabled,revision}=prefs.get(),auto=reference.read(),state=memoryHistory.status();
     const recording=state.recording && !state.incomplete;
-    return {enabled:!!enabled,revision,recording,auto,omitted:new Set([...auto.excluded,...controls.hidden()]),active:!!enabled && recording && auto.enabled};
+    return {enabled:!!enabled,revision,recording,auto,omitted:new Set(auto.excluded),active:!!enabled && recording && auto.enabled};
   }
   /** What may be looked at now. `revision` changes with every setting that has a say in it. */
   async function snapshot() {
@@ -32,7 +32,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       const now=relationship();
       if (now.revision!==body.relationshipRevision || !reference.setPace(body.mode,body.revision)) throw stale();
       // Asked to speak again, it does not go on resting for the day.
-      if (body.mode==='active' && now.quietUntil) reasons.updateRelationship({revision:body.relationshipRevision,quietToday:false});
+      if (body.mode==='active' && now.quietUntil) reasons.rest({revision:body.relationshipRevision,quietToday:false});
     } else if (action==='toggle' || action==='clear') {
       if (!(action==='clear' ? exact('revision') : exact('revision','enabled') && typeof body.enabled==='boolean')) throw invalid();
       if (body.revision!==prefs.get().revision) throw stale();

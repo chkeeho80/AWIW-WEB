@@ -41,17 +41,12 @@ function pictureRole(kind,role){
   if(['image','motion','canvas','video'].includes(kind)&&['input','reference','end'].includes(role))return role;
 }
 
-export function pictureReferences(catalog,uses){
+export function pictureReferences(catalog){
   const referenced=new Set();
   for (const {kind,members} of catalog?.values()||[]) {
     for (const [id,roles] of members) for (const role of roles) {
       const use=pictureRole(kind,role);
-      if (!use) continue;
-      if (use!=='editing') referenced.add(id);
-      if (uses) {
-        if (!uses.has(id)) uses.set(id,new Map());
-        uses.get(id).set(kind+':'+use,{kind,role:use});
-      }
+      if (use && use!=='editing') referenced.add(id);
     }
   }
   return referenced;

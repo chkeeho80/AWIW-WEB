@@ -3,6 +3,7 @@
 // The words come from the connected AI, which is given words only. Pictures are looked at by the small AI on this PC and stay here.
 import { fail } from './app-error.mjs';
 import { createFriend, friendForms } from './reminique-friend.mjs';
+import { createHome, homeForms } from './reminique-home.mjs';
 import { createKnown, isIntimate } from './reminique-known.mjs';
 import { createLooks } from './reminique-looks.mjs';
 import { createOwn } from './reminique-own.mjs';
@@ -137,6 +138,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   // A picture on the screen is looked at on this PC: only what is in it, in words, goes on.
   const see=async(picture,signal)=>look(await pixels(picture,signal),lookSystem,lookSchema,signal);
   const friend=createFriend({db,ask,see,asked,knowing,works,pictures,showable,journal,met});
+  const home=createHome({db,ask,asked,journal,works,showable,plans:friend.plans,kept:friend.kept,yours:own.lines,said:keep,talked:friend.talked,daysSaid});
   const friendly=language=>{const today=own.way(),told=friend.remembered();return {...(told.length?{told}:{}),knows:known.lines(language),answers:known.answers(),yours:own.lines(language),both:own.answers(),...(today?{today}:{})};};
   // A result of just now comes from the screen itself, an earlier picture from the library.
   const drawn='data:image/jpeg;base64,';
@@ -237,8 +239,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
   }
   // Every visit is noted. Only one after days away is greeted, and only with the work that was really left.
   async function hello({language},signal) {
-    const seen=db.prepare('SELECT at FROM companion_seen WHERE id=1').get()?.at,now=Date.now();
-    db.prepare('INSERT INTO companion_seen VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at').run(now);
+    const now=Date.now(),seen=home.arrived(now);
     if (!seen || now-seen<away) return quiet();
     const scope=await unasked(signal);
     if (!scope) return quiet('paused');
@@ -323,6 +324,10 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     mind:[friend.mind,b=>friendForms.mind(b) && spoken(b)],
     last:[friend.last,b=>friendForms.last(b) && spoken(b)],
     days:[friend.days,b=>friendForms.days(b) && spoken(b)],
+    home:[home.come,b=>homeForms.home(b) && spoken(b)],
+    story:[home.story,b=>homeForms.story(b) && spoken(b)],
+    replied:[home.replied,b=>homeForms.replied(b) && spoken(b)],
+    seen:[home.seen,b=>homeForms.seen(b) && spoken(b)],
     spot:[spot,b=>exact(b,'moment','picture','what') && shown(b.picture) && text(b.what,120)],
   };
   async function speak(body,signal) {
@@ -330,5 +335,5 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     if (!row || !row[1](body)) throw fail(400,'Choose a moment the star can speak in.');
     return row[0](body,signal);
   }
-  return Object.assign(speak,{likes:own.likes,forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();looks.forget();friend.forget();}});
+  return Object.assign(speak,{likes:own.likes,forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();looks.forget();friend.forget();home.forget();}});
 }

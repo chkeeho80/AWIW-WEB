@@ -68,7 +68,7 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
     let items=[],selected=null,saving=false,filter='',version=0;
     const alive=()=>dialog===box&&box.open;
     const waiting=L('작품을 확인하고 있어요…','Checking saved work…');
-    const paused=L('기억 지도의 기록과, 설정 › 레미니크의 ‘기억하기’와 ‘앱 안의 AI가 내 흐름 참고’가 모두 켜져 있어야 이어갈 수 있어요.','Recording on the memory map, and “Remembers” and “AIs in the app may use my patterns” in Settings › Reminique, must all be on to continue.');
+    const paused=L('설정 › 레미니크의 ‘만든 것 적어 두기’, ‘기억하기’, ‘앱 안의 AI가 내 흐름 참고’가 모두 켜져 있어야 이어갈 수 있어요.','“Write down what I make”, “Remembers” and “AIs in the app may use my patterns” in Settings › Reminique, must all be on to continue.');
     const details=w=>[kindName(w.kind),w.at?new Date(w.at).toLocaleString(getLocale(),{dateStyle:'medium',timeStyle:'short'}):'',w.key.slice(0,6)].filter(Boolean).join(' · ');
     function list(){
       selected=null;actions.hidden=true;alert.textContent='';

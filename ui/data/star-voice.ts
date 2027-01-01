@@ -14,8 +14,8 @@ export type Taste = { likes: { text: string; pictures: string[] }[]; pictures: T
 /** Its body as it has written it: formulas for threads and dust of light, read by shared/star-form.js. `dim`: they liked it darker. */
 type Layer = { count: number; let: { name: string; is: string }[]; x: string; y: string; z: string; light: string; hue: string };
 export type Look = { colours: string[]; speed: number; threads: Layer[]; dust: Layer[]; lights: { x: string; y: string; light: string; size: number; colour: string }[]; dim?: boolean };
-/** What it wears (null: the look it began with), those before it, one it would like to have, and how far a new one is: `see`, when it has to see itself first. */
-export type Looks = { now: { id: number; look: Look } | null; past: { id: number; at?: number; look: Look | null; line?: string }[]; making: boolean; due: boolean; failed?: 'no-ai' | 'little' | 'lost'; see?: { id: number; looks: Look[] }; offer?: { id: number; look: Look; say: string[]; pictures: string[]; rested: boolean } };
+/** What it wears (null: the look it began with), those before it, those it was not let have (`tried`), one it would like to have, and how far a new one is: `see`, when it has to see itself first. */
+export type Looks = { now: { id: number; look: Look } | null; past: { id: number; at?: number; look: Look | null; line?: string }[]; tried?: { id: number; at: number; look: Look; line: string }[]; making: boolean; due: boolean; failed?: 'no-ai' | 'little' | 'lost'; see?: { id: number; looks: Look[] }; offer?: { id: number; look: Look; say: string[]; pictures: string[]; rested: boolean } };
 type LookAct = { act: 'state' | 'begin' } | { act: 'offered' | 'pass'; id: number } | { act: 'seen'; id: number; picture: string } | { act: 'wear'; id: number; dim?: boolean };
 type Opinion = { prefer: 'left' | 'right'; first: string; then: string; agree: string; differ: string; whys: string[]; spot?: string };
 type Greeting = { work: { kind: string; id: string }; picture?: string; first: string; then: string; on: string; later: string; bye: string };
@@ -74,7 +74,8 @@ export const thinkUp = (begin: boolean, portrait: (looks: Look[]) => string | un
 export const notice = (making: 'image' | 'video' | 'music', before: Chosen, after: Chosen, signal: AbortSignal) => heard<Noticed>(speak({ moment: 'notice', making, before, after, language: language() }, signal));
 /** What becomes of a thing it was told: forgotten, not so any more, or changed to `text`. */
 export const mind = (n: number, act: 'forget' | 'no-more' | 'changed', text?: string) => heard<{ saved: true }>(speak({ moment: 'mind', act, n, ...(text ? { text } : {}), language: language() }));
-export async function daysGone(signal: AbortSignal): Promise<{ days: Day[]; more?: true } | 'paused' | 'lost'> { try { const said = await speak<{ days: Day[]; more?: true }>({ moment: 'days', language: language() }, signal); return 'days' in said ? said : said.why === 'paused' ? 'paused' : 'lost'; } catch { return 'lost'; } }
+/** With `known` only the days it has thought back to before, at once. */
+export async function daysGone(signal: AbortSignal, known = false): Promise<{ days: Day[]; more?: true } | 'paused' | 'lost'> { try { const said = await speak<{ days: Day[]; more?: true }>({ moment: 'days', language: language(), ...(known ? { known } : {}) }, signal); return 'days' in said ? said : said.why === 'paused' ? 'paused' : 'lost'; } catch { return 'lost'; } }
 /** Their newest pictures, with the works they belong to. */
 export const lastWorks = (signal: AbortSignal) => heard<{ items: { id: string; work: { kind: string; id: string } }[] }>(speak({ moment: 'last', language: language() }, signal));
 /** False when it could not be kept. */

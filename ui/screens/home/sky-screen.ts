@@ -330,7 +330,7 @@ export class HomeSky extends LitElement {
   }
   private renderStatus(){
     const {status,draft}=this.making;
-    if(draft)return html`<awiw-home-adjust .idea=${this.making.said} .plan=${draft} .picker=${this.context.variationPicker}
+    if(draft)return html`<awiw-home-adjust .plan=${draft} .picker=${this.context.variationPicker}
       @adjusted=${({detail}:CustomEvent<Adjusted|null>)=>this.making.finishAdjusting(detail)}></awiw-home-adjust>`;
     if(!status)return nothing;
     return html`<div class="status ${status.wide??''}">${status.text?html`<span>${status.text}</span>`:nothing}${status.models?html`<div class="models" role="group">${status.models.map(({id,name,about,size,licence})=>

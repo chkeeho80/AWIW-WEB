@@ -222,6 +222,7 @@ export function reminiqueView({ reading: { data, error }, shown, busy }: { readi
   return {
     shown, disabled: busy, status: say(error ? 'starUnread' : 'reading'),
     data: data && !error ? { speaks: data.pace !== 'manual', enabled: data.enabled, dreaming: data.dreaming, reference: data.reference.enabled, sharing: data.sharing.enabled,
+      recording: data.recording, reasons: data.reasons.enabled, asking: data.reasons.questions.enabled, kept: data.reasons.items, writer: data.writer.writerMode, gap: data.recording && data.records.waits ? data.records.missing : 0,
       remembersNote: say(!data.recording ? 'starNoRecords' : !data.reference.enabled ? 'starNeedsReference' : 'starRemembersNote') } : null,
   };
 }

@@ -141,10 +141,10 @@ export function createCreativeChoice({root,trigger,esc,provider,fail,onChange}) 
     if (!item?.token) return;
     button.disabled=true;
     try {
-      await memoryData.forgetReason({forget:item.token,revision:item.revision});
+      await memoryData.reasons({forget:item.token,revision:item.revision});
       if (reason===item) { dismiss(); trigger.focus(); }
     } catch {
-      if (reason===item) fail(new Error(L('기억 지도의 선택 이유에서 다시 확인해 주세요.','Check the reason on the memory map.')));
+      if (reason===item) fail(new Error(L('설정 › 레미니크의 ‘기억한 이유’에서 다시 확인해 주세요.','Check the reason in Settings › Reminique.')));
     } finally {button.disabled=false;}
   });
   hint.querySelector('[data-dismiss]').addEventListener('click',dismiss);
@@ -190,8 +190,8 @@ export function createCreativeChoice({root,trigger,esc,provider,fail,onChange}) 
       $('.sym-style').textContent=style==='quiet'
         ? L('요청에서 정하지 않은 부분만 참고해요. 시나비크에서는 먼저 묻지 않아요. 별의 말 걸기는 따로 조절해요.','Use patterns for open choices. No questions in Synavique. The star has separate check-in settings.')
         : mode==='once'?L('요청에 맞을 때만 아이디어 하나를 덧붙이도록 해요.','Ask for one optional idea when it fits your request.')
-        : L('아이디어를 하나 제안할 수 있어요. 기억 지도에서 허용하면 답변 뒤에 가끔 선택 이유도 물어요.',
-          'Allow one suggestion. If enabled on the memory map, Reminique may occasionally ask why after a reply.');
+        : L('아이디어를 하나 제안할 수 있어요. 설정 › 레미니크에서 허용하면 답변 뒤에 가끔 선택 이유도 물어요.',
+          'Allow one suggestion. If allowed in Settings › Reminique, it may occasionally ask why after a reply.');
       $('[data-off]').hidden=!prefs.enabled && !single;
       $('[data-off]').textContent=single?L('이번만 취소','Cancel once'):L('자동 끄기','Turn off auto');
       $('[data-apply]').disabled=!loaded || (mode==='once' && !$('input:checked'));
@@ -221,7 +221,7 @@ export function createCreativeChoice({root,trigger,esc,provider,fail,onChange}) 
           return `<label><input type="checkbox" value="${i}" data-topic="${esc(topic)}" ${checked?'checked':''}><span>${esc(topicName(topic))}${wait}</span>
             <span>${previous?`<small>${format(previous)} → </small>`:''}${stated?`<small>${L('직접 말함','Stated')} · </small>`+esc(valueName(period.value)):(steady?L('꾸준히 · ','Consistent · '):'')+format(period)}</span></label>`;
         }).join('');
-        $('.sym-items').innerHTML=status+(lines||`<p>${L('지금 참고할 취향이 없어요. 과거 기록과 보류 이유는 기억 지도의 창작 흐름에서 확인할 수 있어요.','No current preferences. See Creative patterns on the memory map for earlier records and paused trends.')}</p>`);
+        $('.sym-items').innerHTML=status+(lines||`<p>${L('지금 참고할 취향이 없어요. 최근 한 달에 같은 선택이 사흘 넘게 보이면 여기에 나와요.','No current preferences. A choice shows up here once it was made on three days of the last month.')}</p>`);
         if (items.some(item=>item.deferred)) $('.sym-items').insertAdjacentHTML('beforeend',`<p>${L('‘이번만’에서는 선택 이유와 관계없이 직접 고를 수 있어요.','Use Once to select a topic regardless of its conditions.')}</p>`);
         update();
       } catch {

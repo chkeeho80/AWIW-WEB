@@ -21,13 +21,8 @@ type Memory = {
   director: Pick<DirectorContext, 'recallFor'>;
 };
 
-/** A page of src/: draws itself into the host and answers how to take it away. */
-type OldPage = (host: HTMLElement) => () => void;
-
 export type Guests = {
   memory(): Promise<Memory>;
-  /** Reminique › Memory map. */
-  space(): Promise<OldPage>;
   /** Reminique opens a recommended pair in Create › Image through this. */
   onRecommendedPair(open: (value: { signal?: AbortSignal }) => Promise<unknown>): void;
 };

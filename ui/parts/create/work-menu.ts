@@ -1,6 +1,5 @@
 import {css,html,nothing} from 'lit';
 import {ref} from 'lit/directives/ref.js';
-import {reviewChip} from '../reminique/review-chip.ts';
 import {pairStar} from '../reminique/pair-style.ts';
 import {renameInPlace} from '../../../shared/rename-in-place.js';
 import {koEn} from '../../../shared/i18n.js';
@@ -65,12 +64,8 @@ export class WorkMenu{
   private repaint:()=>void;
   private about:Kind;
   constructor(repaint:()=>void,about:Kind){this.repaint=repaint;this.about=about}
-  showOffer=(offer?:HTMLElement,review?:{idea:string;token:string})=>{
+  showOffer=(offer?:HTMLElement)=>{
     if(this.offer===offer)return;
-    if(offer&&review){
-      const chip=reviewChip(review.idea,review.token);
-      if(chip)offer.insertBefore(chip,offer.lastChild);
-    }
     this.offer=offer;this.repaint();
   };
   private hold=(element?:Element)=>{if(element)this.bar=element as HTMLElement};

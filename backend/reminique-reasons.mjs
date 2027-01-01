@@ -137,10 +137,9 @@ export function createReasonJournal(db) {
   prune.run(cutoff());
   const select=db.prepare("SELECT c.token,c.action,c.cause,c.topic,c.value,c.at FROM choice_reasons c JOIN messages m ON m.id=c.message JOIN rooms r ON r.id=m.room_id "+
     "WHERE c.at>? AND c.cause<>'superseded' AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
-  function read(hidden=[],includeRelationship=true) {
+  function read(includeRelationship=true) {
     const {enabled,revision}=settings();
-    const items=select.all(cutoff()).filter(row=>!hidden.includes(row.topic));
-    const state={enabled:!!enabled,revision,questions:questions(),items};
+    const state={enabled:!!enabled,revision,questions:questions(),items:select.all(cutoff())};
     if (includeRelationship) {
       state.relationship=relationship.read();
       state.questions.nextAt=Math.max(state.questions.nextAt,state.relationship.until,state.relationship.quietUntil);
@@ -154,7 +153,7 @@ export function createReasonJournal(db) {
     if (quietToday!==undefined && history?.allowsReason?.(option.revision,'')) {
       const {revision,quietUntil}=relationship.read();
       if (!quietToday && !quietUntil) return;
-      relationship.update({revision,quietToday});
+      relationship.rest({revision,quietToday});
       return {quietToday};
     }
     const row=explainedChoice(message.content);
@@ -234,7 +233,7 @@ export function createReasonJournal(db) {
       return explanation?{ok:true,explanation}:{ok:true};
     } catch (error) {db.exec('ROLLBACK');throw error;}
   }
-  return {read,save,update,latest,claim,respond,updateRelationship:relationship.update};
+  return {read,save,update,latest,claim,respond,rest:relationship.rest};
 }
 
 // Merge only fixed labels. The evidence counts always describe behaviour,
@@ -245,7 +244,7 @@ export function applyReasons(data,settings) {
   const rows=[...settings.items].sort((a,b)=>time(b)-time(a));
   const latest=new Map();
   for(const row of rows){
-    if(!row.topic||row.cause==='corrected'||data.hidden.includes(row.topic))continue;
+    if(!row.topic||row.cause==='corrected')continue;
     const key=row.topic+'/'+row.value;
     if(!latest.has(key))latest.set(key,row);
   }
@@ -257,9 +256,9 @@ export function applyReasons(data,settings) {
   for (const item of data.items) {
     const topic=({pickedVideo:'direction',pickedImage:'imageShape'})[item.topic]||item.topic;
     const limited=value=>latest.get(topic+'/'+value);
-    const current=limited((item.assessment||item.recent).top);
+    const current=limited(item.assessment.top);
     if(stated.has(topic)){item.stated=stated.get(topic);continue;}
     if (current) item.deferred=current.cause==='shorts'?'shorts':isObjection(current)?current.cause:'auto';
-    if (limited(item.assessment?item.assessment.previous?.top:item.earlier.top)) item.deferPrevious=true;
+    if (limited(item.assessment.previous?.top)) item.deferPrevious=true;
   }
 }

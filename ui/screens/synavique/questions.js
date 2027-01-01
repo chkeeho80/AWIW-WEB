@@ -44,8 +44,8 @@ export function createReasonQuestion({talk,input,request,eligible,answered,fail}
     } catch {
       if (item!==turn) return;
       clear();
-      fail(new Error(L('질문이 만료됐거나 설정이 바뀌었어요. 기억 지도에서 확인해 주세요.',
-        'The question expired or settings changed. Check the memory map.')));
+      fail(new Error(L('질문이 만료됐거나 설정이 바뀌었어요. 설정 › 레미니크에서 확인해 주세요.',
+        'The question expired or settings changed. Check Settings › Reminique.')));
     }
   }
   function show(item,q) {

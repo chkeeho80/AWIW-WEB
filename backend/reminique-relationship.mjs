@@ -3,7 +3,6 @@ import { localDateKey } from '../shared/local-day.js';
 // person's mood. Keep the cause, subject, transcript and provider out of it.
 const day=86400000;
 const modes=['told','answered','skipped'];
-const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 
 // Use local calendar days so that one long conversation gets one vote.
 // Several kinds of interaction on one day count as mixed, not as a vote
@@ -60,28 +59,13 @@ export function createRelationship(db) {
   function forget(message) {
     if (db.prepare('DELETE FROM conversation_reactions WHERE message=?').run(message).changes) changed.run();
   }
-  function update(body) {
-    if (!body || Object.keys(body).length!==2 || !Number.isSafeInteger(body.revision) || body.revision<0)
-      throw failure(400,'Invalid conversation settings.');
-    const {revision,adaptive,quietToday,resetReactions}=body;
-    let result;
-    if (typeof adaptive==='boolean') {
-      result=db.prepare('UPDATE conversation_adjustment SET enabled=?,revision=revision+1 WHERE revision=? AND id=1').run(+adaptive,revision);
-    } else if (typeof quietToday==='boolean') {
-      const tomorrow=new Date(Date.now());
-      tomorrow.setHours(24,0,0,0);
-      result=db.prepare('UPDATE conversation_adjustment SET quiet_until=?,revision=revision+1 WHERE revision=? AND id=1')
-        .run(quietToday?tomorrow.getTime():0,revision);
-    } else if (resetReactions===true) {
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        result=db.prepare('UPDATE conversation_adjustment SET revision=revision+1 WHERE revision=? AND id=1').run(revision);
-        if (result.changes) db.exec('DELETE FROM conversation_reactions');
-        db.exec('COMMIT');
-      } catch (error) {db.exec('ROLLBACK');throw error;}
-    } else throw failure(400,'Choose a known conversation setting.');
-    if (!result.changes) throw failure(409,'Conversation settings changed.');
-    return {ok:true};
+  /** Asked not to put questions today, or told that it may again. */
+  function rest({revision,quietToday}) {
+    const tomorrow=new Date(Date.now());
+    tomorrow.setHours(24,0,0,0);
+    const {changes}=db.prepare('UPDATE conversation_adjustment SET quiet_until=?,revision=revision+1 WHERE revision=? AND id=1')
+      .run(quietToday?tomorrow.getTime():0,revision);
+    if (!changes) throw Object.assign(new Error('Conversation settings changed.'),{statusCode:409});
   }
-  return {read,record,forget,update};
+  return {read,record,forget,rest};
 }

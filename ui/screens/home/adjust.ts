@@ -1,5 +1,4 @@
 import {LitElement,css,html,nothing} from 'lit';
-import {reviewChip} from '../../parts/reminique/review-chip.ts';
 import {getLocale} from '../../../shared/i18n.js';
 import {expressionLabel,varyExpression,withExpression} from '../../../shared/reminique-expression-fields.js';
 import type {EditField,EditValue,Expression,Plan} from '../../data/home.ts';
@@ -24,10 +23,8 @@ const lengths=(plan:Plan)=>({video:[plan.model==='minimax-h3'?5:3,15],music:[10,
  * differences from the values shown here travel with the request. "adjusted" carries them, or null for going back.
  */
 class HomeAdjust extends LitElement {
-  static override properties={idea:{attribute:false},plan:{attribute:false},picker:{attribute:false},values:{state:true},picked:{state:true},chosen:{state:true},varied:{state:true}};
+  static override properties={plan:{attribute:false},picker:{attribute:false},values:{state:true},picked:{state:true},chosen:{state:true},varied:{state:true}};
   declare plan:Plan;
-  declare idea:string;
-  private review?:HTMLElement;
   declare picker:HomeContext['variationPicker'];
   declare private values:Partial<Record<EditField,EditValue>>;
   /** Suggested values the person took. */
@@ -41,8 +38,6 @@ class HomeAdjust extends LitElement {
 
   protected override willUpdate(){
     if(this.hasUpdated)return;
-    const receipt=this.plan[`${this.plan.kind}Receipt`];
-    if(typeof receipt==='string'&&receipt.startsWith('meaning:'))this.review=reviewChip(this.idea,receipt);
     this.values=Object.fromEntries(FIELDS[this.plan.kind].map(field=>[field,this.plan[field]]));
     if(this.hints.length)this.variation=this.picker(document,this.hints,getLocale()==='en',()=>{this.varied=this.variation!.value});
   }
@@ -107,7 +102,6 @@ class HomeAdjust extends LitElement {
       @keydown=${(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.finish(null)}}}>
       <header><strong>${L('초안 조정','Adjust draft')}</strong><span>${modelName(this.plan.model)}</span></header>
       ${FIELDS[this.plan.kind].map(field=>this.row(field))}
-      ${this.review??nothing}
       ${this.hints.length?this.reused():nothing}
       <footer><button type="button" @click=${()=>this.finish(null)}>${L('돌아가기','Back')}</button><button class="make">${L('이대로 만들기','Make this')}</button></footer>
     </form>`;

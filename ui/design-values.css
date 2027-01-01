@@ -1193,6 +1193,11 @@ awiw-home-first-run {
   --star-ground: #0b0d14;
   --star-hush: rgb(9 11 18 / .84); --star-dusk: rgb(24 38 92 / .5); --star-answer: rgb(35 42 66 / .94); --star-rose: rgb(92 24 74 / .5); --star-kept: #ffd58a; --star-dream: #e3bfff; --star-dream-off: #8a6fa8; --star-dream-night: rgb(70 34 92 / .55); --star-far: rgb(9 10 14 / .93);
   --star-lift: 0 30px 80px rgb(0 0 0 / .6);
+  /* Its home (ui/screens/reminique) stands on a stage of 1920 by 1080, or of 1080 by 1560 in an upright window: whichever lets it be larger. */
+  --nest: max(min(calc(100cqw / 1920), calc(100cqh / 1080)), min(calc(100cqw / 1080), calc(100cqh / 1560)));
+  --nest-night: #08080a; --nest-dim: #8d8d8b;
+  --font-size-nest-big: max(20px, calc(58 * var(--nest))); --font-size-nest-mid: max(18px, calc(46 * var(--nest))); --font-size-nest-low: max(16px, calc(36 * var(--nest))); --font-size-nest-say: max(15px, calc(36 * var(--nest))); --font-size-nest-hello: max(15px, calc(32 * var(--nest)));
+  --font-size-nest-act: max(14px, calc(24 * var(--nest))); --font-size-nest-way: max(14px, calc(23 * var(--nest))); --font-size-nest-small: max(12px, calc(19 * var(--nest)));
 }
 @property --voice-tint { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 @property --voice-glow { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }

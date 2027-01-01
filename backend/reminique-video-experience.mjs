@@ -18,7 +18,7 @@ function changes(info,blocked) {
 
 // The gallery can describe older edits even without a memory event.
 // Only a matching journal entry can attest to a save or an explicit pick.
-export function videoEvidence(db,records,sources,lookup,started) {
+export function videoEvidence(db,records,sources,lookup) {
   const saved=savedTimeLookup(db);
   const omitted=new Set(db.prepare('SELECT asset FROM memory_omitted').all().map(r=>r.asset));
   const previews=new Set(sources.filter(s=>s.kind==='preview'||s.kind==='attachment')
@@ -34,9 +34,7 @@ export function videoEvidence(db,records,sources,lookup,started) {
     return times.get(asset);
   }
   function allowed(asset) {
-    if (omitted.has(asset)) return false;
-    const info=records.get(asset);
-    return !started || !info || Date.parse(info.createdAt)<Date.parse(started) || !!savedAt(asset);
+    return !omitted.has(asset);
   }
   function picked(asset) {
     const rows=picks.all(asset).filter(r=>previews.has(JSON.stringify([r.owner,r.anchor,asset])));

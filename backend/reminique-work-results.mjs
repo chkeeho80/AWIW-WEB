@@ -1,14 +1,12 @@
 import { useContext } from './reminique-use-context.mjs';
 import { rememberedDial, directionEnglish } from '../shared/voice-direction.js';
 import { savedVideoFile } from './comfy-video-project-records.mjs';
-import { creationRoots } from './reminique-creation-groups.mjs';
 import { editShape, imageEditPath } from './reminique-edit-memory.mjs';
 import { liveWork, videoProjects } from './reminique-references.mjs';
 import { creationMedia } from './reminique-choice-domains.mjs';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
 import { completedOutput, currentAsset, runKey, revisionKey, matchingJobs, visitImageFiles,
   matchesOutputTime, newWorkRuns, savedTimeLookup, visitResultReceipts } from './reminique-evidence.mjs';
 import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
@@ -24,7 +22,7 @@ import { reviewReaderPreset } from './reminique-voice.mjs';
 const age=90*86400000;
 const applied=row=>['automatic','selected','kept'].includes(row.outcome);
 const comparable=row=>row.outcome==='direct'||applied(row);
-const invalid=statusCode=>Object.assign(new Error('Work result unavailable.'),{statusCode});
+const invalid=()=>new Error('Work result unavailable.');
 const orientation=d=>d?.width>0&&d.height>0?(d.width===d.height?'square':d.width>d.height?'landscape':'portrait'):null;
 
 // Only a newly attached run can inherit a proposal. A later autosave, opening
@@ -130,7 +128,6 @@ export function automaticReviews(scan){
 }
 
 export function createWorkResults({open,settings,now,results,resultAsset,workMedia,directions}){
-  const offers=new Map();
   const automatic=automaticReviews(scan);
   const usable=(r,blocked)=>resultTopics[r.kind]?.[r.field]&&results.permitted(r.kind,r.field,blocked);
   function capture(surface,before,after,resolve){
@@ -219,45 +216,39 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
   function available(row){
     const db=open();
     if(!row.stamp||results.revision(row.asset)!==row.stamp||
-        row.parent&&results.revision(row.parent)!==row.parentStamp)return false;
-    if(db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)').get(row.asset,row.parent))return false;
+        db.prepare('SELECT 1 FROM excluded WHERE asset=?').get(row.asset))return false;
     const link=db.prepare('SELECT owner,run,parent,slot FROM memory_result_links WHERE asset=? AND field=?');
     const saved=db.prepare('SELECT stamp FROM memory_result_feedback WHERE asset=? AND field=?');
-    const home=db.prepare(`SELECT o.proposed,o.outcome,o.at FROM memory_edit_outcomes o
-      JOIN memory_result_feedback f USING(asset,field)
-      WHERE o.asset=? AND o.field='shape' AND f.stamp=? AND f.delivery='match'`);
     const valid=db.prepare(`SELECT proposed,outcome,accepted AS at FROM memory_result_runs
       WHERE run=? AND slot=? AND owner=? AND field=? AND scope=?`);
     return row.fields.every(r=>{
-      const o=r.home?home.get(row.parent,row.parentStamp):valid.get(r.run,r.slot,r.owner,r.field,row.scope);
+      const o=valid.get(r.run,r.slot,r.owner,r.field,row.scope);
       if(!o||o.proposed!==r.proposed||!comparable(o)||o.at!==r.at||o.at<=now()-age)return false;
       const prior=saved.get(row.asset,r.field),l=link.get(row.asset,r.field);
-      return !prior||prior.stamp===row.stamp&&l?.owner===r.owner&&l.run===r.run&&l.slot===(r.slot??null)&&l.parent===row.parent;
+      return !prior||prior.stamp===row.stamp&&l?.owner===r.owner&&l.run===r.run&&l.slot===r.slot&&!l.parent;
     });
   }
 
-  // Both paths require the same job, submitted settings and Library version.
-  // Only a person reviewing a work asks for derivatives or receives tickets.
-  async function discover({busy,signal,readEdits}={}){
-    const direct=!!busy;
-    const {scope,blocked}=settings(direct),time=now(),db=open();
-    if(!scope||!workMedia)return {rows:[]};
+  // The results of the recorded runs that are not checked yet. Each needs the
+  // same job, submitted settings and Library version as the run.
+  async function discover(busy,signal){
+    const {scope,blocked}=settings(true),time=now(),db=open();
+    if(!scope)return {rows:[]};
     const runs=new Map();
     for(const r of db.prepare(`SELECT run,slot,owner,source,conditions,at AS attached,kind,scene,field,proposed,outcome,accepted AS at
       FROM memory_result_runs WHERE scope=? AND accepted>? AND accepted<=at AND at<=? ORDER BY at DESC`)
       .iterate(scope,time-age,time)){
-      if(!(direct?comparable(r):applied(r))||!usable(r,blocked))continue;
+      if(!comparable(r)||!usable(r,blocked))continue;
       if(!runs.has(r.run))runs.set(r.run,[]);
       runs.get(r.run).push({...r,value:JSON.parse(r.proposed)});
     }
-    if(!runs.size&&(direct||!db.prepare(`SELECT 1 FROM memory_edit_outcomes JOIN memory_result_feedback USING(asset,field)
-      WHERE field='shape' AND delivery='match' AND at>? LIMIT 1`).get(time-age)))return {rows:[]};
-    if(direct&&await busy())return {deferred:true};
-    signal?.throwIfAborted();
+    if(!runs.size)return {rows:[]};
+    if(await busy())return {deferred:true};
+    signal.throwIfAborted();
     const api=workMedia(),tests=await api.tests();
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     const jobs=matchingJobs(api,runs,j=>runKey(j.environmentId,j.promptId));
-    const found=new Map(),outputs=new Map(),derivatives=[];
+    const found=new Map();
     function attach(asset,key,index,created,d,source){
       if(!Number.isSafeInteger(index)||index<0||!runs.has(key))return;
       const fields=runs.get(key).filter(r=>(r.slot===-1||r.slot===index)&&(r.outcome==='direct'?created>time-age:r.at<=created)&&
@@ -268,11 +259,9 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       const {kind,attached}=fields[0];
       // A cue appended by the composer is not fresh evidence for that cue.
       const promptedPalette=/\b(?:warm|cool) color palette\b/i.test(d.prompt||'');
-      found.set(asset,{asset,fields,scope,kind,source,at:attached,key,index,parent:'',promptedPalette,
+      found.set(asset,{asset,fields,scope,kind,source,at:attached,key,index,promptedPalette,
         plan:{width:d.width,height:d.height,frames:d.frames,fps:d.fps,generateAudio:d.generateAudio,
           model:kind==='voice'?d.modelId:d.recipeId,voice:kind==='voice'&&d.modelId==='voxcpm2'?fields[0].value:d.voice}});
-      const ref=key+':'+index;
-      outputs.set(ref,outputs.has(ref)&&outputs.get(ref)!==asset?null:asset);
     }
     function jobOutput(asset,key,index,receipt){
       const j=jobs.get(key);
@@ -288,118 +277,34 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       attach(asset,key,index,created,sent,j.madeBy.feature);
     }
     await visitImageFiles(api,jobs,jobOutput,signal);
-    signal?.throwIfAborted();
-    if(scope!==settings(direct).scope)throw invalid(409);
+    signal.throwIfAborted();
+    if(scope!==settings(true).scope)throw invalid();
     const savedAt=savedTimeLookup(db);
     const denied=visitResultReceipts(api,(type,asset,info)=>{
       const voice=type==='sound'&&info.kind==='voice',edit=type==='video'&&info.kind==='video-edit';
       const key=voice?runKey('voice',info.runId):edit?runKey('edit',info.jobId):runKey(info.environmentId,info.promptId);
-      const derived=type==='image'||edit||type==='film'||type==='musicVideo';
-      if((direct||!derived)&&!runs.has(key))return;
+      if(!runs.has(key))return;
       const at=savedAt(asset,info);
       if(!(at>time-age&&at<=time))return;
-      if(!direct&&derived)derivatives.push({type,asset,info,at});
-      if(!runs.has(key))return;
       if(voice&&!info.referenceSource)attach(asset,key,0,Date.parse(info.createdAt),info.settings,'composer');
       else if(edit)attach(asset,key,0,runs.get(key)[0].attached,info.settings,'editor');
-      else if(!derived)jobOutput(asset,key,info.fileIndex,info);
+      else if(!['image','film','musicVideo'].includes(type))jobOutput(asset,key,info.fileIndex,info);
     });
 
     function pin(row){
-      if(!row||denied.has(row.asset))return false;
+      if(denied.has(row.asset))return false;
       const asset=resultAsset(row.asset);
       if(!currentAsset(row.asset,asset)||asset.mediaType!==creationMedia[row.kind]||tests.has(revisionKey(row.asset,asset.signature)))return false;
-      if(row.kind==='image'&&!row.parent&&!matchesOutputTime(jobs.get(row.key),asset))return false;
+      if(row.kind==='image'&&!matchesOutputTime(jobs.get(row.key),asset))return false;
       row.stamp=results.revision(row.asset);
-      row.title=String(asset.title||'').slice(0,120);
       return available(row);
     }
     const checked=db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=? AND field=?');
     for(const [id,row] of found){
-      if(direct&&row)row.fields=row.fields.filter(r=>!checked.get(id,r.field));
+      if(row)row.fields=row.fields.filter(r=>!checked.get(id,r.field));
       if(!row?.fields.length||!pin(row))found.delete(id);
     }
-    if(direct)return {rows:found.values()};
-
-    // A cut in a mix is evidence of use, never evidence of its duration,
-    // soundtrack or popularity. Transfer only a single source's framing.
-    const original=db.prepare(`SELECT o.*,f.stamp FROM memory_edit_outcomes o JOIN memory_result_feedback f USING(asset,field)
-      WHERE o.asset=? AND o.field='shape' AND f.delivery='match' AND o.at>?`);
-    function homeParent(id){
-      if(!id||denied.has(id))return;
-      const r=original.get(id,time-age);
-      if(!r||!usable(r,blocked)||results.revision(id)!==r.stamp)return;
-      const field={...r,run:runKey('home',id),owner:id,home:true,value:JSON.parse(r.proposed)};
-      return {asset:id,scope,kind:r.kind,at:r.at,fields:[field],plan:{},stamp:r.stamp};
-    }
-    // Use the anchored saves only to narrow the gallery's verification.
-    // A date, an apparent parent or a filename alone proves no relation.
-    const images=new Map(derivatives.filter(d=>d.type==='image').map(d=>[d.asset,d]));
-    const editLinks=new Map();
-    for(const [id,{info,at}] of images){
-      const source=info.sourceAssetId;
-      if(source&&!denied.has(id)&&!(images.get(source)?.at>at))editLinks.set(id,source);
-    }
-    const candidates=creationRoots(editLinks),families=new Map();
-    for(const [id,source] of editLinks){
-      const root=candidates.get(id);
-      const parent=found.get(root)||homeParent(root);
-      if(parent?.kind!=='image'||parent.at>images.get(id).at){editLinks.delete(id);continue;}
-      if(!families.has(root))families.set(root,new Map());
-      families.get(root).set(id,source);
-    }
-    const memory=editLinks.size?await readEdits?.(tests,editLinks):undefined;
-    signal?.throwIfAborted();
-    if(editLinks.size){
-      const current=settings();
-      if(scope!==current.scope)throw invalid(409);
-      for(const [id,row] of found){
-        if(!row.fields.every(r=>usable(r,current.blocked))||!available(row))found.delete(id);
-      }
-    }
-    for(const {type,asset,info,at} of derivatives){
-      if(type==='image'&&!memory?.tree.roots.has(asset))continue;
-      if(denied.has(asset)||db.prepare('SELECT 1 FROM excluded WHERE asset=?').get(asset))continue;
-      const target=resultAsset(asset);
-      if(!currentAsset(asset,target)||tests.has(revisionKey(asset,target.signature)))continue;
-      const film=type==='film'||type==='musicVideo';
-      if(film&&!Array.isArray(info.clips))continue;
-      const parents=film?info.clips.map(c=>{
-        const s=c?.source;
-        return s?.kind==='job'?outputs.get(runKey(s.environmentId||info.environmentId,s.promptId)+':'+s.fileIndex):
-          s?.kind==='asset'?s.assetId:null;
-      }):[type==='image'?memory?.tree.roots.get(asset):info.source?.assetId];
-      for(const id of parents){
-        const parent=found.get(id)||homeParent(id);
-        if(!parent||parent.parent||parent.at>at||id===asset)continue;
-        if(film&&parent.kind==='video'){
-          parent.film=true;
-        }
-        if(parents.length!==1||found.has(asset))continue;
-        const fields=parent.fields.filter(r=>r.field==='shape');
-        if(!fields.length)continue;
-        const row={...parent,asset,at,plan:{},source:film?'film':'editor',fields,parent:id,parentStamp:parent.stamp,film:false};
-        if(pin(row))found.set(asset,row);
-      }
-    }
-    return {rows:[...found.values()],time,scope,memory,families};
-  }
-
-  async function list(signal,readEdits){
-    const {rows,scope,time,memory,families}=await discover({signal,readEdits});
-    const items=[];
-    for(const [key,row] of offers)if(row.until<=time||row.scope!==scope)offers.delete(key);
-    for(const row of rows.sort((a,b)=>b.at-a.at).slice(0,32)){
-      const ticket=randomUUID();
-      while(offers.size>=96)offers.delete(offers.keys().next().value);
-      const {kind,source,title,at,film,asset}=row;
-      const trail=kind==='image'?imageEditPath(memory,asset):undefined;
-      offers.set(ticket,{...row,editLinks:trail&&families.get(trail.root),pathStamp:trail?.stamp,until:time+15*60000});
-      const item={ticket,kind,source,title,at,film:!!film};
-      if(trail)item.edit={depth:trail.path.length-1,onFinalPath:!!trail.final,final:trail.final===asset};
-      items.push(item);
-    }
-    return {items};
+    return {rows:found.values()};
   }
 
   async function scan(signal,busy){
@@ -407,7 +312,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     const db=open(),time=now();
     results.uses.prunePending(db,time);
     if(!db.prepare('SELECT 1 FROM memory_result_runs WHERE accepted>? LIMIT 1').get(time-age))return;
-    const {rows,deferred}=await discover({busy,signal});
+    const {rows,deferred}=await discover(busy,signal);
     if(deferred)return 'busy';
     let failed=false;
     for(const row of rows){
@@ -419,18 +324,17 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     if(failed)return 'retry';
   }
 
-  async function inspect(row,signal=new AbortController().signal,readEdits){
-    if(!row)throw invalid(409);
+  async function inspect(row,signal){
     function verify(){
       signal.throwIfAborted();
-      const {scope,blocked}=settings(!row.until);
-      if(row.until&&row.until<=now()||scope!==row.scope||!row.fields.every(r=>usable(r,blocked))||!available(row))throw invalid(409);
+      const {scope,blocked}=settings(true);
+      if(scope!==row.scope||!row.fields.every(r=>usable(r,blocked))||!available(row))throw invalid();
       return blocked;
     }
     const initial=verify();
-    const {asset,kind,fields,plan,stamp,scope,parent}=row,api=workMedia();
+    const {asset,kind,fields,plan,stamp,scope}=row,api=workMedia();
     const request=Object.fromEntries(fields.map(r=>[r.field,r.value]));
-    const colors=blocked=>!parent&&!row.promptedPalette&&row.source!=='editor'&&expressionAllowed(kind,'palette',blocked);
+    const colors=blocked=>!row.promptedPalette&&row.source!=='editor'&&expressionAllowed(kind,'palette',blocked);
     let review;
     if(kind==='image'){
       const {buffer}=await api.image(asset);
@@ -438,8 +342,8 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       review=await measurePicture(buffer,{shape:request.shape,prompt:''});
     }else if(kind==='video'){
       review=await reviewVideo(api.video,asset,request,plan,signal,colors(initial));
-      if(parent||row.source==='editor'){
-        // A derivative has no generation frame grid. Compare the original
+      if(row.source==='editor'){
+        // An edited film has no generation frame grid. Compare the original
         // proposal directly with the measured, rotation-aware orientation.
         const direction=review.checks.find(c=>c.topic==='direction');
         direction.target=request.shape;
@@ -453,19 +357,8 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       // No transcript is retained. Only the preset and signal can be checked.
       review=await reviewReaderPreset(api.audio,asset,request.voice??request.instruction,plan.voice);
     }
-    if(review.unavailable)throw invalid(409);
-    const memory=row.pathStamp?await readEdits(await api.tests(),row.editLinks):undefined;
-    const trail=imageEditPath(memory,asset);
-    if(row.parent&&kind==='image'&&(!trail||trail.root!==parent||trail.stamp!==row.pathStamp))throw invalid(409);
+    if(review.unavailable)throw invalid();
     const blocked=verify();
-    const topics=new Set(fields.map(r=>resultTopics[kind][r.field]));
-    if(kind==='voice')topics.add('voiceSignal');
-    review.checks=review.checks.filter(c=>topics.has(c.topic));
-    const response={workResult:true,result:{assetId:asset},review,model:plan.model,voice:plan.voice};
-    if(trail&&parent)response.experience=imageExperience(memory,asset,trail);
-    // A multi-step edit is part of the original experience. Its orientation
-    // can be inspected, but it cannot earn another generation vote or rating.
-    if(trail?.path.length>2)return response;
     const db=open();
     db.exec('BEGIN IMMEDIATE');
     try{
@@ -477,13 +370,11 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
           match=results.store(db,asset,r,review,stamp);
           if(!db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=? AND field=?').get(asset,r.field))continue;
           db.prepare('INSERT INTO memory_result_links(asset,field,owner,run,parent,slot) VALUES(?,?,?,?,?,?)')
-            .run(asset,r.field,r.owner,r.run,parent,r.slot??null);
+            .run(asset,r.field,r.owner,r.run,'',r.slot);
           changed=true;
         }
         if(!match)continue;
-        results.bind(db,{...r,asset,stamp,scope,at:row.at,parent,parentStamp:row.parentStamp},review,blocked);
-        if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1,film=1 WHERE asset=? AND field=? AND delivery='match' AND film=0")
-          .run(asset,r.field).changes)changed=true;
+        results.bind(db,{...r,asset,stamp,scope,at:row.at,parent:''},review,blocked);
         matched=true;
       }
       const value=paletteOf(review);
@@ -496,15 +387,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       db.prepare('DELETE FROM memory_use_pending WHERE asset=?').run(asset);
       if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
       db.exec('COMMIT');
-      if(row.until&&matched)review.resultTicket=results.issue(asset,scope,parent,row.parentStamp);
     }catch(error){db.exec('ROLLBACK');throw error;}
-    if(trail&&!parent)response.experience=imageExperience(memory,asset,trail);
-    return response;
   }
-  function request(body,signal,readEdits){
-    if(body.action==='works'&&Object.keys(body).length===1)return list(signal,readEdits);
-    if(body.action==='inspect'&&typeof body.ticket==='string'&&Object.keys(body).length===2)return inspect(offers.get(body.ticket),signal,readEdits);
-    throw invalid(400);
-  }
-  return {capture,request,imageExperience,selectedEdit,automatic,clear(){offers.clear();automatic.cancel();}};
+  return {capture,imageExperience,selectedEdit,automatic,clear:automatic.cancel};
 }

@@ -22,30 +22,24 @@ function summaryPeriod(topic,{top,count,days}) {
       count<3 || count>days || count<=days/2) return null;
   return {value:top,count,days};
 }
-function period(topic,window) {
-  return Array.isArray(window.days)?summaryPeriod(topic,{...window,days:window.days.length}):null;
-}
 export function creativeBrief(data) {
   if (data.partial || data.incomplete) return {items:[],unavailable:true};
   const items=[];
   const append=item=>items.push({...item,key:receiptKey(item)});
   for(const [topic,value] of Object.entries(data.preferences||{})){
-    if(data.hidden.includes(topic)||!['direction','imageShape','tempo','sound','duration'].includes(topic)||
+    if(!['direction','imageShape','tempo','sound','duration'].includes(topic)||
        typeof value!=='string'||!Object.hasOwn(fields[topic][1],value))continue;
     append({topic,current:{value},stated:true});
   }
-  for (const {topic,recent,earlier,assessment,deferred,deferPrevious,stated} of data.items) {
-    if (!Object.hasOwn(fields,topic) || data.hidden.includes(topic) || stated) continue;
-    if(assessment&&!['recent','steady','changed'].includes(assessment.state))continue;
-    const current=assessment?summaryPeriod(topic,assessment):period(topic,recent);
+  for (const {topic,assessment,direct,deferred,deferPrevious,stated} of data.items) {
+    if (!Object.hasOwn(fields,topic) || stated) continue;
+    if(!['recent','steady','changed'].includes(assessment.state))continue;
+    const current=summaryPeriod(topic,assessment);
     if (!current) continue;
-    const previous=deferPrevious?null:assessment?
-      (assessment.previous&&summaryPeriod(topic,assessment.previous)):period(topic,earlier);
+    const previous=!deferPrevious&&assessment.previous&&summaryPeriod(topic,assessment.previous);
     const item={topic,current};
-    if ((topic==='pickedImage'||topic==='pickedVideo') && assessment &&
-        recent?.days?.filter(day=>day.value===current.value && day.basis?.direct).length>=current.count)
-      item.direct=true;
-    if(assessment?.state==='steady')item.steady=true;
+    if (direct) item.direct=true;
+    if(assessment.state==='steady')item.steady=true;
     if (deferred) item.deferred=deferred==='shorts'?'shorts':'auto';
     if (previous && previous.value!==current.value) item.previous=previous;
     append(item);
@@ -97,7 +91,7 @@ export function externalContext(data,domain,reference) {
 }
 
 // Save exceptions, not a snapshot of the topics with enough evidence today.
-// An exception survives a hidden or temporarily absent topic.
+// An exception survives a temporarily absent topic.
 export function referenceControls(db) {
   // Seed the star before inserting AI defaults. Even an untouched old quiet
   // setting is indistinguishable from a deliberate choice, so preserve it.

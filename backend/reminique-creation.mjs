@@ -1,4 +1,4 @@
-import { keyOf, receiptKey } from './reminique-keys.mjs';
+import { keyOf } from './reminique-keys.mjs';
 // Only explicit Library references belong here. Temporary source IDs, names,
 // prompts and paths are not asset identities. Never merge two drafts by title.
 import { linkRoles, liveWork } from './reminique-references.mjs';
@@ -20,8 +20,8 @@ export function mediaKind(name) {
 
 // A work is a set of co-references, not a claim that its current inputs made
 // its results. A separate receipt names the inputs recorded at export time.
-export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,onImageWork,videoInputs}={}) {
-  const receiptKeys=new Map(), boards=new Map(), order=new Map();
+export function creationGraph({resolveTimelineJobs=false,videoInputs}={}) {
+  const boards=new Map(), order=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
   const catalog = new Map();
   const works = new Map(), outputs = new Map(), pending = [], voice = new Set();
@@ -161,7 +161,6 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
           });
         }
         if (kind === 'image') {
-          if (onImageWork && valid(item.id)) onImageWork(keyOf(kind,item.id),s);
           add(edit?.source?.originalAssetId, 'original');
           add(s.characterEdit?.context?.sourceAssetId, 'reference');
           add(edit?.savedResult?.assetId, 'saved');
@@ -249,7 +248,6 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
     const at = info.createdAt || modified;
     const recorded = kind => {
       const add = work(kind, asset, '', at, asset);
-      if (identifyReceipts) receiptKeys.set(keyOf(kind,asset),receiptKey(info));
       add(asset, 'result');
       return add;
     };
@@ -343,7 +341,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
         links.push({asset, kind:'work', owner:key, anchor:linkRoles(roles), at});
       }
     }
-    return { assets, links, summaries, catalog, receiptKeys, order };
+    return { assets, links, summaries, catalog, order };
   }
   return { composers, characters, edits, videos, director, receipt, resolveOrigins, resolveJobs, finish, catalog, films, film, earlier };
 }

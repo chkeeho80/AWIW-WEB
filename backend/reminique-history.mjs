@@ -1,18 +1,16 @@
 import { registeredMediaRevision } from './comfy-video-asset-resolver.mjs';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
-import { canvasEdits, cardReader } from './reminique-canvas-activity.mjs';
+import { canvasEdits } from './reminique-canvas-activity.mjs';
 import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
 import { createHistoryRecovery, historyTransaction } from './reminique-history-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { creationGraph } from './reminique-creation.mjs';
-import { createFlashback } from './reminique-flashback.mjs';
 import { filmImageReferences, linkRoles, liveWork, videoProjects } from './reminique-references.mjs';
 import { independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
-import { choiceList, savedChoices } from './reminique-choices.mjs';
+import { savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
-import { patternControls } from './reminique-patterns.mjs';
 import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
@@ -316,116 +314,72 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
-  function read({graph,sources,talks,excluded,resolve,query,flashback=false,brief=false,patterns,hidden,signatures}) {
+  // Hands the pattern reader the choices and saves it counts, the newest first, as far as they are still visible.
+  // Older evidence stays with its original owner: no dates inferred from file times, and no replay of a paused interval.
+  function read({graph,sources,talks,excluded,resolve,patterns,signatures}) {
     const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
-    const replay=patterns || (flashback?createFlashback(graph,omitted):null);
-    const settings=status(!query.get('before')&&!brief&&!patterns&&!flashback), scope=query.get('point')||'';
-    if (scope && !/^(?:[at]:[\w-]{1,200}|w:[a-f0-9]{64})$/.test(scope)) throw failure('Invalid memory point.');
-    const cursor=query.get('before')||'';
-    if (replay && (cursor||scope)) throw failure('This view uses the complete visible history.');
-    if (cursor && !/^[ep]\d{1,15}$/.test(cursor)) throw failure('Invalid history cursor.');
-    const since=brief&&patterns?.since;
-    const choices=!replay && query.get('view')==='choices'?choiceList(cursor?Number(cursor.slice(1)):Infinity):null;
-    if (choices && cursor.startsWith('p')) throw failure('Invalid choice cursor.');
-    const items=[], rooms=new Map(),card=cardReader(db);
-    const conversations=new Map(), films=new Map();
+    const settings=status(),{since}=patterns;
+    const rooms=new Map(),conversations=new Set(),films=new Map();
     for (const s of sources) {
       if ((s.kind==='attachment'||s.kind==='preview') && graph.assets.has(s.asset))
-        conversations.set([s.owner,s.anchor,s.asset].join('/'),s);
+        conversations.add([s.owner,s.anchor,s.asset].join('/'));
       if (s.output && s.producedAt && graph.assets.has(s.asset) && !omitted.has(s.asset))
         films.set(s.output,{owner:'w:'+keyOf('canvas',s.owner),asset:s.asset,at:s.producedAt,action:'film'});
     }
-    const filmAssets=since&&films.size?new Set([...films.values()].map(row=>row.asset)):null;
-    const assetScope=scope.startsWith('a:')?scope.slice(2):null;
-    const matches=row=>!scope || scope===row.owner || (assetScope && assetScope===row.asset);
+    const filmAssets=films.size?new Set([...films.values()].map(row=>row.asset)):null;
     function present(row,assets,prior=false,versions) {
       if (row.action==='film' && !prior) {
         const source=films.get(row.anchor);
-        if (!source || source.owner!==row.owner || !matches(source)) return;
+        if (source?.owner!==row.owner) return;
         row={...row,asset:source.asset};
       }
       if (row.asset && (excluded.has(row.asset)||!assets.has(row.asset))) return;
-      if (row.action==='refined' && (excluded.has(row.anchor)||!assets.has(row.anchor))) return;
       if (row.action==='picked' && versions?.get(row.asset)!==row.was) return;
       const key=row.owner.slice(2);
-      let point;
+      let kind;
       if (row.owner.startsWith('w:')) {
         const work=graph.catalog.get(key);
         if (!work || (work.members.size && !graph.summaries.has(key))) return;
-        point={id:row.owner,kind:'work',type:work.kind,name:work.title};
+        kind='work';
       } else if (row.owner.startsWith('t:')) {
         if (!conversations.has([key,row.anchor,row.asset].join('/'))) return;
         if (!rooms.has(key)) rooms.set(key,talks.reminiqueExcerpt(key,row.anchor)?.title);
         if (rooms.get(key)==null) return;
-        point={id:row.owner,kind:'talk',name:rooms.get(key),message:row.anchor};
+        kind='talk';
       } else {
-        const output=assets.get(key);
-        if (!output) return;
-        point={id:row.owner,name:output.name,kind:output.media};
+        kind=assets.get(key)?.media;
+        if (!kind) return;
       }
-      const item={at:row.at,point,action:row.action,was:row.action==='picked'?'':row.was||'',now:row.now||'',prior};
-      if((row.action==='edited'||row.action==='canvasResult')&&row.anchor){
-        const change=point.type==='canvas'&&card(row);
-        if(!change)return;
-        Object.assign(item,change,{was:''});
-      }
-      if (row.action==='cast') {
-        const character=graph.summaries.get(row.anchor);
-        if (character?.kind!=='character') return;
-        if (!replay) item.character=character.title;
-      }
-      if (row.asset && row.owner!=='a:'+row.asset) {
-        const a=assets.get(row.asset);
-        item.asset={id:'a:'+row.asset,name:a.name,kind:a.media};
-      }
-      if (choices) choices.add(item,row);
-      else if (replay) replay.add(item,row);
-      else items.push(item);
+      const item={at:row.at,point:{id:row.owner,kind},action:row.action,now:row.now||'',prior};
+      if (row.asset && row.owner!=='a:'+row.asset) item.asset={id:'a:'+row.asset,kind:assets.get(row.asset).media};
+      patterns.add(item,row);
     }
-    // Keyset paging keeps consecutive pages stable during new saves. Resolve
-    // unlinked assets against the live Library, never a historical name cache.
-    if (!cursor.startsWith('p')) {
-      let before=cursor && !choices?Number(cursor.slice(1)):Number.MAX_SAFE_INTEGER;
-      let where=assetScope?" AND (asset=? OR action='film')":scope?' AND owner=?':'';
-      if (choices) where+=" AND action IN ('picked','refined','cast','idea','revision','rewrite','undoIdea')";
-      if(patterns)where+=independentEvents(db);
-      const args=scope?[assetScope||scope]:[];
-      if (since) {
-        // A Library save takes precedence over a Film output of the same file,
-        // even when that save predates the voting window. Keep the full origin
-        // and receipt checks for old files picked again today.
-        where+=" AND action IN ('picked','hair','saved','film') AND (at>=?";
-        args.push(since);
-        if (filmAssets) {
-          where+=" OR action='film' OR (action='saved' AND asset IN (SELECT value FROM json_each(?)))";
-          args.push(JSON.stringify([...filmAssets]));
-        }
-        where+=')';
-      }
-      const select=db.prepare('SELECT * FROM memory_events WHERE seq<?'+where+' ORDER BY seq DESC LIMIT 128');
-      while (true) {
-        const rows=select.all(before,...args);
-        const ids=rows.flatMap(r=>r.action==='refined'?[r.asset,r.anchor]:[r.asset]);
-        const extra=resolve([...new Set(ids.filter(id=>id && !excluded.has(id) && !graph.assets.has(id)))]);
-        const picked=rows.filter(r=>r.action==='picked' && !excluded.has(r.asset)).map(r=>r.asset);
-        const versions=picked.length?signatures?.([...new Set(picked)]):null;
-        const assets=extra.size?new Map([...graph.assets,...extra]):graph.assets;
-        for (const row of rows) {
-          present(row,assets,false,versions);
-          if (items.length>40) return {...settings,items:items.slice(0,40),next:'e'+(row.seq+1)};
-          before=row.seq;
-        }
-        if (rows.length<128) break;
-      }
+    // A Library save takes precedence over a Film output of the same file,
+    // even when that save predates the voting window. Keep the full origin
+    // and receipt checks for old files picked again today.
+    const args=[since];
+    let where=independentEvents(db)+" AND action IN ('picked','hair','saved','film') AND (at>=?";
+    if (filmAssets) {
+      where+=" OR action='film' OR (action='saved' AND asset IN (SELECT value FROM json_each(?)))";
+      args.push(JSON.stringify([...filmAssets]));
     }
-    if (choices) return choices.finish(settings);
-    // Older evidence stays with its original owner. No inferred dates from
-    // file mtimes, and no replay of actions from a paused recording interval.
-    if (since && settings.started<=since && !filmAssets) return replay.finish(settings,hidden);
+    const select=db.prepare('SELECT * FROM memory_events WHERE seq<?'+where+') ORDER BY seq DESC LIMIT 128');
+    for (let before=Number.MAX_SAFE_INTEGER,rows;;) {
+      rows=select.all(before,...args);
+      // Resolve unlinked assets against the live Library, never a historical name cache.
+      const extra=resolve([...new Set(rows.map(r=>r.asset).filter(id=>id && !excluded.has(id) && !graph.assets.has(id)))]);
+      const picked=rows.filter(r=>r.action==='picked' && !excluded.has(r.asset)).map(r=>r.asset);
+      const versions=picked.length?signatures?.([...new Set(picked)]):null;
+      const assets=extra.size?new Map([...graph.assets,...extra]):graph.assets;
+      for (const row of rows) present(row,assets,false,versions);
+      if (rows.length<128) break;
+      before=rows.at(-1).seq;
+    }
+    if (settings.started<=since && !filmAssets) return patterns.finish(settings);
     const prior=[];
     const earlier=row=>{
-      if (since && row.at<since && !filmAssets?.has(row.asset)) return;
-      if (row.at && row.at<settings.started && !omitted.has(row.asset) && matches(row)) prior.push(row);
+      if (row.at<since && !filmAssets?.has(row.asset)) return;
+      if (row.at && row.at<settings.started && !omitted.has(row.asset)) prior.push(row);
     };
     const seen=new Set(db.prepare("SELECT asset FROM memory_events WHERE action IN ('saved','indexed')").all().map(row=>row.asset));
     for (const work of graph.summaries.values()) {
@@ -434,28 +388,22 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
       earlier({owner:'a:'+work.cover.id,asset:work.cover.id,at:work.at,action:'saved'});
     }
     for (const row of films.values()) earlier(row);
-    if (!since) for (const row of conversations.values()) earlier({owner:'t:'+row.owner,anchor:row.anchor,asset:row.asset,
-      at:row.at,action:row.kind==='attachment'?'attached':'preview'});
     prior.sort((a,b)=>b.at.localeCompare(a.at)||a.owner.localeCompare(b.owner)||a.asset.localeCompare(b.asset));
-    for (let i=cursor.startsWith('p')?Number(cursor.slice(1)):0;i<prior.length;i++) {
-      present(prior[i],graph.assets,true);
-      if (items.length>40) return {...settings,items:items.slice(0,40),next:'p'+i};
-    }
-    return replay?replay.finish(settings,hidden):{...settings,items,next:null};
+    for (const row of prior) present(row,graph.assets,true);
+    return patterns.finish(settings);
   }
-  let consent,patterns;
+  let consent;
   function allowsReason(revision,topic,question=false) {
     const state=status();
     if (!state.recording || state.incomplete) return false;
     consent??=referenceControls(db);
-    patterns??=patternControls(db);
     const prefs=consent.read();
     return prefs.enabled && prefs.revision===revision && (!question || prefs.style==='suggest') &&
-      !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
+      !prefs.excluded.includes(topic);
   }
   return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason,
     workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted)=>recentChanges(open(),work,members,resolve,omitted),
     withPending:recovery.withPending,
-    allowChoiceReview:allowPictureSuggestion,modelExperience,
+    modelExperience,
     close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); recovery.close(); db?.close(); } };
 }

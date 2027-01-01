@@ -1,1 +1,0 @@
-import{a as e}from"./chunk-EY7OJ3LI.js";var c=Object.freeze({image:"Images/Generated",edit:"Images/Edits",video:"Videos/Generated",music:"Music/Generated",voice:"Voice",influencer:"AI Influencer"}),s=Object.freeze({canvas:"Canvas",characters:"Characters",director:"Director",tests:"awiw-tests"});function i(t,r,a=new Date){return`${c[t]}/${r}/${e(a)}`}export{i as a};

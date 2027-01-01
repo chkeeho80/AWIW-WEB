@@ -38,7 +38,7 @@ export function direction({width,height}:{width:number;height:number}){
 
 // A proposed setting must use the same edit as a direct change. Preparing it never writes.
 type WorkEditor={
-  show:(offer?:HTMLElement,review?:{idea:string;token:string})=>void;
+  show:(offer?:HTMLElement)=>void;
   prepare:(field:string,value:unknown)=>(()=>boolean)|undefined;
 };
 export type WorkControls<Work=unknown>={

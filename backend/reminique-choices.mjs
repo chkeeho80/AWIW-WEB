@@ -5,7 +5,6 @@ import { requestIntent, requestWords } from './reminique-intent.mjs';
 
 const id=value=>typeof value==='string' && /^[a-zA-Z0-9][\w-]{0,199}$/.test(value);
 const roles=(work,role)=>[...work.members].filter(([,set])=>set.has(role)).map(([asset])=>asset);
-const decisions=new Set(['picked','refined','cast','idea','revision','rewrite','undoIdea']);
 
 // Only a new saved output establishes an edit. Moving a slider, restoring an
 // old project, previewing a different take or renaming a draft is not a vote.
@@ -71,25 +70,4 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   const contextual=!!words&&domainsForMedia(item.mediaType).some(domain=>requestedDirection(words,domain));
   memoryHistory.choice({action:'picked',owner:'t:'+roomId,anchor:messageId,asset:item.assetId,
     was:receiptKey(asset.signature),now:shape,...(contextual?{contextual:true}:{})});
-}
-
-// Counts are computed from the full visible journal before pagination, never
-// from a saved profile. Missing works and excluded evidence disappear on read.
-export function choiceList(before) {
-  const items=[],counts=new Map();
-  function add(item,row) {
-    if (!decisions.has(row.action)) return;
-    const key=row.action==='cast'?row.anchor:row.action==='refined'?row.asset:'';
-    if (key) {
-      const group=row.action+'/'+key;
-      if (!counts.has(group)) counts.set(group,new Set());
-      counts.get(group).add(row.action==='cast'?row.owner:row.anchor);
-      if (row.seq<before && items.length<=40) items.push({item,seq:row.seq,group});
-    } else if (row.seq<before && items.length<=40) items.push({item,seq:row.seq});
-  }
-  function finish(settings) {
-    return {...settings,items:items.slice(0,40).map(({item,group})=>group?{...item,total:counts.get(group).size}:item),
-      next:items.length>40?'e'+(items[40].seq+1):null};
-  }
-  return {add,finish};
 }

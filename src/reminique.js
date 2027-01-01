@@ -128,7 +128,6 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
   dialog.className = 'reminique';
   dialog.setAttribute('aria-label', name());
   dialog.innerHTML = `<header><h2><svg aria-hidden="true" viewBox="0 0 24 24">${memoryIcon}</svg>${name()}</h2>
-    ${onChange ? '' : `<button type="button" data-map>${L('기억 지도','Memory map')}</button>`}
     <button type="button" data-return hidden>← ${L('뒤로','Back')}</button>
     <button type="button" data-rm-assets>${L('자산 지식','Asset knowledge')}</button>
     <button type="button" data-album>${L('연결된 자료', 'Linked assets')}</button>
@@ -136,7 +135,6 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
     <section aria-live="polite"></section>`;
   const body = dialog.querySelector('section'), album = dialog.querySelector('[data-album]'), back = dialog.querySelector('[data-return]');
   const history = [];
-  const mapButton = dialog.querySelector('[data-map]');
   const assetButton = dialog.querySelector('[data-rm-assets]');
   let controller, disconnect, current = { id, work, assets }, excluded = false, reference;
   function clearView() {
@@ -152,13 +150,6 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
   function render(data) {
     excluded = data.excluded;
     if (current.id && !excluded && !current.work && data.media==='image') reference={id:current.id,name:data.name};
-    if (mapButton) {
-      // A receipt is represented by the exported asset in the map.
-      const asset = data.work?.receipt ? data.work.cover.id : current.id;
-      mapButton.dataset.map = excluded ? '' : asset ? 'asset=' + encodeURIComponent(asset)
-        : current.work ? 'work=' + current.work : '';
-      mapButton.disabled = false;
-    }
     const { id, work, media = 'all', q = '', offset = 0 } = current;
     const next = (offset ? `<button type="button" data-offset="${Math.max(0,offset-40)}">‹ ${L('이전', 'Previous')}</button>` : '')
       + (data.next == null ? '' : `<button type="button" data-offset="${data.next}">${L('다음', 'Next')} ›</button>`);
@@ -206,11 +197,9 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
     current = state;
     reference = null;
     assetButton.hidden = !!state.assets;
-    if (mapButton) mapButton.disabled = true;
     const { id, work, media, q, offset = 0 } = state;
     album.hidden = !id && !work && !state.assets; back.hidden = !history.length;
     if (state.assets) {
-      if (mapButton) { mapButton.disabled=false; mapButton.dataset.map=''; }
       mountAssetKnowledge({body,state,signal:request,thumbnail,esc,L});
       return;
     }
@@ -248,11 +237,6 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
     const el = event.target.closest('button,a');
     if (!el) return;
     if (el.matches('a,[data-close]')) dialog.close();
-    else if (el.hasAttribute('data-map')) {
-      dialog.close();
-      const target = el.dataset.map;
-      location.hash = '#reminique/space' + (target ? '?' + target : '');
-    }
     else if (el === album) visit({});
     else if (el === assetButton || el.hasAttribute('data-open-assets')) visit({assets:true,reference});
     else if (el === back && history.length) void load(history.pop());

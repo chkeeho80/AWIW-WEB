@@ -36,7 +36,7 @@ const sections: readonly Section[] = [
     { ...leaf('launcher', '실행 환경', 'Launcher'), also: '업데이트 버전 update version' }, leaf('workspace', '작업 공간', 'Workspace'), leaf('model-hub', '모델 허브', 'Model Hub'),
     leaf('custom-nodes', '커스텀 노드', 'Custom Nodes'), leaf('console', '콘솔', 'Console')] },
   { id: 'synavique', name: ['시나비크', 'SYNAVIQUE'], icon: 'command', leaves: [leaf('chat', 'SYNAVIQUE', 'SYNAVIQUE')] },
-  { id: 'reminique', name: ['레미니크', 'Reminique'], icon: 'reminique', leaves: [leaf('space', '기억 지도', 'Memory map'), leaf('review', 'AI 검토', 'AI review')] },
+  { id: 'reminique', name: ['레미니크', 'Reminique'], icon: 'reminique', leaves: [leaf('space', '별의 집', 'The star’s home')] },
   // Tasks and Activity are the two halves of the one records page.
   { id: 'activity', name: records, icon: 'history', tool: true, leaves: [leaf('all', '활동 기록', 'Activity')] },
   { id: 'tasks', name: records, icon: 'history', tool: true, leaves: [leaf('all', '작업', 'Tasks')] },

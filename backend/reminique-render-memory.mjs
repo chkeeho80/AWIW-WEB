@@ -1,7 +1,4 @@
 import { receiptKey } from './reminique-keys.mjs';
-import { imageEditPath } from './reminique-edit-memory.mjs';
-import { renderFocus } from './reminique-improvement.mjs';
-import { renderProcesses } from './reminique-render-process.mjs';
 import { historyTransaction } from './reminique-history-recovery.mjs';
 import { completedOutput, currentAsset, matchingJobs, matchesOutputTime, revisionKey, runKey, soleImageOutput, visitImageFiles } from './reminique-evidence.mjs';
 import { skipsMemory } from './reminique-intent.mjs';
@@ -51,7 +48,6 @@ function observation(job,review,home) {
     intent:home?.intent??imageIntent(prompt),edited:home?.edited,cues,values};
   if(!home){
     const {negativePrompt,width,height,includeRefiner,includeUpscale,...pipeline}=other;
-    if(Number.isSafeInteger(seed)&&seed>=0)info.focus=renderFocus(prompt,cues);
     info.promptKey=receiptKey(prompt);
     info.negativeKey=receiptKey(negativePrompt??'');
     info.otherKey=receiptKey([extraGeneration,pipeline]);
@@ -70,7 +66,7 @@ function observation(job,review,home) {
   return info;
 }
 
-export function createRenderMemory({open,scope,workMedia,resultAsset,resultAssets,now}) {
+export function createRenderMemory({open,scope,workMedia,resultAsset,now}) {
   let timer,active,closed=false,backoff=2500;
   const version=(id,tests,job)=>{
     if(open().prepare('SELECT 1 FROM excluded WHERE asset=? UNION ALL SELECT 1 FROM memory_omitted WHERE asset=?').get(id,id))return null;
@@ -187,73 +183,5 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
     timer.unref();
   }
 
-  // Resolve adoption and edits anew. Clearing a final or choosing another
-  // branch must take effect without rewriting any generation observation.
-  async function read(experience,signal,{asset,model}={}) {
-    const initial=scope();
-    if(!initial||!workMedia||!resultAssets)return {items:[],processes:[]};
-    const db=open(),start=now()-90*day;
-    const filter=asset?' AND asset=?':model?" AND json_extract(data,'$.model')=?":'';
-    const query=db.prepare('SELECT asset,stamp,run,data FROM memory_render_samples WHERE at>?'+filter+' ORDER BY at DESC,asset LIMIT 257');
-    const args=asset||model?[start,asset||model]:[start];
-    if(!asset&&!query.get(...args))return {items:[],processes:[]};
-    const process=renderProcesses();
-    const state=await experience(process.collect);
-    signal?.throwIfAborted();
-    if(closed||scope()!==initial)return {items:[],processes:[]};
-    const tree=state.decisions(),roots=state.groups;
-    if(!roots)return {items:[],processes:[],partial:true};
-    // Measurements belong to the original. A focused edit lookup may
-    // follow verified editor receipts, never an inferred sibling.
-    if(asset&&roots.has(asset)){
-      const trail=imageEditPath(tree,asset);
-      if(!trail||trail.root!==roots.get(asset))return {items:[],processes:[],partial:!!state.partial};
-      args[1]=trail.root;
-    }
-    const rows=query.all(...args);
-    const parse=row=>({...row,info:JSON.parse(row.data)});
-    const page=rows.slice(0,256).map(parse);
-    // A focused lookup can reach older siblings without scanning the catalog.
-    const runs=asset&&page.length&&!state.partial?process.neighbors(page[0].run,256):[];
-    const siblings=runs.length?db.prepare(`SELECT asset,stamp,run,data FROM memory_render_samples
-      WHERE run IN (SELECT value FROM json_each(?)) AND at>?`).all(JSON.stringify(runs),start).map(parse):[];
-    // Search the whole retained interval, even when the baseline is outside
-    // this page. Two possible controls are ambiguous and never averaged.
-    const conditions=page.flatMap(({info})=>info.condition&&info.cues.length?[info.condition]:[]);
-    const matches=db.prepare(`SELECT asset,stamp,data FROM memory_render_samples
-      WHERE json_array_length(data,'$.cues')=0 AND at>?
-        AND json_extract(data,'$.condition') IN (SELECT value FROM json_each(?))
-      GROUP BY json_extract(data,'$.condition') HAVING count(*)=1`).all(start,JSON.stringify(conditions));
-    const ids=[...new Set([...page,...siblings,...matches].map(r=>r.asset))];
-    const allowed=workMedia().imageLibrary(ids,state.tests);
-    const current=new Map(resultAssets(ids).map(item=>[item.id,item]));
-    const live=({asset,stamp})=>{
-      const row=current.get(asset);
-      return allowed.has(asset)&&!roots.has(asset)&&row?.signature&&revisionKey(asset,row.signature)===stamp;
-    };
-    const controls=new Map(matches.filter(live).map(row=>{
-      const {condition,values}=JSON.parse(row.data);
-      return [condition,values];
-    }));
-    const visible=page.filter(live);
-    const items=visible.map(({asset,info})=>{
-      // Only the process comparison uses these private fingerprints.
-      const {condition,...item}=info;
-      for(const key of ['promptKey','negativeKey','otherKey','focus'])delete item[key];
-      item.picked=!!state.picks?.get(asset)?.has(receiptKey(current.get(asset).signature));
-      item.referenced=!!state.referenced?.has(asset);
-      const work=tree?.works.get(asset);
-      if(work)item.adopted={state:work.state,chosen:work.chosen,versions:work.members.length,
-        edits:work.path?.slice(1).map(id=>tree.tree.changes.get(id)??{inferred:true})};
-      const base=controls.get(condition);
-      if(base&&item.cues.length===1){
-        const field=item.cues[0].topic;
-        item.delta=+(item.values[field]-base[field]).toFixed(1);
-      }
-      return {asset,...item};
-    });
-    const processes=visible.length?process.connect([...visible,...siblings.filter(live)],state,tree):[];
-    return {items,processes,partial:!!state.partial||rows.length>256};
-  }
-  return {prepare,wake,home,read,close(){closed=true;clearTimeout(timer);}};
+  return {prepare,wake,home,close(){closed=true;clearTimeout(timer);}};
 }

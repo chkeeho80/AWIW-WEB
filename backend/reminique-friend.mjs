@@ -29,7 +29,7 @@ const talkSystem=[friend,
   '`message` is what they say to you now. `screen` is where they are in the app and what is on it: `words` they are writing, `values` it will be made with; `picture` is what is in the picture on it, or "not looked at yet". `pictures` are pictures of theirs that may be what they mean, numbered by `n`; `like` marks those that are only like what is being written.',
   'lines: your answer, one to three lines of at most 45 characters. When you show a picture or a work, put [ ] once around the one to three words that name it or what you mean in it.',
   'look: true only when `picture` is "not looked at yet" and you can not answer without knowing what is in it; you are asked again once it has been looked at. Otherwise false.',
-  'show: the `n` of the pictures or works your words are about, the best first; empty when they are about none. One you name in the lines is always shown. When they look for something, those that fit. spot: when the first of them shows one thing you mean, that thing as a short English noun phrase, otherwise empty.',
+  'show: the `n` of the pictures or works your words are about, the best first; empty when they are about none. One you name in the lines is always shown. A work marked `unpictured` has no picture you can bring: never say here it is, say it is in the work itself (a canvas is opened in Director › Canvas). When they look for something, those that fit. spot: when the first of them shows one thing you mean, that thing as a short English noun phrase, otherwise empty.',
   'changes: at most two, and only when they ask what is wrong, how to make it better, or for a change, and `screen` has it. One change is one small thing: `what` is "words" (`from` is a short phrase copied exactly from `words`, or empty to add at the end; `to` is what stands there instead, in the language of `words`), "lora" (`from` is its name exactly, `to` its new strength), "steps" or "cfg" (`to` is the number). They press a change to apply it, so never say that you did it. You can press or make nothing yourself.',
   'keep: what a friend would still remember next month, none to two, each one short sentence about them (`text`), told without "you" or a name. Not passing moods, not small talk, not orders about one single work, and nothing said because of this moment (busy, tired, in a hurry): that is only for now. Nothing about nudity or sex. `words` is the phrase of `message` it stands on, copied exactly. `short` is the same in two to six words for a small note. If it changes something in `told`, `replaces` is its `n`, otherwise 0.',
   'forget: the `n` of the told things they want forgotten now. quiet: "now" when they are busy or want you to be still for a while, "until" when they want you to stop speaking up at all, "lively" when they say you may speak up again, otherwise "no".',
@@ -100,7 +100,7 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
     signal?.throwIfAborted();
     const {words,values,picture}=seen,list=[...rows.map(({id,...one})=>({id,one})),...made.map(({picture:id,work,...one})=>({id,work,one}))];
     const say=shown=>ask(talkSystem,talkSchema,{today:dayOf(now),screen:{at:screen,...(words?{words}:{}),...(values?{values}:{}),...(shown?{picture:shown}:{})},...(may?{told:remembered(),...knowing(language)}:{}),
-      pictures:rows.map(({id:_,...one},at)=>({n:at+1,...one})),works:made.map(({picture:_,work:__,...one},at)=>({n:rows.length+at+1,...one})),
+      pictures:rows.map(({id:_,...one},at)=>({n:at+1,...one})),works:made.map(({picture,work:_,...one},at)=>({n:rows.length+at+1,...one,...(picture?{}:{unpictured:true})})),
       recent:last.filter(({at})=>now-at<awhile).map(({message,reply})=>({...(message?{them:message}:{}),you:reply})),said:last.map(({reply})=>reply),message},language,signal,{alone:true});
     let data=await say(picture && 'not looked at yet');
     signal?.throwIfAborted();
@@ -158,14 +158,16 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
   /** Every day they had something in, the oldest first; the night of a dream follows its day. What is new is put into words by the AI once. */
   // Thinking back takes a while: it is finished also when they have left meanwhile, and is not begun twice.
   const thinking=new Map();let begun=0;
-  async function days({language},signal) {
+  async function days({language,known},signal) {
     if (!asked()) return {quiet:true,why:'paused'};
+    if (known) return lookBack(language,true);
     if (!thinking.has(language)) thinking.set(language,lookBack(language).finally(()=>thinking.delete(language)));
     const said=await thinking.get(language);
     signal?.throwIfAborted();
     return asked()?said:{quiet:true,why:'paused'};
   }
-  async function lookBack(language) {
+  /** `known`: only what was put into words before, at once; `more` says that there is more to think back to. */
+  async function lookBack(language,known=false) {
     const from=begun;
     const [made,{thoughts,dreams},may]=await Promise.all([works(200),journal(),showable()]),found=new Map(),today=dayOf(Date.now());
     const of=key=>{if (!found.has(key)) found.set(key,{day:key,made:[],told:[],thought:[]});return found.get(key);};
@@ -182,8 +184,8 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
     const given=one=>one.dream?{dream:one.dream.text.slice(0,500),things:one.dream.pictures.map((_,at)=>({id:'p'+at}))}:
       {...(one.key===first?{first_day:'the day they first called you'}:{}),made:one.made.slice(0,5).map(({id,kind,title})=>({id,kind,title:title.slice(0,80)})),told:one.told.map(({short})=>short),thought:one.thought.slice(0,3).map(({id,text})=>({id,text:text.slice(0,240)}))};
     const stamp=one=>JSON.stringify(given(one)),missing=chosen.filter(one=>kept.get(one.key)?.made_of!==stamp(one) && (one.dream || one.key===first || one.made.length || one.thought.length));
-    let more=missing.length>12;
-    if (missing.length) {
+    let more=known?missing.length>0:missing.length>12;
+    if (missing.length && !known) {
       const batch=missing.slice(-12),data=await ask(daysSystem,daysSchema,{days:batch.map((one,at)=>({n:at+1,day:one.key.replace('~',''),...given(one)})),yours:knowing(language).yours},language,undefined,{maxTokens:3000,alone:true});
       if (!asked() || from!==begun) return {quiet:true,why:'paused'}; // Told to stop, or to forget, meanwhile.
       if (!data?.days.length) more=false;
@@ -206,7 +208,11 @@ export function createFriend({db,ask,see,asked,knowing,works,pictures,showable,j
   }
   /** What it said by itself is part of the talk when they answer to it. */
   const said=({first,then})=>write('',first+' '+then);
-  return {talk,mull,stuck,said,notice,mind,days,last,remembered,keep,
+  /** What they told it they would like to make or do with it. */
+  const plans=()=>all().filter(({kind})=>kind==='plan').reverse();
+  /** All of it, for them to look through. */
+  const kept=()=>all().map(({n,short})=>({n,short})).reverse();
+  return {talk,mull,stuck,said,plans,kept,talked:write,notice,mind,days,last,remembered,keep,
     forget() {begun++;db.exec('DELETE FROM companion_told;DELETE FROM companion_talk;DELETE FROM companion_days');}};
 }
 
@@ -220,6 +226,6 @@ export const friendForms={
   mind:b=>only(b,['moment','act','n','text','language']) && Number.isInteger(b.n) && b.n>0 && (b.act==='changed'?words(b.text,160):['forget','no-more'].includes(b.act) && b.text===undefined),
   mull:b=>only(b,['moment','language']),
   stuck:b=>only(b,['moment','words','times','values','language']) && words(b.words,6000) && Number.isInteger(b.times) && b.times>2 && b.times<100 && (b.values===undefined || setting(b.values)),
-  days:b=>only(b,['moment','language']),
+  days:b=>only(b,['moment','language','known']) && [undefined,true].includes(b.known),
   last:b=>only(b,['moment','language']),
 };

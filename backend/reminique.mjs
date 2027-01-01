@@ -1,14 +1,11 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
-import { creationPolicy } from './reminique-creation-policy.mjs';
-import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { videoEditDirections, videoEvidence, videoExperience } from './reminique-video-experience.mjs';
-import { memorySpace } from './reminique-space.mjs';
-import { createPatternReader, patternControls } from './reminique-patterns.mjs';
+import { createPatternReader } from './reminique-patterns.mjs';
 import { evidenceSources, revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
@@ -56,7 +53,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const gone=/\b(?:companion_forecast\w*|dream_visits|dream_cards|dream_reflections|reflection_skip|personality_\w+|proposal_\w+|hidden_connections|star_reactions)\b/;
   const left=db.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND type IN ('trigger','table')").all().filter(({name,sql,type})=>gone.test(type==='table'?name:sql));
   for (const kind of ['trigger','table']) for (const {type,name} of left) if (type===kind) db.exec(`DROP ${kind} IF EXISTS "${name}"`);
-  const controls = patternControls(db);
   const reference = referenceControls(db);
   const works=createWorkReader({films,creations,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
@@ -74,12 +70,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }),
     recording:memoryHistory?.recording});
   const editMemory=createEditMemory(db);
-  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations});
+  const continuity=memoryHistory && createContinuity({db,reference,memoryHistory,conversations});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,likes:()=>speak.likes()});
   const meaning=dreams && createMeaning({db,discover:dreams.discover,continuity,impressions:dreams.impressions});
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
-  const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
-  const reviews=creationPolicy(db,advisor,conversations);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
@@ -317,8 +311,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   // What it thought of their works and what it dreamt, as it is kept.
   async function journal() {
     const owners=new Map((await lastWorks(500)).map(({key,picture})=>['w:'+key,picture]));
-    return {thoughts:db.prepare('SELECT asset,stamp,content FROM impressions ORDER BY stamp DESC').all().map(({asset,stamp,content})=>({asset,at:stamp,text:JSON.parse(content).view||''})).filter(({text})=>text),
-      dreams:db.prepare('SELECT id,stamp,refs,thought,idea FROM dream_journal ORDER BY stamp').all().map(({id,stamp,refs,thought,idea})=>({id,at:stamp,text:thought+' '+idea,
+    return {thoughts:db.prepare('SELECT asset,stamp,language,content FROM impressions ORDER BY stamp DESC').all().map(({asset,stamp,language,content})=>({asset,at:stamp,language,text:JSON.parse(content).view||''})).filter(({text})=>text),
+      dreams:db.prepare('SELECT id,stamp,language,refs,thought,idea FROM dream_journal ORDER BY stamp').all().map(({id,stamp,language,refs,thought,idea})=>({id,at:stamp,language,text:thought+' '+idea,
         pictures:JSON.parse(refs).map(({key})=>key.startsWith('s:')?key.slice(2):owners.get(key)).filter(Boolean)}))};
   }
   // What it could bring up by itself, the newest of each kind first, each with pictures that may be shown.
@@ -369,7 +363,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   }
   return {
     close: () => {
-      reviews.cancel();
       evaluations.close();
       const released=assets.close();
       dreams?.close();db.close();
@@ -384,7 +377,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     async audioSource(){
       if(!isWorkspaceRequest()||!continuity?.enabled())return;
       const {reasons}=await conversations();
-      const relationship=()=>automaticRelationship(reasons.read(controls.hidden()));
+      const relationship=()=>automaticRelationship(reasons.read());
       const initial=relationship(),source=initial&&assets.choiceSource();
       if(!source)return;
       return {model:source.model,revision:initial.revision,compareExamples:source.compareExamples,current:()=>{
@@ -440,7 +433,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       }
       if (path==='/api/reminique/picture-adoption') {
         if (method!=='POST') throw fail(405,'Use POST.');
-        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
         const {asset,action,token,before:cursor}=body||{};
         const paged=action==='read'&&Number.isSafeInteger(cursor)&&cursor>0;
         if (query.size || typeof asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(asset) ||
@@ -463,7 +456,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const visual=path==='/api/reminique/picture-visual';
       if (visual || combinations || path==='/api/reminique/picture-knowledge') {
         if (method!=='POST') throw fail(405,'Use POST.');
-        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
         const id=body?.asset;
         const versioned=typeof body?.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
         const withVision=visual && body?.action==='interpret' && versioned;
@@ -538,37 +531,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const readStated=async()=>{
           const talks=await conversations();
           signal?.throwIfAborted();
-          const info={hidden:controls.hidden(),items:[]};
-          const reasons=talks.reasons?.read(info.hidden);
+          const info={items:[]},reasons=talks.reasons?.read();
           if(!automaticRelationship(reasons))return null;
           applyReasons(info,reasons);
           return info.preferences||{};
         };
-        if(body?.action==='reviewSettings'||body?.action==='reviewSave'){
-          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
-          return {data:await reviews.settings(body)};
-        }
-        if(body?.action==='review'){
-          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
-          const unavailable={data:{status:'unavailable'}};
-          if(!advisor||Object.keys(body).length!==2||!body.request)return unavailable;
-          try{
-            const data=await reviews.review(body.request,memoryHistory.modelExperience,assets.choiceSource,signal,readStated);
-            return data?{data}:unavailable;
-          }catch{return unavailable;}
-        }
-        if(body?.action==='renders'){
-          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
-          const {asset,model}=body;
-          const valid=Object.keys(body).length===1 || (Object.keys(body).length===2 &&
-            (typeof asset==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(asset)||
-             typeof model==='string'&&/^[a-f0-9]{64}$/.test(model)));
-          if(query.size||!valid)throw fail(400,'Unexpected render parameters.');
-          const version=memoryHistory.workVersion?.();
-          const read=onImageWork=>pictureSignals({...signals,signal,onImageWork});
-          const data=await memoryHistory.modelExperience.renders.read(read,signal,body);
-          return {data:version===memoryHistory.workVersion?.()?data:{items:[],processes:[],partial:true}};
-        }
         if(body?.action==='compose'){
           const readGrades=async(scene,now,readOriginal)=>{
             // A new draft can autosave while its references are being read.
@@ -601,8 +568,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           const data=await memoryHistory.modelExperience.recall(body,readStated,readGrades,assets.choiceSource,signal,readVideoGrades);
           return {data};
         }
-        const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));
-        const data=await memoryHistory.modelExperience.report(body,signal,readEdits);
+        const data=await memoryHistory.modelExperience.report(body);
         return {data};
       }
       if (path==='/api/reminique/quiet-time' && dreams) {
@@ -623,12 +589,25 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (body.action==='toggle' && !data.enabled) dreams.yieldWork();
         return {data:{...data,...dreaming()}};
       }
-      if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
-        if (method!=='PUT') throw fail(405,'Unsupported method.');
-        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
-        const talks=await conversations();
+      if (path==='/api/reminique/reasons' && memoryHistory) {
+        if (method!=='GET' && method!=='PUT') throw fail(405,'Unsupported method.');
+        // A browser names no origin when it reads.
+        if (method==='PUT' && !isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
+        const {reasons}=await conversations();
         signal?.throwIfAborted();
-        const data=path==='/api/reminique/relationship'?talks.reasons.updateRelationship(body):talks.reasons.update(body);
+        return {data:method==='PUT'?reasons.update(body):reasons.read(false)};
+      }
+      if (path==='/api/reminique/history' && memoryHistory) {
+        if (method==='GET') return {data:memoryHistory.status(true)};
+        if (method!=='PUT') throw fail(405,'Unsupported method.');
+        if (body?.action==='acknowledgeGap') {
+          if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
+          if (Object.keys(body).length!==3) throw fail(400,'Invalid recovery request.');
+          return {data:memoryHistory.acknowledgeGap(body)};
+        }
+        const data=memoryHistory.setRecording(body?.recording);
+        assets.creatorKnowledge.refresh();
+        if (!data.recording) assets.activity();
         return {data};
       }
       if (path==='/api/reminique/video-choice' && memoryHistory && videoWorks) {
@@ -669,25 +648,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         autoRevision=reference.read().revision;
         query=new URLSearchParams(); // The owner's local day, independent of the requesting client.
       }
-      const space = path === '/api/reminique/space';
-      const flashback = path === '/api/reminique/flashback';
-      const brief = external || path === '/api/reminique/brief';
-      const trends = brief || path === '/api/reminique/patterns';
-      const history = (trends || flashback || path === '/api/reminique/history') && !!memoryHistory;
-      if(history && path==='/api/reminique/history' && method==='PUT' && body?.action==='acknowledgeGap'){
-        if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
-        if(Object.keys(body).length!==3)throw fail(400,'Invalid recovery request.');
-        return {data:memoryHistory.acknowledgeGap(body)};
-      }
-      if (history && !flashback && !brief && method==='PUT') {
-        if (trends) return {data:controls.update(body||{})};
-        const data=memoryHistory.setRecording(body?.recording);
-        assets.creatorKnowledge.refresh();
-        if (!data.recording) assets.activity();
-        return {data};
-      }
+      const brief = external || path === '/api/reminique/brief' && !!memoryHistory;
       const match = imageRoute.exec(path);
-      if (!match && !space && !history) return null;
+      if (!match && !brief) return null;
       const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
       if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Invalid offset.');
       if (method !== 'GET' && !(method === 'PUT' && id)) throw fail(405, 'Unsupported method.');
@@ -700,17 +663,17 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const samples=(asset,kind)=>{
         // Frame sampling is synchronous. Recheck consent on each new request.
         if (external || !(enabled??=continuity?.enabled())) return;
-        omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
+        omitted??=new Set(reference.read().excluded);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
       return readView(true);
       async function readView(canRetry) {
-        const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback,videoInputs:libraryOrigin && 'all'}) : null;
-        const tests=trends||collector ? await verifiedTests(dataDir) : null;
-        const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
-        const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
-        const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,
-          groups,picks=>editMemory.resolve(groups,picks,pictureReferences(collector?.catalog))) : null;
+        const collector = !imagesOnly && creations ? creationGraph({videoInputs:libraryOrigin && 'all'}) : null;
+        const tests=brief||collector ? await verifiedTests(dataDir) : null;
+        const evidence = brief ? evidenceSources(tests,jobEvidence?.()) : null;
+        const groups=brief ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
+        const patterns = brief ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,groups,
+          picks=>editMemory.resolve(groups,picks,pictureReferences(collector?.catalog))) : null;
         const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
         signal?.throwIfAborted();
         const picture = id && image(id, imagesOnly);
@@ -718,18 +681,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const pending = [];
         const filmLinks = canvas.reminiqueReferences(pending,collector?.film);
         if (!collector) {
-          if (space || history) throw fail(503, 'Memory map is unavailable.');
+          if (brief) throw fail(503, 'The records are unavailable.');
           sync([...talks.reminiqueReferences(), ...filmLinks]);
           return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
         }
-        const focus=isWorkspaceRequest() && memoryHistory && !patterns && !flashback &&
-          (picture?.media==='video' ? id : history && query.get('point')?.match(/^a:([\w-]+)$/)?.[1]);
-        const videos=focus ? new Map() : null;
+        const videos=picture?.media==='video' && isWorkspaceRequest() && memoryHistory ? new Map() : null;
         gallery.reminiqueReceipts(patterns || videos ? (kind,id,info,modified)=>{
           collector.receipt(kind,id,info,modified);
           patterns?.receipt(kind,id,info);
           if (videos && info && ['video','film','musicVideo'].includes(kind)) videos.set(id,info);
-        } : collector.receipt,evidence,{tests,earlier:history ? undefined : collector.earlier,includeFilmArchive:!history});
+        } : collector.receipt,evidence,{tests,earlier:brief ? undefined : collector.earlier,includeFilmArchive:!brief});
         const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
         const incomplete = reads.some(row => row.status === 'rejected');
         signal?.throwIfAborted();
@@ -737,50 +698,43 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         // Model discovery may invalidate image groups during any of the awaits above.
         // Rebuild the related receipts and groups together before publishing links
         // or counting votes. Keep the original request's sharing revisions.
-        const stale=trends && gallery.reminiqueImageGroups && !groups?.();
+        const stale=brief && gallery.reminiqueImageGroups && !groups?.();
         if (stale && canRetry) return readView(false);
         const sources = [...talks.reminiqueReferences(), ...filmLinks];
         const resolve=ids=>gallery.reminiqueAssets(ids,tests);
         const graph = collector.finish({ resolve, excluded, other:sources,
-          includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
-        // Only the library views consume links, and each refreshes them before use.
-        if (!brief && !stale) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-        const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve,query,flashback,brief,
-          patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
+          includeSingleFilms:brief || (!id && Boolean(query.get('work'))) });
+        const partial=stale || incomplete || providers?.some(item => item?.status === 'rejected');
+        // The star's last works and the meaning index read these links too, so the steady reading of patterns keeps them fresh.
+        if (!brief || !partial) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
+        const data = brief ? memoryHistory.read({graph,sources,talks,excluded,resolve,patterns,
+          signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
             .filter(a=>a.availability==='available' && a.signature).map(a=>{
               if (evidence?.checkRevisions) evidence.catalog(a);
               return [a.id,receiptKey(a.signature)];
             }))})
-          : space ? memorySpace(graph, sources, talks)
           : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
-        if (stale || incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
-        if (videos && !data.partial && graph.assets.get(focus)?.media==='video') {
-          const state=history?data:memoryHistory.status();
+        if (partial) data.partial = true;
+        if (videos && !data.partial && graph.assets.get(id)?.media==='video') {
+          const state=memoryHistory.status();
           if (state.recording && !state.incomplete) {
-            const blocked=new Set([...reference.read().excluded,...controls.hidden()]);
+            const blocked=new Set(reference.read().excluded);
             const lookup=id=>gallery.getDeletionAsset(id);
-            const evidence=videoEvidence(db,videos,sources,lookup,history && state.started);
-            const experience=videoExperience(focus,graph,videos,lookup,blocked,evidence);
+            const evidence=videoEvidence(db,videos,sources,lookup);
+            const experience=videoExperience(id,graph,videos,lookup,blocked,evidence);
             if (experience) data.experience=experience;
           }
         }
-        if (patterns && (data.incomplete || data.partial)) {
-          data.items=[];
-          delete data.styleCombinations;
-        }
-        if (patterns && talks.reasons) {
-          const reasons=talks.reasons.read(data.hidden,!brief);
-          applyReasons(data,reasons);
-          if (!brief) data.reasons=reasons;
-        }
+        if (!brief) return { data };
+        if (data.incomplete || data.partial) data.items=[];
+        if (talks.reasons) applyReasons(data,talks.reasons.read(false));
         if (external) {
           const settings=sharing.read(),prefs=reference.read();
           if (settings.revision!==revision || prefs.revision!==autoRevision || !settings.enabled || !settings.recording)
             return {data:{status:'unavailable'}};
           return {data:externalContext(data,domain,prefs)};
         }
-        if (brief) return {data:{...creativeBrief(data),reference:reference.read()}};
-        return { data };
+        return {data:{...creativeBrief(data),reference:reference.read()}};
       }
     },
   };

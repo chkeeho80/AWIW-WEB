@@ -28,21 +28,18 @@ export const memoryData = {
     return data;
   },
   quietTime: post('quiet-time'),
-  space: signal => read(root + 'space', signal),
-  flashback: signal => read(root + 'flashback', signal),
   brief: signal => read(root + 'brief?' + new URLSearchParams({timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}), signal),
   brain: (force, signal) => read('/api/ai/brain' + (force ? '?refresh=1' : ''), signal),
-  history: (params, body, signal) => setting('history?' + params, body, signal),
+  /** Whether works are written down, and what of it could not be brought back after a fault. */
+  recording: (body, signal) => setting('history', body, signal),
   assets(id, params, body, signal) {
     const path = 'assets' + (id ? '/' + encodeURIComponent(id) : '');
     return setting(params ? path + '?' + params : path, body, signal);
   },
-  forgetReason: (body, signal) => setting('reasons', body, signal),
+  /** The reasons for choices that were told in Synavique. */
+  reasons: (body, signal) => setting('reasons', body, signal),
   reference: (body, signal) => setting('reference', body, signal),
   sharing: (body, signal) => setting('sharing', body, signal),
-  patterns(zone, signal, body, section) {
-    return setting(section || 'patterns?' + new URLSearchParams({timeZone:zone}), body, signal);
-  },
   model(body, {signal, fetcher, request} = {}) {
     return request ? request(experience, body) : send(experience, body, signal, fetcher);
   },

@@ -18,14 +18,6 @@ function style(path) {
   }));
   return styles.get(path);
 }
-/** An old page fills a named element of its own. */
-const page = (id, { mount, unmount }) => host => {
-  const place = Object.assign(document.createElement('div'), { id });
-  host.append(place);
-  mount(place);
-  return unmount;
-};
-
 startApp({
   async memory() {
     const [parts] = await Promise.all([import('./reminique-beside.js'), style('/src/reminique.css')]);
@@ -40,10 +32,6 @@ startApp({
       talk: { mountAssistantPairs },
       director: { recallFor: parts.createDirectorRecall },
     };
-  },
-  async space() {
-    const [{ createMemorySpace }] = await Promise.all([import('./reminique-space.js'), style('/src/reminique.css'), style('/src/reminique-space.css')]);
-    return page('reminique-content', createMemorySpace({ escapeHtml: esc }));
   },
   onRecommendedPair: bindReminiqueComposer,
 });

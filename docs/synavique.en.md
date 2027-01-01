@@ -65,7 +65,17 @@ Talks are stored in the app data folder on this PC. Attached files are kept as c
 <a name="reminique"></a>
 ## Reminique
 
-**Reminique** is the small star at the edge of the screen. It also has its own menu with two tabs: **Memory map** shows what you made and tend to make as a map of light, and **AI review** decides whether an AI double-checks its suggestions.
+**Reminique** is the small star at the edge of the screen. Remi, for short.
+
+### The star's home
+
+**Reminique** in the menu is where that star lives. When you come in, it flies over from its corner and greets you, large; when you leave, it comes along again. Write in the field below it to talk.
+
+- **Today:** one thing it has to tell: last night's dream, a work it saw while you were away, or something you said you would do together. **Let us make that** writes the scene of a dream down in Create.
+- **Me lately:** what Remi likes, dreamt and saw.
+- **My looks:** the looks it has had, and those it thought up but never wore. Press one and the large star turns into it. Only **It suits you** or **Go back to this one** really changes it.
+- **You, as I know you:** what it noticed in your works, and what you told it. Press a line to say **That is not so**, **Not any more** or **Forget it**.
+- **The two of us:** a light for every day since you met. Point at one to hear about that day.
 
 ### When the star speaks first
 
@@ -90,7 +100,7 @@ Press the star, or **Alt+Shift+R**. It talks right there, on any screen. Where y
 
 ### Settings › Reminique
 
-Choose here whether the star is shown, speaks first and remembers. With **Looks and dreams while you are away** on, the AI on this PC looks at a new work or dreams when nothing has been touched for three minutes. It stops as soon as you are back, and sends nothing out. **Forget everything** clears only what Reminique remembers; your works stay.
+Choose here whether the star is shown, speaks first, writes down what you make, and remembers. **Who writes drafts** chooses the AI that writes the draft on Home. With **Looks and dreams while you are away** on, the AI on this PC looks at a new work or dreams when nothing has been touched for three minutes. It stops as soon as you are back, and sends nothing out. **Forget everything** clears only what Reminique remembers; your works stay.
 
 ### AIs in the app
 
@@ -98,15 +108,11 @@ With **Settings › Reminique → AIs in the app may use my patterns** on (the d
 
 ### Reasons
 
-Tell SYNAVIQUE why you made a choice, for example "the upright videos were for Shorts". Then that shape is only suggested when you ask for Shorts or Reels. Choices made for a client or an experiment are not treated as your taste. **Memory map → Creative patterns → Reasons** shows what was noted and lets you forget it. A noted reason is used for 30 days.
+Tell SYNAVIQUE why you made a choice, for example "the upright videos were for Shorts". Then that shape is only suggested when you ask for Shorts or Reels. Choices made for a client or an experiment are not treated as your taste. **Settings › Reminique → Reasons it keeps** shows what was noted and lets you forget it. A noted reason is used for 30 days.
 
 ### Occasional questions
 
-When a pattern clearly changes, Reminique may now and then ask why, below an answer. Answers are optional and are not sent to the AI. **Skip** pauses questions for at least 14 days. Turn **Occasional questions** off to stop them, or use **No questions today**.
-
-### Our conversations
-
-**Our conversations** shows, by day, how you responded to questions. With **Adapt to my responses** on, Reminique waits longer if you often skip, and asks more gently if you often answer. Only the kind of response is kept, not what you wrote.
+When a pattern clearly changes, Reminique may now and then ask why, below an answer. Answers are optional and are not sent to the AI. **Skip** pauses questions for at least 14 days. Turn **Settings › Reminique → Ask why now and then** off to stop them, or tell SYNAVIQUE "no questions today" for one day. If you often skip, it waits longer.
 
 ### Share with an outside AI
 

@@ -102,7 +102,7 @@ export function createImageGroups(context) {
   function stamp(excluded,tests) {
     return JSON.stringify([revision(),characters.get().ids,post.all(),[...excluded],[...tests]]);
   }
-  async function read({excluded,tests,signal,editLinks,selectEdits}) {
+  async function read({excluded,tests,signal,selectEdits}) {
     signal?.throwIfAborted();
     if (live.closed) return;
     const key=stamp(excluded,tests);
@@ -110,6 +110,7 @@ export function createImageGroups(context) {
     // shown by the detail panel. Verify normalized source bytes per request.
     const edits=db.prepare(`SELECT p.image_id,p.signature FROM gallery_image_postprocessing p
       JOIN images i ON i.id=p.image_id AND i.signature=p.signature WHERE p.provenance<>''`).all();
+    let editLinks;
     const links=new Map(),digests=new Map(),changes=new Map();
     const receipt=db.prepare('SELECT image_id,signature,provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?');
     if(selectEdits){
@@ -142,7 +143,7 @@ export function createImageGroups(context) {
     if (edits.length && !current()) return;
     // A brief and a recommendation often open together. Join the same scan.
     // If its owner cancels, another reader can still start its own scan.
-    // Work reviews already supply a bounded set of saved editor receipts.
+    // A selection of edits is already a bounded set of saved editor receipts.
     // Do not scan prompt graphs or open unrelated originals for those reads.
     let parents=editLinks?new Map():cached?.key===key ? cached.parents : null;
     while (!parents) {

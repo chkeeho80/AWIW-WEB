@@ -106,7 +106,9 @@ export function createLooks({db,aiBrain,own}) {
       if (past.at(-1).id===look && from) past.at(-1).look=dressed(from.look.look,dim);
       else if (past.at(-1).id!==look && (from || !look)) past.push({id:look,at,look:from?dressed(from.look.look,dim):null,...(from?{line:from.look.said[line].later}:{})});
     }
-    return {now:now?.look?{id:now.look,look:dressed(row('id=?',now.look).look.look,now.dim)}:null,past:[past[0],...past.slice(1).slice(-6)],making:Boolean(work),...(failed && !work && !at?{failed}:{}),
+    // What it would have liked and was not let: it can still be tried on.
+    const tried=db.prepare("SELECT id FROM companion_look WHERE state='passed' ORDER BY id DESC LIMIT 3").all().map(({id})=>row('id=?',id)).map(({id,at,look})=>({id,at,look:look.look,line:look.said[line].later}));
+    return {now:now?.look?{id:now.look,look:dressed(row('id=?',now.look).look.look,now.dim)}:null,past:[past[0],...past.slice(1).slice(-6)],...(tried.length?{tried}:{}),making:Boolean(work),...(failed && !work && !at?{failed}:{}),
       due:!work && !at && Boolean(taste) && (!last || taste.at>last && Date.now()-last>rest),
       ...(!work && at && at.state!=='ready'?{see:{id:at.id,looks:[at.look,at.other].filter(Boolean).map(({look})=>look)}}:{}),
       ...(at?.state==='ready'?{offer:{id:at.id,look:at.look.look,say:at.look.said[line].say,pictures:await own.may(at.pictures),rested:Date.now()-at.offered>again}}:{})};
@@ -118,7 +120,7 @@ export function createLooks({db,aiBrain,own}) {
       else if (act==='offered') {db.prepare('UPDATE companion_look SET offered=?,offers=offers+1 WHERE id=?').run(Date.now(),id);}
       else if (act==='pass') db.prepare("UPDATE companion_look SET state='passed' WHERE id=? AND state<>'worn'").run(id);
       else if (act==='wear') {
-        if (id && !['ready','worn'].includes(row('id=?',id)?.state)) throw fail(404,'There is no such look.');
+        if (id && !['ready','worn','passed'].includes(row('id=?',id)?.state)) throw fail(404,'There is no such look.');
         db.prepare("UPDATE companion_look SET state='worn' WHERE id=?").run(id);
         db.prepare('INSERT INTO companion_worn VALUES(?,?,?)').run(Date.now(),id,+(dim??db.prepare('SELECT dim FROM companion_worn WHERE look=? ORDER BY rowid DESC LIMIT 1').get(id)?.dim??0));
       }

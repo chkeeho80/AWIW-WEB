@@ -162,10 +162,6 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     const canvas = createDirectorCanvas({ toast, iconPath, growPerson: hand(() => createCharacter, 'composer/character-studio', 'startFrom'), ...memory.director });
     return host => { canvas.mount(host); return { close: canvas.unmount }; };
   }, 'canvas');
-  const old = (load: () => Promise<(host: HTMLElement) => () => void>) => new Page(async () => {
-    const mount = await load();
-    return host => ({ close: mount(host) });
-  });
 
   const settings = new Page(async () => {
     const module = await import('../settings/index.ts');
@@ -206,8 +202,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     'civitai/remix': plain(() => import('../civitai-remix/index.ts'), () => ({ openPicture: (id: string) => { void showMedia(id, { mediaType: 'image' }); } })),
     'civitai/studio': plain(studioModule, () => ({ toast, chooseAsset, openGallery: (id: string, mediaType: string) => { void showMedia(id, { mediaType }); }, makePictures: () => go('composer', 'image') })),
     'civitai/updates': plain(() => import('../civitai-updates/index.ts'), () => ({})),
-    'reminique/review': plain(() => import('../reminique/review-settings.ts'), () => ({})),
-    'reminique/space': old(() => guests.space()), 'synavique/chat': synavique,
+    'reminique/space': plain(() => import('../reminique/index.ts'), () => ({})), 'synavique/chat': synavique,
     'activity/all': records('history'), 'tasks/all': records('tasks'),
   };
   return {

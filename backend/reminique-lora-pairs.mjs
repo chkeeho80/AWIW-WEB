@@ -14,8 +14,8 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,onImageWork,selectEdits,libraryOrigin,now=Date.now()}) {
-  const graph=creationGraph({onImageWork,videoInputs:libraryOrigin && 'image'}), picks=new Map(), uses=new Map();
+export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,selectEdits,libraryOrigin,now=Date.now()}) {
+  const graph=creationGraph({videoInputs:libraryOrigin && 'image'}), picks=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
     .all(new Date(now-90*86400000).toISOString(),new Date(now).toISOString());
@@ -28,7 +28,7 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     try { await graph.resolveOrigins(libraryOrigin,signal); }
     catch { signal?.throwIfAborted(); partial=true; }
   }
-  const referenced=pictureReferences(saved.status==='fulfilled'?graph.catalog:null,onImageWork?uses:null);
+  const referenced=pictureReferences(saved.status==='fulfilled'?graph.catalog:null);
   if (talks.value && recent.length) {
     const visible=new Set(talks.value.reminiqueReferences().filter(row=>row.kind==='preview')
       .map(row=>key('t:'+row.owner,row.anchor,row.asset)));
@@ -39,18 +39,17 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     }
   }
   const tests=dataDir?await verifiedTests(dataDir):new Set();
-  if(referenced.size || picks.size || uses.size){
-    const ids=[...new Set([...referenced,...picks.keys(),...uses.keys()])].filter(id=>!excluded?.has(id));
+  if(referenced.size || picks.size){
+    const ids=[...new Set([...referenced,...picks.keys()])].filter(id=>!excluded?.has(id));
     const allowed=signalIds ? signalIds(ids,tests) : pairingSignalIds(db,ids,tests);
     for(const id of referenced)if(!allowed.has(id))referenced.delete(id);
-    for(const id of uses.keys())if(!allowed.has(id))uses.delete(id);
     for(const id of picks.keys())if(!allowed.has(id))picks.delete(id);
   }
   const snapshot=await imageGroups?.({excluded,tests,signal,
     ...(selectEdits&&{selectEdits:read=>selectEdits(referenced,read)})});
   const memory=editMemory?.resolve(snapshot,picks,referenced,partial);
   const decisions=()=>snapshot?.() ? memory : undefined;
-  return {referenced,picks,uses,partial:!!partial,tests,decisions,get groups(){return snapshot?.();}};
+  return {referenced,picks,partial:!!partial,tests,decisions,get groups(){return snapshot?.();}};
 }
 
 const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(revisionKey(row.id,row.signature));

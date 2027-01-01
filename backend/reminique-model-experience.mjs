@@ -1,7 +1,6 @@
 import { useContext } from './reminique-use-context.mjs';
-import { reviewCreation } from './reminique-choice-advisor.mjs';
 import { settingReview } from './reminique-setting-review.mjs';
-import { reviewText, audioMeaningPlan, meaningPlan, judgeCreationMemory, decisionKey } from './reminique-creation-meaning.mjs';
+import { audioMeaningPlan, meaningPlan, judgeCreationMemory, decisionKey } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasExposures, canvasAdoptions } from './reminique-canvas-adoptions.mjs';
 import { retireGuesses } from './reminique-retired-guesses.mjs';
@@ -22,7 +21,6 @@ import { preferenceContext } from './reminique-preference-scope.mjs';
 import { recommendationMode, requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
-import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
 import { createResultFeedback, linkedRunSql } from './reminique-result-feedback.mjs';
@@ -59,17 +57,12 @@ const failure = statusCode => Object.assign(new Error('Invalid model history req
 // Keep only flags, never a copy of the settings or the underlying memories.
 function setupEditLimits(db) {
   referenceControls(db);
-  patternControls(db);
   db.exec(`CREATE TABLE IF NOT EXISTS memory_edit_limits(
       topic TEXT PRIMARY KEY, hidden INTEGER NOT NULL, excluded INTEGER NOT NULL);
     INSERT OR IGNORE INTO memory_edit_limits
       SELECT t.value,
-        EXISTS(SELECT 1 FROM memory_hidden_patterns WHERE topic=t.value),
-        EXISTS(SELECT 1 FROM synavique_reference r,json_each(r.omitted) e WHERE e.value=t.value)
+        0,EXISTS(SELECT 1 FROM synavique_reference r,json_each(r.omitted) e WHERE e.value=t.value)
       FROM json_each('["medium","duration"]') t;
-    CREATE TRIGGER IF NOT EXISTS memory_edit_visible AFTER DELETE ON memory_hidden_patterns BEGIN
-      UPDATE memory_edit_limits SET hidden=0 WHERE topic=OLD.topic;
-    END;
     CREATE TRIGGER IF NOT EXISTS memory_edit_included AFTER UPDATE OF omitted ON synavique_reference BEGIN
       UPDATE memory_edit_limits SET excluded=0
         WHERE NOT EXISTS(SELECT 1 FROM json_each(NEW.omitted) WHERE value=memory_edit_limits.topic);
@@ -153,22 +146,21 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const readUses=results.uses.read;
   const contextualUses=(idea,fixed)=>(db,blocked,time,kind,scene)=>
     readUses(db,blocked,time,kind,scene,undefined,useContext(kind,idea,blocked,fixed));
-  const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
+  const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,now});
   const directions=createVoiceDirections({open,now,scope:voiceChoiceScope,workMedia,uses:results.uses,settings});
   const works=createWorkResults({open,settings,now,results,resultAsset,workMedia,directions});
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
-  let reference, patterns, limits;
+  let reference, limits;
   function settings(passive=false) {
     const db = open();
     reference ??= referenceControls(db);
-    patterns ??= patternControls(db);
     const prefs = reference.read();
     const {recording,incomplete} = status(false,passive);
     const {enabled,epoch,revision} = db.prepare('SELECT * FROM memory_model_control').get();
-    const blocked = new Set([...patterns.hidden(), ...prefs.excluded]);
-    limits ??= db.prepare('SELECT topic FROM memory_edit_limits WHERE hidden OR excluded');
+    const blocked = new Set(prefs.excluded);
+    limits ??= db.prepare('SELECT topic FROM memory_edit_limits WHERE excluded');
     for(const {topic} of limits.all())blocked.add(topic==='medium'?'legacyEdits':'legacySeconds');
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
@@ -294,51 +286,19 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(checkVoice&&body.voiceCues)return controls.propose(body,eligible.filter(c=>fitsVoiceDial(body.voiceCues,c)),current.scope);
     return controls.propose(body,eligible,current.scope);
   }
-  // Look up the server-issued preview. Store no prompt in the receipt.
-  async function review({idea,...body},advisor,modelFor,choiceSource,signal,readStated,policy){
-    const preview=body.shown?.[0];
-    if(!isWorkspaceRequest()||!advisor||typeof preview!=='string'||typeof idea!=='string'||idea.length>4000||
-       !Array.isArray(body.shown)||body.shown.length!==1)return;
-    const audio=preview.startsWith('meaning:');
-    const lookup=()=>audio?pending.get(preview):controls.offer(preview);
-    const record=lookup(),batch=record?.review;
-    if(!batch?.question||record.request!==receiptKey([idea]))return;
-    const {kind,scene,paceRevision,key}=batch;
-    if(policy&&!policy.domains.includes(kind))return;
-    if(body.action==='start')return {status:'manual'};
-    const current=reviewText(kind,idea);
-    if(receiptKey([current])!==batch.question)return;
-    batch.until=record.until;
-    let source;
-    const active=()=>record===lookup()&&record.until>now()&&memoryActive(kind,record.scope,paceRevision)&&
-      (!source||source.current()&&key===decisionKey(kind,scene,source,paceRevision));
-    async function refresh(){
-      source=audio?await workMedia().audioSource():choiceSource();
-      if(!source||!active()||!recentCandidates(kind,record.scope,{scenes:[scene]}).has(scene))return false;
-      if(audio)return audioAllowed(kind,record)&&receiptKey([await audioValue(kind,scene,record.conditions)])===record.value;
-      const prefs=await readStated();
-      const {blocked}=settings();
-      if(prefs===null||meaningBlocked(kind,blocked))return false;
-      const items=previewChoices(record,idea,scene,prefs,blocked);
-      return record.items.every(old=>items.some(item=>item.field===old.field&&item.value===old.value));
-    }
-    return reviewCreation({advisor,modelFor,signal,batch,body,active,refresh,now,policy},current);
-  }
-  function report(body,signal,readEdits) {
+  function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
-    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal,readEdits);
     if(body?.action==='result')return results.respond(body);
     if(body?.action==='control')return controls.issue(body);
     const db = open();
     if (body?.action !== 'read') {
       const clear = body?.action === 'clear';
       const writer = body?.action==='writer' && writerModes.includes(body.mode) && Object.keys(body).length===3;
-      if ((!clear && !writer && !(body?.action === 'record' && typeof body.enabled === 'boolean')) ||
-          !Number.isSafeInteger(body?.revision)) throw failure(400);
+      if (!clear && !writer || !Number.isSafeInteger(body.revision)) throw failure(400);
       db.exec('BEGIN IMMEDIATE');
       try {
-        const result = db.prepare('UPDATE memory_model_control SET enabled=coalesce(?,enabled),epoch=epoch+1,revision=revision+1 WHERE revision=?')
-          .run(clear || writer ? null : Number(body.enabled), body.revision);
+        const result = db.prepare('UPDATE memory_model_control SET epoch=epoch+1,revision=revision+1 WHERE revision=?')
+          .run(body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
         if (clear) db.exec(allTables.map(table=>'DELETE FROM '+table).join('; '));
@@ -473,7 +433,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           const {scene,value}=decision;
           pending.delete(id);
           draft[key]='meaning:'+id;
-          pending.set(draft[key],{...record,scene,review:decision.review,decision:decision.key,request:receiptKey([idea]),value:receiptKey([value]),
+          pending.set(draft[key],{...record,scene,decision:decision.key,request:receiptKey([idea]),value:receiptKey([value]),
             accepted:fingerprint({...draft,[field]:value})});
           draft.editSuggestions={...draft.editSuggestions,[field]:value};
         }catch{ /* Optional local comparison leaves the original draft available. */ }
@@ -730,5 +690,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {exportAudio,validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,review,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
+  return {exportAudio,validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }
