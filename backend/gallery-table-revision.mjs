@@ -19,8 +19,9 @@ export function bumpGalleryTableRevision(db){
 }
 export function createGalleryTableRevision(db){
   db.exec('CREATE TABLE IF NOT EXISTS gallery_table_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL); INSERT OR IGNORE INTO gallery_table_revision VALUES(1,0)');
-  // Its own triggers are made fresh at each start, so a change to what is watched takes effect on the next start.
-  for(const {name} of db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'table_rev_%'").all())db.exec(`DROP TRIGGER IF EXISTS "${name}"`);
+  // Its own triggers are made fresh at each start, so a change to what is watched takes effect on the next start. Those of the memory map, which is gone, go too.
+  for(const {name} of db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND (name LIKE 'table_rev_%' OR name LIKE 'placement_rev_%')").all())db.exec(`DROP TRIGGER IF EXISTS "${name}"`);
+  db.exec('DROP TABLE IF EXISTS gallery_placement_revision');
   const exists=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?"),watched=new Set();
   const columnsOf=table=>new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(row=>row.name));
   // A table made later (a feature that starts after the library) is watched as soon as it exists.

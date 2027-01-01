@@ -39,10 +39,11 @@ export function createReminique({ dataDir, gallery, films, creations, libraryOri
     CREATE INDEX IF NOT EXISTS links_by_image ON links(asset,at DESC);
   `);
   // What was reckoned here before 2027: by the talk window of then, and by the counting of choices that the star took over.
-  // What the person had it write down (companion_memories) stays.
+  // What the person had it write down (companion_memories) stays where there is any.
   const gone=/\b(?:companion_forecast\w*|dream_visits|dream_cards|dream_reflections|reflection_skip|personality_\w+|proposal_\w+|hidden_connections|star_reactions|synavique_reference|memory_(?!control\b|events\b|omitted\b|by_|film_source\b|source\b|canvas_results\b)\w+)\b/;
-  const left=db.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND type IN ('trigger','table')").all().filter(({name,sql,type})=>gone.test(type==='table'?name:sql));
-  for (const kind of ['trigger','table']) for (const {type,name} of left) if (type===kind) db.exec(`DROP ${kind} IF EXISTS "${name}"`);
+  const left=db.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND type IN ('trigger','index','table')").all().filter(({name,sql,type})=>gone.test(type==='trigger'?sql:name));
+  for (const kind of ['trigger','index','table']) for (const {type,name} of left) if (type===kind) db.exec(`DROP ${kind} IF EXISTS "${name}"`);
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='companion_memories'").get() && !db.prepare('SELECT 1 FROM companion_memories LIMIT 1').get()) db.exec('DROP TABLE companion_memories');
   const works=createWorkReader({films,creations,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const search = createWorkSearch({dataDir,gallery,excluded,busy:dreamHost?.busy,making:dreamHost?.making,recording:memoryHistory?.recording});
