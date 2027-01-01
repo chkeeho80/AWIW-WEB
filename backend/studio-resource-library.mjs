@@ -116,10 +116,11 @@ export function createStudioResourceLibrary({ db, civitai, tokenProvider = () =>
     }
     if (source === 'mine' && !info.username) return { ...info, items: [], nextCursor: null };
     if (!civitai?.handle) throw fail(503, 'Civitai model search is unavailable.');
-    const params = new URLSearchParams({ q, limit: '20', sort: 'Newest' });
+    // With words Civitai's own order stands: the best match comes first. Without words, what is new.
+    const params = new URLSearchParams({ q, limit: '20', ...(q ? {} : { sort: 'Newest' }) });
     if (cursor) params.set('cursor', cursor);
     if (source === 'mine') params.set('username', info.username);
-    const response = await civitai.handle({ method: 'GET', path: '/api/civitai/search', query: params, signal });
+    const [response, numbered] = await Promise.all([civitai.handle({ method: 'GET', path: '/api/civitai/search', query: params, signal }), source === 'all' && !cursor ? versionNumbered(q, signal) : null]);
     checkSignal(signal);
     const result = response?.data || {};
     if(input.view === 'summary'){
@@ -131,8 +132,14 @@ export function createStudioResourceLibrary({ db, civitai, tokenProvider = () =>
     // Exact URL/AIR searches resolve an identity rather than running a catalog
     // query, so retain the explicit creator filter on that path as well.
     const versions = source === 'mine' && result.versions ? resolved.filter(version => String(version.creator || '').normalize('NFKC').toLowerCase() === info.username.normalize('NFKC').toLowerCase()) : resolved;
-    return { ...info, items: versions.filter(version => !seen.has(version.id) && seen.add(version.id)).map(version => item(version,{summary:input.view==='summary'})), nextCursor: input.view==='summary'?result.nextCursor??null:result.nextCursor||null,
+    return { ...info, items: [...(numbered ? [numbered] : []), ...versions].filter(version => !seen.has(version.id) && seen.add(version.id)).map(version => item(version,{summary:input.view==='summary'})), nextCursor: input.view==='summary'?result.nextCursor??null:result.nextCursor||null,
       ...(input.view==='summary'?{contentRatingsRevision:result.contentRatingsRevision??null}:{}) };
+  }
+  // Words that are only digits may be a version number, which Civitai's word search does not look at.
+  async function versionNumbered(words, signal) {
+    if (!/^[1-9]\d{0,14}$/.test(words)) return null;
+    try { return (await civitai.handle({ method: 'GET', path: '/api/civitai/versions/' + words, query: new URLSearchParams({ scope: 'civitai' }), signal }))?.data || null; }
+    catch (error) { if (error.statusCode === 404) return null; throw error; }
   }
   async function saveResourceProfile(input, { signal }) {
     const username = bounded(input.username, 100, 'Civitai username').replace(/^@/, '');
