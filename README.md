@@ -7,7 +7,7 @@
 
 **Anything What I Want: pictures, video, music and voices, made on your own PC**
 
-[![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.3.0)
+[![Version 0.3.1](https://img.shields.io/badge/version-0.3.1-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.3.1)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6)
 ![ComfyUI built in](https://img.shields.io/badge/ComfyUI-built_in-7C3AED)
 ![Status: in development](https://img.shields.io/badge/status-in_development-orange)

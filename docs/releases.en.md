@@ -4,6 +4,68 @@
 
 Reviewed changes are grouped into versioned releases. Each GitHub release fixes its source and downloads to a specific version; later fixes receive a new version.
 
+## 0.3.1 · 2027-01-01
+
+This version repairs the faults found by really using 0.3.0, and rebuilds Reminique as a single star.
+
+**The in-app update of 0.3.0 is faulty and cannot bring you to this version.** See "Install and update" below.
+
+### New
+
+**Reminique**
+
+- Press the star on any screen and talk. It remembers what you ask it to, says a word when you choose something that goes against it, and can forget again.
+- The Reminique menu is now the star's home: its dreams and the works it saw, the looks it had, what it knows of you, and your days together.
+- The former talk windows and record screens are gathered into this one star.
+
+**Pictures**
+
+- **Variations**: six different pictures grow out of one. Press the one you like and it goes on from there.
+- **Make it 4K**: enlarge a picture to 4K from the library and from Edit, with a model of your choice if you like.
+- Press a picture opened in the library to see it over the whole window.
+- Prompts inside pictures are read from many more kinds of ComfyUI workflows.
+- When you delete a file that a canvas, draft or character uses, the window says where.
+
+**Civitai Studio**
+
+- Pictures go up as JPG and without their workflow by default. Each post can choose otherwise.
+- New pictures join the recent row by themselves, and 4K ones are marked.
+
+**Songs and Canvas**
+
+- The words of a song you bring in can be written down by listening. Put lines right or paste the real lyrics, and they are matched to the song.
+- Lyrics are matched to songs longer than three minutes too. A long song takes a little over a minute instead of about four.
+
+**First installation**
+
+- The start window and the first welcome on Home are new. On a Korean Windows, a start that stops says why in Korean.
+- A model brought in by the welcome can make your first picture right away.
+
+### Improved
+
+- The app was run and really used part by part, and about 180 faults were repaired.
+- Work goes on after the app closes, a connection drops, a file is damaged or the folder is moved.
+- Square and upright pictures are no longer cropped when sent to video, and replacing a person in a short video no longer ends on a frozen picture.
+- Long captions and titles of films joined on the canvas are no longer cut off at the sides.
+- Edit › Video shows the button that ends a recording.
+- Progress of video upscaling and on Home follows the real work.
+- Settings such as motion, sorting and the chosen AIs are kept in the app folder and are the same in every browser.
+- The in-app update, which could not finish, is repaired.
+- The packages the app uses are up to date. The AWIW node pack is 0.1.22.
+
+### Install and update
+
+- **New installation:** download **Source code (zip)** under Assets, extract it to a new folder and run `start.cmd`.
+- **From 0.3.0:** the update in Settings cannot bring you here. Install it anew; to take your work along, read [Data and backup](user-data-backup.en.md) first. If you used Git, close the app, run `git pull` and start it again.
+- Voice and lip sync you already prepared need **Prepare** once more, because their packages changed.
+
+### Known limits
+
+- AWIW is in development. Results of each model and every hardware combination are not guaranteed.
+- A first installation on a new PC with nothing installed has not been checked with this version.
+- The in-app update was carried through only in a test copy.
+- Transcription and lyric timing (Qwen ASR) use `transformers` 4.57.6 and `accelerate` 1.12.0, which have known weaknesses, because the maker's program supports only these. AWIW opens only the fixed official models with them.
+
 ## 0.3.0 · 2026-12-30
 
 Seven weeks of changes since 0.2.0 (2026-11-09). Almost every screen was rebuilt, Director became a single Canvas, and Reminique arrived: a companion that speaks up while you work.
