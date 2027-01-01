@@ -199,7 +199,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   const routes=createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail:details.detail,facetReader,listCollections,listDays,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord:fileOperations.removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row,scanSource,scans,scheduleRelations,scheduleSearch,screenPicture,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live});
   // Old rows still hold each ComfyUI graph twice; rewrite them compactly while nothing else is busy.
   const stopCompaction=startMetadataCompaction(db,{log:message=>console.log(message),isBusy:()=>!!(preparing||searching||relating||deletionSources.size)});
-  const stopReadingWords=startReadingWordsAgain(db,{log:message=>console.log(message),delayMs:90,isBusy:()=>!!(preparing||deletionSources.size)});
+  const stopReadingWords=startReadingWordsAgain(db,{log:message=>console.log(message),delayMs:2,isBusy:()=>!!(preparing||deletionSources.size)});
   // Stop producers before HTTP drains their consumers. In particular, waiting
   // for prepareOne() before terminating its metadata worker can deadlock close.
   // This phase deliberately leaves SQLite open for admitted requests to unwind.
