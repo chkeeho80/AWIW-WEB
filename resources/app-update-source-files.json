@@ -3267,14 +3267,14 @@
     },
     {
       "path": "backend/remote-mcp-oauth-storage.mjs",
-      "sha256": "4010141f7b67ec79803d5aaf2b276c98fda13aae57536291dd201ea7478ad45b",
-      "size": 12293,
+      "sha256": "e129c9317137b7f9b34136ee85ab9790e89839be5c2ae7929a94eeb266d98b70",
+      "size": 12471,
       "text": true
     },
     {
       "path": "backend/remote-mcp-oauth.mjs",
-      "sha256": "078db517cbb1348a74ca8e4c4490ec5b0bdb897e80a488c092f2f39bcd0316d5",
-      "size": 38663,
+      "sha256": "ba13fef0f89b9eb4b60b8fd3a1594d3affdf4c30a30fa51faecb5102d13aa9c3",
+      "size": 39035,
       "text": true
     },
     {
@@ -5558,9 +5558,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/settings-Q5FQS4YO.js",
-      "sha256": "b4fa5fe47bc43bce2ad2b1efb0ddb3f86aa8d022e3ce31e74a508bd5518aea06",
-      "size": 291533,
+      "path": "public/app/chunks/settings-UOF2M6YO.js",
+      "sha256": "89998b71601a2ccaf50107702f59eaf5158510bdcb1c1f64fb68766323297275",
+      "size": 291566,
       "text": false
     },
     {
@@ -5577,7 +5577,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "da53d6292ea72a0952b02a3b9dd6547b31c4c0f1eab3f1ae8cf72b723e990428",
+      "sha256": "55e90663eeb1267eb42c851d12cc39a5d4a7cdaa7aa664f49ffe6431bf588bcf",
       "size": 148273,
       "text": false
     },
@@ -5595,7 +5595,7 @@
     },
     {
       "path": "public/app/ui.js",
-      "sha256": "540f819139c2f64bd6a10e9c35a2071ea8eb8d924a29101afb1d06fab9dea2b5",
+      "sha256": "624369f9191738d5b6acc08db320e48a2a17ccfa39181aec9af23fe3d1453767",
       "size": 92141,
       "text": false
     },
@@ -13443,8 +13443,8 @@
     },
     {
       "path": "ui/screens/settings/ai/text.ts",
-      "sha256": "16f8831a9c19650e51a8ec9190e7684fe06ad3148e899f146a05f19999c7d5e0",
-      "size": 58125,
+      "sha256": "8551cf9188e4f4071fa0275b2e4c735766f02519840dd4ff8befa74f2c0e6d6a",
+      "size": 58158,
       "text": true
     },
     {

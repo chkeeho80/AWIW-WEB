@@ -211,6 +211,7 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
     return { ...policy, ...(policy.profile===PARTNER_PROFILE?{scope:scopes.filter(value=>value!=='offline_access').join(' '),capabilities}:{}), scopes };
   };
   const durable = Boolean(persistence && persistence.enabled !== false);
+  const approvalSeconds = (durable ? 30 * 24 : 8) * 60 * 60;
   const createIdentity = async () => {
     const { privateKey } = await promisify(generateKeyPair)('rsa', { modulusLength: 2048 });
     const jwk = privateKey.export({ format: 'jwk' });
@@ -268,14 +269,15 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
     clockTolerance: 0,
     ttl: {
       AccessToken: 600, AuthorizationCode: 60, Interaction: INTERACTION_SECONDS,
-      Session: 8 * 60 * 60, Grant: durable ? 30 * 24 * 60 * 60 : 8 * 60 * 60,
+      Session: 8 * 60 * 60, Grant: approvalSeconds,
       RefreshToken: ctx => {
-        const lifetime = durable ? 30 * 24 * 60 * 60 : 8 * 60 * 60;
         const prior = ctx?.oidc?.entities.RotatedRefreshToken;
-        // Rotation cannot turn the original 30-day approval into sliding,
-        // perpetual access. oidc-provider retains the initial issue time (iiat).
-        const absolute = prior?.iiat ? prior.iiat + lifetime - Math.floor(Date.now() / 1000) : lifetime;
-        return Math.max(1, Math.min(lifetime, absolute, prior?.remainingTTL ?? lifetime));
+        // A saved approval lasts while it is used and ends after 30 days without
+        // use (the grant is extended below). One that is not saved on this PC
+        // still ends 8 hours after it was given (iiat: the first issue time).
+        if (durable || !prior) return approvalSeconds;
+        const absolute = prior.iiat ? prior.iiat + approvalSeconds - Math.floor(Date.now() / 1000) : approvalSeconds;
+        return Math.max(1, Math.min(approvalSeconds, absolute, prior.remainingTTL));
       },
     },
     issueRefreshToken: (_ctx, client) => client.grantTypeAllowed('refresh_token'),
@@ -353,6 +355,8 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
       catch (error) { policyFailures.add(ctx); captureFailure('authorization-policy', ctx, error); throw error; }
     }
     await next();
+    const used = durable && ctx.path === '/oauth/token' && ctx.status === 200 && ctx.oidc?.entities.RotatedRefreshToken && ctx.oidc.entities.Grant;
+    if (used) { used.exp = Math.floor(Date.now() / 1000) + approvalSeconds; await used.save(approvalSeconds); }
     // oidc-provider must retain the legacy scopes for old refresh grants, but
     // they are not advertised as additional choices for new connections.
     if (broadEnabled && ['/.well-known/openid-configuration', '/.well-known/oauth-authorization-server'].includes(ctx.path)

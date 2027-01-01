@@ -16,7 +16,8 @@ const encoded = (value, min, max) => typeof value === 'string' && value.length >
 const UNAPPROVED_CLIENTS = 24;
 /**
  * Anyone who knows the address can register, so what nobody approved must not use up the room: the newest registrations
- * without an approval stay, and when it is full the oldest record without one goes. False when all of it is approved.
+ * without an approval stay, and when it is full the oldest record without one goes, then the oldest refresh token already
+ * used (each renewal leaves one). False when all the rest is approved and in use.
  */
 export function makeOAuthRoom(records, model, limit = MAX_RECORDS) {
   const approved = new Set([...records.values()].filter(item => item.model === 'Grant').map(item => item.payload.clientId));
@@ -26,7 +27,7 @@ export function makeOAuthRoom(records, model, limit = MAX_RECORDS) {
     for (const [key] of clients.slice(0, Math.max(0, clients.length - UNAPPROVED_CLIENTS + 1))) records.delete(key);
   }
   while (records.size >= limit) {
-    const oldest = [...records].find(open); if (!oldest) return false;
+    const oldest = [...records].find(open) || [...records].find(([, item]) => item.model === 'RefreshToken' && item.payload.consumed); if (!oldest) return false;
     records.delete(oldest[0]);
   }
   return true;
