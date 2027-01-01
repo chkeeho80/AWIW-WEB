@@ -16,7 +16,6 @@ export class EarlierWorks {
   private fetcher:typeof fetch;
   private request?:AbortController;
   private timer?:number;
-  private warmed=0;
   private update:()=>void;
   items:Earlier[]=[];
   enabled:boolean;
@@ -30,8 +29,6 @@ export class EarlierWorks {
     clearTimeout(this.timer);this.request?.abort();
     const prompt=writing.prompt(),text=pairText(prompt),{canvas}=writing;
     if(!this.enabled||document.hidden||!pairVisible(this.storage)){this.clear();return}
-    // The first letters start the model that compares, so that it is ready at the pause.
-    if(Date.now()-this.warmed>30_000){this.warmed=Date.now();void memoryData.earlierWorks({soon:true},undefined,this.fetcher).catch(()=>{})}
     if(!text){this.clear();return}
     const {signal}=this.request=new AbortController();
     const current=()=>!signal.aborted&&!document.hidden&&this.enabled&&pairVisible(this.storage)&&writing.here()&&writing.prompt()===prompt&&!writing.busy();

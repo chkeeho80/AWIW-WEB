@@ -190,7 +190,7 @@ export function createSpeaker({db,aiBrain,think,runtime,making,unasked,asked,nea
     const own=make && await mine({words,language},signal);
     signal?.throwIfAborted();
     if (own && scope()) {keep('own',plain(own.first)+' '+plain(own.then));return own;}
-    const before=scope(),found=await near({text:words.slice(0,2000),canvas,scope,signal});
+    const before=scope(),found=await near({text:words.slice(0,2000),canvas,scope,signal,ask:'now'});
     // What it was told is still there when no pictures could be looked for.
     if (found.status!=='ready' && (found.status==='paused' || !friend.remembered().length)) return quiet(found.status);
     const old=brought(),rows=await told((found.items||[]).filter(({id})=>!old.has(id)).slice(0,6).map(({id})=>id),canvas);
@@ -270,7 +270,7 @@ export function createSpeaker({db,aiBrain,think,runtime,making,unasked,asked,nea
   }
   // While it is quiet it looks on this PC only and writes nothing: no AI is asked until it is called.
   async function note({words,canvas},signal) {
-    const found=asked() && await near({text:words.slice(0,2000),canvas,scope:asked,signal});
+    const found=asked() && await near({text:words.slice(0,2000),canvas,scope:asked,signal,ask:false});
     const id=found?.status==='ready' && found.items[0]?.id;
     return id?{picture:id}:quiet();
   }

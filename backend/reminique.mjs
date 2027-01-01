@@ -26,7 +26,7 @@ const fail = (statusCode, message) => Object.assign(new Error(message), { status
 const assetId = value => typeof value==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 
 // What the app remembers of what was made: which assets belong to which works (a reverse index that can be built again), the star that
-// lives on it, and the search by meaning. Text, prompts, paths and media stay with their owners.
+// lives on it, and the search for earlier works. Text, prompts, paths and media stay with their owners.
 export function createReminique({ dataDir, gallery, films, creations, libraryOrigin, jobAssets, memoryHistory, aiBrain, dreamHost, pairHost }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'), { timeout: 1000 });
   db.exec(`
@@ -46,12 +46,11 @@ export function createReminique({ dataDir, gallery, films, creations, libraryOri
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='companion_memories'").get() && !db.prepare('SELECT 1 FROM companion_memories LIMIT 1').get()) db.exec('DROP TABLE companion_memories');
   const works=createWorkReader({films,creations,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
-  const search = createWorkSearch({dataDir,gallery,excluded,busy:dreamHost?.busy,making:dreamHost?.making,recording:memoryHistory?.recording});
   const continuity=memoryHistory && createContinuity({db,memoryHistory});
-  const mind=createMind(aiBrain);
+  const mind=createMind(aiBrain),search=createWorkSearch({dataDir,gallery,excluded,think:mind.think});
   const dreams=continuity && createDreams({db,works,continuity,gallery,mind,host:dreamHost,likes:()=>speak.likes()});
   const meaning=dreams && createMeaning({db,mind,continuity,impressions:dreams.impressions});
-  dreamHost?.onYield?.(()=>{dreams?.impressions.stop();search.activity();});
+  dreamHost?.onYield?.(()=>dreams?.impressions.stop());
   function transaction(work) {
     db.exec('BEGIN IMMEDIATE');
     try { work(); db.exec('COMMIT'); }
@@ -137,18 +136,13 @@ export function createReminique({ dataDir, gallery, films, creations, libraryOri
   // Works made before that are like what is being written, and the settings of one.
   // A card on a canvas (`canvas`) is offered what other canvases made as well.
   async function earlier(body,signal) {
-    const asking=body?.asset!==undefined,soon=body?.soon===true;
+    const asking=body?.asset!==undefined;
     const canvas=canvasOf(body?.canvas);
     if (!body || typeof body!=='object' || Object.keys(body).length!==(canvas?2:1) ||
         (asking && (typeof body.asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.asset))))
       throw fail(400,'Describe your picture or choose one.');
     const scope=unaskedScope();
     if (!scope) return {status:'paused'};
-    if (soon) {
-      const initial=scope();
-      if (initial) search.soon(()=>initial===scope());
-      return {status:'ready',items:[]};
-    }
     const tests=await verifiedTests(dataDir);
     signal?.throwIfAborted();
     const readUsed=()=>gallery.reminiqueUsedSettings(excluded,tests,{canvas});
@@ -183,7 +177,7 @@ export function createReminique({ dataDir, gallery, films, creations, libraryOri
   /** What they always do with work like this, as against what it has now (reminique-habits.mjs). */
   async function habits({words,values,making,canvas=''},signal) {
     if (!['image','video'].includes(making)) return [];
-    const found=await search.works(words,signal,undefined,{canvas,media:making});
+    const found=await search.works(words,signal,undefined,{canvas,media:making,ask:'now'});
     if (!found?.length) return [];
     const read=gallery.reminiqueUsedSettings(excluded,await verifiedTests(dataDir),{canvas}),rows=[];
     for (const {pictures} of found) {
@@ -296,7 +290,7 @@ export function createReminique({ dataDir, gallery, films, creations, libraryOri
     ask:{own:true,POST:({body,signal})=>ask(body,signal)},
     speak:speak && {own:true,POST:({body,signal})=>speak(body,signal)},
     'earlier-works':{own:true,POST:({body,signal})=>earlier(body,signal)},
-    // The library's search by meaning. It is the same for everybody, with or without the star.
+    // The library's search by the words pictures were made with. It is the same for everybody, with or without the star.
     find:{own:true,async POST({body,signal}) {
       if (!exact(body,'text') || typeof body.text!=='string' || !body.text.trim() || body.text.length>400) throw fail(400,'Describe what you look for.');
       const found=await search.find(body.text.trim(),signal);
@@ -324,7 +318,7 @@ export function createReminique({ dataDir, gallery, films, creations, libraryOri
     external:sharing && {GET:({query})=>{if (query.size) throw fail(400,'Unexpected parameters.');return sharing.context();}},
   };
   return {
-    close() {const released=search.close();dreams?.close();db.close();return released;},
+    close() {search.close();dreams?.close();db.close();},
     workMemory:continuity && {works,continuity},
     async handle({ method, path:address, query, body, signal }) {
       const picked=/^\/api\/reminique\/images\/([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(address)?.[1];

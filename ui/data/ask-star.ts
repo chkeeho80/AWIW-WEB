@@ -26,16 +26,14 @@ export class StarTalk {
   }
   sees(part: Part) { return !this.#off.has(part); }
   turn(part: Part) { if (!this.#off.delete(part)) this.#off.add(part); try { keepChoice(localStorage, KEY, JSON.stringify([...this.#off])); } catch { /* Kept for this visit. */ } }
-  /** The first search is slow while the comparing model sleeps: calling the star wakes it. */
-  wake() { void memoryData.earlierWorks({ soon: true }).catch(() => {}); }
   async meet(signal: AbortSignal, force = false) {
     const { kind, provider, name } = await memoryData.brain(force, signal);
     this.brain = { met: true, id: kind === 'paid' ? provider : '', name: kind === 'paid' ? name : '' };
   }
-  /** The pictures it means, on this PC only. What is said while something is being made waits a little for its turn. */
+  /** The pictures it means. The words being written count only while the star may see them. What is said while something is being made waits a little for its turn. */
   async find(question: string, words: string, canvas: string, signal: AbortSignal): Promise<Found> {
     for (let turn = 1; ; turn += 1) {
-      const found = await memoryData.ask({ question, words: words.slice(0, 2000), ...(canvas ? { canvas } : {}) }, signal);
+      const found = await memoryData.ask({ question, words: this.sees('words') ? words.slice(0, 2000) : '', ...(canvas ? { canvas } : {}) }, signal);
       if (found.status !== 'busy' || turn === 4) return { items: [], near: [], ...found };
       await new Promise((done, stop) => { const timer = setTimeout(done, turn * 700); signal.addEventListener('abort', () => { clearTimeout(timer); stop(signal.reason); }, { once: true }); });
     }

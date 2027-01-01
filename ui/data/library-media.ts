@@ -31,8 +31,8 @@ export async function findImages(q: string, signal: AbortSignal): Promise<Set<st
   const { ids } = await appRequest('/api/gallery/images?mediaType=image&only=ids&' + params, { signal });
   return new Set(ids);
 }
-/** Pictures near the words in meaning, or nothing when that can not be told now. */
-export async function findByMeaning(q: string, signal: AbortSignal): Promise<Set<string> | undefined> {
+/** Pictures made from words like these, or nothing when that can not be told now. */
+export async function findByLikeWords(q: string, signal: AbortSignal): Promise<Set<string> | undefined> {
   for (let tries = 1; tries < 6 && !signal.aborted; tries += 1) {
     const { status, items } = await memoryData.find({ text: q }, signal);
     if (status === 'ready') return new Set<string>(items);

@@ -36,7 +36,7 @@ Models are not included; get them from the [Model Hub](comfy.en.md#model-hub) or
 2. Choose the model, size, steps, LoRAs and seed in the line under the box.
 3. Press **Generate image**. The result is saved in the Library automatically.
 
-When you stop writing for a moment, similar pictures you made before may come up; you can reuse their settings or start from one of them.
+When you stop writing for a moment, similar pictures you made before may come up; you can reuse their settings or start from one of them. If you write in another language than those pictures were made with, the subscription AI you connected reads what you are writing and picks the words to look for.
 
 To get a 2K or 4K result straight away, turn on **AI upscale** in the settings before you make it. On a result you can see it large, download it, use its settings again, **Touch up** (Edit → Image), send it to Video, make **Variations** of it or change it by words.
 

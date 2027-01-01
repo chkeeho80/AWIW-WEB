@@ -45,7 +45,7 @@ export class StarTalking {
   constructor(at: Friend) { this.#at = at; }
   /** `first`: what they already said to it. */
   async begin(signal: AbortSignal, first = '') {
-    const { voice, talk } = this.#at; voice.mood('warm'); this.#at.seat(); talk.wake(); voice.field = this.#said; voice.addEventListener('wheel', this.#wheel, { passive: true }); this.#foot(); await voice.updateComplete; voice.line?.focus({ preventScroll: true });
+    const { voice, talk } = this.#at; voice.mood('warm'); this.#at.seat(); voice.field = this.#said; voice.addEventListener('wheel', this.#wheel, { passive: true }); this.#foot(); await voice.updateComplete; voice.line?.focus({ preventScroll: true });
     // (Who answers is asked to the end, also when something is said meanwhile.)
     try { await talk.meet(new AbortController().signal); } catch { talk.brain.met = false; } if (voice.isConnected) this.#foot(); if (signal.aborted) return; if (first) this.#said(first); else if (talk.brain.met && !talk.brain.id) await this.#gone(signal);
   }

@@ -12,11 +12,11 @@ const only=(value,keys)=>value && typeof value==='object' && !Array.isArray(valu
 /** The pictures a question means, and those like what is being written now (`near`), which may explain it. */
 export async function findAsked({question,words='',made,...search}) {
   const {rest,from,to}=whenAsked(question),day=from!==undefined;
-  const of=text=>text?earlierWorks({...search,text:text.slice(0,2000)}):{status:'ready',items:[]};
-  let asked=rest || !day ? await of(rest) : await earlierWorks({...search,text:question,search:{works:()=>made({from,to})}});
+  const of=text=>text?earlierWorks({...search,ask:'now',text:text.slice(0,2000)}):{status:'ready',items:[]};
+  const [asked,writing]=await Promise.all([rest || !day ? of(rest) : earlierWorks({...search,text:question,search:{works:()=>made({from,to})}}),day?{}:of(words.trim())]);
   if (asked.status!=='ready') return asked;
   const then=day ? asked.items.filter(item=>item.at>=from && item.at<to) : asked.items;
-  const near=day ? [] : (await of(words.trim())).items||[];
+  const near=writing.items||[];
   return {status:'ready',items:then.length ? then : asked.items,...(day && !then.length && asked.items.length ? {otherDay:true} : {}),
     near:near.filter(({id})=>!asked.items.some(item=>item.id===id)).slice(0,6)};
 }

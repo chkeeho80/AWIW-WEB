@@ -37,11 +37,12 @@ export const earlierCard=({id,score=1,count=1,used})=>({id,score,count,at:used.a
   ready:runnable(used),byName:used.base.byName || used.loras.some(row=>row.byName),
   missing:used.loras.filter(row=>!row.model).map(row=>row.name)});
 
-export async function earlierWorks({text,signal,scope,search,readUsed,canvas}) {
+/** `ask`: see `query` in reminique-search.mjs. */
+export async function earlierWorks({text,signal,scope,search,readUsed,canvas,ask}) {
   if (typeof text!=='string' || !text.trim() || text.length>2000) throw fail(400,'Describe your picture.');
   const initial=scope(),paused={status:'paused'};
   if (!initial || skipsSuggestions(text)) return paused;
-  const works=await search.works(text.trim(),signal,()=>initial===scope(),{canvas});
+  const works=await search.works(text.trim(),signal,()=>initial===scope(),{canvas,ask});
   signal?.throwIfAborted();
   if (initial!==scope()) return paused;
   // It could not look just now, which is not the same as finding nothing.

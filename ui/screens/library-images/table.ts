@@ -12,7 +12,7 @@ import {lostFolders} from '../../data/library-folders.ts';
 import {Selection} from './selection.ts';
 import {pickStyle} from './pick-style.ts';
 import { readTable,readStatus,type ImageTable } from '../../data/library-table.ts';
-import { findImages,findByMeaning,Shelves } from '../../data/library-media.ts';
+import { findImages,findByLikeWords,Shelves } from '../../data/library-media.ts';
 import { styles } from './styles.ts';
 import { Wall,searchHelp,type Door } from './wall.ts';
 import { arrangements,clamp,H,type Arrangement,type Box,type Picture,type View } from './camera.ts';
@@ -369,7 +369,7 @@ export class ImageLibrary extends LitElement {
         this.hits=hits;
         show(true);
         if(/^[#@]/.test(q)||[...q].length<2)return;
-        const near=await findByMeaning(q,request.signal);
+        const near=await findByLikeWords(q,request.signal);
         if(near&&!request.signal.aborted&&this.desk===d)show(true,near);
       }catch{ if(!request.signal.aborted&&this.desk===d&&this.landing&&!this.count)this.wall.unread(); }
     },320);
@@ -391,7 +391,7 @@ export class ImageLibrary extends LitElement {
           <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search"
             placeholder=${L('비추기 — 이름, 모델, 프롬프트, #태그, @컬렉션','Light up — name, model, prompt, #tag, @collection')}
             title=${searchHelp()} autocomplete="off" spellcheck="false"
-            @input=${(e:Event)=>this.search((e.target as HTMLInputElement).value)}><span>${!this.query?'':!this.nearCount?L(`${countText(this.count)}장 비춤`,`${countText(this.count)} lit`):html`${L(html`<b>${countText(this.count)}</b>장에 그 글자`,html`<b>${countText(this.count)}</b> with these letters`)} · ${L(html`뜻이 닿는 그림 <b>${countText(this.nearCount)}</b>장`,html`<b>${countText(this.nearCount)}</b> near in meaning`)}`}</span></label>
+            @input=${(e:Event)=>this.search((e.target as HTMLInputElement).value)}><span>${!this.query?'':!this.nearCount?L(`${countText(this.count)}장 비춤`,`${countText(this.count)} lit`):html`${L(html`<b>${countText(this.count)}</b>장에 그 글자`,html`<b>${countText(this.count)}</b> with these letters`)} · ${L(html`비슷한 글의 그림 <b>${countText(this.nearCount)}</b>장`,html`<b>${countText(this.nearCount)}</b> from similar words`)}`}</span></label>
           <button type="button" class="lt-fit" @click=${()=>{if(c)d?.fly(c.fit());}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>${L('전체','All')}</button>
           <button type="button" class=${d?.picking?'lt-fit is-on':'lt-fit'} data-lt-pick @click=${()=>this.pick?.set(!d?.picking)}
             title=${L('여러 장을 골라 한꺼번에 옮기고, 지우고, 컬렉션에 넣어요. Ctrl을 누른 채 그림을 눌러도 돼요','Pick many to move, delete or collect at once. Ctrl+click a picture also works')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10v10H4zM10 9h10v10H10z"/></svg>${L('고르기','Pick')}</button>

@@ -29,7 +29,7 @@ export const memoryData = {
   earlierWorks: post('earlier-works'),
   ask: post('ask'),
   speak: post('speak'),
-  /** Pictures whose meaning is near the words. */
+  /** Pictures made from words like these. */
   find: post('find'),
   /** What a picture was made from, and the works it was used in. */
   path: (asset, signal) => send(root + 'path', { asset }, signal),
