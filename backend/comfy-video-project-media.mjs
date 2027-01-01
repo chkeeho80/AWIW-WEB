@@ -207,20 +207,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     } catch { /* Keep the completed receipt visible when its local file is unavailable. */ }
     return result;
   }
-  const receipts = async () => (await fs.readdir(root)).filter(name => name.endsWith('.json') && UUID.test(name.slice(0, -5))).map(name => name.slice(0, -5));
-  // Until 2026-12-24 Create > Video finished videos here, and a deleted work still takes those along: each one's
-  // file, preview, recovery copy and receipt. Copies saved to a folder (the library) are separate files and stay.
-  async function purgeExports(projectId) {
-    return enqueue(async () => {
-      await checkRoot(); await Promise.all((await receipts()).map(prepareRecord));
-      const names = await fs.readdir(root);
-      for (const { id } of [...records.values()].filter(record => record.projectId === projectId)) {
-        for (const name of names) if (name.startsWith(id + '.') || name.startsWith('trash-' + id + '.'))
-          await fs.unlink(owned(name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
-        records.delete(id);
-      }
-    }, undefined, long);
-  }
   // Only complete export receipts live here; active work remains in the queue.
   // A missing/damaged receipt is not cached as a successful preparation.
   async function prepareRecord(id) {
@@ -491,6 +477,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const line of [long, short]) line.running?.controller.abort();
     closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, frame, audioSegment, convert, purgeExports,
+  return { probe, probeAudio, frame, audioSegment, convert,
     get, open, openSource, handle, close };
 }

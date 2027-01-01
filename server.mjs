@@ -425,7 +425,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const workFaces=createWorkFaces({gallery,outputRoots,jobFiles:(environmentId,ids)=>comfy.finishedOutputs(environmentId,ids),ownComfy:id=>comfy.listEnvironments().some(item=>item.id===id&&item.setup?.managed!==true),motionAssets:ids=>comfy.motion.resultAssets(ids),
     voiceRun:id=>{try{return voice.get(id);}catch{return null;}}});
   const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({memoryHistory,dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,onCopiesReleased:releaseCopies,
-    faces:workFaces,videoProject:item=>comfy.videos.workProject(item),onWorkDeleted:(kind,id)=>kind==='video'?comfy.videos.purgeExports(id):undefined})));
+    faces:workFaces,videoProject:item=>comfy.videos.workProject(item)})));
   const voiceModelContexts=async()=>{
     const environments=comfy.listEnvironments().filter(item=>item.root);
     const results=await Promise.allSettled(environments.map(async item=>resolveHubModelPaths(await comfy.getModelHubEnvironment(item.id))));

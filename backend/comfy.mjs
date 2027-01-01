@@ -997,7 +997,6 @@ export async function createComfyService({ dataDir, onVideoRunFinished = () => {
   memory.register('submitting', id => Boolean(pendingSubmissions.get(id)?.count));
   for (const name of Object.keys(generationWork)) memory.register(name, id => generationWork[name](id));
   memory.register('maintenance', id => Boolean(maintenanceBusy(id)));
-  videoService.purgeExports = videoProjectMedia.purgeExports;
   videoService.workProject = item => videoWorkProject(item, (environmentId, promptId) => state.jobs.find(job => job.environmentId === environmentId && job.promptId === promptId && job.origin === 'composer-video'));
   videoService.upscale = Object.freeze({ catalog: videoUpscale.catalog, validate: videoUpscale.validate,
     // Edit supplies only its own immutable rendered file. Keep installation

@@ -93,7 +93,7 @@ function preserveWorkLifecycle(incoming,previous){
 }
 
 // videoProject: a saved video work as Reminique reads it, with its takes looked up in the ComfyUI jobs.
-export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{},onWorkDeleted=()=>{},videoProject=()=>null,faces=()=>({})}) {
+export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{},videoProject=()=>null,faces=()=>({})}) {
   if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
@@ -169,10 +169,7 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
       if(useDatabase)works.save(kind,next[kind]);else await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
       if(kind==='video')rememberVideos(collections[kind]?.state,safeState);else memoryHistory?.commit(kind,collections[kind]?.state,safeState);
       collections=next;
-      for(const {kind:deletedKind,item} of deletedNow){
-        announceDeleted(deletedKind,[item]);
-        void Promise.resolve().then(()=>onWorkDeleted(deletedKind,item.id)).catch(error=>console.error('AWIW could not remove what belonged to a deleted '+deletedKind+' work:',error.message));
-      }
+      for(const {kind:deletedKind,item} of deletedNow)announceDeleted(deletedKind,[item]);
       // The working copies (edit pictures, start pictures, clips) only a deleted work named are deleted with it.
       for(const {kind:deletedKind,item} of deletedNow)try{void Promise.resolve(onCopiesReleased({reason:'deleted-'+deletedKind+'-work',label:item.title||item.name||item.id,text:JSON.stringify(item)})).catch(()=>{});}catch{/* never blocks the deletion */}
       return get(kind);
