@@ -3981,14 +3981,14 @@
     },
     {
       "path": "docs/releases.en.md",
-      "sha256": "7bbe675e303cbe0a7202b7b586c9bab06c75797f10f3d70537b4a5e6ca2924e7",
-      "size": 13685,
+      "sha256": "8ba347b66e56783d73495779df4522dfc4d30bc91bef9f932d12c68dcc02dac4",
+      "size": 13587,
       "text": true
     },
     {
       "path": "docs/releases.md",
-      "sha256": "a7f8f599014f24b818c8f80a07eee5e801796918def91681c892c401c57f7091",
-      "size": 15950,
+      "sha256": "fe8b687406f32d9afcb38297dc282faa0a9d074988e5726f8d31d67327b1f558",
+      "size": 15819,
       "text": true
     },
     {
@@ -8025,14 +8025,14 @@
     },
     {
       "path": "README.ko.md",
-      "sha256": "03467c6fcc7d35c9a735649d2594bb2e5a53538e0ca3eceb13fb9f5f1e6ceba2",
-      "size": 9472,
+      "sha256": "0011f53b67a3fd6895492526337b37e3a8371747a47b6d82279c6b701d9c2756",
+      "size": 9786,
       "text": true
     },
     {
       "path": "README.md",
-      "sha256": "597cd80796d9bc3090c47724371be4261d53992a99222c75206995c60b67e6c0",
-      "size": 8522,
+      "sha256": "8eb1ce05b6fdaebd04e4d20f66042d5e90c8b079016cf23e01695fcbe54275c0",
+      "size": 8839,
       "text": true
     },
     {

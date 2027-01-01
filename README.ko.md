@@ -150,10 +150,12 @@ git pull
 
 ## 만든 이유
 
-AWIW는 저를 위한 도구로 시작했어요. 이미 가진 모델과 창작 파일에서 출발해 잘 정리하고, 매번 처음부터 다시 하지 않고 새로운 것을 만들고 싶었어요. 계속 다듬는 동안 다른 분들도 써 볼 수 있게 공유해요. 도움이 됐다면 알려 주세요. 불편한 점이 있었다면 그것도 큰 도움이 돼요.
+AWIW는 제가 그림과 영상을 만들면서 필요했던 것을 하나씩 더해 온 앱이에요. 개발자는 아니지만, AI와 함께 수없이 고치고 다시 지으며 정성껏 만들었어요.
+
+이미 가진 모델과 창작 파일에서 출발해 잘 정리하고, 매번 처음부터 다시 하지 않고 새로운 것을 만들고 싶었어요. 계속 다듬는 동안 다른 분들도 써 볼 수 있게 공유해요. 도움이 됐다면 알려 주세요. 불편한 점이 있었다면 그것도 큰 도움이 돼요. 제가 쓰려고 만드는 앱이라 질문에 답이 늦거나 없을 수 있어요.
 
 [의견 보내기·문제 알리기](https://github.com/chkeeho80/AWIW-WEB/issues) · [Ko-fi로 개발 응원하기](https://ko-fi.com/Z8Z41U9HEB)
 
 ## 라이선스
 
-AWIW의 자체 코드와 문서: Copyright (C) 2026 chkeeho80 and AWIW contributors, **GPL-3.0-only** ([LICENSE](LICENSE)). 다른 곳에서 온 코드, 모델, 런타임, 미디어는 각자의 조건을 따라요. [화면 자산 출처](public/ASSET-CREDITS.md)와 [기본 보이스 녹음 출처](resources/voice-presets/README.md)를 봐 주세요. AWIW를 썼다고 해서 내 파일이나 만든 결과에 GPL이 적용되지는 않아요.
+AWIW의 자체 코드와 문서: Copyright (C) 2026 chkeeho80 and AWIW contributors, **GPL-3.0-only** ([LICENSE](LICENSE)). 다른 곳에서 온 코드, 모델, 런타임, 미디어는 각자의 조건을 따라요. [화면 자산 출처](public/ASSET-CREDITS.md)와 [기본 보이스 녹음 출처](resources/voice-presets/README.md)를 봐 주세요. AWIW를 썼다고 해서 내 파일이나 만든 결과에 GPL이 적용되지는 않아요. AWIW 이름과 로고는 이 라이선스에 포함되지 않아요.

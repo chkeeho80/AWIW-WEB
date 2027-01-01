@@ -136,10 +136,12 @@ AWIW does not back these up for you. See [Data and backups](docs/user-data-backu
 
 ## Why I built it
 
-I started AWIW as a tool for myself. I wanted to begin with the models and creative files I already had, keep them organized, and make new things without having to start over each time. I am sharing it so others can try it while it grows. If it helps you, I would love to hear. If it gets in your way, that is useful too.
+AWIW is the app I have added to, piece by piece, whenever making pictures and videos showed me what I needed. I am not a developer; I made it with care together with AI, fixing and rebuilding it countless times.
+
+I wanted to begin with the models and creative files I already had, keep them organized, and make new things without having to start over each time. I am sharing it so others can try it while it grows. If it helps you, I would love to hear. If it gets in your way, that is useful too. I make this app for my own use, so answers to questions may come late or not at all.
 
 [Share feedback or report a problem](https://github.com/chkeeho80/AWIW-WEB/issues) · [Support development on Ko-fi](https://ko-fi.com/Z8Z41U9HEB)
 
 ## License
 
-AWIW's own code and documentation: Copyright (C) 2026 chkeeho80 and AWIW contributors, **GPL-3.0-only** ([LICENSE](LICENSE)). Third-party code, models, runtimes and media keep their own terms; see [Interface asset credits](public/ASSET-CREDITS.md) and [Default Voice recording credits](resources/voice-presets/README.md). Using AWIW does not by itself apply the GPL to your files or to what you make.
+AWIW's own code and documentation: Copyright (C) 2026 chkeeho80 and AWIW contributors, **GPL-3.0-only** ([LICENSE](LICENSE)). Third-party code, models, runtimes and media keep their own terms; see [Interface asset credits](public/ASSET-CREDITS.md) and [Default Voice recording credits](resources/voice-presets/README.md). Using AWIW does not by itself apply the GPL to your files or to what you make. The AWIW name and logo are not covered by this license.

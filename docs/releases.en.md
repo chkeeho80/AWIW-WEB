@@ -62,7 +62,6 @@ This version repairs the faults found by really using 0.3.0, and rebuilds Remini
 ### Known limits
 
 - AWIW is in development. Results of each model and every hardware combination are not guaranteed.
-- A first installation on a new PC with nothing installed has not been checked with this version.
 - The in-app update was carried through only in a test copy.
 - Transcription and lyric timing (Qwen ASR) use `transformers` 4.57.6 and `accelerate` 1.12.0, which have known weaknesses, because the maker's program supports only these. AWIW opens only the fixed official models with them.
 
