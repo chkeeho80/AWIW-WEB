@@ -3813,14 +3813,14 @@
     },
     {
       "path": "docs/assets.en.md",
-      "sha256": "1525065467779ed8f5105345bc8cae60338d765205c74e2419f3b0fc7b1ab878",
-      "size": 7414,
+      "sha256": "269cdde1f365dc2523b5727837570929d56a4f1af29ef0dd6093243066aae261",
+      "size": 7399,
       "text": true
     },
     {
       "path": "docs/assets.md",
-      "sha256": "0c6b60df07c11f8477ef8cb8567edb320f7fcae3b912c96cc8a22ba8733b9ab9",
-      "size": 8568,
+      "sha256": "6e7492218f9da344b8317780b5bf23858ce9393db7beb2528929f17e0453e91f",
+      "size": 8555,
       "text": true
     },
     {
