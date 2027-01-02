@@ -7,7 +7,7 @@ import {Frames} from './frames.js';
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const cents=n=>Math.round(n*1000)/1000;
 // How tall the four lanes of the film stand for each tool: captions, pictures, the video's sound, the added sound.
-const LANES={source:[27,92,26,0],frame:[0,44,0,0],captions:[42,66,20,0],audio:[0,46,64,64],color:[0,44,0,0],text:[0,44,0,0],upscale:[0,44,0,0]};
+const LANES={source:[27,92,26,0],frame:[0,44,0,0],captions:[42,66,20,0],audio:[0,46,64,64],color:[0,44,0,0],text:[0,44,0,0],intro:[0,44,0,0],upscale:[0,44,0,0]};
 const RIGHT=56,HEAD=30,SIDE=12,CAPTION=.2;
 const CURSORS={seek:'pointer',cue:'grab',level:'move'};
 const HINTS={

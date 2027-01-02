@@ -1,8 +1,10 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { runMedia } from './media-run.mjs';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
+import { INTRO, introPlace } from '../shared/video-intro.js';
 import { captionDocument, captionFont } from './edit-video-captions.mjs';
 import { videoEditSoundSpan } from '../shared/edit-video-state.js';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
@@ -52,6 +54,8 @@ function soundLevel({ gainDb, fadeIn, fadeOut }, shift, length) {
   const up = fadeIn ? `min(1,max(0,(t+${shift})/${fadeIn}))` : '1', down = fadeOut ? `min(1,max(0,(${length}-t-${shift})/${fadeOut}))` : '1';
   return ['asetpts=PTS-STARTPTS', ...(gainDb ? [`volume=${gainDb}dB`] : []), ...(fadeIn || fadeOut ? [`volume='if(isnan(t),0,${up}*${down})':eval=frame`] : [])];
 }
+
+const INTRO_FILE = fileURLToPath(new URL('..' + INTRO.url, import.meta.url));
 
 export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess, processTimeoutMs = 1800000 } = {}) {
   const stops = new Set();
@@ -113,7 +117,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       && !crop.x && !crop.y && crop.width === 1 && crop.height === 1
       && !c.brightness && c.contrast === 1 && c.saturation === 1 && c.gamma === 1 && !settings.colorTransform
       && !settings.letterbox.enabled && !settings.title.enabled && !settings.watermark.enabled && !settings.subtitles.enabled
-      && !settings.sound && !audio.muted && !audio.gainDb && !audio.fadeIn && !audio.fadeOut;
+      && !settings.sound && !settings.intro && !audio.muted && !audio.gainDb && !audio.fadeIn && !audio.fadeOut;
     if (unchanged) {
       const current = await probe(source.path, signal);
       if (current.codec === 'h264' && (!current.hasAudio || current.audioCodec === 'aac') && current.rotation === 0 && current.squarePixels && current.constantRate
@@ -185,6 +189,19 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       filterGraph.push(`[1:v:0]format=rgba,scale=${width}:${size.height}:force_original_aspect_ratio=decrease,colorchannelmixer=aa=${mark.opacity}[mark]`);
       filterGraph.push(`[base][mark]overlay=x=(main_w-overlay_w)*${mark.x}:y=(main_h-overlay_h)*${mark.y}:eof_action=repeat:shortest=1,format=yuv420p[outv]`);
     } else filterGraph.push(`[0:v:0]${filters.join(',')},format=yuv420p[outv]`);
+    // The intro lies over everything else: the film comes up out of black, and the light is added to it in its own colour space.
+    if (settings.intro && offset < INTRO.seconds) {
+      const last = filterGraph.pop(), input = args.filter(item => item === '-i').length, even = value => 2 * Math.round(value / 2), full = source.colorRange === 'pc';
+      const place = introPlace(size.width, size.height), width = even(place.width), height = even(place.height), left = even(place.left), top = even(place.top), low = full ? 0 : 16;
+      const matrix = ['bt709', 'bt470bg', 'smpte170m', 'smpte240m'].includes(source.colorSpace) ? source.colorSpace : source.colorSpace === 'bt2020nc' ? 'bt2020' : 'bt709';
+      args.push('-protocol_whitelist', 'file,pipe', '-ss', String(offset), '-i', INTRO_FILE);
+      const range = `setparams=range=${full ? 'pc' : 'tv'}`;
+      filterGraph.push(last.replace('[outv]', `,${range}[film]`),
+        `color=c=black:s=${size.width}x${size.height}:r=${fps}:d=${INTRO.seconds},format=yuva420p,lutyuv=y=${low},${range},setpts=PTS+${offset}/TB,fade=t=out:st=${INTRO.rise}:d=${INTRO.rising}:alpha=1,setpts=PTS-${offset}/TB[dark]`,
+        '[film][dark]overlay=eof_action=pass:format=yuv420[risen]',
+        `[${input}:v:0]scale=${width}:${height},crop=${Math.min(width, size.width)}:${Math.min(height, size.height)}:${Math.max(0, -left)}:${Math.max(0, -top)},pad=${size.width}:${size.height}:${Math.max(0, left)}:${Math.max(0, top)}:black,scale=out_color_matrix=${matrix}:out_range=${full ? 'pc' : 'tv'},setsar=1,format=yuv420p,${range}[light]`,
+        `[risen][light]lut2=c0='clip(x+y-${low},0,255)':c1='clip(x+y-128,0,255)':c2='clip(x+y-128,0,255)',format=yuv420p[outv]`);
+    }
     const own = source.hasAudio && !audio.muted ? soundLevel(audio, offset, selection.duration) : null;
     // The added sound, if any of it falls into the part being rendered.
     const span = sound && videoEditSoundSpan(settings.sound, sound.duration, selection.start, selection.end), first = selection.start + offset;

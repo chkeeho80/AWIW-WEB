@@ -2,9 +2,16 @@ import {appRequest} from '../../shared/app-request.js';
 import {videoEditIdentifier as valid} from '../../shared/edit-video-state.js';
 import {createEditVideoUpscale} from '../../shared/edit-video-upscale.js';
 import {t} from '../../shared/i18n.js';
+import {INTRO} from '../../shared/video-intro.js';
 
 const label=(key,values)=>t('editVideo.'+key,values);
 const root='/api/edit-video';
+/** The frames of the intro's light, to be taken out one by one. */
+export async function openIntroLight(){
+  const data=await (await fetch(INTRO.url)).arrayBuffer(),light=new ImageDecoder({type:'image/avif',data});
+  await light.tracks.ready;return light;
+}
+
 export class EditVideos {
   constructor(ctx,signal,onCatalog){
     this.ctx=ctx;

@@ -6,6 +6,8 @@ import {motionReduced} from '../../parts/base.ts';
 import {signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
 import {videoEditAudioGain,videoEditColourTable,videoEditCutSize,videoEditOutputSize,videoEditPreviewGeometry,videoEditMediaUrl,videoEditShapeWindow,videoEditWindow,moveVideoEditCrop,videoEditCaptionCues,
   COLORS,RATIOS,ratioOf} from '../../../shared/edit-video-state.js';
+import {INTRO,introPlace,introRise} from '../../../shared/video-intro.js';
+import {IntroLight} from './intro.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {CAPTION_LOOKS,CAPTION_TINTS,captionLinger,captionLook,standingCaptions,withCaptionLook} from '../../../shared/caption-looks.js';
 import {Film} from './film.js';
@@ -32,7 +34,7 @@ export class Stage {
   words=new CaptionWords();
   /** A look being tried on the picture: which one, and since when. */
   trying=null;
-  constructor(view){this.v=view;this.film=new Film(this)}
+  constructor(view){this.v=view;this.light=new IntroLight();this.film=new Film(this)}
   get w(){return this.v.w}
   get root(){return this.v.shadowRoot}
   get draft(){return this.drag?.next&&this.drag.owner===this.owner?this.drag.next:this.w.draft}
@@ -135,7 +137,7 @@ export class Stage {
     if(!m||!w.work?.source||w.closed)return;
     const k=motionReduced()||!this.place?1:1-Math.exp(-Math.min(50,Math.max(8,now-this.was))/95);
     this.was=now;
-    this.play(m);
+    this.play(m);this.open(m);
     const moving=this.film.layout(k,this.sizes),framing=this.settle(k);
     this.say();
     this.film.paint();
@@ -153,6 +155,21 @@ export class Stage {
     m.muted=heard&&(audio.muted||sound.recording);
     m.volume=heard?clamp(videoEditAudioGain(audio,this.time,start,stop),0,1):1;
     sound.tick(this.time,start,stop,heard&&!m.paused);
+  }
+  /** The intro over the picture, in step with the film. At rest it is only seen while it is being chosen, so that the first seconds can be edited. */
+  open(m){
+    const over=this.root.querySelector('.intro');
+    if(!over)return;
+    const time=this.time-this.draft.trim.start,on=time<INTRO.seconds&&(!m.paused||this.w.panel==='intro');
+    over.hidden=!on;
+    if(!on)return;
+    over.firstElementChild.style.opacity=1-introRise(time);
+    void this.light.paint(over.querySelector('canvas'),Math.max(0,time));
+  }
+  /** From the beginning, to see the intro. */
+  async again(){
+    await this.v.updateComplete;
+    this.media?.pause();this.seek(this.w.draft.trim.start);this.toggle();
   }
   /** The words of the film as they stand in the picture now. */
   say(){
@@ -219,6 +236,8 @@ export class Stage {
     box(q('.clip'),{left:cx,top:cy,width:cw,height:ch});
     box(this.media,{left:mx-cx,top:my-cy,width:mw,height:mh});
     box(q('.shapes'),{left:mx,top:my,width:mw,height:mh});
+    const light=q('.intro canvas');
+    if(light)box(light,introPlace(w,h));
     const over=q('.over');
     if(over)over.style.scale=w/this.laid;
     return before!==this.place.join();
@@ -433,6 +452,7 @@ export class Stage {
           @play=${()=>w.paint()} @pause=${()=>{void this.v.sound.finish();w.paint()}} @loadeddata=${()=>w.paint()} @seeked=${()=>w.paint()} @timeupdate=${()=>this.wake()}></video>`)}
         </div>
         ${plain||this.whole?nothing:this.overlays(this.goal.frame)}
+        ${d.intro&&!plain&&!this.whole?html`<div class="intro" hidden aria-hidden="true"><i></i><canvas width="1920" height="1080"></canvas></div>`:nothing}
         ${this.whole?this.shapes():nothing}
       </div>
       ${before?html`<video muted hidden playsinline class="before" src=${before} @loadeddata=${()=>this.lens()} @seeked=${()=>this.lens()}></video>

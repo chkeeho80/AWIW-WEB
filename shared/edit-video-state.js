@@ -10,9 +10,10 @@ const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value
 const upscaleMark=({target,detail,...rest})=>({...rest,...(target==='2x'?{}:{target}),...(rest.engine==='relayvsr'?{detail}:{})});
 
 export const videoEditIdentifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
-// A work saved before a second sound could be added has no `sound`: none and null are the same edit.
+// A work saved before a second sound or the intro could be added has neither: none is the same edit.
+const unsaid=(key,item)=>key==='sound'&&item===null||key==='intro'&&item===false;
 export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
-  if(key==='sound'&&item===null)return undefined;
+  if(unsaid(key,item))return undefined;
   if(key==='upscale'&&neutralUpscale(item))return undefined;
   if(key==='upscale'&&item)return upscaleMark(item);
   if(key!=='subtitles'||!item||item.position!==null)return item;
@@ -22,7 +23,7 @@ export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
 // Saved preferences remain authored changes even while their engine is off.
 // Render comparisons only include the optional upscale when it affects pixels.
 export const videoEditRenderFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
-  if(key==='sound'&&item===null)return undefined;
+  if(unsaid(key,item))return undefined;
   if(key==='upscale'&&!item?.enabled)return undefined;
   if(key==='upscale'&&item)return upscaleMark(item);
   if(key!=='subtitles'||!item||item.position!==null)return item;
@@ -154,7 +155,7 @@ export function videoEditResultState(state){
   return {result,url:videoEditMediaUrl(result?.url),stale:Boolean(state.jobSettings&&(current!==state.jobSettings||!videoEditResultDimensionsMatch(state))),sourceUrl,comparisonUrl:beforeUrl||sourceUrl,comparisonStart:beforeUrl?0:result?.sourceStart||0};
 }
 
-export const TOOLS = ['source', 'frame', 'captions', 'audio', 'color', 'text', 'upscale'];
+export const TOOLS = ['source', 'frame', 'captions', 'audio', 'color', 'text', 'intro', 'upscale'];
 export const RATIOS = [['original', null, null], ['portrait', 1080, 1920], ['landscape', 1920, 1080], ['square', 1080, 1080]];
 export const RATIO_NAMES = { portrait: '9:16', landscape: '16:9', square: '1:1' };
 // What a colour word shows (−100…+100 around "as it is") and what the saved setting holds.

@@ -4,6 +4,7 @@ import { isObject as object } from './plain-values.mjs';
 import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 import {VIDEO_EDIT_UPSCALE_DEFAULTS,normalizeVideoEditUpscale} from './edit-video-upscale.mjs';
 import { normalizeSignaturePlacement } from './signature-stamp.mjs';
+import { INTRO } from '../shared/video-intro.js';
 import { fail as appFail } from './app-error.mjs';
 
 const fail = message => appFail(400, message, 'video_edit_settings_invalid');
@@ -36,7 +37,7 @@ export const VIDEO_EDIT_DEFAULTS = Object.freeze({
   title: { enabled: false, text: '', font: 'default', fontSize: 48, color: '#FFFFFF', x: 0.5, y: 0.1, backgroundOpacity: 0.5 },
   watermark: { enabled: false, type: 'text', text: '', imageSourceId: null, signature: null, width: 0.18, x: 0.95, y: 0.95, opacity: 0.75, font: 'default', fontSize: 28, color: '#FFFFFF' },
   subtitles: { enabled: false, srt: '', look: 'plain', font: 'default', fontSize: 36, color: '#FFFFFF', margin: 0.06, outline: 2, position: null },
-  audio: { muted: false, gainDb: 0, fadeIn: 0, fadeOut: 0 }, sound: null, output: { format: 'mp4', quality: 'balanced', fps: null },
+  audio: { muted: false, gainDb: 0, fadeIn: 0, fadeOut: 0 }, sound: null, intro: false, output: { format: 'mp4', quality: 'balanced', fps: null },
   upscale: VIDEO_EDIT_UPSCALE_DEFAULTS,
 });
 
@@ -72,6 +73,7 @@ export function normalizeVideoEditSettings(value = {}) {
     audio: { muted: bool(audio.muted), gainDb: number(audio.gainDb, 0, -60, 24, 'audio gain'), fadeIn: number(audio.fadeIn, 0, 0, 30, 'audio fade in'), fadeOut: number(audio.fadeOut, 0, 0, 30, 'audio fade out') },
     sound: sound && { sourceId: sound.sourceId, at: number(sound.at, 0, 0, 3600, 'the place of the sound'), start: number(sound.start, 0, 0, 3600, 'the start of the sound'), end: sound.end === undefined || sound.end === null ? null : number(sound.end, null, 0.01, 3600, 'the end of the sound'),
       gainDb: number(sound.gainDb, 0, -60, 24, 'sound volume'), fadeIn: number(sound.fadeIn, 0, 0, 30, 'sound fade in'), fadeOut: number(sound.fadeOut, 0, 0, 30, 'sound fade out') },
+    intro: bool(value.intro),
     output: { format: choice(output.format, 'mp4', ['mp4', 'webm'], 'output format'), quality: choice(output.quality, 'balanced', ['balanced', 'high'], 'output quality'), fps: output.fps === undefined || output.fps === null ? null : number(output.fps, null, 1, 60, 'output FPS') },
     upscale: normalizeVideoEditUpscale(value.upscale),
   };
@@ -86,5 +88,6 @@ export function normalizeVideoEditSettings(value = {}) {
 export function videoEditRange(settings, source) {
   const start = settings.trim.start, end = Math.min(settings.trim.end ?? source.duration, source.duration);
   if (!Number.isFinite(source.duration) || end <= start || start >= source.duration || end - start > VIDEO_EDIT_LIMITS.duration) throw fail('Choose a non-empty edit range within the original video.');
+  if (settings.intro && end - start < INTRO.least) throw fail('The intro needs a video of at least 5 seconds.');
   return { start, end, duration: end - start };
 }

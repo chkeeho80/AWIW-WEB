@@ -6,10 +6,11 @@ import {CAPTION_LOOK_NAMES,CAPTION_LOOKS,captionLook,captionLookOwn,firstCaption
 import {readVideoCaptions,VIDEO_EDIT_LIMITS} from '../../../shared/edit-video-captions.js';
 import {videoEditUpscaleWithDefaults as upscale,videoEditUpscaleStatus} from '../../../shared/edit-video-upscale.js';
 import {signaturePlacement,signatureDefaults} from '../../../shared/signature-shape.js';
+import {INTRO} from '../../../shared/video-intro.js';
 import {modelHubTarget} from '../../../shared/model-hub-address.js';
 import {colourWell,dragWord,gap,signatureWords,signed,toneWord,word} from '../../parts/edit/words.ts';
 
-export const toolNames=()=>({source:tr('자르기','Trim'),frame:tr('구도','Frame'),captions:tr('자막','Captions'),audio:tr('소리','Sound'),color:tr('색','Colour'),text:tr('서명','Signature'),upscale:tr('확대','Upscale')});
+export const toolNames=()=>({source:tr('자르기','Trim'),frame:tr('구도','Frame'),captions:tr('자막','Captions'),audio:tr('소리','Sound'),color:tr('색','Colour'),text:tr('서명','Signature'),intro:tr('인트로','Intro'),upscale:tr('확대','Upscale')});
 export const colourNames=()=>({brightness:tr('밝기','Brightness'),contrast:tr('대비','Contrast'),saturation:tr('채도','Saturation')});
 export const clock=time=>{const tenths=Math.round(Math.max(0,time)*10);return tenths<600?(tenths/10).toFixed(1):Math.floor(tenths/600)+':'+(tenths%600/10).toFixed(1).padStart(4,'0')};
 const fine=text=>html`<span class="fine">${text}</span>`;
@@ -18,7 +19,7 @@ const act=(label,run,disabled=false)=>html`<button type="button" ?disabled=${dis
 export function changedTool(w,key){
   const d=w.draft,changed=k=>fingerprint(d[k])!==fingerprint(w.capabilities.defaults[k]);
   return {source:changed('trim'),frame:!!d.canvas.width||changed('crop'),captions:d.subtitles.enabled&&!!d.subtitles.srt,
-    color:changed('color'),audio:changed('audio')||!!d.sound,text:d.watermark.enabled,upscale:d.upscale.enabled}[key];
+    color:changed('color'),audio:changed('audio')||!!d.sound,text:d.watermark.enabled,intro:!!d.intro,upscale:d.upscale.enabled}[key];
 }
 export function outputSize(w,draft){
   const {shape}=videoEditUpscaleStatus(Object.assign(Object.create(w),{draft}));
@@ -154,6 +155,15 @@ function color(v,w){
     ${changedTool(w,'color')?html`${gap}${act(tr('색 처음으로','Undo colour'),()=>w.set('color',{...w.capabilities.defaults.color,gamma:color.gamma}))}`:nothing}`;
 }
 
+// ---------- the intro ----------
+function intro({stage},w){
+  const {trim,intro:on}=w.draft,short=(trim.end??w.work.source.duration)-trim.start<INTRO.least;
+  const put=value=>{if(value!==!!on)w.set('intro',value);if(value)void stage.again()};
+  return html`${word(tr('없이','None'),!on,()=>put(false))}<button type="button" aria-pressed=${!!on} ?disabled=${short&&!on} @click=${()=>put(true)}>awiw</button>
+    ${on&&!short?html`${gap}${act(tr('다시 보기','Play it again'),()=>stage.again())}`:nothing}
+    ${short?html`${gap}${fine(tr(INTRO.least+'초가 넘는 영상에 넣을 수 있어요','It needs a video of at least '+INTRO.least+' seconds'))}`:nothing}`;
+}
+
 // ---------- upscale ----------
 /** Fetching NVIDIA's own parts for RTX VSR: about 440 MB under their terms, so it is asked for by name. */
 function rtxSetup(w,engine,environmentId){
@@ -215,6 +225,6 @@ function finished(v,w){
 export function rows(v){
   const {w}=v;
   if(w.compare==='after')return finished(v,w);
-  return {source:trim,frame,captions,audio,color,upscale:scale,
+  return {source:trim,frame,captions,audio,color,intro,upscale:scale,
     text:()=>signatureWords(w.stamps,stampState(w),state=>putStamp(w,state),()=>v.openSignatures())}[w.panel](v,w);
 }

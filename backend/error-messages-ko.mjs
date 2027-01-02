@@ -484,6 +484,8 @@ export default {"messages":{
 "Choose a node class.":"노드 클래스를 선택해 주세요.",
 "Choose a node classType.":"노드 classType을 선택해 주세요.",
 "Choose a non-empty edit range within the original video.":"원본 영상 안에서 비어 있지 않은 편집 구간을 선택해 주세요.",
+"The intro needs a video of at least 5 seconds.":"인트로는 5초가 넘는 영상에 넣을 수 있어요.",
+"Only a full export can be saved to Assets when it is done.":"끝까지 내보낸 영상만 다 된 뒤 자산에 저장할 수 있어요.",
 "Choose a non-empty preview range.":"비어 있지 않은 미리보기 구간을 선택해 주세요.",
 "Choose a nonempty page or a valid native document digest.":"비어 있지 않은 페이지나 올바른 기본 문서 다이제스트를 선택해 주세요.",
 "Choose a nonempty registered audio file.":"비어 있지 않은 등록된 오디오 파일을 선택해 주세요.",

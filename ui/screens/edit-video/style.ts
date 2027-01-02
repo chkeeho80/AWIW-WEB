@@ -5,7 +5,7 @@ main {display:block;background:var(--color-on-accent)}
 .foot {position:absolute;inset:auto 0 0}
 .ambient {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(90px);opacity:.21;pointer-events:none}
 .screen,.clip,.player,.over,.shapes,.shapes *,.bars,.words,.lens-frame,.lens {position:absolute;touch-action:none;user-select:none}
-.screen {overflow:hidden;border-radius:var(--radius-8);box-shadow:var(--shadow-create-float);cursor:pointer}
+.screen {isolation:isolate;overflow:hidden;border-radius:var(--radius-8);box-shadow:var(--shadow-create-float);cursor:pointer}
 .screen[data-tool=color] {cursor:ew-resize}
 .screen[data-frame] {cursor:move}
 .clip {overflow:hidden}
@@ -23,6 +23,9 @@ main {display:block;background:var(--color-on-accent)}
 .caption span {display:inline-block}
 .caption span span {display:inline}
 .caption:focus {cursor:text;user-select:text;outline:1.5px solid var(--create-word);outline-offset:.25em}
+.intro,.intro * {position:absolute;inset:0;pointer-events:none}
+.intro i {background:var(--color-film-black)}
+.intro canvas {inset:auto;max-width:none;mix-blend-mode:plus-lighter}
 .bars {inset:0;border-block-style:solid;pointer-events:none}
 .shapes>i {border:1.5px solid var(--create-paper);opacity:.8;pointer-events:none}
 .shapes [data-shape=far] {opacity:.3}
