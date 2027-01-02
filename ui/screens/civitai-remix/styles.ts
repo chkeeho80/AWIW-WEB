@@ -51,7 +51,7 @@ export const styles = css`
   .caption b { display: block; color: var(--color-updates-tail); font-weight: var(--weight-medium); }
 
   /* The LoRAs take hold of the picture from its left, one after another, covers against it. */
-  .hands { position: absolute; left: 0; z-index: var(--layer-remix-words); box-sizing: border-box; display: grid; justify-items: end; gap: 16px; padding: 0 20px 0 26px; transform: translateY(-50%); text-align: end; }
+  .hands { position: absolute; left: 0; z-index: var(--layer-remix-words); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; gap: 16px; padding-right: 20px; transform: translateY(-50%); text-align: end; }
   .hands p { color: var(--remix-soft); font-size: var(--font-size-remix-more); }
   .hands a { display: flex; align-items: center; gap: 12px; max-width: 100%; color: var(--remix-taken); font-size: var(--font-size-remix-taken); line-height: 1.45; text-decoration: none; }
   .hands span { min-width: 0; text-shadow: 0 0 10px var(--remix-ground), 0 0 3px var(--remix-ground); }
@@ -60,7 +60,9 @@ export const styles = css`
   .hands a:hover i { transform: scale(1.14); }
   .hands a:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .hands img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hands.bare { gap: 10px; padding: 0 0 0 12px; }
   .hands.bare :is(p, span) { display: none; }
+  .hands.bare i { width: 44px; height: 44px; }
   @container style(--motion:full) {
     .hands p { animation: come .6s both; }
     .hands i { animation: take-hold .9s calc(.25s + var(--at) * .3s) cubic-bezier(.16, .9, .3, 1) both; }

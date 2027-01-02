@@ -1769,7 +1769,7 @@
     },
     {
       "path": "ui/screens/civitai-remix/remix.ts",
-      "sha256": "15199133c3af27b9f0a7ebcc05f92071e282e8977f7a06e861e104f00d0fda1d"
+      "sha256": "ba5260e9442d384b789a6fd75626174d723900fc96c08aec1b46f6cecca1a68f"
     },
     {
       "path": "ui/screens/civitai-remix/stage.ts",
@@ -1777,7 +1777,7 @@
     },
     {
       "path": "ui/screens/civitai-remix/styles.ts",
-      "sha256": "2c670477d8e07430c81c91907513ac59e24a1d0e3b6f01a1ae8c67cb0744c430"
+      "sha256": "9c95efc39c9951fd3b7372b76a0662f2e04b5b9efdb3b5136b5b867696a508bd"
     },
     {
       "path": "ui/screens/civitai-remix/text.ts",
@@ -3881,9 +3881,9 @@
       "sha256": "333d8cd44530ccf78befd7ea6613a58f05b463ddffdaf659c26d78806b835005"
     },
     {
-      "path": "public/app/chunks/civitai-remix-V54XNW5M.js",
-      "size": 43170,
-      "sha256": "1b3ac3f1839f8d8f11255ef6b6aa254d6c78b09f1158bb43f0fea6074a4822dd"
+      "path": "public/app/chunks/civitai-remix-YU6G5CNF.js",
+      "size": 43406,
+      "sha256": "ffd56f965a67c15511f8f12c405bddddf7e4faeb9e66c61219f1efb7113440dc"
     },
     {
       "path": "public/app/chunks/civitai-search-GBKBWIN3.js",
@@ -4068,7 +4068,7 @@
     {
       "path": "public/app/ui.js",
       "size": 92591,
-      "sha256": "880a7ccaf31dd0b920ca09b5ac67e43fd03362db65621ffdd8282fc3b644fb5d"
+      "sha256": "a0254087a610b4187a8f701ff1c4658a1add54f59c8512be4ac5bb28da533f73"
     }
   ],
   "initialJs": [
@@ -4121,7 +4121,7 @@
     "/ui/parts/create/stage.ts": "/public/app/chunks/stage-V6QTY2EH.js",
     "/ui/parts/folder-window/folder-window.ts": "/public/app/chunks/folder-window-DMN2BWHR.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-HXTOMBEV.js",
-    "/ui/screens/civitai-remix/index.ts": "/public/app/chunks/civitai-remix-V54XNW5M.js",
+    "/ui/screens/civitai-remix/index.ts": "/public/app/chunks/civitai-remix-YU6G5CNF.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-GBKBWIN3.js",
     "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-GW7ZL3HY.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-TCUIMOIH.js",

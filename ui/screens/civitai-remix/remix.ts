@@ -141,7 +141,9 @@ export class CivitaiRemix extends LitElement {
     return html`<p class="about" role="alert">${say(code)}${WAY_OUT[code] ? html`<button @click=${() => location.assign(WAY_OUT[code]!)}>${say(code + '-go')}</button>` : nothing}</p>`;
   }
   private hands(loras: RemixLora[], { left, middle }: RemixStage['side']) {
-    return html`<div class="hands ${left < 210 ? 'bare' : ''}" style="width:${left}px;top:${middle}px"><p>${say('hands')}</p>
+    // The side menu floats over a wide page's left edge. Without room for words the covers alone hold on inside the picture.
+    const free = Math.max(26, 92 - this.getBoundingClientRect().left), bare = left - free < 200;
+    return html`<div class="hands ${bare ? 'bare' : ''}" style="top:${middle}px;${bare ? `left:${left}px` : `width:${left}px;padding-left:${free}px`}"><p>${say('hands')}</p>
       ${loras.map((lora, at) => html`<a style="--at:${at}" href=${civitaiVisitUrl(`https://civitai.com/models/${lora.modelId}?modelVersionId=${lora.versionId}`, visitDomain.get())} target="_blank" rel="noopener noreferrer" title="${lora.name} · ${lora.strength}">
         <span><b>${lora.name}</b>${lora.gives}</span><i>${lora.picture ? html`<img src=${lora.picture} alt="" @error=${(event: Event) => (event.target as HTMLElement).remove()}>` : nothing}</i></a>`)}</div>`;
   }
