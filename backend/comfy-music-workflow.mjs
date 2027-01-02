@@ -3,14 +3,15 @@ import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { datedOutputFolder } from '../shared/generation-output-folders.js';
 import { audioGraphFor as graphFor, audioOutputChoices as outputChoices, audioCheckValue as checkValue,
-  audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
+  audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits, musicFolder } from './comfy-audio-workflow.mjs';
+import { ACE_MUSIC, ACE_REPAINT } from '../shared/music-engine-drafts.js';
+import { compileAceFlashWorkflow, inspectAceFlashCatalog } from './comfy-ace-flash-workflow.mjs';
 import { compileAceMusicWorkflow, inspectAceMusicCatalog } from './comfy-ace-music-workflow.mjs';
 import { compileSfxWorkflow, inspectSfxCatalog, SFX_RECIPE } from './comfy-sfx-workflow.mjs';
 import { fail as appFail } from './app-error.mjs';
 
 const fail = (code, message) => appFail(400, message, code);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'planning', 'format', 'folder']);
-const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 // Only the supported all-in-one checkpoints include all three outputs this
 // recipe needs. A YuE2 folder name or a split .pt component is not that model.
 const AIO = /(?:^|[\\/])yue2_3b_(?:int8_convrot|bf16)\.safetensors$/i;
@@ -77,7 +78,7 @@ export function inspectMusicCatalog({ schemas = {}, connection = {} } = {}) {
     reasonCode: !connected ? 'startEnvironment' : missingNodes.length ? 'musicNodes' : !models.length ? 'musicCheckpoint' : '',
     reasonValues: missingNodes.length ? { nodes: [...missingNodes] } : {},
   };
-  return { ...result, recipes: [{ ...result, id: 'yue2', name: 'YuE2', supportsInstrumental: true }, inspectAceMusicCatalog({ schemas, connection }), inspectSfxCatalog({ schemas, connection })] };
+  return { ...result, recipes: [{ ...result, id: 'yue2', name: 'YuE2', supportsInstrumental: true }, inspectAceFlashCatalog({ schemas, connection }), inspectAceMusicCatalog({ schemas, connection }), inspectSfxCatalog({ schemas, connection })] };
 }
 
 function normalizeSettings(settings, catalog) {
@@ -96,11 +97,7 @@ function normalizeSettings(settings, catalog) {
   }
   if (!['full', 'melody', 'off'].includes(s.planning)) throw fail('invalid_music_settings', 'Choose full, melody, or off planning.');
   if (!catalog.formats.includes(s.format)) throw fail('invalid_music_format', 'Choose an audio format supported by the connected native ComfyUI save nodes.');
-  if (typeof s.folder !== 'string' || s.folder.length > catalog.limits.folderMaxLength) throw fail('invalid_music_output', 'Choose a valid Music save subfolder.');
-  s.folder = s.folder.replaceAll('\\', '/');
-  if (s.folder && s.folder.split('/').some(part => !part || part === '.' || part === '..' || /[<>:"|?*%\x00-\x1f]/.test(part) || /[ .]$/.test(part) || reserved.test(part))) {
-    throw fail('invalid_music_output', 'Use a relative Music save subfolder without traversal, reserved names, or formatting tokens.');
-  }
+  s.folder = musicFolder(s.folder, catalog.limits.folderMaxLength);
   if (!catalog.models.includes(s.checkpoint)) throw withComposerHint(fail('music_model_required', 'Select an installed YuE2 checkpoint from the connected environment.'), { reasonCode: 'musicChooseCheckpoint' });
   return s;
 }
@@ -112,7 +109,8 @@ export { audioGraphFor, audioOutputChoices } from './comfy-audio-workflow.mjs';
 export function compileMusicWorkflow({ settings, schemas = {}, connection = {}, sourceAudio, now = new Date() } = {}) {
   if (plain(settings) && settings.recipeId !== undefined && settings.recipeId !== 'yue2') {
     if (settings.recipeId === SFX_RECIPE) return compileSfxWorkflow({ settings, schemas, connection, now });
-    if (settings.recipeId !== 'ace-step-1.5') throw fail('invalid_music_settings', 'Choose a supported Music engine.');
+    if (settings.recipeId === ACE_MUSIC.id) return compileAceFlashWorkflow({ settings, schemas, connection, now });
+    if (settings.recipeId !== ACE_REPAINT.id) throw fail('invalid_music_settings', 'Choose a supported Music engine.');
     return compileAceMusicWorkflow({ settings, schemas, connection, sourceAudio, now });
   }
   if (!plain(schemas)) throw withComposerHint(fail('music_catalog_unavailable', 'Refresh the connected ComfyUI node catalog.'), { reasonCode: 'refreshCatalog' });

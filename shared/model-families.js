@@ -11,7 +11,7 @@ export const FAMILY_DESCRIPTIONS = Object.freeze({
   SD15: 'Stable Diffusion 1.5', IL: 'Illustrious', PONY: 'Pony', NAI: 'NoobAI', XL: 'SDXL', ANI: 'Anima',
   CHR: 'Chroma', ERN: 'Ernie', F1D: 'FLUX.1 Dev', F1K: 'FLUX.1 Krea', F1S: 'FLUX.1 Schnell',
   F2D: 'FLUX.2 Dev', F2K: 'FLUX.2 Klein', F3K: 'FLUX.3 Klein', H3: 'MiniMax H3 Video', ID4: 'Ideogram 4', KR2: 'Krea 2',
-  LTX: 'LTX Video', MOSS: 'MOSS Image', ACE: 'ACE-Step 1.5', YUE2: 'YuE2', SAM3: 'SAM3', SEEDVR2: 'SeedVR2', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image Base',
+  LTX: 'LTX Video', MOSS: 'MOSS Image', ACE: 'ACE Music', YUE2: 'YuE2', SAM3: 'SAM3', SEEDVR2: 'SeedVR2', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image Base',
   ZIT: 'Z-Image Turbo', OTHER: 'Other',
 });
 
@@ -32,7 +32,7 @@ aliases('H3', ['MiniMax H3', 'MiniMax H3 Video', 'MiniMaxAI/MiniMax-H3']);
 aliases('ID4', ['Ideogram 4', 'Ideogram 4.0']); aliases('KR2', ['Krea 2', 'Krea 2 Turbo']);
 aliases('LTX', ['LTX Video', 'LTXV', 'LTXV2', 'LTXV 2.3', 'LTXV 2.5']);
 aliases('MOSS', ['MOSS Image', 'MOSS-Image', 'MOSS Image SFT', 'Kromoss']);
-aliases('ACE', ['ACE-Step', 'ACE-Step 1.5', 'ACE-Step1.5', 'ACE Step 1.5']);
+aliases('ACE', ['ACE Music', 'ACE Music V1 Flash', 'ACE-Step', 'ACE-Step 1.5', 'ACE-Step1.5', 'ACE Step 1.5']);
 aliases('YUE2', ['YuE2', 'YuE 2']); aliases('SAM3', ['SAM 3']); aliases('SEEDVR2', ['SeedVR 2']);
 aliases('QWEN', ['Qwen', 'Qwen Image']);
 aliases('QWEN21', ['Qwen Image 2.1', 'Qwen Image21']);

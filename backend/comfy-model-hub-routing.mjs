@@ -12,7 +12,7 @@ const catalogFamilies = Object.freeze({
   'flux1-dev':'F1D','flux1-dev-checkpoint':'F1D','anima-base-v1':'ANI','z-image-base':'ZIB','z-image-turbo':'ZIT',
   'qwen-image':'QWEN',ideogram4:'ID4','ideogram-4.6':'ID4','seedvr2-core':'SEEDVR2',sd15:'SD15',sdxl:'XL',
   'minimax-h3':'H3','minimax-h3-fl2va-turbo':'H3','fasth3-omni':'H3','wan22-i2v':'WAN','scail-2':'WAN','h3-character-swap':'H3',ltx23:'LTX',
-  'ace-step-1.5':'ACE',yue2:'YUE2','sam3-selection':'SAM3',
+  'ace-step-1.5':'ACE','ace-music-flash':'ACE',yue2:'YUE2','sam3-selection':'SAM3',
 });
 const roleGroups = Object.freeze({checkpoints:'checkpoints',diffusion_models:'diffusion',loras:'loras'});
 const digest = value => createHash('sha256').update(value).digest('hex');

@@ -8,7 +8,8 @@ import { kindOf, VIDEO_MAKERS } from '../../../shared/canvas-direct.js';
 import { goesInEnglish } from '../../../shared/spoken-lines.js';
 import { CAPTIONS, LEVELS } from '../../../shared/canvas-direct-join.js';
 import { CAPTION_LOOKS } from '../../../shared/caption-looks.js';
-import { KEYS, METERS, SONG_MODELS, SOUND_MODEL, SPEECH, SUNG } from '../../../shared/canvas-direct-sound.js';
+import { ACE_MUSIC } from '../../../shared/music-engine-drafts.js';
+import { songModel, songRecipe, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
 import { base, emit } from '../../parts/base.ts';
 import { openLoraDial } from '../../parts/lora-dial/dial.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
@@ -121,9 +122,9 @@ export class OpenSide extends DeskPart {
           ${range ? this.#value(say('steps'), 'steps', seen.steps ?? modelIn(desk, card, seen).choice?.steps ?? recipe?.defaults?.steps ?? '', { small: true, range }) : ''}</div>${this.#loras(seen.loras || [])}` }) };
     }
     if (kind === 'song') {
-      const model = SONG_MODELS.all[seen.recipeId as 'yue2'] || SONG_MODELS.all.yue2, score = 'score' in model && model as unknown as { bpm: number; keyscale: string; timesignature: string }, steps = this.#value(say('steps'), 'steps', seen.steps ?? model.steps, { small: true, range: { min: 1, max: 100, by: 1 } });
-      return { main: html`${score ? html`${this.#value(say('bpm'), 'bpm', seen.bpm ?? score.bpm, { range: { min: 40, max: 200, by: 1 } })}${this.#value(say('key'), 'keyscale', seen.keyscale || score.keyscale, { choices: list(KEYS, keyName) })}` : this.#value(say('whenCut'), 'whenCut', seen.whenCut || '', { choices: [{ value: '', label: say('cutMore') }, { value: 'keep', label: say('cutKeep') }] })}${seed}`,
-        names: [say('steps'), ...score ? [say('meter'), say('language')] : []], fine: html`<div class="vals">${steps}${score ? html`${this.#value(say('meter'), 'timesignature', seen.timesignature || score.timesignature, { small: true, choices: Object.entries(METERS).map(([value, label]) => ({ value, label })) })}${this.#value(say('language'), 'language', seen.language || '', { small: true, choices: [{ value: '', label: say('langWords') }, ...Object.entries(SUNG).map(([value, name]) => ({ value, label: say('lang.' + name) }))] })}` : ''}</div>` };
+      const model = songModel(seen.recipeId), steps = this.#value(say('steps'), 'steps', seen.steps ?? model.steps, { small: true, range: { min: 1, max: 100, by: 1 } });
+      return { main: html`${model.ends ? this.#value(say('whenCut'), 'whenCut', seen.whenCut || '', { choices: [{ value: '', label: say('cutMore') }, { value: 'keep', label: say('cutKeep') }] }) : ''}${seed}${songRecipe(seen.recipeId) === ACE_MUSIC.id ? html`<p class="maker">${say('modelBy')} <a href=${ACE_MUSIC.site} target="_blank" rel="noopener noreferrer">${ACE_MUSIC.name}</a></p>` : ''}`,
+        names: [say('steps')], fine: html`<div class="vals">${steps}</div>` };
     }
     if (kind === 'sound') return { main: seed, names: [say('steps')], fine: html`<div class="vals">${this.#value(say('steps'), 'steps', seen.steps ?? SOUND_MODEL.steps, { small: true, range: { min: 1, max: 50, by: 1 } })}</div>` };
     if (kind === 'voice') {
@@ -181,7 +182,5 @@ export class OpenSide extends DeskPart {
       ${this.#makes(kind, busy, why, made)}`;
   }
 }
-/** "C major" as it is read here. */
-const keyName = (key: string) => { const [note, mode] = key.split(' '); return `${note} ${say(mode)}`; };
 customElements.define('awiw-open-side', OpenSide);
 declare global { interface HTMLElementTagNameMap { 'awiw-open-side': OpenSide } }

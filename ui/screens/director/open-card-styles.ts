@@ -24,6 +24,9 @@ export const sideStyles = css`
   .model b { display: block; font-size: var(--font-size-open-model); font-weight: var(--weight-medium); line-height: 1.25; }
   .model:hover b { color: var(--canvas-accent); }
   .why { color: var(--canvas-warm); }
+  .maker { color: var(--canvas-soft); }
+  .maker a { color: var(--canvas-ink); text-decoration: none; }
+  .maker a:hover { color: var(--canvas-accent); }
   .why.bad { color: var(--canvas-bad); overflow-wrap: anywhere; user-select: text; }
   .doing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--u); }
   .doing .quiet { align-self: center; }

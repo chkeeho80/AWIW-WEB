@@ -38,7 +38,7 @@ Some files need approval or licence acceptance at their provider; that is up to 
 | Changing pictures by words | Ideogram 4.6 (default), Qwen Image 2.1, FLUX.3, in Create → Image and on the Canvas | The rest of the picture is kept, but faces and small details can still shift. Pointing at a part uses SAM 3.1. |
 | Videos | Wan 2.2, LTX 2.3, MiniMax H3, FastH3 Omni | Length, inputs and memory differ by model. One clip per work; old multi-clip works open read-only to play and export. |
 | Motion | The person in your picture **follows** a movement (SCAIL-2) or **steps into** a video (MiniMax H3 with a character swap LoRA and the H3 Relay nodes) | Stepping in needs a lot of graphics memory (about 32 GB recommended). |
-| Music | YuE2, ACE-Step 1.5 Turbo; Repaint with ACE-Step | Lyrics placement and endings are not guaranteed; listen before keeping. |
+| Music | YuE2, [ACE Music](https://acemusic.ai) V1 Flash; Repaint with ACE-Step 1.5 Turbo | Lyrics placement and endings are not guaranteed; listen before keeping. |
 | Sound effects | Stable Audio 3 small, on Home and the Canvas | Short effects; quality varies. |
 | Speech | VoxCPM2, with models and LoRAs of your own made from it; transcription with Qwen3-ASR and Whisper large-v3-turbo | Runs in its own Python environment. Live transcription and translation are not offered. |
 | Characters | Face candidates, reference views by distance and side, voice, walk | Likeness is not guaranteed; check the views. |

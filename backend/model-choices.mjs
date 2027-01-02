@@ -87,10 +87,10 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
   async function songs(env, create) {
     const [catalog, find] = await Promise.all([musicCatalog(env), shelf()]);
     // Create writes songs; a sound effect is made on the canvas and in the sound tools.
-    const items = catalog.recipes.filter(row => !create || row.id !== SOUND_RECIPE).map(row => { const file = row.defaults?.checkpoint || row.models?.[0] || '';
+    const items = catalog.recipes.filter(row => !row.repaints && (!create || row.id !== SOUND_RECIPE)).map(row => { const file = row.defaults?.checkpoint || row.models?.[0] || '';
       return { id: 'recipe:' + row.id, recipe: row.id, ...told(shown(file, find(file))), family: '', name: row.name || row.id, standard: true, steps: row.defaults?.steps, ...(row.ready ? {} : { why: 'not-ready', reason: row.reason || '', ...(create ? { open: true } : {}) }) }; });
     const mine = await saved('music', row => { const model = items.find(item => item.recipe === row.recipeId); return model && { ...model, standard: false, steps: row.steps }; });
-    return { items, mine };
+    return { items, mine, repaints: catalog.recipes.some(row => row.repaints && row.repaint?.ready) };
   }
   const lists = { image: pictures, edit: edits, video: videos, music: songs };
   return {

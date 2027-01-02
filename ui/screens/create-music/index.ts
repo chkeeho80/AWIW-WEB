@@ -24,11 +24,11 @@ import {workText} from '../../../shared/creation-text.js';
 import {workSentence} from '../../../shared/composer-work-summary.js';
 import {musicText as tr,musicClock,musicSongTitle,musicWhen,musicSections,musicNowLine,musicFile} from '../../../shared/music-authoring.js';
 import {mountMusicLyricsEditor} from '../../../shared/music-lyrics-editor.js';
-import {musicRecipeName} from '../../../shared/music-engine-drafts.js';
+import {ACE_REPAINT,musicRecipeName} from '../../../shared/music-engine-drafts.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {preparingWords,sentWords} from '../../parts/create/sent-words.ts';
 import {MusicSession,storageKey,type MusicContext,type MusicWork,type Incoming} from '../../data/create-music.ts';
-import {musicSettings,chips} from './settings.ts';
+import {musicSettings,chips,maker} from './settings.ts';
 import {notebook} from './notebook.ts';
 import {SongPlan} from './plan.ts';
 import {MusicWords} from './words.ts';
@@ -234,13 +234,13 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
         <dl>
           <dt>${tr('musicEngine')}</dt><dd>${musicRecipeName(d.recipeId)} · ${d.checkpoint||'—'}</dd>
           <dt>${tr('seed')} / ${tr('steps')}</dt><dd>${d.seed??'—'} / ${d.steps??'—'}</dd>
-          <dt>${tr(d.recipeId==='ace-step-1.5'?'durationAce':'duration')}</dt><dd>${d.maxDuration??'—'}</dd>
-          ${d.recipeId==='ace-step-1.5'?html`<dt>BPM / ${tr('ace_language')}</dt><dd>${d.bpm} / ${d.language}</dd>
+          <dt>${tr(d.recipeId==='yue2'||!d.recipeId?'duration':'durationAce')}</dt><dd>${d.maxDuration??'—'}</dd>
+          ${d.recipeId===ACE_REPAINT.id?html`<dt>BPM / ${tr('ace_language')}</dt><dd>${d.bpm} / ${d.language}</dd>
             <dt>${tr('ace_keyscale')} / ${tr('ace_timesignature')}</dt><dd>${d.keyscale||'—'} / ${d.timesignature||'—'}</dd>`:nothing}
           <dt>${tr('style')}</dt><dd>${d.style}${sentWords(d,d.style)}</dd>
           ${d.folder?html`<dt>${tr('folder')}</dt><dd>${d.folder}</dd>`:nothing}
         </dl>${d.taskType==='repaint'?html`<p>${tr('taskRepaint')} · ${d.sourceAssetId} · ${d.repaintingStart} – ${d.repaintingEnd}s</p>`:nothing}
-        <p>${d.lyrics||tr('instrumentalRecord')}</p></details>`:nothing}
+        <p>${d.lyrics||tr('instrumentalRecord')}</p></details>${maker(d.recipeId)}`:nothing}
     </article>`;
   }
 
@@ -253,7 +253,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       ${!job?nothing:html`<hr>
         ${f?html`<a title=${tr('download')} aria-label=${tr('download')} download=${f.filename} href=${f.url}>${stageIcon('download')}</a>
           ${act('folder',tr('showAsset'),()=>s.asset().catch(s.fail))}
-          ${d?.recipeId==='ace-step-1.5'?act('pencil',tr('editAudio'),()=>s.asset(true).then(()=>{if(this.isConnected&&s.editing)return this.deck.show('repaint')}).catch(s.fail)):nothing}`:nothing}
+          ${d?act('pencil',tr('editAudio'),()=>s.asset(true).then(()=>{if(this.isConnected&&s.editing)return this.deck.show('repaint')}).catch(s.fail)):nothing}`:nothing}
         ${d?act('copy-check',tr('reuse'),()=>this.openAsset({settings:d})):nothing}
         ${s.ctx.openWorkflow&&(job.graph||job.prompt)?act('workflow',tr('workflow'),()=>s.ctx.openWorkflow!({name:job.name||tr('title'),
           environmentId:s.owner(job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'})):nothing}`}
@@ -325,7 +325,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
           html`<button class="run" data-cm-action="generate" title=${quiet?'':s.reason} ?disabled=${unavailable||this.session.transitioning()||!s.canGenerate} @click=${this.submit}>${s.sending?tr('submitting'):resting?k('한 번 더','One more'):k('만들기','Make it')}</button>`}</div>
       ${this.words.sentence()}
       ${this.notice(prep,quiet)}
-      ${this.deck.line(chips(s,()=>this.notebook(true)),html`<button type="button" class="keep" ?disabled=${unavailable||this.session.blocked()} @click=${()=>this.session.save().catch(s.fail)}>${workText('save')}</button>`)}
+      ${this.deck.line(chips(s,()=>this.notebook(true)),html`${maker(s.draft.recipeId)}<button type="button" class="keep" ?disabled=${unavailable||this.session.blocked()} @click=${()=>this.session.save().catch(s.fail)}>${workText('save')}</button>`)}
     </section>`;
   }
   private fold=(e:Event)=>{

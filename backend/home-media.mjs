@@ -3,6 +3,7 @@ import { waitForJob } from './job-wait.mjs';
 import { differs } from './home-review.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
 import { fail } from './app-error.mjs';
+import { ACE_MUSIC } from '../shared/music-engine-drafts.js';
 import { plainLyricLines, timeSongLyrics } from './song-lyrics.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
@@ -20,7 +21,7 @@ export const HOME_MEDIA_MODELS = Object.freeze({
   ]),
   music: Object.freeze([
     Object.freeze({ id: 'yue2', bundleId: 'yue2', name: 'YuE2', strengths: 'Songs with sung lyrics, any language, full song structure.' }),
-    Object.freeze({ id: 'ace-step-1.5', bundleId: 'ace-step-1.5', name: 'ACE-Step 1.5', strengths: 'Fast; instrumentals, background music and loops, or short songs.' }),
+    Object.freeze({ id: ACE_MUSIC.id, bundleId: ACE_MUSIC.id, name: ACE_MUSIC.name, strengths: 'Instrumentals and background music with a full sound; it fills the length asked for. Songs too.' }),
   ]),
   sfx: Object.freeze([
     Object.freeze({ id: 'stable-audio-3-sfx', bundleId: 'stable-audio-3-small-sfx', name: 'Stable Audio 3', strengths: 'Sound effects: foley, ambience, impacts, nature, machines, UI sounds.' }),
@@ -207,7 +208,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const {model,bpm,prompt,seconds}=current;
     const style=musicStyle(prompt,bpm);
     return makeComfy(current,'music',{recipeId:model,style,lyrics:current.lyrics,
-      ...(model==='ace-step-1.5' && bpm?{bpm}:{}),maxDuration:seconds,seed:seed()});
+      maxDuration:seconds,seed:seed()});
   }
   // Each sung line gets its time (shared with Library › Music, see timeSongLyrics).
   async function timeLyrics(current, assetId) {

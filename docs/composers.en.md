@@ -91,12 +91,12 @@ Before making, local AI does the hard parts and shows each step: cutting out the
 ## Music
 
 1. Choose a story beside the record, or write your own in the box. A story brings a fitting genre, voice and mood; words you chose yourself stay. **Have AI write some** gives new stories with their lyrics.
-2. Press **Have them written** for lyrics by an AI, or **Write them** to open the notebook. The writing AI and the model (YuE2 or ACE-Step 1.5 Turbo) are in the settings. Empty lyrics give an instrumental.
+2. Press **Have them written** for lyrics by an AI, or **Write them** to open the notebook. The writing AI and the model (YuE2 or [ACE Music](https://acemusic.ai) V1 Flash) are in the settings. Empty lyrics give an instrumental; ACE Music has the fuller sound for music without a voice. Write tempo and key in the sound description (96 BPM, E minor): they are followed roughly, not exactly.
 3. Press **Make it** and listen. The stage can show the lyrics while it plays.
 
-YuE's length is a maximum; ACE-Step's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
+YuE's length is a maximum; ACE Music's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
 
-With a compatible ACE-Step setup, **Repaint** in the settings makes a section again or extends the ending, and saves the result as a new file without touching the original. The section to make again is 3 to 90 seconds; set its end past the song to go on from there. To keep the rest exactly as it was, save as FLAC, because MP3 changes the sound a little when it is saved.
+**Repaint** in the settings makes a section of a finished song again or extends the ending, and saves the result as a new file without touching the original. The section to make again is 3 to 90 seconds; set its end past the song to go on from there. ACE-Step 1.5 Turbo does this, whichever model made the song. To keep the rest exactly as it was, save as FLAC, because MP3 changes the sound a little when it is saved.
 
 ## Voice
 

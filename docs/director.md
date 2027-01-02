@@ -49,7 +49,7 @@
 
 ### 노래, 목소리, 소리
 
-노래는 YuE2나 ACE-Step 1.5 Turbo, 목소리는 VoxCPM2, 소리는 Stable Audio 3로 만들어요. ACE-Step이면 한 구간만 다시 부르거나 끝에서 더 늘릴 수 있어요.
+노래는 YuE2나 [ACE Music](https://acemusic.ai) V1 Flash, 목소리는 VoxCPM2, 소리는 Stable Audio 3로 만들어요. 만든 노래는 한 구간만 다시 부르거나 끝에서 더 늘릴 수 있어요. 이 일은 ACE-Step 1.5 Turbo가 해요.
 
 ### 잇기
 

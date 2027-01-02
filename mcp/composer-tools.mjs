@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { createHttpTool, environmentFields, readonlyHints, selectedFields, identifier } from './tool-support.mjs';
 import { composerCatalog, composerJob } from './composer-projections.mjs';
+import { ACE_MUSIC, ACE_REPAINT } from '../shared/music-engine-drafts.js';
 import { IMAGE_EDIT_REGION_LIMITS } from '../backend/comfy-image-edit-region-options.mjs';
 
 const requestId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -31,7 +32,7 @@ const videoSettings = z.strictObject({
 });
 const soundFormat = z.enum(['flac', 'mp3', 'wav']).describe('File type; the catalog lists what this ComfyUI can save. Leave it out for the usual one.');
 const musicSettings = z.strictObject({
-  recipeId: z.enum(['yue2', 'ace-step-1.5', 'stable-audio-3-sfx']), checkpoint: choice.optional(), style: text(10000).trim().min(1), lyrics: text(50000).optional(),
+  recipeId: z.enum(['yue2', ACE_MUSIC.id, ACE_REPAINT.id, 'stable-audio-3-sfx']).describe('New songs: yue2 (sung songs) or ace-music-flash (instrumentals, and songs; it fills maxDuration). ace-step-1.5 only edits a finished song and needs taskType "repaint".'), checkpoint: choice.optional(), style: text(10000).trim().min(1), lyrics: text(50000).optional(),
   maxDuration: positive.optional(), seed: integer.optional(), steps: integer.min(1).optional(),
   planning: z.enum(['full', 'melody', 'off']).optional(), format: soundFormat.optional(),
   bpm: integer.optional(), keyscale: text(100).optional(), timesignature: text(100).optional(), language: text(100).optional(),
@@ -41,7 +42,7 @@ const musicSettings = z.strictObject({
   repaintingEnd: positive.describe('End of the selected 3–90 second repair region in seconds; include the entire new ending when extending.').optional(),
 }).superRefine((value, context) => {
   if (value.taskType === 'repaint') {
-    if (value.recipeId !== 'ace-step-1.5') context.addIssue({ code: 'custom', path: ['recipeId'], message: 'Repaint requires an available ACE-Step editing recipe.' });
+    if (value.recipeId !== ACE_REPAINT.id) context.addIssue({ code: 'custom', path: ['recipeId'], message: 'Repaint requires an available ACE-Step editing recipe.' });
     if (!value.sourceAssetId) context.addIssue({ code: 'custom', path: ['sourceAssetId'], message: 'Choose a registered audio asset to edit.' });
     if (value.maxDuration === undefined) context.addIssue({ code: 'custom', path: ['maxDuration'], message: 'Choose the final total duration explicitly for Repaint.' });
     if (value.repaintingStart === undefined || value.repaintingEnd === undefined
@@ -49,6 +50,8 @@ const musicSettings = z.strictObject({
       context.addIssue({ code: 'custom', path: ['repaintingEnd'], message: 'Choose a 3–90 second edit interval.' });
     }
     if (value.maxDuration !== undefined && value.repaintingEnd > value.maxDuration) context.addIssue({ code: 'custom', path: ['maxDuration'], message: 'The final duration must contain the complete edit interval.' });
+  } else if (value.recipeId === ACE_REPAINT.id) {
+    context.addIssue({ code: 'custom', path: ['recipeId'], message: 'ACE-Step 1.5 only edits a finished song. Choose ace-music-flash or yue2 for a new one, or taskType repaint.' });
   } else if (['sourceAssetId', 'sourceRevision', 'repaintingStart', 'repaintingEnd'].some(key => value[key] !== undefined)) {
     context.addIssue({ code: 'custom', path: ['taskType'], message: 'Choose Repaint explicitly when supplying source audio or an edit interval.' });
   }
@@ -91,7 +94,7 @@ const readonly = { ...readonlyHints, openWorldHint: true };
 const mutation = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
 const descriptions = {
   video: 'Video Composer, including recipe-supported registered image, video and audio references. This creates one video; a film of several cuts is made on a Director canvas.',
-  music: 'Music Composer with its installed YuE2 or ACE-Step engine. ACE Repaint edits a registered sourceAssetId over repaintingStart/repaintingEnd seconds; maxDuration is the final total duration, including an extension when the live recipe.repaint.extend capability allows it. Read recipe.repaint.ready before editing. Keep original audio outside the edit range; never substitute a fresh song or a same-seed longer rerun for a source-preserving repair. Existing source audio and prior results remain unchanged.',
+  music: 'Music Composer with its installed YuE2 or ACE Music engine; leave the lyrics out for an instrumental, with ACE Music, and say tempo and key in the style. Repaint (recipe ace-step-1.5, any song) edits a registered sourceAssetId over repaintingStart/repaintingEnd seconds; maxDuration is the final total duration, including an extension when the live recipe.repaint.extend capability allows it. Read recipe.repaint.ready before editing. Keep original audio outside the edit range; never substitute a fresh song or a same-seed longer rerun for a source-preserving repair. Existing source audio and prior results remain unchanged.',
   'image-edit': 'Image Composer editing of an existing image asset and an explicit pixel rectangle. The existing crop, mask and compositing path preserves the original image. Normally omit optional region/control fields to use the editor defaults; custom controlStrength is Union-only, and explicit contextPadding is 32–512 px, never zero.',
   voice: 'Voice Composer for one speech utterance or one transcription. Speech (VoxCPM2) takes the exact words in settings.text and an English settings.direction saying who speaks and how. To keep one voice over several lines give one reference: voiceId (a kept voice from voice_voices_list), a registered audio asset or a bundled preset. With a reference and no direction it speaks just as the recording does and needs settings.referenceText, the exact words said in it. Each new seed without a reference is a different voice, so make several requests to let the user choose. No microphone access.',
 };

@@ -3,7 +3,7 @@ import { isDefaultWorkTitle, workText } from './creation-text.js';
 const text=value=>typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
 const short=(value,length=150)=>{const result=text(value);return result.length>length?result.slice(0,length-1)+'…':result;};
 const file=value=>text(value).split(/[\\/]/).at(-1)?.replace(/\.(safetensors|gguf|pt|pth|ckpt)$/i,'')||'';
-const engines={'ace-step-1.5':'ACE-Step 1.5','yue2':'YuE 2','wan2.2':'Wan 2.2','wan22-i2v':'Wan 2.2','ltx2':'LTX','ltx2.3':'LTX 2.3','ltx23':'LTX 2.3','minimax-h3':'H3','minimax-h3-ref2va':'H3 Ref2VA','reference-edit':'Qwen','native-inpaint':'Fun Union','ideogram-reference-edit':'Ideogram 4.6','flux3-reference-edit':'FLUX.3'};
+const engines={'ace-step-1.5':'ACE-Step 1.5','ace-music-flash':'ACE Music','yue2':'YuE 2','wan2.2':'Wan 2.2','wan22-i2v':'Wan 2.2','ltx2':'LTX','ltx2.3':'LTX 2.3','ltx23':'LTX 2.3','minimax-h3':'H3','minimax-h3-ref2va':'H3 Ref2VA','reference-edit':'Qwen','native-inpaint':'Fun Union','ideogram-reference-edit':'Ideogram 4.6','flux3-reference-edit':'FLUX.3'};
 
 // A prompt written in a model's JSON form is about its first sentence.
 const captionLine=prompt=>{if(!String(prompt||'').trim().startsWith('{'))return prompt;try{return JSON.parse(prompt).high_level_description||prompt;}catch{return prompt;}};

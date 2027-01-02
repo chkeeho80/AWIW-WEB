@@ -5,7 +5,8 @@ import type { ModelChoice } from '../../data/model-choices.ts';
 import { careFor, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
-import { SONG_MODELS, songAs, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
+import { ACE_REPAINT } from '../../../shared/music-engine-drafts.js';
+import { SONG_MODELS, songAs, songRecipe, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import { choiceKind, choiceOf } from '../../../shared/model-choice.js';
 import * as start from '../../../shared/canvas-direct-start.js';
@@ -69,9 +70,11 @@ export function modelIn(desk: Desk, card: Card, settings = card.settings || {}, 
   const kind = card.kind === 'character' ? 'image' : choiceKind(card, edits);
   if (kindOf(card) === 'voice') return { kind, list: undefined, choice: null, name: speechName(settings.modelId) };
   const whole = desk.boards.models[kind], able = (row: ModelChoice) => kindOf(card) === 'sound' ? row.recipe === SOUND_MODEL.id : Boolean(row.recipe && row.recipe in SONG_MODELS.all), list = kind === 'music' && whole ? { ...whole, items: whole.items.filter(able), mine: whole.mine.filter(able) } : whole;
+  // (A song ACE-Step 1.5 once made is told by its name; its card makes the next one with ACE Music.)
+  const made = kind === 'music' && settings !== card.settings && settings.recipeId === ACE_REPAINT.id;
   const way = kind === 'video' && !settings.videoModel && !settings.modelName ? makerOf(desk, card, settings) : '';
-  const own = kind === 'music' ? { ...card, recipeId: settings.recipeId, steps: settings.steps } : kind === 'video' ? { ...card, videoModel: settings.videoModel, modelName: settings.modelName } : flat(card, settings), choice: ModelChoice | null = list ? choiceOf(kind, own, [...list.mine, ...list.items], way) : null;
-  return { kind, list, choice, name: choice ? modelTitle(choice) : '' };
+  const own = kind === 'music' ? { ...card, recipeId: songRecipe(settings.recipeId), steps: settings.steps } : kind === 'video' ? { ...card, videoModel: settings.videoModel, modelName: settings.modelName } : flat(card, settings), choice: ModelChoice | null = list ? choiceOf(kind, own, [...list.mine, ...list.items], way) : null;
+  return { kind, list, choice, name: made ? ACE_REPAINT.name : choice ? modelTitle(choice) : '' };
 }
 /** The model a voice card speaks with: the app's own, or one the person brought, named by its folder. */
 const speechName = (id = '') => id.split(':')[1] || SPEECH.name;

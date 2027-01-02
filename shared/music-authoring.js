@@ -1,5 +1,6 @@
 import {t,getLocale} from './i18n.js';
 import './locales/composer-music.js';
+import {ACE_REPAINT} from './music-engine-drafts.js';
 import {statedTempo,tempoPattern} from './music-duration.js';
 import {musicMaterialChoices as materialChoices,musicThemeIdeas} from './music-writing-materials.js';
 export const musicText = (key,values) => t('composerMusic.'+key,values);
@@ -78,7 +79,7 @@ export function musicRepaintIssue(state,capability) {
     if (!capability.extend && Math.abs(total-duration) > .01) return tr('repaintNoExtend');
     return '';
   }
-export const generationStyleFor = draft => draft.recipeId==='ace-step-1.5' ? draft.style.replace(tempoPattern,`${draft.bpm} BPM`) : draft.style;
+export const generationStyleFor = draft => draft.recipeId===ACE_REPAINT.id ? draft.style.replace(tempoPattern,`${draft.bpm} BPM`) : draft.style;
 export function followMusicHints(state,engine){
     if (state.aceTempoAuto) {
       const tempo = statedTempo(state.draft.style, engine?.limits?.bpm);

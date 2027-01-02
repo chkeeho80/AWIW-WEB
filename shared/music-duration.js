@@ -1,6 +1,7 @@
 // An editable writing heuristic, not a measurement from either music model.
 // Phrasing, repeats and instrumental passages vary between generations. YuE2
-// needs a generous ceiling; ACE-Step needs a target near the estimated length.
+// needs a generous ceiling; ACE Music fills the length it is asked for, so it needs a target near the estimate.
+import { ACE_MUSIC, ACE_REPAINT } from './music-engine-drafts.js';
 const roundUp = (seconds, step = 15) => Math.ceil(seconds / step) * step;
 
 function syllables(text) {
@@ -49,12 +50,12 @@ export function estimateMusicDuration({lyrics = '', style = '', limits, bpm:requ
   const lyricBeats = sung.reduce((sum, section) => sum + section.lines.reduce((beats, units) => beats + Math.max(minimumBeats, roundUp(units / unitsPerBeat, 4)), 0), 0);
   const instrumentalBeats = 48 + Math.max(0, sung.length - 1) * 8 + sections.filter(section => section.instrumental && !section.lines.length).length * 16;
   const nominal = (lyricBeats + instrumentalBeats) * 60 / bpm;
-  const targetLength = recipeId === 'ace-step-1.5';
+  const targetLength = recipeId === ACE_MUSIC.id || recipeId === ACE_REPAINT.id;
   const rounding = targetLength ? 5 : 15;
   const minSeconds = Math.max(rounding, roundUp(nominal * .8, rounding));
   const maxSeconds = roundUp(nominal * 1.4, rounding);
   // The nominal estimate already includes instrumental and ending allowances.
-  // Do not turn YuE2's extra safety budget into ACE-Step's requested song length.
+  // Do not turn YuE2's extra safety budget into the song length ACE fills.
   const requested = targetLength ? roundUp(nominal, rounding)
     : Math.max(120, roundUp(maxSeconds + Math.max(30, maxSeconds * .2)));
   const defaultLimit = targetLength ? 1000 : 900;

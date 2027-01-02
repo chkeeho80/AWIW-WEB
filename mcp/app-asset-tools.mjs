@@ -180,7 +180,7 @@ export function createAppAssetTools(http) {
     { idea: z.string().min(1).max(600), kind: z.enum(['auto', 'image', 'video', 'music', 'sfx', 'voice']).optional(), language: z.enum(['ko', 'en']).optional() }, input => ({ method: 'POST', path: '/api/home/suggest', body: input }), read('assets', 'home-suggest', 'Ask the app AI how Home should make a sentence.'));
   add('home_create', 'Make one Home result (image, video, music, sfx or voice) in the background from a home_suggest plan: download missing model files from the official catalog when needed, generate, save it as an asset and add it to the Home sky. Poll home_job. Downloads can be many gigabytes; start only when the user chose it.',
     { kind: z.enum(['image', 'video', 'music', 'sfx', 'voice']).optional(), idea: z.string().max(600).optional(),
-      model: z.enum(['z-image-turbo', 'krea2', 'moss-image', 'minimax-h3', 'ltx23', 'yue2', 'ace-step-1.5', 'stable-audio-3-sfx', 'voxcpm2']),
+      model: z.enum(['z-image-turbo', 'krea2', 'moss-image', 'minimax-h3', 'ltx23', 'yue2', 'ace-music-flash', 'stable-audio-3-sfx', 'voxcpm2']),
       prompt: z.string().min(1).max(4000), shape: z.enum(['square', 'portrait', 'landscape']).optional(), lyrics: z.string().max(8000).optional(),
       seconds: z.number().min(1).max(240).optional(),
       instruction: z.string().max(500).optional().describe('For voice: who speaks and how, in English (or any language: it is put into English)') },

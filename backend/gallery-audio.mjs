@@ -1,5 +1,6 @@
 import { isObject as object } from './plain-values.mjs';
 import sharp from 'sharp';
+import { ACE_MUSIC, ACE_REPAINT } from '../shared/music-engine-drafts.js';
 import { radioRecord } from './radio-record.mjs';
 
 // Only explicit native Music inputs are a generation recipe. A track title or
@@ -9,12 +10,12 @@ export function musicSettingsFromGraph(graph,workflow){
   if(archived?.kind==='radio')return null;
   if(archived?.kind==='music'&&archived.version===1&&typeof archived.settings?.style==='string'&&typeof archived.settings?.lyrics==='string'){
     const result={},source=archived.settings,recipeId=source.recipeId??archived.recipeId;
-    if(['yue2','ace-step-1.5'].includes(recipeId))result.recipeId=recipeId;
+    if(['yue2',ACE_MUSIC.id,ACE_REPAINT.id].includes(recipeId))result.recipeId=recipeId;
     for(const [name,max]of [['style',10000],['lyrics',50000],['checkpoint',1400],['folder',180],['keyscale',80],['timesignature',8],['language',16]])if(typeof source[name]==='string')result[name]=source[name].slice(0,max);
     for(const name of ['seed','steps','maxDuration','bpm'])if(Number.isFinite(source[name]))result[name]=source[name];
     if(['full','melody','off'].includes(source.planning))result.planning=source.planning;
     if(['flac','mp3','wav'].includes(source.format))result.format=source.format;
-    if(recipeId==='ace-step-1.5' && source.taskType==='repaint'
+    if(recipeId===ACE_REPAINT.id && source.taskType==='repaint'
       && typeof source.sourceAssetId==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(source.sourceAssetId)
       && typeof source.sourceRevision==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(source.sourceRevision)
       && Number.isFinite(source.repaintingStart) && Number.isFinite(source.repaintingEnd) && source.repaintingStart>=0

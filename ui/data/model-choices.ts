@@ -16,7 +16,7 @@ export type ModelChoice = {
   /** Why it cannot be used; with `open` it can still be chosen, to be made ready there. */
   why?: string; reason?: string; ways?: string[]; open?: boolean;
 };
-export type ModelList = { kind: ChoiceKind; items: ModelChoice[]; mine: ModelChoice[]; recipes?: { id: string; name: string; steps?: number; cfg?: number; sampler?: string; scheduler?: string }[]; samplers?: string[]; schedulers?: string[] };
+export type ModelList = { kind: ChoiceKind; items: ModelChoice[]; mine: ModelChoice[]; /** A stretch of a finished song can be sung anew here. */ repaints?: boolean; recipes?: { id: string; name: string; steps?: number; cfg?: number; sampler?: string; scheduler?: string }[]; samplers?: string[]; schedulers?: string[] };
 export type ModelLists = Partial<Record<ChoiceKind, ModelList>>;
 export type ModelValues = { steps?: number; cfg?: number };
 

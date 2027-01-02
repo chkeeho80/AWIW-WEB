@@ -49,7 +49,7 @@ Describe someone and choose one of four faces, or bring in one of your character
 
 ### Song, voice and sound
 
-Songs use YuE2 or ACE-Step 1.5 Turbo, voices VoxCPM2, and sounds Stable Audio 3. With ACE-Step you can sing one part again or go on from the end.
+Songs use YuE2 or [ACE Music](https://acemusic.ai) V1 Flash, voices VoxCPM2, and sounds Stable Audio 3. One part of a song can be sung again, or the song can go on from its end; ACE-Step 1.5 Turbo does that.
 
 ### Join
 

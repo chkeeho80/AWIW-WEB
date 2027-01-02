@@ -5,6 +5,7 @@ import { preflightVideoOutput } from './comfy-video-output.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { inspectAceMusicCatalog, normalizeAceMusicSettings } from './comfy-ace-music-workflow.mjs';
+import { ACE_REPAINT } from '../shared/music-engine-drafts.js';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { createPromptEnglish, sendInEnglish } from './prompt-english.mjs';
 import { fail } from './app-error.mjs';
@@ -53,10 +54,10 @@ export function createComfyMusicService({ getEnvironment, request, readTogether 
     const { environment, connection, schemas } = await inspect(environmentId);
     const beforeMutation = () => captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
     let settings = body.settings ?? body, sourceAudio, compileSchemas = schemas;
-    if (settings.recipeId === 'ace-step-1.5' && settings.taskType === 'repaint') {
+    if (settings.recipeId === ACE_REPAINT.id && settings.taskType === 'repaint') {
       const catalog = inspectAceMusicCatalog({ schemas, connection });
-      settings = normalizeAceMusicSettings(settings, catalog, schemas);
       if (!catalog.repaint.ready) throw fail(409, catalog.repaint.reason);
+      settings = normalizeAceMusicSettings(settings, catalog, schemas);
       if (!sources?.stage || !sources?.readiness) throw fail(409, 'Registered Music source access is unavailable.');
       const readiness = await sources.readiness(environment, connection); if (!readiness.ready) throw fail(409, readiness.reason);
       sourceAudio = await sources.stage(environmentId, settings.sourceAssetId, environment, connection, { expectedRevision: settings.sourceRevision, beforeMutation });

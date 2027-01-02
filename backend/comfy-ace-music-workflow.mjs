@@ -2,35 +2,27 @@ import { isObject as plain } from './plain-values.mjs';
 import { fail as appFail } from './app-error.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
+import { ACE_REPAINT } from '../shared/music-engine-drafts.js';
 import { datedOutputFolder } from '../shared/generation-output-folders.js';
 import { audioGraphFor, audioOutputChoices, audioCheckValue as checkValue, audioDefinitions as definitions,
-  audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
+  audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits, musicFolder } from './comfy-audio-workflow.mjs';
 
 const fail = (code, message) => appFail(400, message, code);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'format', 'folder',
   'bpm', 'keyscale', 'timesignature', 'language', 'taskType', 'sourceAssetId', 'sourceRevision', 'repaintingStart', 'repaintingEnd']);
-const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
-const RECIPE = 'ace-step-1.5';
-// This compiler follows the official ACE-Step 1.5 Turbo all-in-one template.
-// Other ACE checkpoints, split files and XL variants need their own contracts.
+const RECIPE = ACE_REPAINT.id;
+// ACE-Step 1.5 sings a stretch of a finished song anew, or goes on after its end. New songs are made by ACE Music
+// (comfy-ace-flash-workflow.mjs), which cannot do that. Other ACE checkpoints, split files and XL variants need their own contracts.
 const AIO = /(?:^|[\\/])ace_step_1\.5_turbo_aio\.safetensors$/i;
 const CONTRACTS = {
   CheckpointLoaderSimple: { module: 'nodes', inputs: { ckpt_name: 'COMBO' }, outputs: ['MODEL', 'CLIP', 'VAE'] },
-  'TextEncodeAceStepAudio1.5': { module: 'comfy_extras.nodes_ace', inputs: { clip: 'CLIP', tags: 'STRING', lyrics: 'STRING',
-    seed: 'INT', bpm: 'INT', duration: 'FLOAT', timesignature: 'COMBO', language: 'COMBO', keyscale: 'COMBO',
-    generate_audio_codes: 'BOOLEAN', cfg_scale: 'FLOAT', temperature: 'FLOAT', top_p: 'FLOAT', top_k: 'INT', min_p: 'FLOAT' }, outputs: ['CONDITIONING'] },
-  'EmptyAceStep1.5LatentAudio': { module: 'comfy_extras.nodes_ace', inputs: { seconds: 'FLOAT', batch_size: 'INT' }, outputs: ['LATENT'] },
   ModelSamplingAuraFlow: { module: 'comfy_extras.nodes_model_advanced', inputs: { model: 'MODEL', shift: 'FLOAT' }, optional: { sampling: 'COMBO' }, outputs: ['MODEL'] },
   ConditioningZeroOut: { module: 'nodes', inputs: { conditioning: 'CONDITIONING' }, outputs: ['CONDITIONING'] },
-  KSampler: { module: 'nodes', inputs: { model: 'MODEL', seed: 'INT', steps: 'INT', cfg: 'FLOAT', sampler_name: 'COMBO', scheduler: 'COMBO',
-    positive: 'CONDITIONING', negative: 'CONDITIONING', latent_image: 'LATENT', denoise: 'FLOAT' }, outputs: ['LATENT'] },
   VAEDecodeAudio: { module: 'comfy_extras.nodes_audio', inputs: { samples: 'LATENT', vae: 'VAE' }, outputs: ['AUDIO'] },
 };
 const FIXED = {
-  'TextEncodeAceStepAudio1.5': { generate_audio_codes: true, cfg_scale: 2, temperature: .85, top_p: .9, top_k: 0, min_p: 0 },
-  'EmptyAceStep1.5LatentAudio': { batch_size: 1 },
+  AWIWACEStep15RepaintTextEncode: { cfg_scale: 2, temperature: .85, top_p: .9, top_k: 0, min_p: 0 },
   ModelSamplingAuraFlow: { shift: 3 },
-  KSampler: { cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1 },
 };
 
 export const ACE_REPAINT_RUNTIME_PROFILE = 'ryan-52daf666-official-splice-ca1e85fe-v1';
@@ -74,19 +66,6 @@ function compatible(type, schema) {
   try {
     for (const [name, value] of Object.entries(FIXED[type] ?? {})) checkValue(type, name, fields[name], value);
     if (type === 'ModelSamplingAuraFlow' && fields.sampling) checkValue(type, 'sampling', fields.sampling, 'flow');
-    if (type === 'EmptyAceStep1.5LatentAudio') checkValue(type, 'seconds', fields.seconds, 120);
-    if (type === 'KSampler') {
-      checkValue(type, 'seed', fields.seed, 0);
-      checkValue(type, 'steps', fields.steps, 8);
-    }
-    if (type === 'TextEncodeAceStepAudio1.5') {
-      for (const [name, value] of Object.entries({ bpm: 120, duration: 120, timesignature: '4', language: 'en', keyscale: 'C major', seed: 0 }))
-        checkValue(type, name, fields[name], value);
-      for (const name of ['keyscale', 'timesignature', 'language']) {
-        const values = choices(fields[name]);
-        if (!Array.isArray(values) || !values.length || values.some(value => typeof value !== 'string' || !value || value.length > 100)) return false;
-      }
-    }
     return true;
   } catch { return false; }
 }
@@ -98,21 +77,21 @@ export function inspectAceMusicCatalog({ schemas = {}, connection = {} } = {}) {
   const available = choices(definitions(schemas.CheckpointLoaderSimple).ckpt_name);
   const models = [...new Set((Array.isArray(available) ? available : [])
     .filter(name => typeof name === 'string' && AIO.test(name)))];
-  const text = 'TextEncodeAceStepAudio1.5', fields = definitions(schemas[text]);
+  const text = 'AWIWACEStep15RepaintTextEncode', fields = definitions(schemas[text]);
   const limits = {
-    maxDuration: numericLimits(schemas, [[text, 'duration'], ['EmptyAceStep1.5LatentAudio', 'seconds']], 1, 1000),
-    steps: numericLimits(schemas, [['KSampler', 'steps']], 1, 10000),
-    seed: numericLimits(schemas, [[text, 'seed'], ['KSampler', 'seed']], 0, Number.MAX_SAFE_INTEGER),
+    maxDuration: numericLimits(schemas, [[text, 'duration']], 1, 1000),
+    steps: numericLimits(schemas, [['BasicScheduler', 'steps']], 1, 10000),
+    seed: numericLimits(schemas, [[text, 'seed'], ['RandomNoise', 'noise_seed']], 0, Number.MAX_SAFE_INTEGER),
     bpm: numericLimits(schemas, [[text, 'bpm']], 10, 300),
     styleMaxLength: 10000, lyricsMaxLength: 50000, folderMaxLength: 180,
   };
   const connected = connection.connection === undefined || connection.connection === 'connected';
   return { id: RECIPE, recipeId: RECIPE, name: 'ACE-Step 1.5 Turbo', ready: connected && !missingNodes.length && models.length > 0,
-    models, missingNodes, formats, limits, supportsInstrumental: true,
+    models, missingNodes, formats, limits, supportsInstrumental: true, repaints: true,
     choices: Object.fromEntries(['keyscale', 'timesignature', 'language'].map(name => [name, [...(choices(fields[name]) ?? [])]])),
-    modes: ['text2music', 'repaint'], repaint: inspectAceRepaintSupport(schemas, { connected, generationReady: !missingNodes.length && models.length > 0 }),
+    modes: ['repaint'], repaint: inspectAceRepaintSupport(schemas, { connected, generationReady: !missingNodes.length && models.length > 0 }),
     defaults: { recipeId: RECIPE, checkpoint: models[0] ?? '', style: '', lyrics: '', maxDuration: 120, seed: 0, steps: 8,
-      bpm: 120, keyscale: 'C major', timesignature: '4', language: 'en', format: formats.includes('flac') ? 'flac' : formats[0] ?? 'flac', folder: '' },
+      bpm: 120, keyscale: 'C major', timesignature: '4', language: 'en', taskType: 'repaint', format: formats.includes('flac') ? 'flac' : formats[0] ?? 'flac', folder: '' },
     reason: !connected ? 'Start the selected ComfyUI environment in Launcher.'
       : missingNodes.length ? `Update ComfyUI for compatible native ACE-Step 1.5 nodes: ${missingNodes.join(', ')}.`
         : !models.length ? 'No supported ACE-Step 1.5 Turbo all-in-one checkpoint is available. Add ace_step_1.5_turbo_aio.safetensors and refresh.' : '',
@@ -125,6 +104,7 @@ export function normalizeAceMusicSettings(settings, catalog, schemas) {
   if (!plain(settings) || Object.keys(settings).some(key => !keys.has(key))) throw fail('invalid_music_settings', 'Provide the supported ACE-Step Music generation settings.');
   const s = { ...catalog.defaults, ...structuredClone(settings) };
   if (s.recipeId !== RECIPE) throw fail('invalid_music_settings', 'Choose the supported ACE-Step 1.5 Music engine.');
+  if (settings.taskType !== 'repaint') throw fail('invalid_music_settings', 'ACE-Step 1.5 only edits a song that is there. Choose ACE Music or YuE2 for a new one.');
   for (const [name, maximum] of [['style', catalog.limits.styleMaxLength], ['lyrics', catalog.limits.lyricsMaxLength]]) {
     if (typeof s[name] !== 'string' || s[name].length > maximum || s[name].includes('\0')) throw fail('invalid_music_settings', `Music ${name} must contain at most ${maximum} characters.`);
   }
@@ -138,62 +118,34 @@ export function normalizeAceMusicSettings(settings, catalog, schemas) {
     if (!catalog.choices[name].includes(s[name])) throw fail('invalid_music_settings', `Choose a supported ACE-Step ${name}.`);
   }
   if (!catalog.formats.includes(s.format)) throw fail('invalid_music_format', 'Choose an audio format supported by the connected native ComfyUI save nodes.');
-  if (typeof s.folder !== 'string' || s.folder.length > catalog.limits.folderMaxLength) throw fail('invalid_music_output', 'Choose a valid Music save subfolder.');
-  s.folder = s.folder.replaceAll('\\', '/');
-  if (s.folder && s.folder.split('/').some(part => !part || part === '.' || part === '..' || /[<>:"|?*%\x00-\x1f]/.test(part) || /[ .]$/.test(part) || reserved.test(part)))
-    throw fail('invalid_music_output', 'Use a relative Music save subfolder without traversal, reserved names, or formatting tokens.');
+  s.folder = musicFolder(s.folder, catalog.limits.folderMaxLength);
   if (!catalog.models.includes(s.checkpoint)) throw withComposerHint(fail('music_model_required', 'Select an installed ACE-Step 1.5 Turbo all-in-one checkpoint from the connected environment.'), { reasonCode: 'aceChooseCheckpoint' });
-  const taskType = s.taskType ?? 'text2music';
-  if (!['text2music', 'repaint'].includes(taskType)) throw fail('invalid_music_settings', 'Choose new music generation or editing an existing song.');
-  if (taskType === 'repaint') {
-    if (!Object.hasOwn(settings, 'maxDuration')) throw fail('invalid_music_settings', 'Set the final total song duration explicitly when editing existing music.');
-    if (typeof s.sourceAssetId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(s.sourceAssetId)) throw fail('music_source_required', 'Choose a registered source song before editing.');
-    if (s.sourceRevision !== undefined && (typeof s.sourceRevision !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(s.sourceRevision))) throw fail('invalid_music_settings', 'Choose the recorded source song revision.');
-    if (!Number.isFinite(s.repaintingStart) || !Number.isFinite(s.repaintingEnd) || s.repaintingStart < 0
-      || s.repaintingEnd <= s.repaintingStart || s.repaintingEnd > s.maxDuration
-      || s.repaintingEnd - s.repaintingStart < 3 || s.repaintingEnd - s.repaintingStart > 90) throw fail('invalid_music_settings', 'Choose a 3–90 second edit region within the final song duration.');
-  } else if (['sourceAssetId', 'sourceRevision', 'repaintingStart', 'repaintingEnd'].some(key => s[key] !== undefined)) throw fail('invalid_music_settings', 'Source audio and edit times apply only to Repaint.');
-  const fields = definitions(schemas['TextEncodeAceStepAudio1.5']);
+  if (!Object.hasOwn(settings, 'maxDuration')) throw fail('invalid_music_settings', 'Set the final total song duration explicitly when editing existing music.');
+  if (typeof s.sourceAssetId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(s.sourceAssetId)) throw fail('music_source_required', 'Choose a registered source song before editing.');
+  if (s.sourceRevision !== undefined && (typeof s.sourceRevision !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(s.sourceRevision))) throw fail('invalid_music_settings', 'Choose the recorded source song revision.');
+  if (!Number.isFinite(s.repaintingStart) || !Number.isFinite(s.repaintingEnd) || s.repaintingStart < 0
+    || s.repaintingEnd <= s.repaintingStart || s.repaintingEnd > s.maxDuration
+    || s.repaintingEnd - s.repaintingStart < 3 || s.repaintingEnd - s.repaintingStart > 90) throw fail('invalid_music_settings', 'Choose a 3–90 second edit region within the final song duration.');
+  const fields = definitions(schemas.AWIWACEStep15RepaintTextEncode);
   for (const [name, value] of Object.entries({ seed: s.seed, bpm: s.bpm, duration: s.maxDuration, timesignature: s.timesignature, language: s.language, keyscale: s.keyscale }))
-    checkValue('TextEncodeAceStepAudio1.5', name, fields[name], value);
+    checkValue('AWIWACEStep15RepaintTextEncode', name, fields[name], value);
   return s;
 }
 
-/** Compile only the native ACE-Step 1.5 Turbo all-in-one contract. No model installation or GPU work. */
+/** Compile the editing of a finished song. No model installation or GPU work. */
 export function compileAceMusicWorkflow({ settings, schemas = {}, connection = {}, sourceAudio, now = new Date() } = {}) {
   if (!plain(schemas)) throw withComposerHint(fail('music_catalog_unavailable', 'Refresh the connected ComfyUI node catalog.'), { reasonCode: 'refreshCatalog' });
   const catalog = inspectAceMusicCatalog({ schemas, connection });
   if (catalog.missingNodes.length) throw withComposerHint(fail('music_setup_required', catalog.reason), catalog);
   if (connection.connection !== undefined && connection.connection !== 'connected') throw withComposerHint(fail('music_offline', catalog.reason), catalog);
+  if (settings?.taskType === 'repaint' && !catalog.repaint.ready) throw fail('music_repaint_unavailable', catalog.repaint.reason);
   const s = normalizeAceMusicSettings(settings, catalog, schemas);
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw fail('invalid_music_output', 'The Music output date is unavailable.');
   const outputPrefix = s.folder ? `${s.folder}/AWIW_Music` : `${datedOutputFolder('music', RECIPE, now)}/Music`;
-  if (s.taskType === 'repaint') return compileRepaint({ settings: s, catalog, schemas, sourceAudio, outputPrefix });
-  const prompt = {}, add = (class_type, inputs, title) => {
-    const id = String(Object.keys(prompt).length + 1);
-    prompt[id] = { class_type, inputs, _meta: { title } }; return [id, 0];
-  };
-  const checkpoint = add('CheckpointLoaderSimple', { ckpt_name: s.checkpoint }, 'ACE-Step 1.5 Turbo checkpoint');
-  const clip = [checkpoint[0], 1], vae = [checkpoint[0], 2];
-  const positive = add('TextEncodeAceStepAudio1.5', { clip, tags: s.style, lyrics: s.lyrics, seed: s.seed, bpm: s.bpm,
-    duration: s.maxDuration, timesignature: s.timesignature, language: s.language, keyscale: s.keyscale,
-    ...FIXED['TextEncodeAceStepAudio1.5'] }, 'Encode ACE-Step style, lyrics and audio codes');
-  const negative = add('ConditioningZeroOut', { conditioning: positive }, 'Zero negative conditioning');
-  const latent = add('EmptyAceStep1.5LatentAudio', { seconds: s.maxDuration, ...FIXED['EmptyAceStep1.5LatentAudio'] }, 'Use requested song duration');
-  const model = add('ModelSamplingAuraFlow', { model: checkpoint, ...FIXED.ModelSamplingAuraFlow,
-    ...(definitions(schemas.ModelSamplingAuraFlow).sampling ? { sampling: 'flow' } : {}) }, 'ACE-Step flow sampling');
-  const sampled = add('KSampler', { model, seed: s.seed, steps: s.steps, ...FIXED.KSampler, positive, negative, latent_image: latent }, 'Synthesize audio');
-  const audio = add('VAEDecodeAudio', { samples: sampled, vae }, 'Decode ACE-Step audio');
-  const saver = audioOutputChoices(schemas)[s.format];
-  add(saver.type, { audio, filename_prefix: outputPrefix, ...saver.inputs }, `Save ${s.format.toUpperCase()} audio`);
-  const graph = audioGraphFor(prompt, schemas);
-  validatePrompt(prompt);
-  graph.extra.awiw_composer = { version: 1, kind: 'music', recipeId: RECIPE, settings: structuredClone(s) };
-  return { prompt, graph, name: 'AWIW · ACE-Step 1.5 Music', recipeId: RECIPE, settings: s, outputPrefix };
+  return compileRepaint({ settings: s, schemas, sourceAudio, outputPrefix });
 }
 
-function compileRepaint({ settings, catalog, schemas, sourceAudio, outputPrefix }) {
-  if (!catalog.repaint.ready) throw fail('music_repaint_unavailable', catalog.repaint.reason);
+function compileRepaint({ settings, schemas, sourceAudio, outputPrefix }) {
   if (!plain(sourceAudio) || sourceAudio.assetId !== settings.sourceAssetId || typeof sourceAudio.revision !== 'string'
     || !/^[A-Za-z0-9_-]{1,200}$/.test(sourceAudio.revision) || settings.sourceRevision !== undefined && settings.sourceRevision !== sourceAudio.revision
     || !Number.isFinite(sourceAudio.duration) || sourceAudio.duration <= 0 || sourceAudio.duration > 600
@@ -204,9 +156,8 @@ function compileRepaint({ settings, catalog, schemas, sourceAudio, outputPrefix 
   const prompt = {}, add = (class_type, inputs, title) => { const id = String(Object.keys(prompt).length + 1); prompt[id] = { class_type, inputs, _meta: { title } }; return [id, 0]; };
   const checkpoint = add('CheckpointLoaderSimple', { ckpt_name: s.checkpoint }, 'ACE-Step 1.5 Turbo checkpoint');
   const clip = [checkpoint[0], 1], vae = [checkpoint[0], 2];
-  const { generate_audio_codes, ...textParameters } = FIXED['TextEncodeAceStepAudio1.5'];
   const positive = add('AWIWACEStep15RepaintTextEncode', { clip, tags: s.style, lyrics: s.lyrics, seed: s.seed, bpm: s.bpm, duration: s.maxDuration,
-    timesignature: s.timesignature, language: s.language, keyscale: s.keyscale, ...textParameters }, 'Encode Repaint text without regenerating audio codes');
+    timesignature: s.timesignature, language: s.language, keyscale: s.keyscale, ...FIXED.AWIWACEStep15RepaintTextEncode }, 'Encode Repaint text without regenerating audio codes');
   const negative = add('ConditioningZeroOut', { conditioning: positive }, 'Zero negative conditioning');
   const original = add('LoadAudio', { audio: sourceAudio.file }, 'Load the pinned original song');
   const sourceLatents = add('VAEEncodeAudio', { audio: original, vae }, 'Encode original song as Repaint context');

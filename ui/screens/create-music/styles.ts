@@ -106,6 +106,10 @@ export const musicStylesheet=css`
   .dock {--box-light:var(--tint)}
   .sentence {padding-right:18px}
   .phrase[data-free] {--dial-tint:color-mix(in srgb,var(--create-paper) 72%,transparent)}
+  .maker {align-self:center;flex:none;font-size:var(--font-size-create-how);color:var(--create-muted);white-space:nowrap}
+  .maker a {color:var(--create-paper);text-decoration:none;transition:color var(--duration-fast)}
+  .maker a:hover {color:var(--create-mint)}
+  .page>.maker {justify-self:start}
   .dock[data-resting] .fold {display:none}
   .tools .next {color:var(--create-paper)}
   .tips q {color:var(--tint);font:var(--font-size-music-tag) var(--font-family-notebook);line-height:1.4}
@@ -163,6 +167,8 @@ export const musicStylesheet=css`
   @container (max-height:520px){.track {padding-block:5px} .beside {gap:10px}}
   /* What finds no room is hidden but keeps its place in the page: with display:none Chrome plays the entering motion again and again. */
   @container (max-height:420px){.tracks li:nth-child(n+4),.beside .then {position:absolute;visibility:hidden}}
+  /* On a record this small the name no longer fits its label. */
+  @container (max-height:300px){.label {font-size:0}}
   @container (max-height:300px){.page header,.page details {display:none} .page {height:100cqh;grid-template-rows:minmax(0,1fr)}}
   @container (max-height:250px){.beside {position:absolute;visibility:hidden} .album {grid-template-columns:1fr} .turntable {justify-self:center}}
   /* The unfolded settings leave no room: the stage waits behind them. */

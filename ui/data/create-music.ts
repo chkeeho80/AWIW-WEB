@@ -5,10 +5,11 @@ import {creationJobs,requestRefused} from './creation-jobs.ts';
 import {goesInEnglish} from '../../shared/spoken-lines.js';
 import {composerJobEnvironment,rememberComposerJobEnvironment,restoreComposerJobEnvironments} from '../../shared/composer-job-environments.js';
 import {composerEnvironmentBinding,composerExecutionRequest,newComposerEnvironment,retainComposerEnvironment} from '../../shared/composer-execution-environment.js';
-import {restoreMusicDraft,musicRecipeCatalogs,musicEngineSnapshot,restoreMusicEngineDrafts,changeMusicEngine,musicGenerationSettings} from '../../shared/music-engine-drafts.js';
+import {songLanguage} from '../../shared/canvas-direct-sound.js';
+import {ACE_REPAINT,restoreMusicDraft,musicRecipeCatalogs,musicEngineSnapshot,restoreMusicEngineDrafts,changeMusicEngine,musicGenerationSettings} from '../../shared/music-engine-drafts.js';
 import {musicText as tr,restoreMaterials,musicFile,musicRepaintIssue,followMusicHints,generationStyleFor,safeMusicSourceUrl} from '../../shared/music-authoring.js';
 import {musicStyles,musicThemeIdeaValues,musicMaterialChoices,musicSoundChoices,restoreMusicSound,buildMusicStyle,mergeMusicSoundStyle,MUSIC_SOUND_VERSION} from '../../shared/music-writing-materials.js';
-import {estimateMusicDuration} from '../../shared/music-duration.js';
+import {estimateMusicDuration,statedTempo} from '../../shared/music-duration.js';
 import {MusicWriting,writingRecord} from './music-writing.ts';
 import {STORY_SOUND} from './music-stories.ts';
 import {reportEngineError} from '../../shared/comfy-engine.js';
@@ -30,7 +31,7 @@ type Audio={assetId:string;revision:string;url:string;name:string;duration:numbe
 type Material=Omit<ReturnType<typeof restoreMaterials>,'locks'>&{locks:Record<string,boolean>};
 type Sound=Omit<ReturnType<typeof restoreMusicSound>,'locks'>&{locks:Record<string,boolean>};
 export type MusicWork={draft:Draft;materials:Material;sound:Sound;styleLocked:boolean;engineDrafts:Record<string,object>;
-  durationAuto:boolean;aceLanguageAuto:boolean;aceTempoAuto:boolean;random:boolean;environmentId:string;executionBinding:object|null;
+  durationAuto:boolean;aceLanguageAuto:boolean;aceTempoAuto:boolean;random:boolean;/** What makes the next new song, kept while one is edited. */songEngine:string;environmentId:string;executionBinding:object|null;
   jobIds:string[];jobEnvironments:Record<string,string>;selectedJobId:string;generationUncertain:boolean;writingAi:ReturnType<typeof writingRecord>};
 export type Incoming={settings:Draft;environmentId?:string};
 export type MusicContext=CreationContext&{
@@ -44,7 +45,7 @@ const active=(j:Job)=>['queued','running','canceling','preparing'].includes(j.st
 const error=(e:unknown)=>e instanceof Error?e.message:String(e);
 export const storageKey='awiw.composer.music.v1';
 function restoreSong(value:Partial<MusicWork>={}):MusicWork{
-  const draft=restoreMusicDraft(value.draft),ace=draft.recipeId==='ace-step-1.5';
+  const draft=restoreMusicDraft(value.draft),edits=draft.recipeId===ACE_REPAINT.id;
   const durationAuto=value.durationAuto??!value.draft;
   const sound=restoreMusicSound(value.sound,draft.style) as Sound;
   if(value.sound?.version===MUSIC_SOUND_VERSION){
@@ -54,8 +55,8 @@ function restoreSong(value:Partial<MusicWork>={}):MusicWork{
   const jobIds=Array.isArray(value.jobIds)?[...new Set(value.jobIds.filter(validId))]:[];
   const environmentId=typeof value.environmentId==='string'?value.environmentId:'';
   return {draft,sound,materials:restoreMaterials(value.materials) as Material,durationAuto,random:value.random!==false,
-    aceTempoAuto:value.aceTempoAuto??!(ace&&value.draft?.bpm),aceLanguageAuto:value.aceLanguageAuto??!(ace&&value.draft?.language),
-    engineDrafts:restoreMusicEngineDrafts(value.engineDrafts,draft,durationAuto),styleLocked:!!value.styleLocked,
+    aceTempoAuto:value.aceTempoAuto??!(edits&&value.draft?.bpm),aceLanguageAuto:value.aceLanguageAuto??!(edits&&value.draft?.language),
+    songEngine:edits?restoreMusicDraft({recipeId:value.songEngine}).recipeId:draft.recipeId,engineDrafts:restoreMusicEngineDrafts(value.engineDrafts,draft,durationAuto),styleLocked:!!value.styleLocked,
     environmentId,executionBinding:value.executionBinding??null,jobIds,jobEnvironments:restoreComposerJobEnvironments(value.jobEnvironments,jobIds,environmentId),
     selectedJobId:jobIds.includes(value.selectedJobId||'')?value.selectedJobId!:'',generationUncertain:value.generationUncertain===true,
     writingAi:writingRecord(value.writingAi)};
@@ -83,8 +84,8 @@ export class MusicSession{
   get signal(){return this.lifetime.signal}
   get draft(){return this.work.draft}
   get recipe(){return this.recipes.find(r=>r.id===this.draft.recipeId)}
-  get ace(){return this.draft.recipeId==='ace-step-1.5'}
-  get editing(){return this.ace&&this.draft.taskType==='repaint'}
+  /** ACE-Step 1.5 is there only to sing a stretch of a finished song anew. */
+  get editing(){return this.draft.recipeId===ACE_REPAINT.id}
   get selected(){return this.jobs.find(j=>j.promptId===this.work.selectedJobId)}
   get running(){return this.jobs.find(active)}
   get executing(){return this.sending||this.canceling||this.releasing||this.sourceLoading||!!this.running}
@@ -92,7 +93,7 @@ export class MusicSession{
   get canGenerate(){return !(this.loading||this.busy||this.writing.executing||this.reason||this.signal.aborted)}
   get formats(){return (this.recipe?.formats||[]).filter(x=>['flac','mp3','wav'].includes(x))}
   get estimate(){
-    const params={...this.draft,bpm:this.ace?this.draft.bpm:undefined,limits:this.recipe?.limits?.maxDuration};
+    const params={...this.draft,bpm:this.editing?this.draft.bpm:undefined,limits:this.recipe?.limits?.maxDuration};
     return estimateMusicDuration(params);
   }
   get reason(){return this.requirement?.message||''}
@@ -113,11 +114,11 @@ export class MusicSession{
     const max=r.limits?.styleMaxLength||10000;
     if(generationStyleFor(d).length>max)return need('style',tr('styleLengthError',{max}));
     if(!d.lyrics.trim()&&!r.supportsInstrumental||d.lyrics.length>(r.limits?.lyricsMaxLength||50000))return need('lyrics',tr('needsLyrics'));
-    if(this.ace)for(const k of ['keyscale','timesignature','language'] as const){
+    if(this.editing)for(const k of ['keyscale','timesignature','language'] as const){
       if(r.choices?.[k]?.length&&!r.choices[k].includes(d[k]))return need(k,tr('needsSettings'));
     }
     for(const k of ['steps','seed','bpm','maxDuration'] as const){
-      if(k==='bpm'&&!this.ace||k==='seed'&&this.work.random)continue;
+      if(k==='bpm'&&!this.editing||k==='seed'&&this.work.random)continue;
       const n=d[k],limit=r.limits?.[k];
       if(!Number.isFinite(n)||n<(limit?.min??0)||n>(limit?.max??Infinity)||k!=='maxDuration'&&!Number.isSafeInteger(n))return need(k,tr('invalidSettings'));
     }
@@ -126,7 +127,7 @@ export class MusicSession{
   }
   fresh(){
     const w=this.work;
-    const draft=restoreMusicDraft({...w.draft,style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0});
+    const draft=restoreMusicDraft({...w.draft,recipeId:w.songEngine,...(this.editing?w.engineDrafts[w.songEngine]:{}),style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0});
     return restoreSong({...newComposerEnvironment(this.environments,w.environmentId),draft,durationAuto:w.durationAuto,
       random:w.random,aceTempoAuto:w.aceTempoAuto,aceLanguageAuto:w.aceLanguageAuto});
   }
@@ -158,7 +159,8 @@ export class MusicSession{
     this.draft.style=next.style;this.work.sound=next.sound;this.change();
   }
   change(edit=true){
-    if(this.ace)followMusicHints(this.work,this.recipe);
+    if(!this.draft.checkpoint&&this.recipe?.models?.includes(this.recipe.defaults?.checkpoint||''))this.draft.checkpoint=this.recipe.defaults!.checkpoint;
+    if(this.editing)followMusicHints(this.work,this.recipe);
     if(!this.editing&&this.work.durationAuto&&this.estimate)this.draft.maxDuration=this.estimate.recommendedSeconds;
     this.work.engineDrafts[this.draft.recipeId]=musicEngineSnapshot(this.draft,this.work.durationAuto);
     this.save(edit);
@@ -222,6 +224,7 @@ export class MusicSession{
     if(!r||this.busy||id===this.draft.recipeId)return;
     const w=this.work;
     Object.assign(w,changeMusicEngine(w.draft,w.durationAuto,w.engineDrafts,id,r,w.materials.language));
+    if(!this.editing)w.songEngine=id;
     this.source=undefined;this.sourceError='';this.change();
     if(this.editing&&this.draft.sourceAssetId)void this.resolve(this.draft.sourceAssetId);
   }
@@ -231,7 +234,7 @@ export class MusicSession{
     if(value.environmentId&&this.environments.some(x=>x.id===value.environmentId)){
       w.environmentId=value.environmentId;w.executionBinding=composerEnvironmentBinding(this.environments,w.environmentId);
     }
-    w.draft=d;w.durationAuto=w.random=false;w.aceTempoAuto=w.aceLanguageAuto=!this.ace;
+    w.draft=d;w.durationAuto=w.random=false;w.aceTempoAuto=w.aceLanguageAuto=!this.editing;if(!this.editing)w.songEngine=d.recipeId;
     this.source=undefined;w.sound=restoreMusicSound(undefined,d.style) as Sound;
     this.change();return true;
   }
@@ -289,8 +292,6 @@ export class MusicSession{
       const cat=await this.request(base(w.environmentId)+'/music/catalog');
       if(seq!==this.query)return false;
       this.recipes=musicRecipeCatalogs(cat);this.output=cat.options?.output;
-      const r=this.recipe,checkpoint=r?.defaults?.checkpoint;
-      if(!w.draft.checkpoint&&checkpoint&&r.models?.includes(checkpoint))w.draft.checkpoint=checkpoint;
       if(this.editing&&w.draft.sourceAssetId)await this.resolve(w.draft.sourceAssetId);
       if(seq!==this.query)return false;
       this.change(false);
@@ -394,8 +395,10 @@ export class MusicSession{
     const {assetId}=await this.request(base(env)+'/music/jobs/'+encodeURIComponent(job.promptId)+'/asset',{fileIndex:job.files!.indexOf(file)});
     if(!assetId)throw Error(tr('assetUnavailable'));
     if(this.signal.aborted||work!==this.work||this.selected?.promptId!==job.promptId)return;
-    if(edit&&job.settings?.recipeId==='ace-step-1.5'){
-      if(this.reuse({settings:{...job.settings,taskType:'repaint',sourceAssetId:assetId,sourceRevision:''}}))await this.resolve(assetId,true);
+    if(edit&&job.settings){
+      // (A song another model made says its tempo in its style and its language in its words.)
+      const {style,lyrics}=job.settings;
+      if(this.reuse({settings:{...job.settings,bpm:job.settings.bpm||statedTempo(style)||120,language:job.settings.language||songLanguage(lyrics),taskType:'repaint',sourceAssetId:assetId,sourceRevision:''}}))await this.resolve(assetId,true);
     }else this.ctx.navigate?.('assets','music?asset='+encodeURIComponent(assetId));
   }
 }
