@@ -1,4 +1,4 @@
-import { CAPTION_LOOKS, CAPTION_RISE, CAPTION_TINTS, captionFade, captionLinger, captionLook, captionWords, lyricRows, standingCaptions } from '../shared/caption-looks.js';
+import { CAPTION_LOOKS, CAPTION_TINTS, captionFade, captionLinger, captionLook, captionRise, captionWords, lyricRows, standingCaptions } from '../shared/caption-looks.js';
 import { videoEditCaptionSrt } from '../shared/edit-video-state.js';
 import { measureSong } from './director-canvas-song.mjs';
 import { fail } from './app-error.mjs';
@@ -14,8 +14,8 @@ const ms = seconds => Math.round(seconds * 1000), px = value => Math.round(value
 export const captionFont = subs => captionLook(subs) === 'plain' ? subs.font : CAPTION_LOOKS[captionLook(subs)].font;
 
 /** The layers of one caption in a look, the lowest first: [tags for all of it, its words]. `late` is how far into the caption the film begins. */
-function layers(look, words, subs, late) {
-  const em = subs.fontSize, rise = CAPTION_RISE[look], dark = `\\blur${px(em * .2)}\\bord${px(em * .05)}\\1c&H0&\\3c&H0&`;
+function layers(look, words, subs, late, rise) {
+  const em = subs.fontSize, dark = `\\blur${px(em * .2)}\\bord${px(em * .05)}\\1c&H0&\\3c&H0&`;
   const lit = colour => `\\1c${bgr(colour)}\\3c${bgr(colour)}`;
   // From one state to another between two moments; what is over when the film begins is simply there.
   const turn = (at, long, before, after) => at + long <= late ? after : `${before}\\t(${ms(Math.max(0, at - late))},${ms(at + long - late)},${after})`;
@@ -42,7 +42,7 @@ export function captionDocument(said, subs, face, size, start, duration) {
     if (plain) return [line(0, '', literal(cue.text))];
     const late = Math.max(0, start - cue.start), whole = cue.end + linger - start <= duration;
     const fade = `\\fad(${look === 'light' && !late ? 300 : 0},${whole ? ms(captionFade(linger)) : 0})`;
-    return layers(look, captionWords(cue.text, cue.end - cue.start), subs, late).map(([tags, text], layer) => line(layer, tags + fade, text));
+    return layers(look, captionWords(cue.text, cue.end - cue.start, cue.spoken), subs, late, captionRise(look, cue.spoken)).map(([tags, text], layer) => line(layer, tags + fade, text));
   });
   if (!events.length) return null;
   // Script dimensions, font size, outline and margins all use output pixels.

@@ -11,7 +11,9 @@ export const CAPTION_LOOKS=Object.freeze({
 /** What the looks are called: [Korean, English]. */
 export const CAPTION_LOOK_NAMES=Object.freeze({plain:['기본','Plain'],film:['필름','Film'],hand:['손글씨','Handwriting'],light:['불빛','Lamplight']});
 /** How long a word (film, light) or a letter (hand) takes to come in, in seconds. */
-export const CAPTION_RISE={film:.65,hand:.22,light:.45};
+const RISE={film:.65,hand:.22,light:.45};
+/** For a line that is spoken: a short answer was gone before its slow words had come. */
+export const captionRise=(look,spoken)=>RISE[look]*(spoken?.35:1);
 /** Colours that belong to a look and not to the person's own colour. */
 export const CAPTION_TINTS={hand:'#A9C6EE',unlit:'#C8CDD8',light:'#FF9C40'};
 // The last word is there a little before the caption ends; after its end the caption lingers and fades, unless the next one begins.
@@ -60,13 +62,14 @@ export function standingCaptions(cues,plain){
   return out;
 }
 
-/** The lines of a caption, each word with when it begins (`at`, from the beginning of the caption) and how long it is said. */
-export function captionWords(text,seconds){
+/** The lines of a caption, each word with when it begins (`at`, from the beginning of the caption) and how long it is said. Words that are sung go
+ * with the song over the whole caption; those of a line that is `spoken` stand almost at once, to be read. */
+export function captionWords(text,seconds,spoken=false){
   const lines=text.split('\n').map(line=>line.split(/\s+/u).filter(Boolean).map(word=>({text:word,letters:captionLetters(word)})));
   const all=lines.flat().reduce((sum,word)=>sum+word.letters.length+1,0);
   let at=0;
   for(const word of lines.flat()){
-    const share=seconds*SUNG*(word.letters.length+1)/all;
+    const share=(spoken?Math.min(seconds,.35):seconds)*SUNG*(word.letters.length+1)/all;
     word.at=at;word.long=share;at+=share;
   }
   return lines;

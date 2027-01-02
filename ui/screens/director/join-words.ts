@@ -9,7 +9,7 @@ import type { CaptionLine, Card, JoinWords } from '../../data/director-types.ts'
 import type { Desk } from './desk.ts';
 
 type Look = keyof typeof CAPTION_LOOKS;
-type Row = { start: number; end: number; text: string };
+type Row = { start: number; end: number; text: string; spoken?: boolean };
 const faces = new Set<string>();
 /** The letters a look is written in, once they are here. */
 export function faceOf(id: string) {
@@ -35,14 +35,14 @@ export class FilmWords {
     const [width, height] = words.size, look = (settings.captionLook || 'plain') as Look, plain = look === 'plain', box = line.parentElement!, by = within(box, words.size), light = settings.fade && on ? 1 - darkAt(t, seconds) : 1;
     if (this.#of !== lines || this.#at !== look) {
       this.#of = lines; this.#at = look; this.#own = { ...captionLookOwn(look, { width, height }), ...(plain && { fontSize: plainCaptionSize({ width, height }) }) };
-      this.#rows = standingCaptions(lines.filter(row => row.text.trim()).map(({ from, to, text }) => ({ start: from, end: to, text: plain ? plainCaption(text, { width, height }) : captionBreak(text, captionRoom({ look, fontSize: this.#own.fontSize }, width)) })), plain);
+      this.#rows = standingCaptions(lines.filter(row => row.text.trim()).map(({ from, to, text, sung }) => ({ start: from, end: to, spoken: !sung, text: plain ? plainCaption(text, { width, height }) : captionBreak(text, captionRoom({ look, fontSize: this.#own.fontSize }, width)) })), plain);
     }
     const rows = this.#rows, at = rows.findIndex((row, index) => t >= row.start && t < row.end + (plain ? 0 : captionLinger(rows, index))), row = rows[at];
     if (row) {
       const high = height * by * captionHigh(settings, plain) + (box.clientHeight - height * by) / 2; line.hidden = false; line.dataset.look = look;
       Object.assign(line.style, { top: high + 'px', translate: `-50% ${plain ? '-50%' : '-100%'}`, fontSize: this.#own.fontSize * by + 'px', color: this.#own.color, fontFamily: plain ? '' : faceOf(CAPTION_LOOKS[look].font) }); line.style.setProperty('--tint', CAPTION_TINTS.hand);
       if (plain) { this.#drawn.clear(line); if (line.textContent !== row.text) line.textContent = row.text; line.style.opacity = String(light); }
-      else { this.#drawn.draw(line, look, row.text, on && !motionReduced() ? t - row.start : Infinity, row.end - row.start, on ? captionLinger(rows, at) : null); line.style.opacity = String(Number(line.style.opacity || 1) * light); }
+      else { this.#drawn.draw(line, look, row.text, on && !motionReduced() ? t - row.start : Infinity, row.end - row.start, on ? captionLinger(rows, at) : null, row.spoken); line.style.opacity = String(Number(line.style.opacity || 1) * light); }
     }
     const since = t - TITLED.at; if (!words.title || since < 0 || since > TITLED.long) return;
     const come = Math.min(1, since / TITLED.come), go = Math.max(0, (since - TITLED.stay) / (TITLED.long - TITLED.stay)); title.hidden = false; if (title.textContent !== words.title) title.textContent = words.title;

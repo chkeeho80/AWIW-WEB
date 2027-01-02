@@ -309,7 +309,7 @@
     },
     {
       "path": "shared/caption-looks.js",
-      "sha256": "a8ec59bb56dd4c206e4b87cc06fc848ca9558880334af69bb00a5b201ba5321c"
+      "sha256": "004064ae2aa54966aa329278c3104f246bd49276c1fb16026619951ac5b28b6f"
     },
     {
       "path": "shared/character-auditions.js",
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "ui/parts/caption-words.js",
-      "sha256": "3e2dc7e9d88c2783d04194e9a3d8ae18900b2d5b9eff770129fe30225ac03594"
+      "sha256": "5d54cf8ab957ab52d1a7a757aa43b37ae771301a9cb05beba1c7a3fa668c7b72"
     },
     {
       "path": "ui/parts/carried-picture.ts",
@@ -2485,7 +2485,7 @@
     },
     {
       "path": "ui/screens/director/join-words.ts",
-      "sha256": "2bbd7d233e0ed26c8f7e558284824219dc754225f587de76b663624cb457a00e"
+      "sha256": "3dd9532c00dec301c08b953ebddc45b7dc6e4beece2097f9686ce4ff0f680ce9"
     },
     {
       "path": "ui/screens/director/larger.ts",
@@ -3635,6 +3635,11 @@
       "sha256": "9cc51884e39e20acbf2408f47ed96892de41b35b813a6db82bc9baef5eceb610"
     },
     {
+      "path": "public/app/chunks/chunk-K6MXC5JR.js",
+      "size": 3818,
+      "sha256": "14dfb5653efd65d10ce135db35e1ef980c62e5bf9805f6602ec7e6c5fb852679"
+    },
+    {
       "path": "public/app/chunks/chunk-KL2Z7PJA.js",
       "size": 2197,
       "sha256": "229dc49a1769471e9732e8db2ac75ba9d3279f3fe9847f386b9e2aeb6096bc40"
@@ -3663,11 +3668,6 @@
       "path": "public/app/chunks/chunk-M6BBKNSB.js",
       "size": 1136,
       "sha256": "de479f7fa1b9be1388c93392043cffdf19b999ef11c336fac3a8ac137b74eefd"
-    },
-    {
-      "path": "public/app/chunks/chunk-MTGTSWZC.js",
-      "size": 3750,
-      "sha256": "59bbd09227208a317e4e75eac24538d3000aab763712791955e6739dc6475f71"
     },
     {
       "path": "public/app/chunks/chunk-N2V5NTGA.js",
@@ -3975,9 +3975,9 @@
       "sha256": "39dedb8c2a3c3d064c49fd9180694c0a9024784cf50a9b0f9e016df47d46d7a6"
     },
     {
-      "path": "public/app/chunks/director-YAV3SMGL.js",
-      "size": 393546,
-      "sha256": "c87fa30dbf91496a20f92ac063df87df45fb1e127202f53371bf73a25de5a0f4"
+      "path": "public/app/chunks/director-H5RKI7FK.js",
+      "size": 393572,
+      "sha256": "97d6afb53f633cfca5bd318770b22b8ad374057f89336e65fa6499b2babb75f8"
     },
     {
       "path": "public/app/chunks/edit-image-VU2XQLO4.js",
@@ -3985,9 +3985,9 @@
       "sha256": "da45bd8131ba29fa6360c5e97cfff075b3917ed8dd7b9f8d16d1f7d0910feb1f"
     },
     {
-      "path": "public/app/chunks/edit-video-CZ2KNVMA.js",
+      "path": "public/app/chunks/edit-video-C2N3RUQW.js",
       "size": 125960,
-      "sha256": "fed4daf07d6fa33ce536b874fda220a98a897999cd93a5b23068a6c54885686a"
+      "sha256": "8b038055325be2079f606158917c7906fdbe44ebfdaf284eb8061d3c79209bb8"
     },
     {
       "path": "public/app/chunks/folder-window-DMN2BWHR.js",
@@ -4077,7 +4077,7 @@
     {
       "path": "public/app/ui.js",
       "size": 92591,
-      "sha256": "9207c7790701e66127738d8cbd529679e8fd46e2c1aba4bfa8da576baff8fd75"
+      "sha256": "6322a68be1fb61e1dce939797c8504dadab432c6c4ddfca31c1cb5902e532590"
     }
   ],
   "initialJs": [
@@ -4147,9 +4147,9 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-OBWLRUU2.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-EWUWKLUD.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-VULAD3CO.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-YAV3SMGL.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-H5RKI7FK.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-VU2XQLO4.js",
-    "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-CZ2KNVMA.js",
+    "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-C2N3RUQW.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-6SVXB4R6.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-6G7UPJFZ.js",
     "/ui/screens/library-film/index.ts": "/public/app/chunks/library-film-K356ZIBR.js",

@@ -19,7 +19,7 @@ export function planJoin(card, inputs) {
 export const captioned = ({ captions } = {}) => Boolean(captions && captions !== 'none');
 /** A film without its words, as one line of text: with the same one only the words have to be written again. */
 export const bareKey = plan => createHash('sha256').update(JSON.stringify([plan.cuts.map(({ item, a, b, wire }) => [item.key, a, b, wire.seam || 0, Boolean(wire.mute), wire.view?.box || 0]), plan.sounds.map(({ item, use, wire }) => [wire.role, item.key, use || 0, wire.put || 0, levelOf(plan.settings, wire)]), plan.settings.levels?.own ?? 100, Boolean(plan.settings.fade), [...plan.care].sort()])).digest('hex').slice(0, 32);
-const sungBeneath = (plan, cuts) => plan.sounds.reduce((sung, sound) => { const span = soundSpan(sound, cuts); return sound.sung && span.seconds > .3 ? sungLines(sound.sung, span, sound.use, sound.fps).map(line => ({ ...line, card: sound.from })) : sung; }, []);
+const sungBeneath = (plan, cuts) => plan.sounds.reduce((sung, sound) => { const span = soundSpan(sound, cuts); return sound.sung && span.seconds > .3 ? sungLines(sound.sung, span, sound.use, sound.fps).map(line => ({ ...line, card: sound.from, sung: true })) : sung; }, []);
 const zerosOf = (plan, cuts) => new Map([...cuts.map(cut => [cut.from, cutZero(cut)]), ...plan.sounds.map(sound => [sound.from, soundZero(soundSpan(sound, cuts), sound.use ? sound.use[0] / (sound.fps || 24) : 0)])]);
 // (Under a song laid beneath the film its words are those of the song, when they are sung in it; the cuts' own lines stand where it has none.)
 const wordsOf = (told, sung) => [...told.filter(line => !sung.some(row => row.from < line.to && row.to > line.from)), ...sung].sort((a, b) => a.from - b.from);

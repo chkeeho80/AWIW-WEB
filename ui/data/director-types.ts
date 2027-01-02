@@ -28,7 +28,7 @@ export type Settings = {
 /** What is changed of one caption: `said` is the line as it is spoken (none: added by hand), the place is in the seconds of the card it is said in. */
 type CaptionRow = { card: string; nth: number | string; said?: string; words?: Record<string, string>; off?: number; len?: number; gone?: boolean };
 /** A caption as it will stand in the film, on its clock; `waits`: not put into the chosen language yet. */
-export type CaptionLine = { card: string; nth: number | string; said: string; from: number; to: number; text: string; waits?: boolean };
+export type CaptionLine = { card: string; nth: number | string; said: string; from: number; to: number; text: string; waits?: boolean; sung?: boolean };
 /** The stretch of a video or a sound that is used, in frames: from this one, up to that one. */
 export type Use = [number, number];
 /** One thing a card made, with all it was made with. */
