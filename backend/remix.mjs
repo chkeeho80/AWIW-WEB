@@ -5,7 +5,7 @@ import { drawPicture, savePicture, viewPicture } from './draw-picture.mjs';
 import { SHAPES } from './first-picture.mjs';
 import { choiceSettings } from '../shared/canvas-direct-start.js';
 import { choiceNames, findChoice } from '../shared/model-choice.js';
-import { remixModel } from '../shared/remix-model.js';
+import { remixModels } from '../shared/remix-model.js';
 import { readAiPicture } from './ai-picture.mjs';
 import { fail } from './app-error.mjs';
 
@@ -71,9 +71,9 @@ function drawLots(items, count) {
 
 const shown = ({ prompt, ...picture }) => picture;
 
-/** `environment`: the drawing engine; `models`: the image models it has (model-choices.mjs); `chosenModel`: the one the person chose.
+/** `environment`: the drawing engine; `models`: the image models it has (model-choices.mjs); `chosenModel`: the one or the several the person chose.
  * `fetchPicture` brings a preview from Civitai onto this PC; `records` keeps what was made (remix-records.mjs). */
-export function createRemix({ materials, loras = null, records = null, fetchPicture = async () => {}, ask, chooseBrain, environment, models, chosenModel = () => '', comfyRequest, stateFile = null, sleep, engineWaitMs = 3000 }) {
+export function createRemix({ materials, loras = null, records = null, fetchPicture = async () => {}, ask, chooseBrain, environment, models, chosenModel = () => '', comfyRequest, stateFile = null, sleep, random = Math.random, engineWaitMs = 3000 }) {
   let job = null, ideas = [], controller = null, going = null, left = null;
   /** The hand of the next remix, drawn ahead so that its pictures are here when they are dealt; and pictures already here. */
   let next = null, seen = [];
@@ -239,9 +239,9 @@ export function createRemix({ materials, loras = null, records = null, fetchPict
       if (!engine) throw fail(409, 'The drawing engine is not ready yet.', 'no-engine');
       const { engineState } = await comfyRequest('GET', `/api/comfy/environments/${encodeURIComponent(engine.id)}/health`);
       if (engineState !== 'ready') throw fail(409, 'The drawing engine is not running.', engineState === 'starting' ? 'engine-starting' : 'engine-off');
-      const list = await models(engine.id), choice = remixModel(list, model || chosenModel());
+      const list = await models(engine.id), pool = remixModels(list, model || chosenModel()), choice = pool[Math.floor(random() * pool.length)];
       if (!choice) throw fail(409, 'No image model that can draw a remix is on this PC yet.', 'no-model');
-      if (model && !findChoice(list, model)) throw fail(400, `This image model is not here. These are: ${choiceNames(list).map(row => row.model).join(', ')}`.slice(0, 2000), 'unknown-model');
+      if (model && [model].flat().some(one => !findChoice(list, one))) throw fail(400, `This image model is not here. These are: ${choiceNames(list).map(row => row.model).join(', ')}`.slice(0, 2000), 'unknown-model');
       // (As it is written down: what is undefined is not there.)
       const painter = JSON.parse(JSON.stringify({ name: choice.name, family: choice.family, recipe: choice.recipe, settings: choiceSettings('image', choice) }));
       Object.assign(current, { brain: { kind: brain.kind, name: brain.name, provider: brain.provider }, model: painter.name });

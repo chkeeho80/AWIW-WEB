@@ -8,7 +8,8 @@ import { madeWhen } from '../../parts/earlier-works.ts';
 import { visitDomain } from '../../data/civitai-settings.ts';
 import { ModelPicker, type Making } from '../../parts/create/model-picker.ts';
 import { environmentList } from '../../data/comfy-environments.ts';
-import { keptModel, remixModel } from '../../../shared/remix-model.js';
+import { keptModels, remixModels } from '../../../shared/remix-model.js';
+import type { ModelChoice } from '../../data/model-choices.ts';
 import { asFinished, chooseModel, chosenModel, isRunning, keptPicture, keptSmall, pastRemixes, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type PastRemix, type RemixJob, type RemixLora } from '../../data/remix.ts';
 import { RemixStage, type Moment, type StagePhase } from './stage.ts';
 import { say } from './text.ts';
@@ -124,7 +125,7 @@ export class CivitaiRemix extends LitElement {
     else if (typeof moment === 'number') this.write(job?.picks[moment]?.why || '', '', beside);
     else if (moment === 'spreading') this.write(say('spreading'), job?.total ? say('drawn', { count: job.total.toLocaleString() }) : '', beside);
     else if (moment === 'choosing') this.write(say('choosing'), say('reading'), beside);
-    else this.write(idea, moment === 'idea' ? '' : say(moment), beside);
+    else this.write(idea, moment === 'idea' ? '' : [say(moment), moment === 'checking' ? '' : job?.model].filter(Boolean).join(' · '), beside);
   }
   private point(remix: PastRemix | null) {
     if (remix) this.write(remix.idea, madeWhen(Date.parse(remix.madeAt)), null);
@@ -142,13 +143,18 @@ export class CivitaiRemix extends LitElement {
     }, main ? 110 : 200);
   }
 
-  /** The image model that will draw: the same button and window as where pictures are made. */
-  private model() {
+  /** The image model that will draw, or the several one is drawn from: the same button and window as where pictures are made. */
+  private making(): Making | null {
     const environmentId = environmentList.get().builtin?.environmentId;
-    if (!environmentId) return nothing;
-    const making: Making = { kind: 'image', environmentId, signal: this.leaving.signal, title: say('word'), name: '', only: true,
-      now: list => { const row = remixModel(list, chosenModel()); return [...list.items, ...list.mine].find(({ id }) => id === row?.id) ?? null; }, use: ({ choice }) => { chooseModel(keptModel(this.models.list!, choice)); this.requestUpdate(); } };
-    return this.models.title(making) ? this.models.view(making) : html`<span hidden>${this.models.view(making)}</span>`;
+    if (!environmentId) return null;
+    const keep = (choices: ModelChoice[]) => { chooseModel(keptModels(this.models.list!, choices)); this.requestUpdate(); };
+    return { kind: 'image', environmentId, signal: this.leaving.signal, title: say('word'), name: '', only: true,
+      now: list => { const [row] = remixModels(list, chosenModel()); return [...list.items, ...list.mine].find(({ id }) => id === row?.id) ?? null; }, use: ({ choice }) => keep([choice]),
+      several: { now: list => remixModels(list, chosenModel()), put: keep } };
+  }
+  private model() {
+    const making = this.making();
+    return !making ? nothing : this.models.title(making) ? this.models.view(making) : html`<span hidden>${this.models.view(making)}</span>`;
   }
   private problem({ code, message }: { code: string; message: string }) {
     if (!Object.hasOwn(WAY_OUT, code)) return html`<p class="about" role="alert">${say('failed', { message })}</p>`;
@@ -162,12 +168,12 @@ export class CivitaiRemix extends LitElement {
         <span><b>${lora.name}</b>${lora.gives}</span><i>${lora.picture ? html`<img src=${lora.picture} alt="" @error=${(event: Event) => (event.target as HTMLElement).remove()}>` : nothing}</i></a>`)}</div>`;
   }
   private finished(job: RemixJob) {
-    const [picture, end] = this.spot!, { image } = job;
+    const [picture, end] = this.spot!, { image } = job, making = this.making();
     return html`
       <button class="picture" style="left:${picture.left}px;top:${picture.top}px;width:${picture.width}px;height:${picture.height}px" aria-label=${say('open')} ?disabled=${!image?.assetId}
         @click=${() => this.context.openPicture(image!.assetId!)}>${this.stage!.draws ? nothing : html`<img src=${keptPicture(image!)} alt=${job.idea || ''}>`}</button>
       <div class="end ${end ? 'tall' : 'wide'}" style=${end ? `left:${end.left}px;top:${end.top}px` : ''}>
-        <p class="idea">${job.idea}${this.opened && job.model ? html`<small>${job.model}</small>` : nothing}</p>
+        <p class="idea">${job.idea}${job.model && (this.opened || making && this.models.title(making) !== job.model) ? html`<small>${job.model}</small>` : nothing}</p>
         <div class="acts"><button class="pill main" @click=${this.start}>${say('again')}</button>
           ${this.opened ? html`<button class="pill" @click=${() => this.stage!.back()}>${say('toPast')}</button>` : html`<button class="pill" @click=${this.leave}>${say('first')}</button>${this.model()}`}</div>
       </div>`;
