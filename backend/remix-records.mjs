@@ -18,7 +18,7 @@ export function createRemixRecords({ dir, readPicture, isHere = () => true }) {
   inOrder();
 
   /** Keeps a remix whose picture is an asset. A material that cannot be copied is remembered by its words. */
-  async function keep({ id, startedAt: madeAt, idea, shape, prompt, model, image: { width, height, assetId }, picks, hand }) {
+  async function keep({ id, startedAt: madeAt, idea, shape, prompt, model, image: { width, height, assetId }, picks, hand, loras = [] }) {
     if (!NAMED.test(id) || records.some(record => record.id === id)) return;
     mkdirSync(placeOf(id), { recursive: true });
     const materials = await Promise.all(picks.map(async ({ n, id: source, kind, taken, why }, at) => {
@@ -29,7 +29,7 @@ export function createRemixRecords({ dir, readPicture, isHere = () => true }) {
         return { ...words, kept: true };
       } catch { return { ...words, kept: false }; }
     }));
-    const record = { id, madeAt, idea, shape, prompt, model, image: { width, height, assetId }, materials };
+    const record = { id, madeAt, idea, shape, prompt, model, image: { width, height, assetId }, materials, loras };
     writeFileSync(placeOf(id, 'remix.json'), JSON.stringify(record));
     records.push(record); inOrder();
   }

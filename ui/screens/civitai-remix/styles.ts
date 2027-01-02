@@ -50,6 +50,24 @@ export const styles = css`
   .caption.shown.dim { opacity: .35; }
   .caption b { display: block; color: var(--color-updates-tail); font-weight: var(--weight-medium); }
 
+  /* The LoRAs take hold of the picture from its left, one after another, covers against it. */
+  .hands { position: absolute; left: 0; z-index: var(--layer-remix-words); box-sizing: border-box; display: grid; justify-items: end; gap: 16px; padding: 0 20px 0 26px; transform: translateY(-50%); text-align: end; }
+  .hands p { color: var(--remix-soft); font-size: var(--font-size-remix-more); }
+  .hands a { display: flex; align-items: center; gap: 12px; max-width: 100%; color: var(--remix-taken); font-size: var(--font-size-remix-taken); line-height: 1.45; text-decoration: none; }
+  .hands span { min-width: 0; text-shadow: 0 0 10px var(--remix-ground), 0 0 3px var(--remix-ground); }
+  .hands b { display: block; overflow: hidden; color: var(--remix-ink); font-weight: var(--weight-medium); white-space: nowrap; text-overflow: ellipsis; }
+  .hands i { flex: none; width: 54px; height: 54px; overflow: hidden; border-radius: var(--radius-remix-kept); background: var(--remix-press); transition: transform .35s cubic-bezier(.2, .9, .3, 1.2); }
+  .hands a:hover i { transform: scale(1.14); }
+  .hands a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .hands img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hands.bare :is(p, span) { display: none; }
+  @container style(--motion:full) {
+    .hands p { animation: come .6s both; }
+    .hands i { animation: take-hold .9s calc(.25s + var(--at) * .3s) cubic-bezier(.16, .9, .3, 1) both; }
+    .hands span { animation: come .5s calc(.8s + var(--at) * .3s) both; }
+  }
+  @keyframes take-hold { from { opacity: 0; transform: translateX(-42cqw) rotate(-14deg) scale(1.5); } }
+
   .picture { position: absolute; z-index: var(--layer-remix-words); cursor: zoom-in; }
   .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .end { position: absolute; z-index: var(--layer-remix-words); display: flex; align-items: center; gap: 14px; }

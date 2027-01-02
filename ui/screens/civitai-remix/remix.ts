@@ -6,7 +6,7 @@ import { getLocale } from '../../../shared/i18n.js';
 import { civitaiVisitUrl } from '../../../shared/civitai-visit-links.js';
 import { madeWhen } from '../../parts/earlier-works.ts';
 import { visitDomain } from '../../data/civitai-settings.ts';
-import { asFinished, isRunning, keptPicture, keptSmall, pastRemixes, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type PastRemix, type RemixJob } from '../../data/remix.ts';
+import { asFinished, isRunning, keptPicture, keptSmall, pastRemixes, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type PastRemix, type RemixJob, type RemixLora } from '../../data/remix.ts';
 import { RemixStage, type Moment, type StagePhase } from './stage.ts';
 import { say } from './text.ts';
 import { styles } from './styles.ts';
@@ -20,7 +20,7 @@ const WAY_OUT: Record<string, string> = { 'no-ai': '#settings/ai-connections', '
 
 export class CivitaiRemix extends LitElement {
   static override styles = [base, styles];
-  static override properties = { phase: { state: true }, job: { state: true }, trouble: { state: true }, spot: { state: true }, known: { state: true }, past: { state: true }, opened: { state: true } };
+  static override properties = { phase: { state: true }, job: { state: true }, trouble: { state: true }, spot: { state: true }, known: { state: true }, past: { state: true }, opened: { state: true }, side: { state: true } };
   context!: RemixContext;
   private declare phase: StagePhase;
   private declare job: RemixJob | null;
@@ -31,6 +31,8 @@ export class CivitaiRemix extends LitElement {
   /** The remixes made so far, and the one of them that is shown again. */
   private declare past: PastRemix[];
   private declare opened: PastRemix | null;
+  /** Where the LoRAs stand once the picture is being drawn; null before. */
+  private declare side: RemixStage['side'] | null;
   private stage?: RemixStage;
   private leaving = new AbortController();
   /** Pressed, and the server has not answered yet: what it says of an earlier remix is not this one. */
@@ -39,19 +41,20 @@ export class CivitaiRemix extends LitElement {
   private over = seenRemix();
   private sayTimer = 0;
 
-  constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; this.known = false; this.past = []; this.opened = null; }
+  constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; this.known = false; this.past = []; this.opened = null; this.side = null; }
 
   override firstUpdated() {
     const { signal } = this.leaving, stage = this.stage = new RemixStage(this.renderRoot.querySelector('canvas')!, {
       phase: phase => {
         this.phase = phase;
         if (phase !== 'done') this.opened = null; else if (this.job && !this.opened) sawRemix(this.job.id);
+        this.side = phase === 'done' ? this.stage!.side : null;
         if (phase === 'past') this.point(null); else this.write('', '', null);
       },
       pointed: remix => { if (this.phase === 'past') this.point(remix); },
       opened: remix => { this.opened = remix; },
       moment: (moment, beside) => this.tell(moment, beside),
-      settled: (...spot) => { this.spot = spot; },
+      settled: (...spot) => { this.spot = spot; this.side = this.stage!.side; },
     });
     signal.addEventListener('abort', () => { clearTimeout(this.sayTimer); stage.close(); });
     signal.addEventListener('abort', watchRemix(job => this.hear(job)));
@@ -110,6 +113,7 @@ export class CivitaiRemix extends LitElement {
   // ---------- what is said ----------
   private tell(moment: Moment, beside: number | null) {
     const { job } = this, idea = job?.idea || '';
+    this.side = moment === 'drawing' || moment === 'checking' || moment === 'redrawing' ? this.stage!.side : null;
     if (moment === '') this.write('', '', beside);
     else if (typeof moment === 'number') this.write(job?.picks[moment]?.why || '', '', beside);
     else if (moment === 'spreading') this.write(say('spreading'), job?.total ? say('drawn', { count: job.total.toLocaleString() }) : '', beside);
@@ -136,6 +140,11 @@ export class CivitaiRemix extends LitElement {
     if (!Object.hasOwn(WAY_OUT, code)) return html`<p class="about" role="alert">${say('failed', { message })}</p>`;
     return html`<p class="about" role="alert">${say(code)}${WAY_OUT[code] ? html`<button @click=${() => location.assign(WAY_OUT[code]!)}>${say(code + '-go')}</button>` : nothing}</p>`;
   }
+  private hands(loras: RemixLora[], { left, middle }: RemixStage['side']) {
+    return html`<div class="hands ${left < 210 ? 'bare' : ''}" style="width:${left}px;top:${middle}px"><p>${say('hands')}</p>
+      ${loras.map((lora, at) => html`<a style="--at:${at}" href=${civitaiVisitUrl(`https://civitai.com/models/${lora.modelId}?modelVersionId=${lora.versionId}`, visitDomain.get())} target="_blank" rel="noopener noreferrer" title="${lora.name} · ${lora.strength}">
+        <span><b>${lora.name}</b>${lora.gives}</span><i>${lora.picture ? html`<img src=${lora.picture} alt="" @error=${(event: Event) => (event.target as HTMLElement).remove()}>` : nothing}</i></a>`)}</div>`;
+  }
   private finished(job: RemixJob) {
     const [picture, end] = this.spot!, { image } = job;
     return html`
@@ -148,13 +157,14 @@ export class CivitaiRemix extends LitElement {
       </div>`;
   }
   override render() {
-    const { phase, trouble, spot, past } = this, job = this.opened ? asFinished(this.opened) : this.job;
+    const { phase, trouble, spot, past, side } = this, job = this.opened ? asFinished(this.opened) : this.job;
     return html`<main class=${this.known ? phase : phase + ' opening'} tabindex="-1" @keydown=${this.keys}>
       <canvas aria-hidden="true"></canvas>
       <div class="start"><button class="word" @click=${this.start}>${say('word')}</button>${trouble ? this.problem(trouble) : html`<p class="about">${say('about')}</p>`}</div>
       ${phase === 'idle' ? nothing : job?.picks.map((pick, at) => html`<a class="caption" href=${civitaiVisitUrl('https://civitai.com/images/' + pick.id, visitDomain.get())} target="_blank" rel="noopener noreferrer" title=${say('source')}
         @pointerenter=${() => { this.stage!.hot = at; }} @pointerleave=${() => { this.stage!.hot = -1; }}><b>${say(pick.kind)}</b>${pick.taken}</a>`)}
       ${past.length && this.stage?.draws ? html`<button class="shelf" ?inert=${phase !== 'idle'} @click=${this.look}><i>${past.slice(0, 3).map(remix => html`<img src=${keptSmall(remix)} alt="">`)}</i>${say('past')}</button>` : nothing}
+      ${side && job?.loras?.length ? this.hands(job.loras, side) : nothing}
       <div class="say" aria-live="polite"><b></b><span></span></div>
       <button class="pill stop" @click=${this.stop}>${say('stop')}</button>
       ${phase === 'past' ? html`<button class="pill first" @click=${() => this.stage!.rest()}>${say('first')}</button>` : nothing}

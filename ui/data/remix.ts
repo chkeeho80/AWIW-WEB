@@ -8,9 +8,11 @@ import { closeWatchers, createLive, isAbort, type Reading } from './live.ts';
 export type Material = { id: number; previewUrl: string; width: number; height: number; picture?: string | null };
 export type RemixKind = 'subject' | 'composition' | 'light' | 'colour' | 'mood' | 'treatment';
 type RemixPick = { n: number; id: number; kind: RemixKind; taken: string; why: string };
+/** A LoRA it was drawn with: what it gave, how strong it was, and its page on Civitai. */
+export type RemixLora = { id: string; name: string; gives: string; strength: number; modelId: number | null; versionId: number | null; picture: string };
 export type RemixJob = {
   id: string; status: 'gathering' | 'choosing' | 'drawing' | 'checking' | 'redrawing' | 'saving' | 'complete' | 'failed' | 'stopped';
-  total?: number; hand: Material[]; picks: RemixPick[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape';
+  total?: number; hand: Material[]; picks: RemixPick[]; loras?: RemixLora[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape';
   brain?: { kind: string; provider?: string; name?: string };
   image?: { url: string; width: number; height: number; assetId?: string | null; assetUrl?: string | null };
   error?: { code: string | null; message: string };
@@ -19,7 +21,7 @@ export type RemixJob = {
 /** A finished remix as it was kept (backend/remix-records.mjs). */
 export type PastRemix = {
   id: string; madeAt: string; idea: string; shape: NonNullable<RemixJob['shape']>;
-  image: { width: number; height: number; assetId: string };
+  image: { width: number; height: number; assetId: string }; loras?: RemixLora[];
   materials: { id: number; kind: RemixKind; taken: string; why: string; width: number; height: number; picture: string | null }[];
 };
 
@@ -59,7 +61,7 @@ export const remixWall = async (signal: AbortSignal): Promise<Material[]> => (aw
 /** The remixes made so far, newest first. */
 export const pastRemixes = async (signal: AbortSignal): Promise<PastRemix[]> => (await appRequest('/api/remix/past', { signal, cache: 'no-store' })).items;
 /** A kept remix as the one it was when it was finished: its materials are all that is left of the hand. */
-export const asFinished = ({ id, idea, shape, image, materials }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, image: { ...image, url: '' },
+export const asFinished = ({ id, idea, shape, image, materials, loras }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, loras, image: { ...image, url: '' },
   hand: materials.map(({ id, width, height, picture }) => ({ id, previewUrl: '', width, height, picture })), picks: materials.map(({ id, kind, taken, why }, at) => ({ n: at + 1, id, kind, taken, why })) });
 export const keptSmall = ({ image }: PastRemix) => thumbnail(image.assetId);
 

@@ -81,6 +81,8 @@ export class RemixStage {
   close() { this.hands.abort(); cancelAnimationFrame(this.frame); this.table?.close(); this.table = null; }
   /** Without it the page shows the finished picture by itself. */
   get draws() { return !!this.table; }
+  /** The left edge of the picture and its middle (px): what it is drawn with comes there. */
+  get side() { const { x, y, w } = this.pictureSpot(); return { left: this.across(x - w), middle: this.down(y) }; }
   private get picks() { return this.cards.filter(card => card.role === 'pick').sort((a, b) => a.pick - b.pick); }
 
   private resize() {
@@ -88,6 +90,8 @@ export class RemixStage {
     this.table?.size(this.wide, this.high);
     if (this.ring) this.ring.asp = this.asp;
     if (this.phase === 'done') this.settle();
+    // The words, and what stands beside the picture, find their places again.
+    this.said = '';
   }
   private card(role: Card['role'], n: number, { width, height }: { width: number; height: number }): Card {
     return { ...NOWHERE, home: false, role, n, pick: -1, mode: 0, tex: null, ar: width / height, born: NEVER, front: false };
