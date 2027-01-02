@@ -5625,7 +5625,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "97e609593f366fb3cc113aa9a0ecb2cf61b3496bc4714b028a43e68aadb77f5f",
+      "sha256": "a6ceb7145bde1bc7c98ce50d1f970a945d37a0bbdc03ccb0622b8cb3a7431042",
       "size": 150938,
       "text": false
     },
@@ -5643,8 +5643,8 @@
     },
     {
       "path": "public/app/ui.js",
-      "sha256": "92dfaf10441d12b5d1c839212c7903634c216ff96b682df03a71f46b73077885",
-      "size": 92591,
+      "sha256": "c0ffab1beb6028698d160dfad567e3a153a86b1d251acd48c35481c594cb275d",
+      "size": 92546,
       "text": false
     },
     {
@@ -5843,6 +5843,12 @@
       "path": "public/icons/brush.svg",
       "sha256": "537ea13802b4d4eed1e784f94a70e7ed335918eabb738a6c4b733c95c5d41905",
       "size": 422,
+      "text": true
+    },
+    {
+      "path": "public/icons/channel.svg",
+      "sha256": "054fef770db7a035c457406dace9908d34abf47c945acbbd37fd0d218019c4df",
+      "size": 399,
       "text": true
     },
     {
@@ -6155,12 +6161,6 @@
       "path": "public/icons/x.svg",
       "sha256": "4a9cdab38fbb96162e7dace28e33f4ca0e49d8963a6162abc3d4691b7d675117",
       "size": 260,
-      "text": true
-    },
-    {
-      "path": "public/icons/youtube.svg",
-      "sha256": "054fef770db7a035c457406dace9908d34abf47c945acbbd37fd0d218019c4df",
-      "size": 399,
       "text": true
     },
     {
@@ -13731,14 +13731,14 @@
     },
     {
       "path": "ui/screens/side-menu/menu-style.ts",
-      "sha256": "113fa57f072c48c94ef79896bec255cf16dbccaf2f4705eb38a11b1971fc4775",
-      "size": 6830,
+      "sha256": "1218a28e97fbc76a280767cafd6c234e614b56ba994e5fc6809be2f45b80e94e",
+      "size": 6786,
       "text": true
     },
     {
       "path": "ui/screens/side-menu/menu.ts",
-      "sha256": "b85cc0decad5c47c3d1da1fa92f3457fa3a4034b022f02e0e7f28b32524ccf8b",
-      "size": 13862,
+      "sha256": "1df1e365b600dec2b01b92fc74624a38de05ce68c9c49c3b2562db7084566730",
+      "size": 13853,
       "text": true
     },
     {

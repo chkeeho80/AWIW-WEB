@@ -1697,7 +1697,7 @@
     },
     {
       "path": "ui/screens/app-shell/routes.ts",
-      "sha256": "fcb1c38e51a6a760d44a7ba3a96ac9f496b4ab8f20f5d9eb7c3948eaf8baebfb"
+      "sha256": "7be55ddd03d87b4f281bfbaf11a4354d1e2683a36cf4d284f784e7d58952a430"
     },
     {
       "path": "ui/screens/app-shell/set-aside-window.ts",
@@ -4077,7 +4077,7 @@
     {
       "path": "public/app/ui.js",
       "size": 92546,
-      "sha256": "c0ffab1beb6028698d160dfad567e3a153a86b1d251acd48c35481c594cb275d"
+      "sha256": "6b88465db7c2350535525817c7edc34aa8f3879d0b81da7885fb19f43fe91e8d"
     }
   ],
   "initialJs": [
