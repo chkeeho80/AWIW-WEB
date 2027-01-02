@@ -44,7 +44,9 @@ export function plannedSize(desk: Desk, card: Card): Size | null {
 }
 const sizeSeen = (desk: Desk, card: Card) => { const shown = desk.media(card); return shown && (shown.size || card.size); };
 /** Whether a size can be asked for at all. */
-export function takesSize(desk: Desk, card: Card) { const count = materials(desk.board!, card).length; return !count || count === 1 && Boolean(editorOf(card.settings)?.size); }
+export const takesSize = (desk: Desk, card: Card) => !materials(desk.board!, card).length || Boolean(editorOf(card.settings)?.size);
+/** Whether LoRAs can go in: with no picture, or one alone (a person with a body is two). */
+export function takesLoras(desk: Desk, card: Card) { const rows = materials(desk.board!, card); return !rows.length || rows.length === 1 && Boolean(editorOf(card.settings)?.size) && !(rows[0].role === 'person' && bodyOf(desk, rows[0].card)); }
 
 export type Material = { wire: Wire; card: Card; role: Role };
 export const materials = (board: Board, card: Card): Material[] => board.wires.filter(wire => wire.to === card.id).map(wire => ({ wire, card: board.nodes.find(row => row.id === wire.from)!, role: wire.role! })).filter(row => row.card);

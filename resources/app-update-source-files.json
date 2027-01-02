@@ -291,8 +291,8 @@
     },
     {
       "path": "backend/canvas-direct.mjs",
-      "sha256": "62f13fabefa6c49cfbd81ad155ecac69fe42266da0e4c79e2f90251442da23c4",
-      "size": 34593,
+      "sha256": "75d1a546b49bf33f1a64ee3b0664ef3039ed579862662958fe5bd53aa158f2e4",
+      "size": 34526,
       "text": true
     },
     {
@@ -1143,8 +1143,8 @@
     },
     {
       "path": "backend/comfy-image-edit-generation-options.mjs",
-      "sha256": "b367eac25428559f57de6b67bca011330f03cfa11dc2ac871231630c01be4f56",
-      "size": 1678,
+      "sha256": "ee92b574137b1514fde18f1d600c85a56b320a7fbe44a0d98a840a6b60b57faf",
+      "size": 1721,
       "text": true
     },
     {
@@ -2151,8 +2151,8 @@
     },
     {
       "path": "backend/error-messages-ko.mjs",
-      "sha256": "aa27c0982e4937ffbc0fada55cd9570f494998abc4048b4f21f4e7d08b63f835",
-      "size": 676053,
+      "sha256": "321b0b502cc9c4244085be0b651527ad1453d48b0bf06fa03c70466b4756eeee",
+      "size": 676311,
       "text": true
     },
     {
@@ -5492,9 +5492,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-HSLOLPHR.js",
-      "sha256": "95a026ea9f79bf455d84ce7ccf978ea8955249b6638b5ba43704dadc1c455417",
-      "size": 368776,
+      "path": "public/app/chunks/director-4CTJE6EV.js",
+      "sha256": "c41e49195c6b6b8d44a615c4b8f6bb43c4969c514bab7c61e38fdcc9606fe569",
+      "size": 368900,
       "text": false
     },
     {
@@ -5601,7 +5601,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a37850804400d93554405c69cd92bedf54d1058f44b70c9a6604077994d9542d",
+      "sha256": "e29f2b091d4656500c5a4957883b9edf292300bc8a505d248c4cdd5d4462f0d5",
       "size": 150061,
       "text": false
     },
@@ -5619,7 +5619,7 @@
     },
     {
       "path": "public/app/ui.js",
-      "sha256": "a30ff12c42e6ee77def1fa3bccee8e15be272a09abf67f0156f191294db16c46",
+      "sha256": "632f469ca0f545bbc43df0e200117f8ef58a9f55d4bc725a37a859110f2b1603",
       "size": 92591,
       "text": false
     },
@@ -8043,14 +8043,14 @@
     },
     {
       "path": "README.ko.md",
-      "sha256": "3ec8e97dc18b9995401f4515a4103fbdf466bd4ad9d8acaa0eeadec3997b464a",
-      "size": 9809,
+      "sha256": "0af2da3504dc3b10bfe01ac9142f29b3d2ebc620eea78ebec0f853d3f25353a6",
+      "size": 10008,
       "text": true
     },
     {
       "path": "README.md",
-      "sha256": "536d7aacd8473797f487fff5faa4e773a7fd8140c119aaf5e4dedcf139e08709",
-      "size": 8862,
+      "sha256": "fe2030c11976b8123eddc055990925cb5aaa8d4458b08edf847e42ba8c15a59a",
+      "size": 9082,
       "text": true
     },
     {
@@ -12465,8 +12465,8 @@
     },
     {
       "path": "ui/screens/director/direct.ts",
-      "sha256": "b745a1b55ee561eb8ccd3e4940c9488665356c28d0cc693b2a8addf56ee76086",
-      "size": 19506,
+      "sha256": "3b72ae7fca98f02d5aa742da98f1f37de60d7ede7fe7aadcb358d8889033a674",
+      "size": 19799,
       "text": true
     },
     {
@@ -12573,8 +12573,8 @@
     },
     {
       "path": "ui/screens/director/open-side.ts",
-      "sha256": "4b8eafca5842af6a692c82180394cea3ed6b265a3eec33c0a9a5bb841afa3e08",
-      "size": 26100,
+      "sha256": "e005b1770ab7beed6a9af6998b7d097979006d4b0a9b3dfcdb2e4b2aa3e7768c",
+      "size": 26150,
       "text": true
     },
     {
@@ -12669,8 +12669,8 @@
     },
     {
       "path": "ui/screens/director/time-line.ts",
-      "sha256": "d97ed3749bd159c28b8abb5a282905a993f6fbf048bf09abf9171703bfd6dd9f",
-      "size": 22626,
+      "sha256": "de4b73c52074a12f80a55d18a9505c7542419a580d6cc38895696e3e4a948237",
+      "size": 22638,
       "text": true
     },
     {

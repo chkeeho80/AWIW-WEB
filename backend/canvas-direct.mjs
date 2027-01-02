@@ -31,12 +31,12 @@ export function planPicture(card, inputs, seed) {
   if (!editor) throw fail(409, 'Choose a model that changes pictures.', 'canvas_no_editor');
   if (parts.filter(part => part.as === 'base').length > 1) throw fail(409, 'Only one picture can be the one to change.', 'canvas_two_bases');
   if (parts.length > MOST_PICTURES) throw fail(409, `Up to ${MOST_PICTURES} pictures can go in; ${parts.length} are wired.`, 'canvas_many_pictures');
-  // (A size and, with FLUX.3, LoRAs are taken only with one picture alone; with more, the result is as large as the first.)
-  const alone = editor.size && parts.length === 1;
+  // (LoRAs are taken only with one picture alone, and by FLUX.3.)
+  const alone = parts.length === 1;
   if (settings.loras?.length && !(alone && editor.loras)) throw fail(409, 'LoRAs work only with FLUX.3 and one picture.', 'canvas_no_loras');
   return { way: 'edit', words, parts, english: needsEnglish(words), settings: { ...kept, editEngine: engine },
     body: { engine, operation: 'modify', seed: kept.generation.seed, steps: settings.editSteps || editor.steps, replacementPrompt: words, spoken: false, ...(editor.whole ? { generationMode: 'whole-image' } : {}),
-      ...(alone && settings.loras?.length ? { loras: settings.loras } : {}), ...(alone && settings.resize ? { outputSize: { width: settings.width, height: settings.height } } : {}) } };
+      ...(alone && settings.loras?.length ? { loras: settings.loras } : {}), ...(editor.size && settings.resize ? { outputSize: { width: settings.width, height: settings.height } } : {}) } };
 }
 
 /** Starts a planned picture. `ports` are the app's own services; returns the job to wait for and what was really sent. */

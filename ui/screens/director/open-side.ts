@@ -13,7 +13,7 @@ import { songModel, songRecipe, SOUND_MODEL, SPEECH } from '../../../shared/canv
 import { base, emit } from '../../parts/base.ts';
 import { openLoraDial } from '../../parts/lora-dial/dial.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
-import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, stopping, takesSize, unfit, voicesOver, wordsOf, unsaid } from './direct.ts';
+import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, stopping, takesLoras, takesSize, unfit, voicesOver, wordsOf, unsaid } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { fileStem } from './form.ts';
 import { DeskPart, deskStyles } from './part.ts';
@@ -106,12 +106,12 @@ export class OpenSide extends DeskPart {
   #values(kind: string, seen: Settings, made?: Take): { main: unknown; fine?: unknown; names?: string[] } {
     const { desk, card, over } = this, board = desk.board!, seed = this.#seed(seen, made), auto = (rows: string[] = []) => [{ value: '', label: say('auto') }, ...list(rows)];
     if (kind === 'image') {
-      const edits = over ? Boolean(over.inputs?.length) : fromPictures(board, card), model = modelIn(desk, card, seen, edits), recipe = this.catalog?.recipes?.find(row => row.id === seen.recipeId), { generation = {} } = seen, held = card.settings?.generation || {}, sized = takesSize(desk, card);
+      const edits = over ? Boolean(over.inputs?.length) : fromPictures(board, card), model = modelIn(desk, card, seen, edits), recipe = this.catalog?.recipes?.find(row => row.id === seen.recipeId), { generation = {} } = seen, held = card.settings?.generation || {}, sized = takesSize(desk, card), dressed = takesLoras(desk, card);
       const number = (key: 'steps' | 'cfg', value: number | undefined, range: Range) => html`<awiw-card-value small .label=${say(key)} .value=${value ?? ''} .range=${range} @value=${(event: CustomEvent<number>) => edits ? this.#set({ editSteps: event.detail }) : this.#generation({ [key]: event.detail })}></awiw-card-value>`;
       const way = (key: 'sampler' | 'scheduler') => html`<awiw-card-value small .label=${say(key)} .value=${held[key] || ''} .shown=${generation[key] || recipe?.defaults?.[key] || say('auto')} .choices=${auto(this.catalog?.options?.[`${key}s`])} @value=${(event: CustomEvent<string>) => this.#generation({ [key]: event.detail || undefined })}></awiw-card-value>`;
-      return { main: html`${sized ? this.#sized(seen, edits, { min: 512, max: 2048, by: 64 }) : ''}${seed}`, names: [say('steps'), ...edits ? [] : [say('cfg'), say('sampler')], ...sized ? [say('lora')] : []],
+      return { main: html`${sized ? this.#sized(seen, edits, { min: 512, max: 2048, by: 64 }) : ''}${seed}`, names: [say('steps'), ...edits ? [] : [say('cfg'), say('sampler')], ...dressed ? [say('lora')] : []],
         fine: html`<div class="vals">${number('steps', edits ? seen.editSteps ?? editorOf(seen)?.steps : generation.steps ?? model.choice?.steps, { min: 1, max: 100, by: 1 })}${edits ? '' : html`${number('cfg', generation.cfg ?? model.choice?.cfg ?? 1, { min: 1, max: 15, by: .1 })}${way('sampler')}${way('scheduler')}`}</div>
-          ${sized ? this.#loras(seen.loras || []) : ''}${!edits && recipe?.supportsNegativePrompt ? html`<textarea class="short" aria-label=${say('neg')} placeholder=${say('neg')} .value=${seen.negativePrompt || ''} @input=${(event: Event) => this.#set({ negativePrompt: (event.target as HTMLTextAreaElement).value })}></textarea>` : ''}` };
+          ${dressed ? this.#loras(seen.loras || []) : ''}${!edits && recipe?.supportsNegativePrompt ? html`<textarea class="short" aria-label=${say('neg')} placeholder=${say('neg')} .value=${seen.negativePrompt || ''} @input=${(event: Event) => this.#set({ negativePrompt: (event.target as HTMLTextAreaElement).value })}></textarea>` : ''}` };
     }
     if (kind === 'video') {
       const maker = over?.maker || makerOf(desk, card, seen), follow = VIDEO_MAKERS[maker as 'scail-2']?.follow, rows = materials(board, card), given = rows.some(row => ['start', 'from'].includes(row.role)) || Boolean(follow) && rows.some(row => row.role !== 'motion'), recipe = this.catalog?.recipes?.find(row => row.id === maker);
