@@ -337,7 +337,7 @@ class ModelChooser extends AskWindow<void> {
       ${draft ? html`<p class="asked">${tr('startsFrom')}</p>` : html`<input class="find" type="search" placeholder=${tr('find')} aria-label=${tr('find')} .value=${live(this.word)} @input=${this.#find}>
         ${this.list && request.kind !== 'edit' && !request.only ? html`<button type="button" class="fresh" @click=${() => this.#begin()}>${tr('new')}</button>` : ''}`}
       <button type="button" class="out" @click=${this.leave}>${tr(draft ? 'cancel' : 'close')}</button>
-      <p class="hint">${tr(draft ? 'hintNew' : 'hint')}</p>
+      <p class="hint">${tr(draft ? 'hintNew' : request.only ? 'hintOnly' : 'hint')}</p>
     </dialog>`;
   }
   #cover({ choice }: Row, at: number) {

@@ -19,7 +19,7 @@ export type Making={
   loras?:{source:LoraSource;files:string[];rows:{name:string}[]};
   use(answer:ModelAnswer):void;
   kept?():void;
-  /** Only which model is asked, without its numbers. */
+  /** Only which model is asked, without its numbers, and only of those that are ready. */
   only?:boolean;
 };
 export class ModelPicker{
@@ -32,7 +32,7 @@ export class ModelPicker{
   private read(making:Making){
     const {kind,environmentId,fetcher,signal}=making,key=environmentId;
     this.key=key;
-    new ModelChoices(fetcher).list(environmentId,kind,true).then(list=>{if(!signal.aborted&&key===this.key){this.list=list;this.refresh()}},()=>{this.again=Date.now()+10000});
+    new ModelChoices(fetcher).list(environmentId,kind,!making.only).then(list=>{if(!signal.aborted&&key===this.key){this.list=list;this.refresh()}},()=>{this.again=Date.now()+10000});
   }
   /** The name of the model in use, the same wherever the screen says it. */
   title(making:Making){const now=this.list&&making.now(this.list);return now?modelTitle(now):making.name}
@@ -48,7 +48,7 @@ export class ModelPicker{
     if(environmentId&&(environmentId!==this.key||!this.list&&this.again&&Date.now()>this.again)){this.list=null;this.again=0;this.read(making)}
     const now=this.list&&making.now(this.list),name=this.title(making);
     const open=(event:Event)=>void openModelChooser({
-      choices:new ModelChoices(fetcher),list:this.list,environmentId,kind:making.kind,signal:making.signal,create:true,now:making.now,values:making.values,use:making.use,only:making.only,
+      choices:new ModelChoices(fetcher),list:this.list,environmentId,kind:making.kind,signal:making.signal,create:!making.only,now:making.now,values:making.values,use:making.use,only:making.only,
       kept:()=>{this.read(making);making.kept?.()},from:{element:event.currentTarget as HTMLElement,title:making.title,ratio:making.ratio},
       ...(loras?{loras:{source:choice=>forModel(loras.source,choice),files:async()=>loras.files,rows:loras.rows}}:{}),
     });

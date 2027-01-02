@@ -8,7 +8,7 @@ import { madeWhen } from '../../parts/earlier-works.ts';
 import { visitDomain } from '../../data/civitai-settings.ts';
 import { ModelPicker, type Making } from '../../parts/create/model-picker.ts';
 import { environmentList } from '../../data/comfy-environments.ts';
-import { remixModel } from '../../../shared/remix-model.js';
+import { keptModel, remixModel } from '../../../shared/remix-model.js';
 import { asFinished, chooseModel, chosenModel, isRunning, keptPicture, keptSmall, pastRemixes, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type PastRemix, type RemixJob, type RemixLora } from '../../data/remix.ts';
 import { RemixStage, type Moment, type StagePhase } from './stage.ts';
 import { say } from './text.ts';
@@ -102,7 +102,7 @@ export class CivitaiRemix extends LitElement {
     if (this.starting || this.phase === 'run') return;
     this.starting = true; this.trouble = null; this.over = this.job?.id || '';
     this.stage!.begin();
-    try { await startRemix(getLocale() === 'ko' ? 'ko' : 'en', this.models.list ? remixModel(this.models.list, chosenModel())?.id : undefined).then(job => { this.starting = false; this.hear(job); }); }
+    try { await startRemix(getLocale() === 'ko' ? 'ko' : 'en').then(job => { this.starting = false; this.hear(job); }); }
     catch (error) {
       const { code, message } = error as { code?: string; message: string };
       if (!this.isConnected) return;
@@ -147,7 +147,7 @@ export class CivitaiRemix extends LitElement {
     const environmentId = environmentList.get().builtin?.environmentId;
     if (!environmentId) return nothing;
     const making: Making = { kind: 'image', environmentId, signal: this.leaving.signal, title: say('word'), name: '', only: true,
-      now: list => remixModel(list, chosenModel()), use: ({ choice }) => { chooseModel(choice.id); this.requestUpdate(); } };
+      now: list => { const row = remixModel(list, chosenModel()); return [...list.items, ...list.mine].find(({ id }) => id === row?.id) ?? null; }, use: ({ choice }) => { chooseModel(keptModel(this.models.list!, choice)); this.requestUpdate(); } };
     return this.models.title(making) ? this.models.view(making) : html`<span hidden>${this.models.view(making)}</span>`;
   }
   private problem({ code, message }: { code: string; message: string }) {

@@ -53,8 +53,8 @@ export function watchRemix(watch: (job: RemixJob | null | undefined) => void) {
 }
 
 const answered = ({ job }: { job: RemixJob | null }) => { remix.set({ data: job, error: null }); return job; };
-/** `model`: an id of the list of image models; without one the server takes the person's choice. */
-export const startRemix = async (language: string, model?: string) => answered(await appRequest('/api/remix/start', { body: { language, ...(model ? { model } : {}) } }));
+/** It is drawn with the image model the person chose, which the server keeps. */
+export const startRemix = async (language: string) => answered(await appRequest('/api/remix/start', { body: { language } }));
 /** The image model the person chose to draw remixes with; '' until they did. */
 export const chosenModel = () => { try { return localStorage.getItem(REMIX_MODEL) ?? ''; } catch { return ''; } };
 export const chooseModel = (id: string) => { try { keepChoice(localStorage, REMIX_MODEL, id); } catch { /* The server keeps it. */ } };
