@@ -83,7 +83,7 @@ export class JoinLine extends DeskPart {
     .say button:hover { color: var(--canvas-accent); }
     .say .play, .say .play:hover { min-width: calc(var(--u) * 5.4); height: calc(var(--u) * 2.4); border-radius: var(--radius-pill); background: var(--canvas-ink); color: var(--canvas-ground); text-align: center; }
     .say b { color: var(--canvas-ink); font-weight: var(--weight-bold); }
-    .now { min-width: calc(var(--u) * 7.5); font-variant-numeric: tabular-nums; }
+    .say .now { min-width: calc(var(--u) * 7.5); font-variant-numeric: tabular-nums; }
     @container style(--motion:reduced) { .cut, .cut.held, .seam, .more, .edge, .word::before, .run i { transition: none; } }
   `];
   #frame = 0;

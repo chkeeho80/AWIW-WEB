@@ -11,6 +11,8 @@ const round = value => Math.round(value * 100) / 100;
 // (The aligner takes three minutes at a time. A longer song is first listened through, this many seconds at once, to know about where each
 // line is sung; then it is timed lot by lot, each lot about this long and ending a little after a line known to be there.)
 const SONG_REACH = 170, SONG_LISTEN = 10, SONG_LOT = 60, SONG_AFTER = 10;
+// (A voice whose loudest moment stays below SONG_SILENT is only what is left of the instruments: made to write it down, the transcriber makes words up.)
+const SONG_SILENT = 0.02;
 const SONG_PAD = 1.5, SONG_ALIGN_CALLS = 20, SONG_HEARD = 0.5;
 // Listening for a line that looks too long: stretches of this many seconds, this far apart; at most this many lines of a song.
 // Faster than this many seconds a syllable nobody sings: the line was squeezed in where it is not sung.
@@ -153,7 +155,8 @@ export function sungStretches(samples, rate) {
 // down at all: every such stretch of voice is listened to, all in one go, and becomes a line of its own, marked "heard".
 async function unwrittenLines({ ffmpegPath, voice, lines, seconds, hearAll, signal, limit = 8 }) {
   const covered = ([from, to]) => lines.some(line => line.from < to - 0.4 && line.to > from + 0.4);
-  const stretches = sungStretches(await soundSamples(ffmpegPath, voice, 8000, { signal }), 8000).filter(stretch => !covered(stretch)).slice(0, limit);
+  const samples = await soundSamples(ffmpegPath, voice, 8000, { signal }); if (!samples.some(value => Math.abs(value) > SONG_SILENT)) return [];
+  const stretches = sungStretches(samples, 8000).filter(stretch => !covered(stretch)).slice(0, limit);
   if (!stretches.length) return [];
   const heard = await hearAll({ inputPath: voice, stretches, text: lines.map(line => line.text).join(' '), signal });
   return stretches.flatMap(([from, to], index) => { const text = String(heard[index]?.text || '').replace(/\s+/g, ' ').trim();
@@ -173,7 +176,8 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   const text = String(lyrics || '').trim();
   if (!text) { song.timing = 'no lyrics';
     // (Nobody knows the words of a song brought from elsewhere: they are listened for on the voice alone, and written down where they are heard.)
-    if (listen && typeof hearAll === 'function') try { const heard = await unwrittenLines({ ffmpegPath, voice: voice || input, lines: [], seconds, hearAll, signal, limit: 200 }); if (heard.length) Object.assign(song, { timing: 'partly measured', lines: heard.map(line => ({ ...line, about: true })), parts: [] }, voice ? { onVoice: true } : {}); } catch (error) { if (signal?.aborted) throw error; } }
+    if (listen && typeof hearAll === 'function') song.listened = true;
+    if (song.listened) try { const heard = await unwrittenLines({ ffmpegPath, voice: voice || input, lines: [], seconds, hearAll, signal, limit: 200 }); if (heard.length) Object.assign(song, { timing: 'partly measured', lines: heard.map(line => ({ ...line, about: true })), parts: [] }, voice ? { onVoice: true } : {}); } catch (error) { if (signal?.aborted) throw error; } }
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
   // With the voice alone (the band taken out, when the lip-sync component can do it) the lines are placed on what is sung, not
   // on a mix where drums and brass cover the words.

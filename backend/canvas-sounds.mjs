@@ -57,9 +57,10 @@ export function createCanvasSounds({ owned, update, files, jobs, directory, poll
   function measure(id, nodeId, signal) {
     const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node?.kind === 'audio' && node.mode === 'music' ? canvasMedia(board, node) : null;
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
-    // So is one measured before songs were drawn: it has no shape to draw yet; and one timed on a voice not known to be its own.)
+    // So is one measured before songs were drawn: it has no shape to draw yet; one timed on a voice not known to be its own;
+    // and one only listened to, from when words were also made up for instruments alone.)
     if (!item) return Promise.resolve(null);
-    const known = songOn(board, node), again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = songOn(board, node), again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key || !known.listened && known.lines?.length && known.lines.every(line => line.heard)) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
