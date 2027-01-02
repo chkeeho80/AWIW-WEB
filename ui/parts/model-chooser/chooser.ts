@@ -123,6 +123,7 @@ class ModelChooser extends AskWindow<void> {
     .card .choosing img { width: 64px; opacity: .5; }
     .card strong { margin: 9px 16px 0; overflow: hidden; font-size: var(--font-size-14); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
     .card .chip { display: flex; align-items: center; gap: 8px; align-self: flex-start; max-width: calc(100% - 20px); height: 32px; margin: 6px 10px 9px; padding: 0 13px 0 5px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ink) 7%, transparent); font-size: var(--font-size-13); }
+    .card .chip.many { padding-left: 13px; }
     .card .pool { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 5px; height: 100%; }
     .pool button { position: relative; overflow: hidden; border-radius: var(--radius-8); background: color-mix(in srgb, var(--tone) 34%, var(--canvas-ground)); color: color-mix(in srgb, var(--tone) 45%, var(--color-ink)); font-size: var(--font-size-13); }
     .pool button:last-child { grid-column: span var(--last); }
@@ -139,7 +140,7 @@ class ModelChooser extends AskWindow<void> {
     .model b { position: absolute; left: 14px; right: 12px; bottom: 12px; color: color-mix(in srgb, var(--tone) 45%, var(--color-ink)); font-size: var(--font-size-16); font-weight: var(--weight-medium); line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
     .model.off img { filter: grayscale(1); }
     .model.mine { box-shadow: var(--shadow-model-mine); }
-    .model.in { box-shadow: var(--shadow-model-in); }
+    .model.in::before { content: '✓'; position: absolute; z-index: var(--layer-model-words); right: 10px; top: 10px; width: 28px; border-radius: var(--radius-50pct); background: var(--color-accent); color: var(--color-on-accent); font-size: var(--font-size-15); line-height: 28px; text-align: center; }
     /* Lime means chosen here. */
     .model { --focus-outline: 1.5px solid color-mix(in srgb, var(--color-ink) 60%, transparent); }
 
@@ -170,6 +171,8 @@ class ModelChooser extends AskWindow<void> {
     .extra button { max-width: 100%; height: 28px; padding: 0 12px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-accent) 16%, transparent); font-size: var(--font-size-12); }
     .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 26px; }
     .go { height: 44px; padding: 0 24px; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-on-accent); font-size: var(--font-size-15); font-weight: var(--weight-medium); }
+    .go.held { background: color-mix(in srgb, var(--color-ink) 12%, transparent); color: inherit; }
+    .go.held:hover { background: color-mix(in srgb, var(--color-ink) 19%, transparent); }
     .go:disabled { background: color-mix(in srgb, var(--color-ink) 8%, transparent); color: var(--color-ink-subtle); cursor: default; }
     .quiet { height: 44px; color: var(--color-ink-muted); }
     .quiet:hover { color: var(--color-ink); }
@@ -355,7 +358,7 @@ class ModelChooser extends AskWindow<void> {
     return html`<dialog class=${this.open ? '' : 'shut'} aria-label=${tr('title')} tabindex="-1" @wheel=${this.#turn} @keydown=${this.#key}>
       <div class="ground" @click=${this.leave}></div>
       <div class="card"><div class="shown">${many ? this.#pool() : request.from.picture ? html`<img src=${request.from.picture} alt="" draggable="false">` : html`<div class="choosing"><img src="/public/brand/awiw-compact-light.png" alt="" draggable="false">${tr('choosing')}</div>`}</div>
-        <strong>${draft ? tr('new') : request.from.title}</strong><span class="chip">${draft ? modelFace(this.#middle || null, draft.name.trim() || tr('noName')) : many ? severalOf(pool.length) : modelFace(this.#now)}</span></div>
+        <strong>${draft ? tr('new') : request.from.title}</strong><span class="chip ${many && !draft ? 'many' : ''}">${draft ? modelFace(this.#middle || null, draft.name.trim() || tr('noName')) : many ? severalOf(pool.length) : modelFace(this.#now)}</span></div>
       <canvas class="light"></canvas>
       ${repeat(this.#rows.slice(first, centre + reach + 1), row => row.key, (row, offset) => this.#cover(row, first + offset))}
       <nav class="side families">${this.#families()}</nav>
@@ -397,7 +400,7 @@ class ModelChooser extends AskWindow<void> {
       ${ready && plain && !choice.why ? html`<div class="numbers">${this.#number('steps', choice)}${this.#number('cfg', choice)}
         ${loras ? html`<div>${tr('lora')}${this.#picker.view(loras.source(choice), this.#files, [...loras.rows, ...(choice.loras || []), ...this.added.map(name => ({ name }))], name => { this.added = [...this.added, name]; return true; }, '+')}</div>` : ''}</div>
         ${this.added.length ? html`<div class="extra">${this.added.map(name => html`<button type="button" class="cut" title=${name} @click=${() => { this.added = this.added.filter(row => row !== name); }}>${name.split(/[\\/]/).pop()!.replace(/\.[a-z]+$/i, '')} ×</button>`)}</div>` : ''}` : ''}
-      <div class="acts"><button type="button" class="go" ?disabled=${!ready && !held} @click=${this.#press}>${tr(held ? 'takeOut' : !ready ? 'cannot' : many ? 'putIn' : choice.why ? 'open' : changed ? 'useValues' : inUse ? 'current' : 'use')}</button>
+      <div class="acts"><button type="button" class="go ${held ? 'held' : ''}" ?disabled=${!ready && !held} @click=${this.#press}>${tr(held ? 'takeOut' : !ready ? 'cannot' : many ? 'putIn' : choice.why ? 'open' : changed ? 'useValues' : inUse ? 'current' : 'use')}</button>
         ${several && ready && (many || !inUse) ? html`<button type="button" class="quiet" @click=${many ? this.#use : this.#lot}>${tr(many ? 'onlyThis' : 'putIn')}</button>` : ''}
         ${ready && plain && !choice.why && keeps ? html`${choice.preset ? html`<button type="button" class="quiet" ?disabled=${this.saving} @click=${() => this.#change()}>${tr('save')}</button>` : ''}
           <button type="button" class="quiet" ?disabled=${this.saving} @click=${() => this.#keep()}>${tr(choice.preset ? 'saveNew' : 'keep')}</button>` : ''}
