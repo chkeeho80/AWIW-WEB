@@ -622,7 +622,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const firstPicture=createFirstPicture({writer:homeWriter,stateFile:resolve(dataDir,'first-picture.json'),ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
     readPicture:id=>gallery.readImageForEdit(id,{original:true}),
     comfyRequest:imageRequest});
-  const remix=createRemix({loras:createRemixLoras({listModels:query=>modelAssetCatalog.list(query),comfyRequest:imageRequest}),records:remixRecords,stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
+  const remix=createRemix({loras:createRemixLoras({listModels:query=>modelQueries.list(query),comfyRequest:imageRequest}),records:remixRecords,stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
     fetchPicture:async path=>{const result=await civitai.handle({method:'GET',path});await result?.file?.handle?.close?.();},
     ask:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),pictureModels:()=>firstPicture.models(),comfyRequest:imageRequest});
   const homeMedia=createHomeMedia({environment:()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null,modelHub:modelHub.operations,

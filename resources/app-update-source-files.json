@@ -2115,8 +2115,8 @@
     },
     {
       "path": "backend/draw-picture.mjs",
-      "sha256": "212101e02f770a58d8a35d4be36c076129b0d7d7e31c9853b83b5d81febfddf7",
-      "size": 2792,
+      "sha256": "ab81641fafd1454e76d1d94e79a427e0d195792ae770ab09ab15d76acc67bd9e",
+      "size": 2976,
       "text": true
     },
     {
@@ -3254,6 +3254,12 @@
       "text": true
     },
     {
+      "path": "backend/remix-loras.mjs",
+      "sha256": "827f8a42f2608f4bcfe15eefa4113e1d99986f9457ab097784679690b3fdef21",
+      "size": 2907,
+      "text": true
+    },
+    {
       "path": "backend/remix-materials.mjs",
       "sha256": "6dbead24e3b225500a89dc66816a09e96000994cc8e6c15cd3815af307afed06",
       "size": 3953,
@@ -3261,14 +3267,14 @@
     },
     {
       "path": "backend/remix-records.mjs",
-      "sha256": "2015a7e5bdac88e02ca3b12869de87b5437de4a7f140b6d39db8f4b5a2000d96",
-      "size": 3218,
+      "sha256": "f86fd63cb62102a1f16f12863c9a64c9158d9e8ffb74a9ff3a3e39894b00b60a",
+      "size": 3237,
       "text": true
     },
     {
       "path": "backend/remix.mjs",
-      "sha256": "fbfc035d521dfb878c822aceb2b3488d0e792f8017037f6d9bda8dcec445f1eb",
-      "size": 18692,
+      "sha256": "5990e5d5e4bf92ec2823f9c10c2fbcf4c8d7b281535de1696d93c9237a1ed188",
+      "size": 21787,
       "text": true
     },
     {
@@ -4041,8 +4047,8 @@
     },
     {
       "path": "mcp/app-asset-tools.mjs",
-      "sha256": "55bef2625fa8835d6c3904bf6c4894fc60ec421d7c2f50a66f107a8feb7514d4",
-      "size": 65815,
+      "sha256": "1b40a6cf141ff81973aff54000b44e59f7ab4f5f246f85738f85d8b5db8df836",
+      "size": 65982,
       "text": true
     },
     {
@@ -5402,9 +5408,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/civitai-remix-5SI56NZM.js",
-      "sha256": "1126eb0fffdf3d8efff343a7b8eaaac2d4d42e69f3c07d71b7067e65812bdb07",
-      "size": 40597,
+      "path": "public/app/chunks/civitai-remix-V54XNW5M.js",
+      "sha256": "1b3ac3f1839f8d8f11255ef6b6aa254d6c78b09f1158bb43f0fea6074a4822dd",
+      "size": 43170,
       "text": false
     },
     {
@@ -5613,7 +5619,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "c40e12efb1179c587dc5fa5924f4327bbe30eb8e2c7bbebe4b0d8002ca34fafe",
+      "sha256": "064b6c51c1845a6a3c180f80cf31ba8adcfd6ccdc81a17a71b849420159f36e1",
       "size": 150634,
       "text": false
     },
@@ -5631,7 +5637,7 @@
     },
     {
       "path": "public/app/ui.js",
-      "sha256": "8430784d0ca64e2ed5e4c831e9eb395db823df0ac95c973521ba4f6d9f68865a",
+      "sha256": "880a7ccaf31dd0b920ca09b5ac67e43fd03362db65621ffdd8282fc3b644fb5d",
       "size": 92591,
       "text": false
     },
@@ -9183,8 +9189,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "7cd58c38e3c5041e4cf29747ff6b5926c93752024eb5d711a277e18941b0e6ba",
-      "size": 120638,
+      "sha256": "43d3ae2ad39e859c553e93ad6745c71663389dc4513b26bfb4fb9b1fabcc7a7f",
+      "size": 120800,
       "text": true
     },
     {
@@ -10635,8 +10641,8 @@
     },
     {
       "path": "ui/data/remix.ts",
-      "sha256": "9ec7cb8194ebc00822ad5124fe63980ded1cd98d48b90bc1bdbc9fe7b33f5fe7",
-      "size": 5147,
+      "sha256": "f102d9f9145be01decf1adcce98dd6e640e3ce3324aad2e4e3a50b58da7c5837",
+      "size": 5448,
       "text": true
     },
     {
@@ -11511,26 +11517,26 @@
     },
     {
       "path": "ui/screens/civitai-remix/remix.ts",
-      "sha256": "3a9330dbd52a5a441673dbb7850b52692ceed8cd15d42e0bc081c8151f7257b1",
-      "size": 10838,
+      "sha256": "15199133c3af27b9f0a7ebcc05f92071e282e8977f7a06e861e104f00d0fda1d",
+      "size": 11994,
       "text": true
     },
     {
       "path": "ui/screens/civitai-remix/stage.ts",
-      "sha256": "2c28fdda0f8e524868a7cc28f6d1d2178c520af6fda164ab77c4e69852e058d0",
-      "size": 26258,
+      "sha256": "770e3f3904409cbfa9f58ad9a3c011dd358202f23a11fa8f129fe0d5c93b021c",
+      "size": 26567,
       "text": true
     },
     {
       "path": "ui/screens/civitai-remix/styles.ts",
-      "sha256": "b237e06fdb20a11e4bc600c89b79f7cd285253c878505d04d1afb49b107246ff",
-      "size": 5677,
+      "sha256": "2c670477d8e07430c81c91907513ac59e24a1d0e3b6f01a1ae8c67cb0744c430",
+      "size": 7342,
       "text": true
     },
     {
       "path": "ui/screens/civitai-remix/text.ts",
-      "sha256": "e938c0c9ea981d5ada67ea56dc3d1625e1e6febdcc40cb2e2b888f30e1e9d664",
-      "size": 3574,
+      "sha256": "96f83f94dacfc4155999b970e293ebce28643ffb70f04a338a0c47e81417cdff",
+      "size": 3636,
       "text": true
     },
     {
