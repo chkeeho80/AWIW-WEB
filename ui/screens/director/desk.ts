@@ -187,10 +187,10 @@ export class Desk {
     this.pick([card.id]);
     return card;
   }
-  /** Where a card made from another lands: to its right (or left when it feeds it), in the first empty place. */
+  /** Where a card made from another lands: to its right, five to a row in the order they are made (or left when it feeds it), in the first empty place. */
   beside(card: Card, side: Side, kind: Kind): Point {
     const box = this.surface.boxOf(card), w = WIDTH[kind];
-    return this.surface.freeSpot(side === 'out' ? box.x + box.w + 120 : box.x - w - 120, box.y, w, kind === 'text' ? 160 : w * .6 + 26);
+    return this.surface.freeSpot(side === 'out' ? box.x + box.w + 120 : box.x - w - 120, box.y, w, kind === 'text' ? 160 : w * .6 + 26, side === 'out' ? 5 * 390 : 0);
   }
   /** Where the add window puts something: the spot it was opened at, beside the card it was opened from, or the middle. */
   placeFor(kind: Kind, menu: Pick<AddMenu, 'at' | 'from'> | null = this.menu): Point {

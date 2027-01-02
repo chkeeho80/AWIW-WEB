@@ -133,7 +133,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     return { id: job.id, workId: job.workId, workRevision: job.workRevision, requestId: job.requestId, sourceId: job.sourceId, sourceRevision: job.sourceRevision, settings: structuredClone(job.settings), mode: job.mode, status: job.status, progress: job.progress || 0, ...(steps.has(job.id) ? { step: steps.get(job.id) } : {}),
       start: job.start ?? 0, duration: job.duration ?? null, createdAt: job.createdAt, updatedAt: job.updatedAt, error: job.error || null,
       result: job.result ? { ...job.result, url: `/api/edit-video/jobs/${job.id}/file`, posterUrl: `/api/edit-video/jobs/${job.id}/poster`,...(job.beforeSignature?{beforeUrl:`/api/edit-video/jobs/${job.id}/before`}:{}) } : null,
-      saved: job.saved ? structuredClone(job.saved) : null };
+      ...(job.saveAs ? { saveAs: structuredClone(job.saveAs) } : {}), saved: job.saved ? structuredClone(job.saved) : null };
   }
   function publicWork(work) {
     const source = work.sourceId ? state.sources.find(item => item.id === work.sourceId) : null;
@@ -398,15 +398,19 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       if (scratch && job.settings.upscale?.enabled) await dropUpscaleStage(scratch);
       job.updatedAt = stamp(); await persist().catch(() => {}); controllers.delete(job.id); steps.delete(job.id); observe(job);
     }
+    // (A save that fails leaves the finished video where it is; the screen asks again and says why.)
+    if (job.saveAs && job.status === 'succeeded') await saveJob(job.id, job.saveAs).catch(error => console.error('AWIW could not save a finished video edit to Assets:', error.message));
   }
   function pump() {
     if (running || closed || !jobQueue.length) return;
     const job = jobQueue.shift(); running = runJob(job).finally(() => { running = null; pump(); });
   }
   async function render(workId, body) {
-    strict(body, ['expectedRevision', 'requestId', 'mode', 'start', 'duration']);
+    strict(body, ['expectedRevision', 'requestId', 'mode', 'start', 'duration', 'save']);
     if (!requestId(body.requestId) || !['preview', 'export'].includes(body.mode)) throw fail(400, 'Provide a unique request ID and preview or export mode.');
     if (body.start !== undefined && (typeof body.start !== 'number' || !Number.isFinite(body.start) || body.start < 0) || body.duration !== undefined && (typeof body.duration !== 'number' || !Number.isFinite(body.duration) || body.duration <= 0 || body.duration > 30)) throw fail(400, 'Choose a preview range up to 30 seconds.');
+    // `save`: this export goes to Assets by itself once it is done, also when nobody is looking any more.
+    if (body.save !== undefined) { strict(body.save, ['name', 'folder']); if (body.mode !== 'export' || Object.values(body.save).some(value => typeof value !== 'string')) throw fail(400, 'Only a full export can be saved to Assets when it is done.'); }
     return mutate(async () => {
       const work = getWorkRecord(workId), repeated = state.jobs.find(job => job.requestId === body.requestId);
       if (repeated) { if (repeated.workId !== workId || repeated.workRevision !== body.expectedRevision || repeated.mode !== body.mode || repeated.start !== body.start || repeated.duration !== body.duration) throw fail(409, 'This request ID belongs to another editing request.'); return { job: publicJob(repeated) }; }
@@ -423,7 +427,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       }
       const job = { id: 'evj_' + randomUUID(), requestId: body.requestId, workId, workRevision: work.revision, workName: work.name, sourceId: work.sourceId, sourceRevision: source.revision,
         ...(upscaleExecutionBinding?{upscaleExecutionBinding}:{}),
-        settings: structuredClone(work.settings), mode: body.mode, ...(body.start === undefined ? {} : { start: body.start }), ...(body.duration === undefined ? {} : { duration: body.duration }), status: 'queued', progress: 0, createdAt: stamp(), updatedAt: stamp() };
+        settings: structuredClone(work.settings), mode: body.mode, ...(body.start === undefined ? {} : { start: body.start }), ...(body.duration === undefined ? {} : { duration: body.duration }), ...(body.save ? { saveAs: structuredClone(body.save) } : {}), status: 'queued', progress: 0, createdAt: stamp(), updatedAt: stamp() };
       assertCapacity({ ...state, jobs: [...state.jobs, job] }); state.jobs.push(job); controllers.set(job.id, new AbortController()); jobQueue.push(job);
       try { await persist(); } catch (error) { state.jobs = state.jobs.filter(value => value.id !== job.id); controllers.delete(job.id); const index = jobQueue.indexOf(job); if (index >= 0) jobQueue.splice(index, 1); throw error; }
       pump(); return { job: publicJob(job) };

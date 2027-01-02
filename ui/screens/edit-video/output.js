@@ -7,6 +7,8 @@ export class VideoOutput {
   constructor(owner){this.w=owner}
   get ticket(){return this.w.jobs[this.w.work.id]}
   get busy(){return this.w.admitting||this.checking||this.registering||running(this.w.job)}
+  /** The name and folder a finished video is saved under. */
+  get receipt(){const {work,folder}=this.w;return {name:work.name,...(folder?{folder}:{})}}
   get result(){
     const w=this.w,job=w.job;
     if(job?.status!=='succeeded'||!job.result)return null;
@@ -38,12 +40,11 @@ export class VideoOutput {
     if(w.draft.upscale.enabled&&!status[mode+'Ready'])return;
     const range=status.range,start=Math.min(Math.max(0,w.previewStart),Math.max(0,range-.01));
     const duration=Math.max(.01,Math.min(w.previewDuration,range-start,30));
-    const autoSave=mode==='export'?{name:w.work.name,...(w.folder?{folder:w.folder}:{})}:undefined;
     w.admitting=true;w.compare='edit';w.paint();
     try{
       if(!await w.flush(true)||w.closed)return;
       w.jobs[w.work.id]={request:{requestId:crypto.randomUUID(),expectedRevision:w.work.revision,mode,
-        ...(mode==='preview'?{start,duration}:{})},settings:fingerprint({sourceId:w.work.sourceId,settings:w.draft}),autoSave};
+        ...(mode==='preview'?{start,duration}:{save:this.receipt})},settings:fingerprint({sourceId:w.work.sourceId,settings:w.draft})};
       w.store();
       await this.submit();
     }finally{w.admitting=false;w.paint()}
@@ -96,20 +97,21 @@ export class VideoOutput {
     if(running(job))return this.schedule(show);
     if(job.status==='failed')w.error=job.error?.message||t('editVideo.error');
     if(show&&this.result?.url&&!this.result.stale)w.compare='after';
-    if(this.ticket.autoSave&&job.mode==='export'&&this.result&&!job.saved?.assetId)await this.register();
+    // The server saves it when it is done; asked again here, it answers with what it saved or says why it could not.
+    if(job.saveAs&&this.result&&(show||!job.saved?.assetId))await this.register();
   }
   async register(){
     const w=this.w,owner=w.owner,job=w.job;
-    if(!this.result||job.mode!=='export'||this.registering||job.saved?.assetId||this.ticket.id!==job.id)return;
+    if(!this.result||job.mode!=='export'||this.registering||this.ticket.id!==job.id)return;
     this.registering=true;w.paint();
     try{
       const path='/jobs/'+job.id;
       const fresh=(await w.api.request(path)).job;
       if(!w.owns(owner)||fresh.id!==job.id||fresh.workId!==w.work.id||fresh.mode!=='export'||fresh.status!=='succeeded')return;
-      const saved=fresh.saved?.assetId?fresh:(await w.api.request(path+'/save',this.ticket.autoSave||{name:w.work.name,...(w.folder?{folder:w.folder}:{})})).job;
+      const saved=fresh.saved?.assetId?fresh:(await w.api.request(path+'/save',job.saveAs||this.receipt)).job;
       if(!w.owns(owner))return;
       if(saved.id!==job.id||!valid(saved.saved?.assetId))throw Error(tr('등록 결과를 다시 확인해 주세요.','Check the save receipt.'));
-      w.job=saved;delete this.ticket.autoSave;w.store();w.error='';w.ctx.toast(t('editVideo.savedAsset'));
+      w.job=saved;w.error='';w.ctx.toast(t('editVideo.savedAsset'));
     }catch(error){if(w.owns(owner))w.fail(error)}
     finally{if(w.owns(owner)){this.registering=false;w.paint()}}
   }

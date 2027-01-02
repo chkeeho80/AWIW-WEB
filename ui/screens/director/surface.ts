@@ -57,13 +57,14 @@ export class Surface {
     for (const card of this.#shown()) if (!wanted || wanted.has(card.id)) found.set(card.id, this.boxOf(card));
     return found;
   }
-  /** The nearest empty place at or below a wanted spot. */
-  freeSpot(x: number, y: number, w: number, h: number): Point {
-    const boxes = [...this.boxes().values()];
+  /** The first empty place from a wanted spot on: below it or, with room `aside`, in rows from left to right. */
+  freeSpot(x: number, y: number, w: number, h: number, aside = 0): Point {
+    const boxes = [...this.boxes().values()], left = x; let foot = Infinity;
     for (let tries = 0; tries < 200; tries += 1) {
       const hit = boxes.find(box => x < box.x + box.w + GAP && x + w + GAP > box.x && y < box.y + box.h + GAP && y + h + GAP > box.y);
       if (!hit) break;
-      y = hit.y + hit.h + GAP;
+      foot = Math.min(foot, hit.y + hit.h); const next = hit.x + hit.w + GAP;
+      if (next + w <= left + aside) x = next; else { x = left; y = foot + GAP; foot = Infinity; }
     }
     return [Math.round(x), Math.round(y)];
   }
