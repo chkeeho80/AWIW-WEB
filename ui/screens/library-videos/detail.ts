@@ -1,7 +1,7 @@
 import {html,nothing} from 'lit';
 import {getLocale,koEn as L} from '../../../shared/i18n.js';
 import {relatedModelTarget} from '../../../shared/related-model.js';
-import {damagedText} from '../../parts/library/title.ts';
+import {damagedText,fileSize} from '../../parts/library/title.ts';
 import type {MediaContext} from '../../parts/library/media-library.ts';
 import type {Track,TrackInfo} from '../../data/library-tracks.ts';
 import type {Collection} from '../../data/library-media.ts';
@@ -14,7 +14,7 @@ export function dayName(key:string) {
   const ko = getLocale() === 'ko', text = ko ? `${m}월 ${d}일` : new Date(y, m - 1, d).toLocaleDateString('en', { month: 'short', day: 'numeric' });
   return y === now.getFullYear() ? text : ko ? `${y}년 ${text}` : `${text}, ${y}`;
 }
-const meta = (v:Track) => [...(v.width && v.height ? [len(v.duration), v.width + '×' + v.height, v.hasAudio ? L('소리 있음', 'with sound') : L('소리 없음', 'silent')] : []), [v.sourceName, ...String(v.folder || '').split(/[\\/]/).filter(Boolean).slice(-2)].filter(Boolean).slice(-2).join(' › ')].filter(Boolean).join(' · ');
+const meta = (v:Track) => [...(v.width && v.height ? [len(v.duration), v.width + '×' + v.height, v.hasAudio ? L('소리 있음', 'with sound') : L('소리 없음', 'silent')] : []), fileSize(v.size), [v.sourceName, ...String(v.folder || '').split(/[\\/]/).filter(Boolean).slice(-2)].filter(Boolean).slice(-2).join(' › ')].filter(Boolean).join(' · ');
 export function summary(d?:TrackInfo){
   const prompt=(d?.metadata?.positive||d?.videoGeneration?.settings?.prompt||'').trim();
     const models = (d?.relations || []).map(r => ({ r, t: relatedModelTarget(r) })).map(({ r, t }) => ({ key: r.referenceKey || '', mine: !!r.userLink, link: !!(r.canLink && r.referenceKey && (!t.local || r.userLink)), id: t.local?.id || '', name: t.local?.name || r.reference?.name?.split(/[\\/]/).pop()?.replace(/\.\w+$/, '') || '' })).filter(m => m.name);

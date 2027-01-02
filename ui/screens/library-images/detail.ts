@@ -11,6 +11,7 @@ import type {Selection} from './selection.ts';
 import type {Desk} from './desk.ts';
 import type {ImageActions} from './index.ts';
 import {Links} from '../../parts/library/links.ts';
+import {fileSize} from '../../parts/library/title.ts';
 import {Notes,sizeNote} from './notes.ts';
 import {PictureWay} from './way.ts';
 import {Unseen} from '../../parts/library/unseen.ts';
@@ -247,8 +248,7 @@ export class Detail {
   private settings(d:ImageDetail,negative:string){
     const blend=d.blend&&blendText(d.blend);
     const list=(d.metadata?.parameters||[]).filter(p=>p?.label&&p.label.toLowerCase()!=='size'&&p.value!==''&&p.value!=null);
-    const bytes=Number(d.size)||0,size=bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':bytes?Math.round(bytes/1024)+' KB':'';
-    const file=[d.format?.toUpperCase(),size,d.hasWorkflow||d.summary?.hasWorkflow?L('워크플로 있음','Has workflow'):'',d.path].filter(Boolean).join(' · ');
+    const file=[d.format?.toUpperCase(),fileSize(d.size),d.hasWorkflow||d.summary?.hasWorkflow?L('워크플로 있음','Has workflow'):'',d.path].filter(Boolean).join(' · ');
     return html`<section data-lt-set style="--d:.1s">
       <h2><em>${L('만든 설정','Settings')}</em>${list.length||blend?'':' · '+L('이 그림에는 기록된 설정이 없어요','none recorded in this picture')}${list.length?html`<button type="button" data-lt-act="copy-settings" @click=${async()=>{
         const copied=await toClipboard(list.map(p=>p.label+': '+p.value).join(', '));

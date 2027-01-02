@@ -3,6 +3,8 @@ import {getLocale,koEn as L} from '../../../shared/i18n.js';
 
 export const countText = (n: number) => n.toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en-US');
 
+export const fileSize = (bytes = 0) => bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GB' : bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : bytes ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : '';
+
 export const damagedText = () => L('이 파일은 손상되어 읽을 수 없어요', 'This file is damaged and cannot be read');
 
 /** A title is also a button. Each library supplies its own destination and placement. */

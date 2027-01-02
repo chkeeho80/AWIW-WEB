@@ -69,8 +69,10 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > input.duration + .1 || end - start > VIDEO_UPSCALE_MEDIA_LIMITS.duration) throw fail(400, 'Choose a nonempty upscale trim inside the source video.');
     const frames = Math.max(1, Math.round((Math.min(end, input.duration) - start) * fps)), duration = frames / fps;
     const fit = streams ? 1 : Math.min(1, width / (input.width * 2), height / (input.height * 2));
-    const sourceWidth = Math.max(2, Math.floor(input.width * fit / 2) * 2), sourceHeight = Math.max(2, Math.floor(input.height * fit / 2) * 2);
-    const shape = streams ? videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, engine: settings.engine, target: settings.target }) : null;
+    const evenWidth = Math.max(2, Math.floor(input.width * fit / 2) * 2), evenHeight = Math.max(2, Math.floor(input.height * fit / 2) * 2);
+    const shape = streams ? videoUpscaleGeometry({ sourceWidth: evenWidth, sourceHeight: evenHeight, frames, fps, engine: settings.engine, target: settings.target }) : null;
+    // (What does not fit the 4K frame is cut off here, before the engine sees the video.)
+    const sourceWidth = shape?.usedWidth ?? evenWidth, sourceHeight = shape?.usedHeight ?? evenHeight;
     const targetWidth = shape?.width ?? sourceWidth * 2, targetHeight = shape?.height ?? sourceHeight * 2;
     // SeedVR2 keeps a window of neighbouring frames in memory: the whole clip when it fits the
     // budget, otherwise overlapping windows that are crossfaded back together.
@@ -122,7 +124,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
           && /\.mp4$/i.test(original.path) && original.size <= normalizedBudget;
         if (direct && matchesShape(await inspect(original.path, own), { width: sourceWidth, height: sourceHeight, fps, frames })) {
           normalized = original.path;
-        } else await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', original.path, '-ss', String(start), '-t', String(Math.min(end, input.duration) - start), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${sourceWidth}:${sourceHeight},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=${1 / fps}`, '-frames:v', String(frames),
+        } else await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', original.path, '-ss', String(start), '-t', String(Math.min(end, input.duration) - start), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${evenWidth}:${evenHeight},crop=${sourceWidth}:${sourceHeight},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=${1 / fps}`, '-frames:v', String(frames),
           ...(streams ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-bf', '0', '-movflags', '+faststart'] : ['-c:v', 'ffv1', '-level', '3']),
           '-pix_fmt', 'yuv420p', '-threads', '2', '-fs', String(normalizedBudget), '-n', normalized], own, undefined, frames / fps);
         await original.assertCurrent();

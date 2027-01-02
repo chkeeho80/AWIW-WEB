@@ -4250,7 +4250,7 @@ export default {"messages":{
 "A video output preview requires GET.":"영상 미리보기는 GET으로만 볼 수 있어요.",
 "Select a 2–15 second reference interval inside the original file. Longer files are never trimmed automatically.":"원본 안에서 참조할 구간을 2~15초로 골라 주세요. 긴 파일을 알아서 자르지는 않아요.",
 "The native video upscale clip failed.":"영상 조각을 키우지 못했어요.",
-"RTX VSR needs aligned output within 4096px per side and an enlargement from 1× to 4×. 4K preserves the image ratio with black padding.":"RTX VSR은 한 변 4096픽셀 안에서 1배~4배까지만 키울 수 있어요. 4K는 비율을 지키고 남는 곳을 검게 채워요.",
+"RTX VSR needs aligned output within 4096px per side and an enlargement from 1× to 4×. 4K keeps the shape of the picture.":"RTX VSR은 한 변 4096픽셀 안에서 1배~4배까지만 키울 수 있어요. 4K는 그림의 모양을 지켜요.",
 "This upscaler is unavailable.":"이 업스케일러를 지금은 쓸 수 없어요.",
 "This video profile does not generate audio.":"이 영상 모델은 소리를 만들지 않아요.",
 "A fixed soundtrack is available only with MiniMax H3 and FastH3 Omni.":"정해 둔 소리는 MiniMax H3와 FastH3 Omni에서만 쓸 수 있어요.",

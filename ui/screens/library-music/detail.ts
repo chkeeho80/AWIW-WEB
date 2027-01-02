@@ -1,6 +1,6 @@
 import {html} from 'lit';
 import {koEn as L,getLocale} from '../../../shared/i18n.js';
-import {countText as number,damagedText} from '../../parts/library/title.ts';
+import {countText as number,damagedText,fileSize} from '../../parts/library/title.ts';
 import {kindName,clock,EYE,type Bar} from './sound.ts';
 import type {Collection} from '../../data/library-media.ts';
 
@@ -20,7 +20,7 @@ export function audioDetail(s:Bar,collections:Collection[],moreEdit:boolean,more
       <section>
       <h4>${L('만든 정보', 'How it was made')}</h4>${style ? html`<p class="ld-style">${(style)}</p>` : ''}<dl>${fact(L('종류', 'Kind'), kindName(s.kind))}${fact(L('모델', 'Model'), s.v.audioCreation?.model || set.modelId || set.model)}${fact(L('길이', 'Length'), clock(s.duration))}${fact(L('언어', 'Language'), set.language)}${fact('Seed', set.seed)}${fact(L('날짜', 'Date'), new Date(v.modified || 0).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en'))}</dl>
         <h4 class="is-next">${L('파일', 'File')}</h4>
-      <dl>${fact(L('이름', 'Name'), v.file)}${fact(L('형식', 'Format'), [String(v.format || '').toUpperCase(), a.codec && a.codec !== v.format ? a.codec : '', a.sampleRate ? number(a.sampleRate) + ' Hz' : '', a.channels ? (a.channels === 1 ? 'mono' : a.channels === 2 ? 'stereo' : a.channels + ' ch') : ''].filter(Boolean).join(' · '))}${fact(L('크기', 'Size'), v.size ? (v.size / 1048576).toFixed(1) + ' MB' : '')}${fact(L('있는 곳', 'Where'), d?.path || [v.sourceName, v.folder].filter(Boolean).join(' › '))}</dl>${here ? '' : html`<p class="ld-none">${L('파일을 찾을 수 없어요. 기록만 남아 있어요.', 'The file cannot be found. Only its record remains.')}</p>`}</section>
+      <dl>${fact(L('이름', 'Name'), v.file)}${fact(L('형식', 'Format'), [String(v.format || '').toUpperCase(), a.codec && a.codec !== v.format ? a.codec : '', a.sampleRate ? number(a.sampleRate) + ' Hz' : '', a.channels ? (a.channels === 1 ? 'mono' : a.channels === 2 ? 'stereo' : a.channels + ' ch') : ''].filter(Boolean).join(' · '))}${fact(L('크기', 'Size'), fileSize(v.size))}${fact(L('있는 곳', 'Where'), d?.path || [v.sourceName, v.folder].filter(Boolean).join(' › '))}</dl>${here ? '' : html`<p class="ld-none">${L('파일을 찾을 수 없어요. 기록만 남아 있어요.', 'The file cannot be found. Only its record remains.')}</p>`}</section>
       <section>
       <h4>${L('태그와 메모', 'Tags and notes')}</h4>${!d ? html`<p class="ld-none">${L('읽는 중…', 'Reading…')}</p>` : moreEdit ? html`<form class="ld-note" data-ld-note>
       <input name="tags" maxlength="2000" autocomplete="off" placeholder="${L('태그 · 쉼표로 나눠요', 'Tags · separate with commas')}" value="${(tags.join(', '))}">

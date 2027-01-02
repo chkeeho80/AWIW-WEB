@@ -191,7 +191,7 @@ function scale(v,w){
   const models=u.engine==='seedvr2'?'seedvr2':u.engine!=='relayvsr'||engine?.missingNodes?.length?'':status.factor>2?'relayvsr-x4':'relayvsr-x2';
   const hub=()=>w.ctx.navigate?.('comfy',models?modelHubTarget({environmentId,bundleId:models,returnTo:'edit/video'}):
     'workspace?'+new URLSearchParams({setup:'nodes',environmentId,returnTo:'edit/video'}));
-  const size=(label,target)=>html`<button type="button" aria-pressed=${u.enabled&&u.target===target} title=${target==='4k'&&u.engine==='seedvr2'?tr('SeedVR2는 두 배까지라 4K는 RelayVSR로 만듭니다.','SeedVR2 stops at 2×, so 4K runs on RelayVSR.'):nothing}
+  const size=(label,target)=>html`<button type="button" aria-pressed=${u.enabled&&u.target===target} title=${target==='4k'&&u.engine==='seedvr2'?tr('SeedVR2는 두 배까지라 4K는 RelayVSR로 만듭니다.','SeedVR2 stops at 2×, so 4K runs on RelayVSR.'):target==='4k'?tr('16:9에 가까운 영상은 가장자리를 조금(4% 이하) 잘라 화면을 꽉 채웁니다.','A video close to 16:9 loses a narrow strip at its edges (4% at most) to fill the frame.'):nothing}
     @click=${()=>choose({target,enabled:true,...(target==='4k'&&u.engine==='seedvr2'?{engine:'relayvsr'}:{})})}>${label}</button>`;
   const why=status.reason||status.exportReason;
   return html`${word(tr('그대로','As it is'),!u.enabled,()=>choose({enabled:false}))}${size('2×','2x')}${size('4K','4k')}

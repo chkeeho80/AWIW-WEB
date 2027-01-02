@@ -43,7 +43,7 @@ Choose MP4 or WebM, the quality and the **Save folder**, then press **Export**. 
 
 - **RelayVSR** (the default) is the sharpest and makes 2× and 4K. Lower **Detail** under **More** if skin looks too rough. Its models come from the Model Hub: one for 2×, one for 4×; taking a small video to 4K needs the 4× one.
 - **SeedVR2** is slow, 2× only, and for small videos (about 2 million pixels and 2048 px at most in the result).
-- **RTX VSR** is the fastest and goes up to 4K. 4K keeps the original shape inside 3840×2160 with black bars. It needs a supported RTX card and a CUDA 13 ComfyUI; the first use downloads the NVIDIA runtime and restarts ComfyUI. Limits: SDR only, input up to 4 megapixels, one hour and 60 FPS.
+- **RTX VSR** is the fastest and goes up to 4K. 4K cuts a narrow strip off the edges (4% at most) to fill 3840×2160. A shape far from 16:9 is not cut and gets black bars. It needs a supported RTX card and a CUDA 13 ComfyUI; the first use downloads the NVIDIA runtime and restarts ComfyUI. Limits: SDR only, input up to 4 megapixels, one hour and 60 FPS.
 
 If an engine is not ready or fails, AWIW says so; it does not quietly switch to another one.
 

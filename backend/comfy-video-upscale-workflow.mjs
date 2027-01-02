@@ -3,7 +3,7 @@ import { graphFor, choices, definitions, kind } from './comfy-composer-graph.mjs
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { fail as appFail } from './app-error.mjs';
-import { largerFrame } from '../shared/image-enlarge.js';
+import { filledPart, largerFrame } from '../shared/image-enlarge.js';
 
 export const VIDEO_UPSCALE_LIMITS = Object.freeze({ maxSide: 2048, maxPixels: 2097152, maxFrames: 216000,
   maxDuration: 3600, maxWorkingBytes: 4 * 1024 ** 3, maxStagedBytes: 64 * 1024 ** 2,
@@ -66,16 +66,16 @@ export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, e
     || !Number.isFinite(fps) || fps < 1 || fps > limits.maxFps || frames / fps > limits.maxDuration)
     throw fail('invalid_video_upscale_settings', 'Choose a supported video size, frame rate and range up to one hour.');
   const { width, height } = largerFrame({ width: sourceWidth, height: sourceHeight }, target);
-  const requiredScale = Math.min(width / sourceWidth, height / sourceHeight);
+  const used = filledPart({ width: sourceWidth, height: sourceHeight }, target), requiredScale = Math.min(width / used.width, height / used.height);
   if (width > limits.maxSide || height > limits.maxSide || width * height > limits.maxPixels
     || streams && (width < 64 || height < 64 || requiredScale < 1 || requiredScale > 4) || rtx && (width % 8 || height % 8))
-    throw fail('invalid_video_upscale_settings', rtx ? 'RTX VSR needs aligned output within 4096px per side and an enlargement from 1× to 4×. 4K preserves the image ratio with black padding.'
+    throw fail('invalid_video_upscale_settings', rtx ? 'RTX VSR needs aligned output within 4096px per side and an enlargement from 1× to 4×. 4K keeps the shape of the picture.'
       : streams ? 'RelayVSR enlarges a video from 1× to 4×, up to 4096px per side.' : 'SeedVR2 output is limited to 2048px per side and 2 megapixels.');
-  const contentWidth = Math.floor(sourceWidth * requiredScale / 2 + 1e-8) * 2;
-  const contentHeight = Math.floor(sourceHeight * requiredScale / 2 + 1e-8) * 2;
+  const contentWidth = Math.floor(used.width * requiredScale / 2 + 1e-8) * 2;
+  const contentHeight = Math.floor(used.height * requiredScale / 2 + 1e-8) * 2;
   const aligned = (value, source) => Math.min(Math.ceil(value / 8) * 8, Math.floor(source * 4 / 8) * 8);
-  const processingWidth = rtx ? aligned(contentWidth, sourceWidth) : width;
-  const processingHeight = rtx ? aligned(contentHeight, sourceHeight) : height;
+  const processingWidth = rtx ? aligned(contentWidth, used.width) : width;
+  const processingHeight = rtx ? aligned(contentHeight, used.height) : height;
   // RTX and RelayVSR stream; SeedVR2 holds one window (the whole clip when it fits).
   const windowFrames = streams ? 1 : seedvr2WindowFrames({ sourceWidth, sourceHeight, width, height, budget: limits.maxWorkingBytes });
   if (!streams && windowFrames < 2 * SEEDVR2_WINDOW_OVERLAP + 1 && windowFrames < frames)
@@ -83,7 +83,7 @@ export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, e
   const workingBytes = estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width, height, frames: streams ? 1 : Math.min(frames, windowFrames) });
   if (!Number.isSafeInteger(workingBytes) || workingBytes > limits.maxWorkingBytes)
     throw Object.assign(fail('video_upscale_memory_limit', 'This selection exceeds the upscaler working-set budget. Choose a smaller size or a shorter SeedVR2 range.'), { statusCode: 413 });
-  return { sourceWidth, sourceHeight, width, height, contentWidth, contentHeight, processingWidth, processingHeight,
+  return { sourceWidth, sourceHeight, usedWidth: used.width, usedHeight: used.height, width, height, contentWidth, contentHeight, processingWidth, processingHeight,
     padX: Math.floor((width - contentWidth) / 2), padY: Math.floor((height - contentHeight) / 2), requiredScale,
     fps, frames, duration: frames / fps, workingBytes, target, windowFrames: streams ? null : Math.min(frames, windowFrames) };
 }
