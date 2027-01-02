@@ -5625,7 +5625,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a6ceb7145bde1bc7c98ce50d1f970a945d37a0bbdc03ccb0622b8cb3a7431042",
+      "sha256": "3e0b062f1e8de5ff9a6788410d49de13b3a14fd0727de633676f0e99f41c3a27",
       "size": 150938,
       "text": false
     },
@@ -5643,7 +5643,7 @@
     },
     {
       "path": "public/app/ui.js",
-      "sha256": "c0ffab1beb6028698d160dfad567e3a153a86b1d251acd48c35481c594cb275d",
+      "sha256": "6b88465db7c2350535525817c7edc34aa8f3879d0b81da7885fb19f43fe91e8d",
       "size": 92546,
       "text": false
     },
@@ -5847,8 +5847,8 @@
     },
     {
       "path": "public/icons/channel.svg",
-      "sha256": "054fef770db7a035c457406dace9908d34abf47c945acbbd37fd0d218019c4df",
-      "size": 399,
+      "sha256": "46a71cf258593a1f4cddb7dba35480385d36ef9ce76ba051acb052f6c0e78611",
+      "size": 281,
       "text": true
     },
     {
@@ -6051,8 +6051,8 @@
     },
     {
       "path": "public/icons/reminique.svg",
-      "sha256": "39d8ee3ac47816088585ff249ca41ddea3eed4b94b2f1b1de8162655aa6915d4",
-      "size": 330,
+      "sha256": "ddc3e43dd199d5e7d6b290eea54e2bf2dc7461924e7f47c1b165a6c6244b4f6d",
+      "size": 454,
       "text": true
     },
     {
@@ -10725,8 +10725,8 @@
     },
     {
       "path": "ui/design-values.css",
-      "sha256": "bfe3d7fe8ef4900b673508032b207f4c12639bdcf2520463b0b01230d5824545",
-      "size": 65760,
+      "sha256": "ea1dc1652d901ce6e9425676e72ea45bbcf3019d5a3ac4ae57e0eb103c3cd03e",
+      "size": 65851,
       "text": true
     },
     {
@@ -11415,7 +11415,7 @@
     },
     {
       "path": "ui/screens/app-shell/routes.ts",
-      "sha256": "fcb1c38e51a6a760d44a7ba3a96ac9f496b4ab8f20f5d9eb7c3948eaf8baebfb",
+      "sha256": "7be55ddd03d87b4f281bfbaf11a4354d1e2683a36cf4d284f784e7d58952a430",
       "size": 7601,
       "text": true
     },
@@ -13718,6 +13718,18 @@
       "text": true
     },
     {
+      "path": "ui/screens/side-menu/logo-shape.ts",
+      "sha256": "51f0be4f0a399c0b7aff14d90e28b5bd84ed8856d99f6ac730c4553c062069a9",
+      "size": 4234,
+      "text": true
+    },
+    {
+      "path": "ui/screens/side-menu/logo.ts",
+      "sha256": "149d13a4eef6c798a16fc4fb0c2dd546b6097ce79bba49aee8a2cf4530acc45c",
+      "size": 8170,
+      "text": true
+    },
+    {
       "path": "ui/screens/side-menu/machine-style.ts",
       "sha256": "e544c4216810b9a9f19924b8ce44842846ede4c41cbc6e2288857cb3f739cdaa",
       "size": 5667,
@@ -13731,14 +13743,14 @@
     },
     {
       "path": "ui/screens/side-menu/menu-style.ts",
-      "sha256": "1218a28e97fbc76a280767cafd6c234e614b56ba994e5fc6809be2f45b80e94e",
-      "size": 6786,
+      "sha256": "397526a2193e6b71190276d3d7b3f1fe6451e6b9494a52e88cc0537718eb6d19",
+      "size": 6212,
       "text": true
     },
     {
       "path": "ui/screens/side-menu/menu.ts",
-      "sha256": "1df1e365b600dec2b01b92fc74624a38de05ce68c9c49c3b2562db7084566730",
-      "size": 13853,
+      "sha256": "21e6dbb68f2e482a3e66b442752a1dd3072c990e8aa299f9956e6e8b87b97876",
+      "size": 14079,
       "text": true
     },
     {

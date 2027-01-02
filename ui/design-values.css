@@ -1089,6 +1089,9 @@ awiw-library-film {
   --shadow-menu-dot: 0 0 8px var(--color-accent);
   --shadow-menu-plug: 0 0 6px rgb(212 242 90 / .55);
   --radius-menu: 26px;
+  --color-logo-paper: #f8f7f3;
+  --color-logo-dot: #ff9a5a;
+  --color-logo-light: #ffc79c;
   --color-menu-icon: #fff;
   --color-menu-word: #a6a6ad;
   --color-menu-quiet: #8a8a93;

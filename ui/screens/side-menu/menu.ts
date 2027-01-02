@@ -11,6 +11,7 @@ import { comfyReleaseOf, comfyReleaseSeen } from '../../data/comfy-release.ts';
 import { base, deepFocus } from '../../parts/base.ts';
 import { zoomOf } from '../../parts/side-menu.ts';
 import { Gear } from './gear.ts';
+import './logo.ts';
 import { Machine } from './machine.ts';
 import { menuStyles } from './menu-style.ts';
 
@@ -42,7 +43,7 @@ const isNarrow = () => document.documentElement.dataset.uiViewport === 'mobile';
 export class SideMenu extends LitElement {
   static styles = [base, menuStyles];
   static properties = { sections: { attribute: false }, tools: { attribute: false }, open: { type: Boolean, reflect: true }, narrow: { type: Boolean, reflect: true },
-    beside: { state: true }, working: { state: true }, newer: { state: true }, newerComfy: { state: true }, comfySeen: { state: true } };
+    beside: { state: true }, working: { state: true }, percent: { state: true }, newer: { state: true }, newerComfy: { state: true }, comfySeen: { state: true } };
   declare sections: MenuItem[];
   /** Records and Settings, under the line. */
   declare tools: MenuItem[];
@@ -51,6 +52,8 @@ export class SideMenu extends LitElement {
   declare narrow: boolean;
   declare private beside: Beside | null;
   declare private working: boolean;
+  /** How far the work on show is; null while that is not known. */
+  declare private percent: number | null;
   /** A new AWIW version waits. */
   declare private newer: boolean;
   /** The newer ComfyUI version that is out ('' = none), and whether Launcher was opened for it. */
@@ -66,14 +69,14 @@ export class SideMenu extends LitElement {
   constructor() {
     super();
     this.sections = []; this.tools = []; this.open = false; this.narrow = isNarrow();
-    this.beside = null; this.working = false; this.newer = false; this.newerComfy = ''; this.comfySeen = false;
+    this.beside = null; this.working = false; this.percent = null; this.newer = false; this.newerComfy = ''; this.comfySeen = false;
   }
   connectedCallback() {
     super.connectedCallback();
     window.addEventListener('awiw:uiscalechange', this.resized);
     document.addEventListener('keydown', this.keys);
     this.stops = [
-      activeWork.subscribe(work => { this.working = !!work?.primary; }),
+      activeWork.subscribe(work => { this.working = !!work?.primary; this.percent = work?.percent ?? null; }),
       appUpdates.subscribe(({ data }) => { this.newer = data?.available === true; }),
       environmentList.subscribe(this.followComfy),
     ];
@@ -206,12 +209,12 @@ export class SideMenu extends LitElement {
     return html`
       ${this.narrow ? html`<button class="scrim" tabindex="-1" aria-label=${koEn('메뉴 닫기', 'Close the menu')} @click=${() => this.close('toButton')}></button>` : nothing}
       <div class="body">
-        <div class="dock glass ${this.working ? 'is-working' : ''}">
+        <div class="dock glass">
           <a class="brand" href="#home/overview" aria-label=${koEn('AWIW 홈', 'AWIW home')} @click=${() => { this.hide(); this.close('toPage'); }}
             @focus=${(event: Event) => this.show(event, koEn('AWIW 홈', 'AWIW home'))} @blur=${this.hideSoon}
-            @pointerenter=${(event: Event) => this.show(event, koEn('AWIW 홈', 'AWIW home'))} @pointerleave=${this.hideSoon}>${this.narrow
+            @pointerenter=${(event: Event) => { this.show(event, koEn('AWIW 홈', 'AWIW home')); this.renderRoot.querySelector('awiw-logo')?.point(); }} @pointerleave=${this.hideSoon}>${this.narrow
               ? html`<img src="/public/brand/awiw-wordmark-light.png" width="98" alt="" draggable="false">`
-              : html`<img src="/public/brand/awiw-compact-light.png" width="24" alt="" draggable="false">`}</a>
+              : html`<awiw-logo .working=${this.working} .percent=${this.percent}></awiw-logo>`}</a>
           <button class="item" data-id="search" aria-label=${search} @click=${() => { this.hide(); this.shell.search(); }}
             @focus=${(event: Event) => this.show(event, search, [], 'Ctrl K')} @blur=${this.hideSoon}
             @pointerenter=${(event: Event) => this.show(event, search, [], 'Ctrl K')} @pointerleave=${this.hideSoon}>

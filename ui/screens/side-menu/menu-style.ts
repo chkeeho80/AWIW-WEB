@@ -29,8 +29,8 @@ export const menuStyles = [glass, css`
       display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-menu);
     }
     & .brand { justify-content: center; height: 34px; margin-bottom: 2px; }
-    & .brand img { opacity: .92; transition: opacity .14s; }
-    & .brand:hover img { opacity: 1; }
+    & awiw-logo { opacity: .92; transition: opacity .14s; }
+    & .brand:hover awiw-logo { opacity: 1; }
     & .item { flex: none; justify-content: center; width: 52px; height: 38px; }
     & .sections { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
     & .tools { position: relative; flex: none; margin-top: 7px; padding-top: 7px; }
@@ -39,10 +39,6 @@ export const menuStyles = [glass, css`
     & awiw-machine { position: absolute; left: 10px; bottom: 14px; }
   }
   .light { position: absolute; left: 10px; top: 0; width: 2px; height: 20px; border-radius: var(--radius-2); background: var(--color-accent); box-shadow: var(--shadow-menu-light); pointer-events: none; transition: translate .46s cubic-bezier(.3, 1.25, .4, 1); }
-  /* While work runs a light climbs the island's edge. */
-  .is-working::after { content: ''; position: absolute; left: 0; bottom: -80px; width: 2px; height: 80px; background: linear-gradient(to top, transparent, var(--color-accent), transparent); pointer-events: none; }
-  @container style(--motion:full) { .is-working::after { animation: climb 2s cubic-bezier(.5, 0, .4, 1) infinite; } }
-  @keyframes climb { from { bottom: -80px; } to { bottom: 100%; } }
 
   /* ---------- what comes out beside an icon ---------- */
   .beside { position: fixed; inset: auto; margin: 0; min-width: 150px; padding: 10px 0; border: 0; border-radius: var(--radius-18); color: var(--color-ink); overflow: hidden; }
@@ -63,7 +59,6 @@ export const menuStyles = [glass, css`
   :host([narrow]) {
     & .body { position: absolute; inset: 0 auto 0 0; width: 232px; padding: 16px 12px; display: flex; flex-direction: column; background: var(--color-menu-drawer); border-inline-end: 1px solid var(--color-menu-line); translate: -100% 0; transition: translate 180ms; }
     & .dock { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; background: none; backdrop-filter: none; box-shadow: none; }
-    & .is-working::after { display: none; }
     & .brand { height: 38px; margin: 0 0 12px 12px; }
     & .item { gap: 12px; width: 100%; min-height: 36px; padding: 0 12px; }
     & .sections, & .tools { gap: 2px; }
@@ -79,5 +74,4 @@ export const menuStyles = [glass, css`
   :host([narrow][open]) .body { translate: 0; }
 
   :host-context([data-motion=reduced]) :is(.light, .beside, .beside a, .body, .scrim) { transition: none; animation: none; }
-  :host-context([data-motion=reduced]) .is-working::after { display: none; }
 `];
