@@ -2485,11 +2485,11 @@
     },
     {
       "path": "ui/screens/director/open-card-styles.ts",
-      "sha256": "fe0c289337757dcd1ac5d1ea9fb2fbc3f85400e79ba673569e8d53ac0016514d"
+      "sha256": "c1da3a5aa88d2d9122815068664782f0f82a9343c28133d8cb7ebc3c4535ddc3"
     },
     {
       "path": "ui/screens/director/open-card.ts",
-      "sha256": "d6eb4038274c28dda1e5d5b21dbe02bdb847cbf80f8a0373651206fd41fb2016"
+      "sha256": "702920986be4bf8123ea88dfd2566e6ec8254026ae76567b0c629ad0b2eda074"
     },
     {
       "path": "ui/screens/director/open-side.ts",
@@ -3958,9 +3958,9 @@
       "sha256": "29464129b4973a0a4a713a70c6a381898e222110f64cf7d6cfd949994dba519e"
     },
     {
-      "path": "public/app/chunks/director-N734IBOH.js",
-      "size": 368990,
-      "sha256": "6253542ef6e7b9a3ecefafb505cfeaadbc3b37a658dc92e052c75c4d962b1160"
+      "path": "public/app/chunks/director-FR4NTOJA.js",
+      "size": 369104,
+      "sha256": "eb20c07b98cfc94e382014fc2a39d2270daae93734e052e73e96d6a44167d7a0"
     },
     {
       "path": "public/app/chunks/edit-image-CQUXWPH5.js",
@@ -4060,7 +4060,7 @@
     {
       "path": "public/app/ui.js",
       "size": 92591,
-      "sha256": "d546c86f3ed9de8812004576d7162c531fed7f87a0e2aefbb88ff885a9bdcd35"
+      "sha256": "f2bd847cae50f0adc4a12f5892de35cf92bc364e5392941025363484065d6eb4"
     }
   ],
   "initialJs": [
@@ -4130,7 +4130,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-5PCBFLOZ.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-BIJWYWMF.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-HSYAISWO.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-N734IBOH.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-FR4NTOJA.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-CQUXWPH5.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-TB7WI7NR.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-7YANN4VH.js",

@@ -93,9 +93,10 @@ export const openStyles = css`
   .clock small { display: block; color: inherit; font-size: var(--font-size-open-text); font-weight: var(--weight-medium); letter-spacing: 0; }
   .acts { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 1.2); display: flex; justify-content: center; gap: calc(var(--u) * .4); opacity: 0; transform: translateY(calc(var(--u) * .5)); transition: opacity .2s, transform .25s var(--ease-out); pointer-events: none; }
   .big:hover .acts, .acts:focus-within, .acts.on { opacity: 1; transform: none; }
-  .acts > * { height: calc(var(--u) * 2.6); padding: 0 calc(var(--u) * .95); border: 0; border-radius: var(--radius-pill); background: var(--canvas-glass-lit); backdrop-filter: blur(14px); font-weight: var(--weight-medium); white-space: nowrap; pointer-events: auto; }
+  .acts > * { height: calc(var(--u) * 2.6); padding: 0 calc(var(--u) * .95); border: 0; border-radius: var(--radius-pill); background: var(--on, var(--canvas-glass-lit)); backdrop-filter: blur(14px); font-weight: var(--weight-medium); white-space: nowrap; pointer-events: auto; }
   .acts button:hover, .acts button[aria-pressed=true] { background: var(--canvas-ink); color: var(--canvas-ground); }
   .acts.on { flex-wrap: wrap; }
+  .acts.below { --on: var(--canvas-panel); right: auto; bottom: auto; }
   .acts .tells { flex: 0 0 60%; margin: 0 20%; height: auto; background: none; backdrop-filter: none; text-align: center; font-size: var(--font-size-open-note); text-shadow: var(--shadow-open-words); }
   .fix { flex: 0 1 calc(var(--u) * 20); min-width: 0; outline: none; user-select: text; }
   .framing { position: absolute; overflow: hidden; outline: 0; cursor: crosshair; touch-action: none; }
