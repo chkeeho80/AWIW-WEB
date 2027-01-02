@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/10867a35-50f0-4ed3-97cb-519016e8243b
 
 AWIW is a creative app that runs on your own Windows PC and opens in your browser. Make things with local models through a built-in ComfyUI, keep everything you own in one library, and let an AI you already use (Claude, Codex, Gemini or Grok) lend a hand.
 
-[See it](#see-it) · [Models](#models-it-works-with) · [Requirements](#requirements) · [Install](#install-and-first-run) · [Your data](#where-your-data-lives) · [Guides](#guides) · [Why I built it](#why-i-built-it)
+[See it](#see-it) · [Models](#models-with-ready-made-presets) · [Requirements](#requirements) · [Install](#install-and-first-run) · [Your data](#where-your-data-lives) · [Guides](#guides) · [Why I built it](#why-i-built-it)
 
 ## See it
 
@@ -65,7 +65,7 @@ Pictures, videos, music, models and characters, each shown in its own way. Files
 
 **And also:** [Reminique](docs/synavique.en.md), a companion that remembers what you made and speaks up while you work · [SYNAVIQUE](docs/synavique.en.md), a place to keep talking and making with one AI · [MCP](docs/local-mcp.en.md), so outside AI apps can use AWIW with the permission you give. The app is in English and Korean.
 
-## Models it works with
+## Models with ready-made presets
 
 | | |
 | --- | --- |
@@ -78,7 +78,7 @@ Pictures, videos, music, models and characters, each shown in its own way. Files
 | **Upscaling pictures** | SeedVR2 · the upscale models you have installed |
 | **Upscaling video** | RelayVSR · RTX VSR · SeedVR2 |
 
-Models are not included. The Model Hub shows what each one needs, how big it is and downloads what is missing; each keeps its own licence.
+The app has a preset for each of these, so you pick one and make something right away. The model files are not in the app; most come from the download links in Model Hub. Any other model can be used in ComfyUI with a workflow of your own. See [current support](docs/current-support.en.md) for details. Licences differ from model to model.
 
 ## Requirements
 
