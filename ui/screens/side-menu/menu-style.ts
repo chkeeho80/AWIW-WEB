@@ -32,7 +32,6 @@ export const menuStyles = [glass, css`
     & .brand img { opacity: .92; transition: opacity .14s; }
     & .brand:hover img { opacity: 1; }
     & .item { flex: none; justify-content: center; width: 52px; height: 38px; }
-    & .caption { flex: none; height: 8px; }
     & .sections { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
     & .tools { position: relative; flex: none; margin-top: 7px; padding-top: 7px; }
     & .tools::before { content: ''; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: var(--color-menu-line); }

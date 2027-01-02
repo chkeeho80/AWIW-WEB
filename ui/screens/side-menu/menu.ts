@@ -192,7 +192,7 @@ export class SideMenu extends LitElement {
     const name = own ? `${item.name} · ${koEn('AWIW 새 버전이 있습니다', 'AWIW update available')}`
       : comfy ? `${item.name} · ${koEn(`새 버전 ${this.newerComfy}`, `${this.newerComfy} is out`)}` : item.name;
     const href = own ? '#settings/updates' : item.href!, turn = (pointed: boolean) => { if (item.id === 'settings') this.turnGear(pointed); };
-    return html`${item.caption ? html`<p class="caption" role="presentation">${this.narrow ? item.caption : nothing}</p>` : nothing}
+    return html`${this.narrow && item.caption ? html`<p class="caption" role="presentation">${item.caption}</p>` : nothing}
       <a class="item" data-id=${item.id} href=${href} part=${item.current ? 'current' : nothing} aria-label=${name} aria-current=${item.current ? 'page' : nothing}
         @click=${(event: MouseEvent) => this.go(event, href)} @focus=${(event: Event) => this.show(event, name, item.pages)} @blur=${this.hideSoon}
         @pointerenter=${(event: Event) => { this.show(event, name, item.pages); turn(true); }} @pointerleave=${() => { this.hideSoon(); turn(false); }}>

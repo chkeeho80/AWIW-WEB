@@ -3237,11 +3237,11 @@
     },
     {
       "path": "ui/screens/side-menu/menu-style.ts",
-      "sha256": "113fa57f072c48c94ef79896bec255cf16dbccaf2f4705eb38a11b1971fc4775"
+      "sha256": "1218a28e97fbc76a280767cafd6c234e614b56ba994e5fc6809be2f45b80e94e"
     },
     {
       "path": "ui/screens/side-menu/menu.ts",
-      "sha256": "b85cc0decad5c47c3d1da1fa92f3457fa3a4034b022f02e0e7f28b32524ccf8b"
+      "sha256": "1df1e365b600dec2b01b92fc74624a38de05ce68c9c49c3b2562db7084566730"
     },
     {
       "path": "ui/screens/side-menu/words.ts",
@@ -4076,8 +4076,8 @@
     },
     {
       "path": "public/app/ui.js",
-      "size": 92591,
-      "sha256": "92dfaf10441d12b5d1c839212c7903634c216ff96b682df03a71f46b73077885"
+      "size": 92546,
+      "sha256": "c0ffab1beb6028698d160dfad567e3a153a86b1d251acd48c35481c594cb275d"
     }
   ],
   "initialJs": [
