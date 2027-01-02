@@ -2,7 +2,7 @@
 import { css, html } from 'lit';
 import type { Board, Card, Size, Take } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
-import { kindOf } from '../../../shared/canvas-direct.js';
+import { beforeLarger, kindOf } from '../../../shared/canvas-direct.js';
 import { ENLARGE_TARGETS, enlargedSize, largerVideoSize } from '../../../shared/image-enlarge.js';
 import { base, emit } from '../../parts/base.ts';
 import { say } from './direct.ts';
@@ -13,7 +13,7 @@ import './since.ts';
 
 export const largerName = (target?: string) => target === '4k' ? '4K' : '2×';
 /** The take a larger one was made from, as long as it is kept. */
-export const smallerOf = (board: Board, id: string, take?: Take) => { while (take?.larger && take.did === 'enlarge') { const { of } = take; take = board.takes?.[id]?.find(row => row.id === of); } return take; };
+export const smallerOf = (board: Board, id: string, take?: Take) => beforeLarger(board.takes?.[id], take) as Take | undefined;
 /** About how long it takes, in the steps one thinks in. */
 const about = (seconds: number) => seconds < 8 ? say('largerSoon') : seconds < 55 ? say('largerSeconds', { n: Math.max(10, Math.round(seconds / 10) * 10) }) : say('largerMinutes', { n: Math.max(1, Math.round(seconds / 60)) });
 

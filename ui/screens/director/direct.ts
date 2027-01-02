@@ -1,8 +1,8 @@
 // Cards made by hand: what they are made with now, what stops them, and what they are made of. (What is sent: shared/canvas-direct.js.)
 import type { Board, Card, Kind, Role, Settings, Size, Song, Take, Wire } from '../../data/director-types.ts';
-import { shownTake } from '../../data/director-board.ts';
+import { shownTake, takeShown } from '../../data/director-board.ts';
 import type { ModelChoice } from '../../data/model-choices.ts';
-import { careFor, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
+import { beforeLarger, careFor, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
 import { ACE_REPAINT } from '../../../shared/music-engine-drafts.js';
@@ -144,9 +144,14 @@ export function heardSong(desk: Desk, card: Card): Song | null {
 /** What it shows was made from something that is no longer what is wired in. */
 export function outOfDate(desk: Desk, card: Card) {
   const take = shownTake(desk.board!, card.id); if (!take?.inputs) return false;
+  // (A picture or video that was only made larger is still the one this was made from; a film is joined of the larger one.)
+  const mediaKey = (from: Card, role: string) => {
+    const key = desk.media(from)?.key || '', small = joins ? undefined : beforeLarger(board.takes?.[from.id], shownTake(board, from.id)) as Take | undefined, was = small && takeShown(board, small).key || key;
+    return was !== key && take.inputs!.some(row => row.role === role && row.key.startsWith(inputKey(role, was))) ? was : key;
+  };
   // (A voice kept with a character changes only there.)
-  const joins = kindOf(card) === 'join', key = ({ card: from, role, wire }: Material) => role === 'voice' && from.kind === 'character' ? take.inputs!.find(row => row.role === 'voice')?.key || '' : inputKey(role, (desk.media(from)?.key || '') + (from.kind === 'character' && bodyOf(desk, from) ? '+' + bodyOf(desk, from) : ''), joins ? undefined : useOf(desk.board!, from), wire.view);
-  const now = materials(desk.board!, card).filter(row => !joins || desk.media(row.card)).map(row => `${row.role} ${key(row)}`).sort().join('|');
+  const board = desk.board!, joins = kindOf(card) === 'join', key = ({ card: from, role, wire }: Material) => role === 'voice' && from.kind === 'character' ? take.inputs!.find(row => row.role === 'voice')?.key || '' : inputKey(role, mediaKey(from, role) + (from.kind === 'character' && bodyOf(desk, from) ? '+' + bodyOf(desk, from) : ''), joins ? undefined : useOf(desk.board!, from), wire.view);
+  const now = materials(board, card).filter(row => !joins || desk.media(row.card)).map(row => `${row.role} ${key(row)}`).sort().join('|');
   return now !== take.inputs.map(row => `${row.role} ${row.key}`).sort().join('|');
 }
 /** Its words, when words alone make it. */

@@ -163,3 +163,5 @@ export function wordsSent({ kind, text = '', care = [], own = [], parts = [], ro
   const told = parts.map(part => PART[kind][part.as](++count[COUNTED[part.as] || 'image'], named(part.name || ''), part.who, care.includes('nologo') ? part.worn : ''));
   return [said.text, video || parts.length > 1 ? told.join(' ') : '', [...ticked, ...own.map(line => line.trim())].filter(Boolean).join(' ')].filter(Boolean).join('\n\n');
 }
+/** The take a larger one was made from, as long as it is kept among the takes of its card. */
+export const beforeLarger = (takes = [], take) => { while (take?.larger && take.did === 'enlarge') { const { of } = take; take = takes.find(row => row.id === of); } return take; };

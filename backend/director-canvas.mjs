@@ -81,9 +81,9 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   const videos = createCanvasVideos({ owned, files, jobs, sounds, videoSource, videoGenerate, videoJob, motion, readAsset });
   const library = createCanvasLibrary({ boards, owned, update, filePath, keepVideo, assetOf, assetsOf, assetsAt, forgetAssets });
   const tidying = createCanvasTidying({ boards, unread, persist, owned, update, locked, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
-  // How long making larger took here the last time, in seconds for a million points (of each frame): [twice, 4K] of pictures and of videos.
-  let pace = null; const paceNow = () => { if (pace) return pace; pace = {}; const at = {};
-    for (const board of boards.values()) for (const { kind, larger, size, took, frames = 1, rewritten, at: when } of Object.values(board.takes || {}).flat()) { const key = `${kind}-${larger}`; if (larger && took && size && !rewritten && !(at[key] > when)) { at[key] = when; pace[key] = took / (size[0] * size[1] / 1e6 * frames); } }
+  // How long making larger takes here, as measured so far, in seconds for a million points (of each frame): [twice, 4K] of pictures and of videos.
+  let pace = null; const paceNow = () => { if (pace) return pace; pace = {}; const all = {};
+    for (const board of boards.values()) for (const { kind, larger, size, took, frames = 1, rewritten } of Object.values(board.takes || {}).flat()) { const key = `${kind}-${larger}`; if (larger && took && size && !rewritten) { const sum = all[key] ||= [0, 0]; sum[0] += took; sum[1] += size[0] * size[1] / 1e6 * frames; pace[key] = sum[0] / sum[1]; } }
     return pace; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt, ...(active.share === undefined ? {} : { share: active.share }) } : null, pace: paceNow(), queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.

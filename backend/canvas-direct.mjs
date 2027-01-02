@@ -5,7 +5,7 @@ import { isObject as plain } from './plain-values.mjs';
 import { isEngineStuck } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
-import { cleanView, EDITOR, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
+import { beforeLarger, cleanView, EDITOR, EDITORS, engineOf, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
 import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
 import { bareKey, captioned, joinWords, planJoin, makeJoin } from './canvas-direct-join.mjs';
 import { probeClip } from './director-canvas-join.mjs';
@@ -282,7 +282,7 @@ export function createDirectMaking(on) {
   }
   /** The words of a film before it is joined: nothing is measured for them that takes the engine, so a song's lines stand once it was listened to. */
   /** What a card shows, as it was before it was made larger: twice as large and 4K are both made from that. */
-  const smaller = (board, id) => { const shown = chosenTake(board, id); let take = shown; while (take?.larger && take.did === 'enlarge') { const { of } = take; take = board.takes[id].find(row => row.id === of); } return take || shown; };
+  const smaller = (board, id) => { const shown = chosenTake(board, id); return beforeLarger(board.takes?.[id], shown) || shown; };
   const wordsKnown = new Map();
   async function filmWords(board, id, signal) {
     let plan; try { ({ plan } = await planned(board, id, 0)); } catch (error) { if (['canvas_few_clips', 'canvas_input_empty'].includes(error.code)) return null; throw error; }

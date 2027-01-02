@@ -2,7 +2,7 @@
 // and what the canvas looks like in words. Taken by the canvas's own AI and by the MCP tools alike.
 import { isObject as plain } from './plain-values.mjs';
 import { cleanUse } from './canvas-direct.mjs';
-import { CARE, changeRole, cleanView, DIRECT_ROLES, inputKey, kindOf, LEAST_VIEW, rolesFor, wireRole } from '../shared/canvas-direct.js';
+import { beforeLarger, CARE, changeRole, cleanView, DIRECT_ROLES, inputKey, kindOf, LEAST_VIEW, rolesFor, wireRole } from '../shared/canvas-direct.js';
 import { CAPTIONS } from '../shared/canvas-direct-join.js';
 import { CAPTION_LOOKS } from '../shared/caption-looks.js';
 import { SONG_MODELS, SPEECH } from '../shared/canvas-direct-sound.js';
@@ -142,7 +142,7 @@ export function describeDirect(board, { now = null, waiting = [], captions = new
   return { boardId: board.id, name: board.name, layoutRevision: board.layoutRevision, cardsMadeByHand: true, making: { now, waiting },
     cards: board.nodes.map(card => {
       const kind = kindOf(card), song = songOn(board, card), takes = board.takes?.[card.id] || [], shown = takes.find(row => row.id === board.shown?.[card.id]), result = board.results?.[card.id], { width, height, generation, loras: rows, captionRows: _rows, captionBy: _by, ...settings } = card.settings || {}, faces = takes.filter(row => row.fresh), wires = board.wires.filter(wire => wire.to === card.id);
-      const old = shown?.inputs && wires.some(wire => { const from = board.takes?.[wire.from]?.find(row => row.id === board.shown?.[wire.from]), was = shown.inputs.find(row => row.from === wire.from); return !was || from && !String(was.key).startsWith(inputKey(wire.role, from.fileId || `${from.promptId}:${from.index}`)); });
+      const old = shown?.inputs && wires.some(wire => { const from = board.takes?.[wire.from]?.find(row => row.id === board.shown?.[wire.from]), was = shown.inputs.find(row => row.from === wire.from); return !was || from && ![from, kind === 'join' ? null : beforeLarger(board.takes[wire.from], from)].some(take => take && String(was.key).startsWith(inputKey(wire.role, take.fileId || `${take.promptId}:${take.index}`))); });
       return { id: card.id, kind, ...(card.title ? { title: card.title } : {}), ...(card.assetId ? { libraryItem: card.assetId } : card.fileId ? { file: true } : card.characterId ? { characterId: card.characterId } : { values: { ...settings, ...(width ? { shape: shapeOf(card.settings), size: [width, height] } : {}), ...(generation?.steps ? { steps: generation.steps } : {}), ...(generation?.cfg !== undefined ? { cfg: generation.cfg } : {}), ...(rows?.length ? { loras: rows.map(row => ({ name: row.name, strength: row.strengthModel })) } : {}) },
           ...(card.care?.length ? { ticked: card.care } : {}), ...(card.ownCare?.length ? { own: card.ownCare } : {}), ...(card.lock ? { seedHeld: true } : {}) }),
         ...(card.settings?.lyrics && !card.characterId && (card.assetId || card.fileId) && !song?.lines?.length ? { lyrics: card.settings.lyrics } : {}), ...songShape(song),
