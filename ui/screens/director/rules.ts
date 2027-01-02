@@ -1,6 +1,7 @@
 // What the board says about itself, worked out from its cards, wires, groups and results. Nothing here draws or asks the server.
 // A BoardView is made anew whenever the board changed, so what it looks up by id is looked up once.
 import { goesIn } from './direct.ts';
+import { shownTake } from '../../data/director-board.ts';
 import type { Board, Card, Kind, Result } from '../../data/director-types.ts';
 
 export const WIDTH: Record<Kind, number> = { text: 300, image: 360, video: 360, audio: 300, character: 240 };
@@ -26,7 +27,7 @@ export class BoardView {
   working(card?: Card | null) { return ['queued', 'running'].includes(this.result(card)?.status || ''); }
   /** About how many seconds one like it takes: the middle one of those this board has made, else what is usual here. */
   usualSeconds(card: Card) {
-    const took = this.board.nodes.filter(row => row.kind === card.kind && (row.mode === 'join') === (card.mode === 'join')).map(row => this.result(row)?.took || 0).filter(Boolean).sort((a, b) => a - b);
+    const took = this.board.nodes.filter(row => row.kind === card.kind && (row.mode === 'join') === (card.mode === 'join')).map(row => shownTake(this.board, row.id)?.larger ? 0 : this.result(row)?.took || 0).filter(Boolean).sort((a, b) => a - b);
     return took[took.length >> 1] || (card.kind === 'video' && card.mode !== 'join' ? 240 : 45);
   }
   inputs(card: Card) { return this.#into.get(card.id) || []; }

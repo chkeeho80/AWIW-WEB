@@ -976,7 +976,7 @@
   --canvas-bad: #FF8A80; --canvas-on-stage: #1D1400;
   --canvas-ok: #4ADE80; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
   --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F;
-  --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
+  --canvas-caption: #FFD98F; --canvas-caption-soft: #CFC4AD; --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
   --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-deep: rgb(8 8 10 / .97);
   --canvas-glass-lit: rgb(14 16 20 / .78);
   --shadow-open-words: 0 1px 14px rgb(0 0 0 / .6);

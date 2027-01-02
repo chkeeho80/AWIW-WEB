@@ -49,9 +49,9 @@ export function createCanvasPictures({ owned, files, jobs, imageEdit }) {
     const { default: sharp } = await import('sharp'), white = await sharp({ create: { width, height, channels: 3, background: '#fff' } }).png().toBuffer();
     return (await keepFile(id, await sharp({ create: { width: size[0], height: size[1], channels: 3, background: '#000' } }).composite([{ input: white, left, top }]).png().toBuffer(), 'image/png', 'paint.png')).fileId;
   }
-  // A picture made twice as large by an upscale model (the app's image editing does it): which job made it, and its file.
-  async function upscaled(boardId, source, signal) { const env = owned(boardId).environmentId;
-    const began = await imageEdit.upscale(env, { sourceId: sourceId(await imageEdit.source(env, source)) }), started = began?.promptId || began?.job?.promptId;
+  // A picture made larger (`target`: 2x or 4k) by an upscale model (the app's image editing does it): which job made it, and its file.
+  async function upscaled(boardId, source, target, signal) { const env = owned(boardId).environmentId;
+    const began = await imageEdit.upscale(env, { sourceId: sourceId(await imageEdit.source(env, source)), target }), started = began?.promptId || began?.job?.promptId;
     if (!ID.test(started || '')) throw fail(502, 'The larger picture could not be started.'); await madeOn(boardId, started);
     const done = await wait(() => imageEdit.getJob(env, started), null, signal, 5 * 60000, () => stopPrompt(env, started)), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
     return { started, index }; }

@@ -13,6 +13,10 @@ import { createCardEnglish } from './canvas-direct-english.mjs';
 import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
 import { createCanvasFiles } from './canvas-files.mjs';
 import { convertOldCanvases } from './canvas-from-old.mjs';
+import { captioned } from './canvas-direct-join.mjs';
+import { createCaptionTranslator } from './canvas-captions.mjs';
+import { createCanvasEnlarging } from './canvas-enlarge.mjs';
+import { ENLARGE_TARGETS } from '../shared/image-enlarge.js';
 import { binding, createCanvasJobs, fileIndex, mark, noted, stopped } from './canvas-jobs.mjs';
 import { canvasMedia, cleanCanvasLayout, ID, LIMITS, songOn, words } from './canvas-layout.mjs';
 import { createCanvasLibrary } from './canvas-library.mjs';
@@ -36,7 +40,7 @@ const FULL = 'This canvas holds the most cards it can (2000). Remove cards you n
 const stamp = () => new Date().toISOString();
 const clone = value => structuredClone(value);
 
-export async function createDirectorCanvas({ assertNotice = null, onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, recycleFile = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, restartComfy = null, songLines, songHeard, songWords, voice, readSpeech, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, assetKnown = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ assertNotice = null, onCopiesReleased = () => {}, leftIn = null, dropFolder = null, ownerless = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, recycleFile = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, videoUpscale = null, readOutput, restartComfy = null, songLines, songHeard, songWords, voice, readSpeech, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, assetKnown = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   await convertOldCanvases([boardRoot, trashRoot], join(directory, 'before-one-kind'));
@@ -77,7 +81,11 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   const videos = createCanvasVideos({ owned, files, jobs, sounds, videoSource, videoGenerate, videoJob, motion, readAsset });
   const library = createCanvasLibrary({ boards, owned, update, filePath, keepVideo, assetOf, assetsOf, assetsAt, forgetAssets });
   const tidying = createCanvasTidying({ boards, unread, persist, owned, update, locked, woken, busy: id => atWork(id), boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused: files.ownUnused, dropOwn: files.dropOwn, recycleFile });
-  const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
+  // How long making larger took here the last time, in seconds for a million points (of each frame): [twice, 4K] of pictures and of videos.
+  let pace = null; const paceNow = () => { if (pace) return pace; pace = {}; const at = {};
+    for (const board of boards.values()) for (const { kind, larger, size, took, frames = 1, rewritten, at: when } of Object.values(board.takes || {}).flat()) { const key = `${kind}-${larger}`; if (larger && took && size && !rewritten && !(at[key] > when)) { at[key] = when; pace[key] = took / (size[0] * size[1] / 1e6 * frames); } }
+    return pace; };
+  const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt, ...(active.share === undefined ? {} : { share: active.share }) } : null, pace: paceNow(), queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
   const view = board => ({ ...clone(board), state: state(board), limits: { cards: LIMITS.nodes, files: LIMITS.files } });
   const summary = board => {
@@ -134,6 +142,8 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   async function apply(id, body) {
     if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100 || !body.ops.every(plain)) throw fail(400, 'Provide 1 to 100 canvas steps.');
     const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
+    // (Lines of captions are put down once the cards stand: when each is said is measured in its film.)
+    const lined = body.ops.flatMap((op, index) => { const { captionLines: lines, ...values } = plain(op.values) ? op.values : {}; if (!lines && !values.captionLang) return []; op.values = values; return [{ index, op, lines: Array.isArray(lines) ? lines.filter(plain).slice(0, 200) : [] }]; });
     const board = owned(id), had = new Set(Object.keys(board.files || {})), brought = new Map(); let done;
     const known = await readSteps(board, body.ops, { step, choices: kind => { if (typeof modelChoices !== 'function') throw fail(409, 'Models cannot be chosen here.'); return modelChoices(board.environmentId, kind); },
       fps: async key => { const card = board.nodes.find(row => row.id === key), item = card && canvasMedia(board, card); return chosenTake(board, key)?.fps || item && item.kind !== 'image' && (await factsOf(board, item))?.fps || 24; } });
@@ -149,11 +159,13 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
             if (file) return held && String(held.mime).startsWith(kind + '/') ? { fileId: file, ...(held.size ? { size: held.size } : {}) } : null; return ID.test(op.assetId || '') ? { assetId: op.assetId, ...(Array.isArray(op.size) ? { size: op.size } : {}) } : null; } });
         relaid(next); });
     } catch (error) { for (const { fileId } of brought.values()) if (!had.has(fileId)) await dropUnusedFile(id, fileId).catch(() => {}); throw error; }
-    return { refs: done.refs, added: done.added, ...(done.ignored.length ? { ignored: done.ignored } : {}), ...outlineOf(owned(id)) };
+    for (const { index, op, lines } of lined) { const card = owned(id).nodes.find(node => node.id === (op.op === 'add' ? done.added[body.ops.slice(0, index).filter(one => one.op === 'add').length] : done.refs[op.id] || op.id));
+      if (card?.mode === 'join') await direct.writeCaptions(owned(id), card.id, lines).catch(error => { done.ignored.push({ id: card.id, title: card.title || 'join', keys: ['captions'], why: troubleText(error) }); }); }
+    return { refs: done.refs, added: done.added, ...(done.ignored.length ? { ignored: done.ignored } : {}), ...await outlineOf(owned(id)) };
   }
 
   // --- making ---------------------------------------------------------------
-  const direct = createDirectMaking({ workIn: files.inFolder, assertNotice, doing: jobs.doing, startAgain: restartComfy, inEnglish: createCardEnglish({ ask: ai?.ask }), film: files.filmByHand, ownVoice: async card => { const file = card.characterId && await sounds.ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: sounds.musicByHand, song: songOn, songTimes: sounds.measure, speech: sounds.speechByHand, linesHeard: sounds.linesHeard, owned, update, media: canvasMedia, mark, wait: jobs.wait, fileIndex, seed: () => Math.floor(random() * 2147483647), binding, now: stamp, newId: randomUUID, enlarged: pictures.upscaled, making: (id, nodeId) => making(id, nodeId),
+  const direct = createDirectMaking({ workIn: files.inFolder, assertNotice, doing: jobs.doing, startAgain: restartComfy, inEnglish: createCardEnglish({ ask: ai?.ask }), film: files.filmByHand, translated: createCaptionTranslator({ ask: ai?.ask }), ...createCanvasEnlarging({ upscale: videoUpscale, pollMs }), change: (id, change) => update(id, next => { change(next); relaid(next); }), ownVoice: async card => { const file = card.characterId && await sounds.ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: sounds.musicByHand, song: songOn, songTimes: sounds.measure, speech: sounds.speechByHand, linesHeard: sounds.linesHeard, owned, update, media: canvasMedia, mark, wait: jobs.wait, fileIndex, seed: () => Math.floor(random() * 2147483647), binding, now: stamp, newId: randomUUID, enlarged: pictures.upscaled, making: (id, nodeId) => making(id, nodeId),
     facts: async (board, item) => item.kind === 'image' ? { size: await sizeOf(board, item) || canvasImageSize(await readAsset(item.assetId)) } : await factsOf(board, item) || {},
     videoRecipes: async env => (await videoCatalog(env)).recipes || [], videoPreset: async id => typeof videoModelPreset === 'function' ? videoModelPreset(id) : null, videoSource: videos.handToVideo, video: videos.videoByHand, motion: videos.motionByHand,
     source: pictures.forEdit, sizeOf: (board, item) => sizeOf(board, item).catch(() => null), whole: async (board, item) => 'data:image/png;base64,' + canvasWhitePng(...await sizeOf(board, item.assetId ? { ...item, assetId: undefined, size: canvasImageSize(await readAsset(item.assetId)) } : item)).toString('base64'),
@@ -161,7 +173,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     finished: (way, env, promptId, signal) => jobs.wait(() => way === 'edit' ? imageEdit.getJob(env, promptId) : imageJob(env, promptId), null, signal, 15 * 60000, () => jobs.stopPrompt(env, promptId)),
     ports: { generate: (env, body) => imageGenerate(env, body), edit: (env, body) => imageEdit.generate(env, body), english: (env, body) => editAssist(env, body) } });
   async function make(job) {
-    await direct.make(job); await update(job.boardId, next => noted(next, job));
+    await direct.make(job); if (job.enlarge) pace = null; await update(job.boardId, next => noted(next, job));
   }
   // What a canvas starts says which canvas it is for, and is saved in that canvas's own folder.
   // (Handed on as it is, without a step of its own after it: a card that says it is made is not told as being made any more.)
@@ -183,12 +195,13 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   }
   async function run(id, body) {
     const nodeId = plain(body) && body.nodeId, card = owned(id).nodes.find(row => row.id === nodeId); if (!card) throw fail(404, 'This card was not found.'); if (making(id, nodeId)) throw fail(409, 'This card is already being made.');
+    if (body.enlarge !== undefined && !ENLARGE_TARGETS.includes(body.enlarge)) throw fail(400, 'Choose 2x or 4k.');
     const mend = plain(body.mend) ? { text: words(body.mend.text, 4000), fileId: Array.isArray(body.mend.box) ? await pictures.paintedBox(id, card, body.mend.box) : String(body.mend.fileId || '') } : null, sing = plain(body.sing) ? { from: Number(body.sing.from), to: Number(body.sing.to), more: Number(body.sing.more) || 0 } : null, build = typeof body.build === 'string' ? body.build : '';
     // (While the engine loads a model it may miss a call: with something being made it is there, and is asked again.)
-    for (let tries = 0; ; tries += 1) { try { await direct.check(owned(id), nodeId, { enlarge: body.enlarge === true, mend, sing, build }); break; } catch (error) { if (!isEngineOffline(error) || !active || tries >= 6 || closed) throw error; await delay(pollMs * 2); } }
+    for (let tries = 0; ; tries += 1) { try { await direct.check(owned(id), nodeId, { enlarge: body.enlarge, mend, sing, build }); break; } catch (error) { if (!isEngineOffline(error) || !active || tries >= 6 || closed) throw error; await delay(pollMs * 2); } }
     if (making(id, nodeId)) throw fail(409, 'This card is already being made.');
-    queue.push({ boardId: id, nodeId, ...(build ? { build } : sing ? { sing } : mend ? { mend } : body.enlarge === true ? { enlarge: true } : { count: Math.min(Math.max(Number(body.count) || 1, 1), 8) }) });
-    await update(id, next => { next.results[nodeId] = { status: 'queued', kind: card.kind, ...(build ? { build } : {}) }; }); start(); return { ...view(owned(id)), madeCardId: nodeId };
+    queue.push({ boardId: id, nodeId, ...(build ? { build } : sing ? { sing } : mend ? { mend } : body.enlarge ? { enlarge: body.enlarge } : { count: Math.min(Math.max(Number(body.count) || 1, 1), 8) }) });
+    await update(id, next => { next.results[nodeId] = { status: 'queued', kind: card.kind, ...(build ? { build } : {}), ...(body.enlarge ? { enlarge: body.enlarge } : {}) }; }); start(); return { ...view(owned(id)), madeCardId: nodeId };
   }
   const making = (id, nodeId) => active?.boardId === id && active.nodeId === nodeId || queue.some(job => job.boardId === id && job.nodeId === nodeId);
   const start = () => { if (!pump) pump = drain().finally(() => { pump = null; }); };
@@ -202,7 +215,9 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
   // Asked in place: an AI answers with steps and the canvas takes them (director-canvas-ai.mjs).
   // What was learned about the models on the way: kept beside the canvases, read before every later request, and open to the person.
   const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
-  const outlineOf = board => { const { active: now, queued } = state(board); return { ...describeDirect(board, { now: now?.nodeId || null, waiting: queued }) }; };
+  const outlineOf = async board => { const { active: now, queued } = state(board), captions = new Map();
+    for (const card of board.nodes) if (card.mode === 'join' && captioned(card.settings)) { const found = await direct.captionsOf(board, card.id).catch(() => null); if (found) captions.set(card.id, found.lines); }
+    return describeDirect(board, { now: now?.nodeId || null, waiting: queued, captions }); };
   // A file another canvas keeps, as the canvas AI is shown it when it looks for things ("canvasFile": canvas id / file id): a picture
   // as it is, a video as its last moment.
   const canvasFilePeek = key => { const [boardId, fileId] = key.split('/'), board = owned(boardId), file = board.files?.[fileId]; if (!file) return null;
@@ -244,7 +259,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     if (moment && ['GET', 'HEAD'].includes(method)) { const asked = key => query?.get?.(key) || ''; return { file: await files.openMoment(moment[1], moment[2], cleanView({ ...(asked('at') ? { at: Number(asked('at')) } : {}), ...(asked('box') ? { box: asked('box').split(',').map(Number) } : {}) })) }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await files.openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|film-words|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask-hand|ask-wait|ask))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|film-words|translate|files|keep|own|asset|clear|line|remove|apply|clips|outline|asks|ask-stop|ask-go|ask-hand|ask-wait|ask))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') { const lost = await unreadNow(); return { data: { ...lost, items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } }; }
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -252,7 +267,7 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     if (id && !action && method === 'GET') { const bin = !boards.has(id) && query?.get?.('trash') === '1' ? await tidying.binned(id) : null; return { data: bin ? { ...view(woken(bin.board)), trashed: bin.key } : view(owned(id)) }; }
     if (id && !action && method === 'POST') return { data: await save(id, body) };
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), takes: clone(board.takes), shown: clone(board.shown), state: state(board), asks: asks.brief(id) } }; }
-    if (id && action === 'outline' && method === 'GET') return { data: outlineOf(owned(id)) };
+    if (id && action === 'outline' && method === 'GET') return { data: await outlineOf(owned(id)) };
     // How many frames each wired video has and at what rate, read from the files: the joining card's edit panel cuts to the frame.
     if (id && action === 'clips' && method === 'POST') return { data: { items: await files.clipFacts(id, body?.ids) } };
     if (id && action === 'apply' && method === 'POST') return { data: await apply(id, body) };
@@ -264,7 +279,8 @@ export async function createDirectorCanvas({ assertNotice = null, onCopiesReleas
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'take' && method === 'POST') { if (!plain(body)) throw fail(400, 'Say which take of which card.'); await direct.choose(owned(id), body); return { data: view(owned(id)) }; }
-    if (id && action === 'film-words' && method === 'POST') return { data: { words: await direct.filmWords(owned(id), String(body?.nodeId || '')) } };
+    if (id && action === 'film-words' && method === 'POST') { const words = await direct.filmWords(owned(id), String(body?.nodeId || '')); return { data: { words: words && { size: words.size, title: words.title, lines: words.lines } } }; }
+    if (id && action === 'translate' && method === 'POST') return { data: { said: await direct.translate(owned(id), String(body?.nodeId || '')) } };
     if (id && action === 'times' && method === 'POST') { await direct.times(owned(id), String(body?.nodeId || '')); return { data: view(owned(id)) }; }
     if (id && action === 'stop' && method === 'POST') { return { data: await stop(id, body) }; }
     if (id && action === 'own' && method === 'POST') return { data: await sounds.own(id, body) };

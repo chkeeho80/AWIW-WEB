@@ -155,15 +155,15 @@ export async function createComfyImageEditService({ directory, sharedDirectory, 
     const sourceFile = await upload(inspected.environment, buffer, binding);
     return enqueue(inspected, withComfyExecutionBinding(compileEnlargeWorkflow({ schemas: inspected.schemas, sourceFile, way, scale, maxEdge }), binding), 'upscale', {});
   }
-  // A canvas picture made twice as large, by SeedVR2 or by what there is; the engine keeps the file, which is the canvas's result.
+  // A canvas picture made twice as large or 4K (`target`), by SeedVR2 or by what there is; the engine keeps the file, which is the canvas's result.
   async function upscale(environmentId, body) {
     if (!plain(body) || typeof body.sourceId !== 'string' || !body.sourceId) throw fail(400, 'Choose one picture to make larger.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
-    const original = await assets.read(environmentId, body.sourceId, 'source'), size = enlargedSize(original, '2x');
+    const original = await assets.read(environmentId, body.sourceId, 'source'), size = enlargedSize(original, body.target === '4k' ? '4k' : '2x');
     if (!size) throw fail(409, 'This picture is already that large.', 'large-enough');
     const inspected = await inspect(environmentId), way = (enlargeWays(inspected.schemas).find(item => item.available) || {}).id || DEFAULT_WAY;
     const sourceFile = await upload(inspected.environment, original.buffer, binding);
-    const prepared = compileEnlargeWorkflow({ schemas: inspected.schemas, sourceFile, way, scale: size.scale, filenamePrefix: `${GENERATION_OUTPUT_FOLDERS.edit}/Upscale-${randomUUID()}` });
+    const prepared = compileEnlargeWorkflow({ schemas: inspected.schemas, sourceFile, way, scale: size.scale, maxEdge: Math.max(size.width, size.height), filenamePrefix: `${GENERATION_OUTPUT_FOLDERS.edit}/Upscale-${randomUUID()}` });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'upscale', { sourceId: body.sourceId });
   }
   async function enlarged(environmentId, promptId) {

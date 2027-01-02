@@ -520,7 +520,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.generate(id,body)),upscale:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.upscale(id,body)),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
     assertNotice:()=>comfy.assertH3Notice(),videoModelPreset:id=>modelPresets.get(id),modelChoices:(id,kind)=>modelChoices.list(id,kind),videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
-    videoSource:(id,body)=>comfy.videoSources.source(id,body),
+    videoSource:(id,body)=>comfy.videoSources.source(id,body),videoUpscale:comfy.videos.upscale,
     restartComfy:id=>comfy.startAgain(id),
     motion:{start:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.motion.start(id,body)),job:(id,jobId)=>comfy.motion.get(id,jobId),stop:(id,jobId)=>comfy.motion.stop(id,jobId),file:(id,jobId)=>comfy.motion.file(id,jobId)},
     // The optional lip-sync component (LatentSync + Demucs in runtimes/lipsync): prepared only when someone asks for it.

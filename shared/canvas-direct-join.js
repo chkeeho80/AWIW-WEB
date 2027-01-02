@@ -6,7 +6,9 @@ import { captionAcross, captionBreak, captionRoom } from './caption-looks.js';
 export const HEARD_AT = -14, LEVELS = Object.freeze({ own: 100, song: 30, bed: 50 }), SEAM_SECONDS = .5;
 export const CAPTIONS = Object.freeze(['none', 'bottom', 'middle', 'top']), FADE = Object.freeze({ in: .4, out: 1.5 });
 /** How far down the picture captions stand: the middle of plain ones, the foot of those in a look. */
-export const CAPTION_AT = Object.freeze({ top: .14, middle: .5, bottom: .86 }), CAPTION_FOOT = Object.freeze({ top: .16, middle: .53, bottom: .88 });
+const CAPTION_AT = Object.freeze({ top: .14, middle: .5, bottom: .86 }), CAPTION_FOOT = Object.freeze({ top: .16, middle: .53, bottom: .88 });
+/** How far down the words stand: where a hand put them, else at one of the three places. */
+export const captionHigh = ({ captions, captionAt } = {}, plain = true) => captionAt === undefined ? (plain ? CAPTION_AT : CAPTION_FOOT)[captions] ?? (plain ? CAPTION_AT : CAPTION_FOOT).bottom : plain ? captionAt : captionAt + .02;
 /** The title of a song: when it comes (seconds of the film), how long it takes to gather, stands and is there at all, and how far down. */
 export const TITLED = Object.freeze({ at: .9, come: 2.2, stay: 3.3, long: 4.9, high: .33 });
 /** How large the letters are in a picture of this size: plain captions, and a title, smaller where it would not fit across. */
@@ -38,11 +40,31 @@ export function soundSpan({ wire, seconds = 10 }, cuts) {
 }
 /** The stretch of a sound that is used, in frames: the wire's own, else the one chosen on its card. */
 export const heardUse = (wire, use) => wire?.use || use;
+/** Where the second 0 of a cut or of a laid sound would lie on the clock of the film: what a hand changed of a line is kept in the seconds of what it is said in, and goes along with it. */
+export const cutZero = cut => cut.at - cut.a / cut.fps, soundZero = (span, skip = 0) => span.at - span.from - skip;
+const sameLine = (one, two) => one.card === two.card && one.nth === two.nth && (one.said || '') === (two.said || '');
+/** The captions as the person left them. `heard`: the lines as they are said, on the clock of the film, each with its card and which of its
+ * lines it is; `zeros`: cutZero or soundZero by card. `said`: '' for one added by hand. `waits`: not put into the chosen language yet. */
+export function captionLines(heard, settings = {}, zeros = new Map(), seconds = Infinity) {
+  const { captionLang: lang = '', captionRows: rows = [] } = settings || {}, all = [...heard.map(({ text, ...line }) => ({ ...line, said: text, row: rows.find(row => sameLine(row, { ...line, said: text })) })), ...rows.filter(row => !row.said && zeros.has(row.card)).map(row => ({ card: row.card, nth: row.nth, said: '', from: 0, to: 0, row }))];
+  return all.filter(line => !line.row?.gone).map(({ row, ...line }) => {
+    const { off, len, words = {} } = row || {}, from = off === undefined ? line.from : (zeros.get(line.card) || 0) + off, to = from + (len ?? line.to - line.from), mine = words[lang];
+    return { ...line, from: Math.max(0, from), to: Math.min(seconds, to), text: mine ?? words[''] ?? (line.said || Object.values(words)[0] || ''), ...(lang && mine === undefined ? { waits: true } : {}) };
+  }).filter(line => line.to > line.from && line.from < seconds).sort((a, b) => a.from - b.from);
+}
+/** The rows with one line changed: its words in a language, its place ({ from, to } on the clock), or taken off. */
+export function captionRow(settings, line, { words, from, to, gone }, zeros = new Map()) {
+  const rows = settings?.captionRows || [], was = rows.find(row => sameLine(row, line)), rest = rows.filter(row => row !== was); if (gone && !line.said) return rest;
+  const next = { card: line.card, nth: line.nth, ...(line.said ? { said: line.said } : {}), ...was, ...(words ? { words: { ...was?.words, ...words } } : {}), ...(from === undefined ? {} : { off: Math.round((from - (zeros.get(line.card) || 0)) * 100) / 100, len: Math.round((to - from) * 100) / 100 }), ...(gone ? { gone: true } : {}) };
+  return [...rest, next].slice(-600);
+}
+/** What `lines` are in the language chosen on the card, put on it; `by`: the AI that did it. */
+export const captionsSaid = (settings, { lines, by }) => lines.reduce((all, { text, ...line }) => ({ ...all, captionRows: captionRow(all, line, { words: { [settings.captionLang]: text } }) }), { ...settings, ...(by ? { captionBy: by } : {}) });
 /** The lines of a laid song on the clock of the film: those of which more than half is heard there. `use` is the stretch of the song. */
 export function sungLines(lines, span, use, fps = 24) {
-  const shift = span.at - span.from - (use ? use[0] / fps : 0), end = span.at + span.seconds;
-  return (lines || []).map(({ from, to, text }) => ({ from: from + shift, to: to + shift, text })).map(row => ({ ...row, whole: row.to - row.from, from: Math.max(span.at, row.from), to: Math.min(end, row.to) }))
-    .filter(row => row.to - row.from > row.whole / 2).map(({ from, to, text }) => ({ from, to, text }));
+  const shift = soundZero(span, use ? use[0] / fps : 0), end = span.at + span.seconds;
+  return (lines || []).map(({ from, to, text }, nth) => ({ from: from + shift, to: to + shift, text, nth })).map(row => ({ ...row, whole: row.to - row.from, from: Math.max(span.at, row.from), to: Math.min(end, row.to) }))
+    .filter(row => row.to - row.from > row.whole / 2).map(({ whole: _whole, ...row }) => row);
 }
 /** Seconds of a sound that are used: the stretch chosen of it, or all of it. */
 export const heardSeconds = ({ use, seconds, fps = 24 }) => use ? (use[1] - use[0]) / fps : seconds;

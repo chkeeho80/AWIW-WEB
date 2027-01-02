@@ -7,7 +7,6 @@ import { shownTake } from '../../data/director-board.ts';
 import { kindOf, VIDEO_MAKERS } from '../../../shared/canvas-direct.js';
 import { goesInEnglish } from '../../../shared/spoken-lines.js';
 import { CAPTIONS, LEVELS } from '../../../shared/canvas-direct-join.js';
-import { CAPTION_LOOKS } from '../../../shared/caption-looks.js';
 import { ACE_MUSIC } from '../../../shared/music-engine-drafts.js';
 import { songModel, songRecipe, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
 import { base, emit } from '../../parts/base.ts';
@@ -33,8 +32,8 @@ export class OpenSide extends DeskPart {
   declare catalog: EngineCatalog | null;
   /** The next length is being set on the line of time. */
   declare planning: boolean;
-  /** Of a film to be joined: '' not made yet, 'same' as it was made, 'new' something was changed since. */
-  declare look: '' | 'same' | 'new';
+  /** Of a film to be joined: '' not made yet, 'same' as it was made, 'new' something was changed since; of a large one: 'words' only what is written in it, 'small' anything else. */
+  declare look: '' | 'same' | 'words' | 'small' | 'new';
   declare fine: boolean;
   /** Something of one's own to mind is being written. */
   declare adding: boolean;
@@ -55,6 +54,7 @@ export class OpenSide extends DeskPart {
     .seed small { display: block; margin-bottom: calc(var(--u) * .15); }
     .seed b { display: block; font-size: var(--font-size-open-value); font-weight: var(--weight-medium); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .seed:hover b, .seed[aria-pressed=true] b { color: var(--canvas-accent); }
+    .caption:not(:hover) .on { color: var(--canvas-caption); }
     .seed.differs b { color: var(--canvas-warm); }
     @keyframes lit { 0%, 55% { filter: drop-shadow(0 0 calc(var(--u) * .25) var(--canvas-accent)); } }
     @container style(--motion:full) { .lit { animation: lit 2s var(--ease-out); } }
@@ -133,7 +133,7 @@ export class OpenSide extends DeskPart {
       return { main: html`${wired ? '' : pick(say('voice'), 'voiceId', here(speech.kept, kept), say('voiceNew'))}${pick(say('model'), 'modelId', speech.models)}${pick(say('lora'), 'lora', speech.loras, say('caption.none'))}${seed}` };
     }
     const sounds = materials(board, card).filter(row => row.role !== 'clip'), levels = seen.levels || {}, percent = { min: 0, max: 100, by: 5 }, loud = (id: string, name: string, usual: number) => this.#value(name, 'levels', levels[id] ?? usual, { range: percent, shown: `${levels[id] ?? usual}%`, keep: value => ({ levels: { ...card.settings?.levels, [id]: Number(value) } }) });
-    return { main: html`${loud('own', say('loudOwn'), LEVELS.own)}${sounds.map(row => loud(row.card.id, nameOf(desk, row.card), LEVELS[row.role as 'song' | 'bed']))}${this.#value(say('captions'), 'captions', seen.captions || 'none', { choices: list(CAPTIONS, at => say('caption.' + at)) })}${(seen.captions || 'none') === 'none' ? '' : this.#value(say('captionLook'), 'captionLook', seen.captionLook || 'plain', { choices: list(Object.keys(CAPTION_LOOKS), look => say('look.' + look)) })}
+    return { main: html`${loud('own', say('loudOwn'), LEVELS.own)}${sounds.map(row => loud(row.card.id, nameOf(desk, row.card), LEVELS[row.role as 'song' | 'bed']))}<button type="button" class="seed caption" title=${say('captionOpen')} @click=${() => emit(this, 'script')}><small>${say('captions')}</small><b class=${(seen.captions || CAPTIONS[0]) === CAPTIONS[0] ? '' : 'on'}>${(seen.captions || CAPTIONS[0]) === CAPTIONS[0] ? say('caption.none') : seen.captionLang || say('captionSaid')}</b></button>
       ${sounds.some(row => row.role === 'song') ? this.#value(say('titled'), 'titled', seen.titled ? 'yes' : 'no', { choices: [{ value: 'no', label: say('caption.none') }, { value: 'yes', label: say('titledYes') }], keep: value => ({ titled: value === 'yes' || undefined }) }) : ''}${this.#value(say('fade'), 'fade', seen.fade ? 'yes' : 'no', { choices: [{ value: 'no', label: say('fadeNo') }, { value: 'yes', label: say('fadeYes') }], keep: value => ({ fade: value === 'yes' || undefined }) })}` };
   }
 
@@ -157,7 +157,7 @@ export class OpenSide extends DeskPart {
     return html`${this.#title()}<div class="care"><small>${say('soundIs')}</small><div class="chips">${(['song', 'voice', 'sound'] as DirectKind[]).map(kind => html`<button type="button" aria-pressed=${kindOf(card) === kind} @click=${() => desk.setSoundKind(card, DIRECT_KINDS[kind].mode!)}>${say('kind.' + kind)}</button>`)}</div></div>`;
   }
   #makes(kind: string, busy: boolean, why: string, made?: Take) {
-    const { desk, card, look } = this, old = !busy && outOfDate(desk, card), after = onwards(desk.board!, card.id), line = ['video', 'song', 'sound'].includes(kind) && Boolean(made) && !VIDEO_MAKERS[makerOf(desk, card) as 'scail-2']?.follow, make = kind === 'join' ? !look ? 'joinMake' : look === 'new' ? 'joinNew' : 'again' : made ? 'again' : 'make';
+    const { desk, card, look } = this, old = !busy && outOfDate(desk, card), after = onwards(desk.board!, card.id), line = ['video', 'song', 'sound'].includes(kind) && Boolean(made) && !VIDEO_MAKERS[makerOf(desk, card) as 'scail-2']?.follow, make = kind === 'join' ? !look ? 'joinMake' : look === 'same' ? 'again' : 'joinNew' : made ? 'again' : 'make';
     return html`<div class="doing">${busy ? html`<button type="button" class="go" @click=${() => desk.go(desk.boards.stopMaking(card.id))}>${say('stop')}</button>` : html`<button type="button" class="go" ?disabled=${Boolean(why)} @click=${() => emit(this, 'make', {})}>${say(make)}</button>
         ${why || card.lock || kind !== 'image' ? '' : html`<button type="button" class="quiet" @click=${() => emit(this, 'make', { count: 4 })}>${say('four')}</button>`}
         ${line ? html`<button type="button" class="quiet" aria-pressed=${this.planning} title=${say('lengthHint')} @click=${() => emit(this, 'plan', !this.planning)}>${say('lengthNow', { n: spell(Math.round((card.settings?.seconds || 6) * 10) / 10) })}</button>` : ''}`}
@@ -176,6 +176,7 @@ export class OpenSide extends DeskPart {
       ${['voice', 'join'].includes(kind) ? '' : this.#model(seen, edits)}
       <div class="vals">${main}</div>
       ${fine ? html`<button type="button" class="quiet" aria-expanded=${this.fine} @click=${() => { this.fine = !this.fine; }}>${this.fine ? say('fineHide') : [say('fine'), names.join(', ')].join(' · ')}</button>${this.fine ? html`<div class="fine">${fine}</div>` : ''}` : ''}
+      ${kind === 'join' && !busy && !over && ['words', 'small'].includes(this.look) ? html`<p class="why">${say(this.look === 'words' ? 'largerWords' : 'largerAnew')}</p>` : ''}
       ${result?.status === 'failed' ? html`<p class="why bad">${result.error}</p>` : ''}${!busy && outOfDate(desk, card) ? html`<p class="why">${say('stale')}</p>` : ''}${note && !busy ? html`<p class="why">${say('note.' + note)}</p>` : ''}
       ${voicesOver(desk, card) && !busy && !over ? html`<p class="why">${say('voicesMost')}</p>` : ''}${unsaid(desk, card) && !busy && !over ? html`<p class="why">${say('unsaid')}</p>` : ''}
       ${why && (odd || made || own.prompt || own.lyrics || kind === 'join') ? html`<p class="why">${why}${odd?.fit ? html` <button type="button" class="quiet" @click=${() => this.#set({ recipeId: odd.fit, modelName: undefined, videoModel: undefined, samplingProfileId: undefined, steps: undefined })}>${say('useFitting', { name: odd.name })}</button>` : ''}</p>` : ''}</div>

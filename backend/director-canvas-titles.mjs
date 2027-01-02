@@ -5,7 +5,7 @@
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { darkEnds, runFfmpeg } from './director-canvas-join.mjs';
-import { CAPTION_AT, plainCaption, plainCaptionSize, titleSize } from '../shared/canvas-direct-join.js';
+import { plainCaption, plainCaptionSize, titleSize } from '../shared/canvas-direct-join.js';
 import { standingCaptions } from '../shared/caption-looks.js';
 
 const HAIR = ' ', even = value => Math.max(2, Math.floor(value / 2) * 2), fix = value => Number(value).toFixed(2);
@@ -15,7 +15,7 @@ export const spacedLetters = (text, gap = HAIR + HAIR) => [...String(text)].map(
 const FULL = "lut=y='clip((val-16)*255/219,0,255)'";
 
 // The filter graph, and the text files it reads. title: '' for none. captions: [{ from, to, text }] in seconds of the video.
-export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', captions = [], captionAt = '', fade }) {
+export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', captions = [], captionAt, fade }) {
   // Sized by the shorter side, so a tall (9:16) video keeps its words inside the width.
   const k = Math.min(W, H) / 768, texts = [], graph = []; let last = '[0:v]';
   if (title) {
@@ -48,7 +48,7 @@ export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '
   // phone app lays its own buttons and title), lower on a wide one. Read in caption.otf.
   const said = standingCaptions(captions.filter(line => line && typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.from) && Number.isFinite(line.to) && line.to > line.from).map(({ from, to, text }) => ({ start: from, end: to, text: plainCaption(text, { width: W, height: H }) })), true).map(({ start, end, text }) => ({ from: start, to: end, text }));
   if (said.length) {
-    const size = plainCaptionSize({ width: W, height: H }), edge = fix(Math.max(2, 4 * k)), y = fix(H * (CAPTION_AT[captionAt] ?? (H > W ? 0.68 : 0.86)));   // where the person asked for them, else two thirds down a tall picture
+    const size = plainCaptionSize({ width: W, height: H }), edge = fix(Math.max(2, 4 * k)), y = fix(H * (captionAt ?? (H > W ? 0.68 : 0.86)));   // where the person asked for them, else two thirds down a tall picture
     const drawn = said.map((line, index) => { const a = fix(line.from), b = fix(line.to), name = `caption-${index}.txt`; texts.push({ name, text: line.text });
       return `drawtext=fontfile=caption.otf:textfile=${name}:text_align=C:fontcolor=white:fontsize=${size}:borderw=${edge}:bordercolor=black@0.85:shadowx=0:shadowy=${fix(2 * k)}:shadowcolor=black@0.4:x=(w-text_w)/2:y=${y}-text_h/2:alpha='if(lt(t,${a}),0,if(lt(t,${a}+0.12),(t-${a})/0.12,if(lt(t,${b}-0.12),1,if(lt(t,${b}),(${b}-t)/0.12,0))))'`; });
     graph.push(`${last}${drawn.join(',')}[v3]`); last = '[v3]';

@@ -76,6 +76,8 @@ export const openStyles = css`
   .big > .cut { background: var(--canvas-black); opacity: 0; object-fit: contain; }
   .big > .cut.see { opacity: 1; }
   :is(.told, .titled) { position: absolute; left: 50%; width: max-content; max-width: 100%; margin: 0; font-weight: var(--weight-medium); line-height: 1.22; text-align: center; white-space: pre-wrap; pointer-events: none; }
+  .told { pointer-events: auto; cursor: grab; touch-action: none; }
+  .told:active { cursor: grabbing; }
   .told[data-look=plain] { -webkit-text-stroke: .17em var(--color-stage); paint-order: stroke fill; }
   .told:is([data-look=film], [data-look=light]) { line-height: 1.345; }
   .told:not([data-look=plain]) { font-weight: var(--weight-regular); filter: drop-shadow(0 0 .06em color-mix(in srgb, var(--color-stage) 65%, transparent)) drop-shadow(0 0 .14em color-mix(in srgb, var(--color-stage) 55%, transparent)); }
@@ -85,6 +87,12 @@ export const openStyles = css`
   .told span span { display: inline; }
   .titled { color: var(--color-title-steam); font-weight: var(--weight-regular); letter-spacing: .08em; text-shadow: 0 0 .3em currentColor; }
   .unfolding > :is(img, video) { opacity: 0; }
+  .mark { position: absolute; right: calc(var(--u) * 1); bottom: calc(var(--u) * .8); font-weight: var(--weight-bold); text-shadow: var(--shadow-open-words); pointer-events: none; }
+  /* (So close that what was drawn anew can be told from what was there.) */
+  .big > :is(img, video) { transform-origin: 50% 38%; transition: scale .35s var(--ease-out); }
+  .big.near > :is(img, video) { scale: 2.6; }
+  .big > .before { opacity: 0; transition: none; pointer-events: none; }
+  .big > .before.see { opacity: 1; }
   .half { position: absolute; inset: 0 0 0 50%; }
   .glow { position: absolute; inset: 0; background: radial-gradient(60% 45% at 50% 100%, color-mix(in srgb, var(--canvas-accent) 34%, transparent), transparent); }
   .ask { position: absolute; left: calc(var(--u) * 1.6); right: calc(var(--u) * 1.6); bottom: calc(var(--u) * 1.5); font-size: var(--font-size-open-ask); font-weight: var(--weight-medium); line-height: 1.3; }
@@ -146,7 +154,9 @@ export const openStyles = css`
   .side { position: absolute; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
   .side.over-line { justify-content: flex-end; }
   .room { display: flex; flex-direction: column; flex: 0 1 auto; justify-content: safe center; min-height: 0; overflow: hidden auto; margin: -6px 0 -6px -6px; padding: 6px calc(var(--u) * .5) 6px 6px; scrollbar-width: none; pointer-events: auto; }
+  .room.whole { flex: 1; }
   .room > * { flex: none; }
+  .room > awiw-canvas-script { flex: 1; min-height: 0; }
   .room > awiw-open-side { flex: 0 1 auto; }
   .uses { position: absolute; bottom: calc(var(--u) * 2); display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); width: calc(max(var(--u) * 6.6, 90px) + 12px); margin-left: -6px; padding: 0 6px; overflow: hidden auto; scrollbar-width: none; }
   .uses > button { flex: none; line-height: 1.25; text-align: left; }

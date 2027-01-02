@@ -40,7 +40,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
   async function idle(environment) {
     const queue = await request(environment, 'queue');
     if (!Array.isArray(queue.queue_running) || !Array.isArray(queue.queue_pending)) throw fail(502, 'ComfyUI did not confirm its queue state.');
-    if (queue.queue_running.length || queue.queue_pending.length) throw fail(409, 'Wait for the current ComfyUI queue to finish before AI upscaling.');
+    if (queue.queue_running.length || queue.queue_pending.length) throw Object.assign(fail(409, 'Wait for the current ComfyUI queue to finish before AI upscaling.'), { code: 'video_upscale_busy' });
   }
   function delay(signal) {
     guard(signal);

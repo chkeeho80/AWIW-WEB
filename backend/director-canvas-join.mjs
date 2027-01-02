@@ -208,7 +208,7 @@ export function dialogueCaptions(clips, { maxChars = 16 } = {}) {
   for (const clip of clips) {
     const lines = (clip.lines || []).flatMap(line => captionPieces(line, maxChars)); if (!lines.length) continue;
     const span = Math.max(0.6, clip.end - clip.start), total = lines.reduce((sum, line) => sum + line.length, 0); let at = clip.start;
-    for (const line of lines) { const length = span * line.length / total, from = clip.offset + at, to = clip.offset + at + length; out.push({ from: Number(from.toFixed(2)), to: Number(Math.max(from + 0.5, to).toFixed(2)), text: line }); at += length; }
+    for (const [nth, line] of lines.entries()) { const length = span * line.length / total, from = clip.offset + at, to = clip.offset + at + length; out.push({ from: Number(from.toFixed(2)), to: Number(Math.max(from + 0.5, to).toFixed(2)), text: line, card: clip.card, nth }); at += length; }
   }
   return out;
 }
@@ -216,7 +216,7 @@ export function dialogueCaptions(clips, { maxChars = 16 } = {}) {
 /** The lines said in each cut as captions on the film's clock. */
 export async function cutCaptions(ffmpegPath, cuts, { width, height, seconds: whole, signal }) {
   const clocks = []; let offset = 0;
-  for (const cut of cuts) { const { lead, plays } = usedOf(cut); if (cut.talk) clocks.push({ offset, lines: cut.lines, ...await speechSpan(ffmpegPath, cut.path, { from: lead, seconds: plays, signal }) }); offset += plays; }
+  for (const cut of cuts) { const { lead, plays } = usedOf(cut); if (cut.talk) clocks.push({ offset, card: cut.card, lines: cut.lines, ...await speechSpan(ffmpegPath, cut.path, { from: lead, seconds: plays, signal }) }); offset += plays; }
   return dialogueCaptions(clocks, { maxChars: Math.max(10, Math.floor(width * 0.9 / (Math.min(width, height) / 768 * 46 * 0.6))) }).filter(line => line.from < whole);
 }
 /** Where a clip that speaks is cut close to its line: the frames left out before it, and the seconds used after them. */

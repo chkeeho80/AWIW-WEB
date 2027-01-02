@@ -3,11 +3,13 @@
 import { css, html } from 'lit';
 import { live } from 'lit/directives/live.js';
 import type { Card, Shown } from '../../data/director-types.ts';
+import { shownTake } from '../../data/director-board.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
 import { DIRECT_ROLES, kindOf } from '../../../shared/canvas-direct.js';
 import { heardSong, isSound, materials, modelIn, nameOf, onwards, outOfDate, say, weavesWords } from './direct.ts';
 import { ICON } from './icons.ts';
+import { largerName } from './larger.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { picturesOf } from './person-view.ts';
 import { tr } from './words.ts';
@@ -79,7 +81,7 @@ export class DirectCard extends DeskPart {
   willUpdate() {
     const { desk, card } = this, making = desk.view.working(card), { active } = desk.board!.state || {};
     if (making && !this.#making) this.#before = desk.board!.shown?.[card.id];
-    if (this.#making && !making && desk.view.made(card) && this.#before !== desk.board!.shown?.[card.id] && !motionReduced() && !isSound(card) && card.kind !== 'character') { this.unfolding = true; setTimeout(() => { this.unfolding = false; }, 8000); }
+    if (this.#making && !making && desk.view.made(card) && this.#before !== desk.board!.shown?.[card.id] && !motionReduced() && !isSound(card) && card.kind !== 'character' && !shownTake(desk.board!, card.id)?.larger) { this.unfolding = true; setTimeout(() => { this.unfolding = false; }, 8000); }
     this.#making = making;
     if (making) this.#since = active?.nodeId === card.id ? active.startedAt : '';
   }
@@ -113,13 +115,13 @@ export class DirectCard extends DeskPart {
   }
   render() {
     if (this.card.kind === 'text') return this.#note();
-    const { desk, card } = this, shown = desk.media(card), busy = desk.view.working(card), own = desk.view.result(card), count = desk.board!.takes?.[card.id]?.length || 0, model = modelIn(desk, card), holds = desk.view.holds(card), weave = busy || this.unfolding || !shown && !(kindOf(card) === 'join' && materials(desk.board!, card).length);
+    const { desk, card } = this, shown = desk.media(card), busy = desk.view.working(card), own = desk.view.result(card), count = desk.board!.takes?.[card.id]?.length || 0, model = modelIn(desk, card), holds = desk.view.holds(card), larger = busy && own?.enlarge, { active } = desk.board!.state || {}, weave = busy && !larger || this.unfolding || !shown && !(kindOf(card) === 'join' && materials(desk.board!, card).length);
     return html`<div class="pile">${count > 2 ? html`<i class="deck far"></i>` : ''}${count > 1 ? html`<i class="deck"></i>` : ''}
         <div class="frame ${this.unfolding ? 'unfolding' : ''}" style="aspect-ratio:${(1 / desk.shape(card)).toFixed(4)}">
           ${this.#shows(shown, busy)}
           ${weave ? html`<awiw-canvas-weave .desk=${desk} .card=${card} .since=${busy || this.unfolding ? this.#since : ''} .usual=${desk.view.usualSeconds(card)} .words=${busy || this.unfolding ? weavesWords(desk, card) : ''}></awiw-canvas-weave>` : ''}
           ${kindOf(card) === 'join' && shown && !busy ? html`<button type="button" class="play" aria-label=${tr('playFilm')} title=${tr('playFilm')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${(event: Event) => { event.stopPropagation(); desk.playing = card.id; desk.paint(); }}>${ICON.play}</button>` : ''}
-          ${busy ? html`<span class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>${own?.doing ? html`<small>${say('doing.' + own.doing)}</small>` : ''}` : html`<small>${say('waits')}</small>`}</span>` : ''}</div></div>
+          ${busy ? html`<span class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>${own?.doing ? html`<small>${say('doing.' + own.doing)}</small>` : larger ? html`<small>${largerName(larger)}${active?.share === undefined ? '' : ` · ${Math.round(active.share * 100)}%`}</small>` : ''}` : html`<small>${say('waits')}</small>`}</span>` : ''}</div></div>
       <div class="foot">${holds || kindOf(card) === 'join' || !model.choice ? '' : modelDot(model.choice)}<span class="cut" data-name>${nameOf(desk, card)}</span></div>${card.intent ? html`<div class="about">${card.intent}</div>` : ''}
       ${own?.status === 'failed' ? html`<div class="bad">${own.error}</div>` : !busy && outOfDate(desk, card) ? html`<div class="old">${say('stale')}<button type="button" @click=${this.#again}>${say('staleAgain')}</button></div>` : ''}
       ${holds || !(kindOf(card) in DIRECT_ROLES) ? '' : html`<button type="button" class="port in" data-port="in" aria-label=${tr('addInput')}>+</button>`}<button type="button" class="port" data-port="out" aria-label=${tr('addNext')}>+</button>`;

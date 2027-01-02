@@ -21,8 +21,14 @@ export type Settings = {
   language?: string; direction?: string; modelId?: string; lora?: string; voiceId?: string;
   /** A joined film's: how loud its videos (`own`) and each sound are, where its lines are written, and whether it opens on the song's title. */
   levels?: Record<string, number>; captions?: string; captionLook?: string; titled?: boolean; fade?: boolean;
+  /** How far down its captions stand where a hand put them, the language they are written in, what the person or an AI changed of them, and which AI put them into that language. */
+  captionAt?: number; captionLang?: string; captionRows?: CaptionRow[]; captionBy?: string;
   generation?: { seed?: number; steps?: number; cfg?: number; sampler?: string; scheduler?: string }; loras?: { name: string; strengthModel: number; strengthClip: number }[];
 };
+/** What is changed of one caption: `said` is the line as it is spoken (none: added by hand), the place is in the seconds of the card it is said in. */
+type CaptionRow = { card: string; nth: number | string; said?: string; words?: Record<string, string>; off?: number; len?: number; gone?: boolean };
+/** A caption as it will stand in the film, on its clock; `waits`: not put into the chosen language yet. */
+export type CaptionLine = { card: string; nth: number | string; said: string; from: number; to: number; text: string; waits?: boolean };
 /** The stretch of a video or a sound that is used, in frames: from this one, up to that one. */
 export type Use = [number, number];
 /** One thing a card made, with all it was made with. */
@@ -36,6 +42,8 @@ export type Take = {
   english?: string;
   maker?: string; note?: 'cut' | 'music' | 'korean'; lines?: ([number, number] | null)[];
   /** A face still to choose from; the bodies made for a face, and the one that goes with it. */
+  /** Made larger; of a joined film: the large one without its words, and that only the words were written anew. */
+  larger?: '2x' | '4k'; bare?: { fileId: string; key: string; size: Size }; rewritten?: boolean;
   fresh?: boolean; bodies?: Record<string, { promptId: string; index: number; size?: Size }>; build?: string;
   /** What a film was joined of, in its order. */
   wires?: Omit<Wire, 'id' | 'to'>[];
@@ -53,11 +61,11 @@ export type Wire = {
 };
 /** What is known of a video or a sound as it is: its frames and length, and how loud it is. */
 /** The words that will stand in a joined film, on its clock. */
-export type JoinWords = { size: [number, number]; title: string; lines: { from: number; to: number; text: string }[] };
-export type Facts = { fps?: number; frames?: number; seconds?: number; loud?: number };
+export type JoinWords = { size: [number, number]; title: string; lines: { card: string; nth: number; from: number; to: number; text: string }[] };
+export type Facts = { size?: Size; fps?: number; frames?: number; seconds?: number; loud?: number };
 export type Group = { id: string; name: string; nodeIds: string[]; folded?: boolean };
 export type Result = {
-  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'again'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
+  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'again'; of?: number; build?: string; enlarge?: '2x' | '4k'; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
 };
 type SongLine = { from: number; to: number; text: string; about?: boolean };
 export type Song = {
@@ -65,7 +73,8 @@ export type Song = {
   lines?: SongLine[]; timing?: string; unheard?: boolean;
 };
 export type BoardFile = { mime: string; name?: string; size?: Size };
-type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[] };
+/** `share`: how far the one being made larger is; `pace`: how long that takes here, in seconds for a million points of each frame, by `video-4k`. */
+type BoardState = { active?: { nodeId: string; startedAt: string; share?: number } | null; queued?: string[]; pace?: Record<string, number> };
 export type Board = {
   id: string; name: string; environmentId: string; revision: number; layoutRevision: number;
   /** Every take stays in its card; `shown` says which one it shows. */

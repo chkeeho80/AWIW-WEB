@@ -1,13 +1,13 @@
 // Videos joined by hand, played as they lie before anything is made: which cut is on, how far the clock is, and every sound at its
 // place and its loudness. The film made on the server follows the same rules (shared/canvas-direct-join.js).
-import type { Board, Card, Facts, JoinWords, Shown, Take, Wire } from '../../data/director-types.ts';
+import type { Board, CaptionLine, Card, Facts, JoinWords, Shown, Size, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
-import { CAPTIONS, cutsOf, darkAt, decibels, FADE, filmLyrics, heardSeconds, heardUse, lengthOf, levelOf, SEAM_SECONDS, soundSpan } from '../../../shared/canvas-direct-join.js';
+import { captionLines, captionRow, CAPTIONS, cutsOf, cutZero, darkAt, decibels, FADE, filmLyrics, heardSeconds, heardUse, lengthOf, levelOf, SEAM_SECONDS, soundSpan, soundZero } from '../../../shared/canvas-direct-join.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import type { Desk } from './desk.ts';
 import { materials, useOf } from './direct.ts';
 
-export type Cut = { wire: Wire; card: Card; shown: Shown | null; ready: boolean; fps: number; all: number; a: number; b: number; at: number; seconds: number; talks: boolean };
+export type Cut = { wire: Wire; card: Card; shown: Shown | null; ready: boolean; size?: Size; fps: number; all: number; a: number; b: number; at: number; seconds: number; talks: boolean };
 export type Laid = { wire: Wire; card: Card; shown: Shown | null; seconds: number; loud?: number; skip: number };
 type Span = { at: number; seconds: number; from: number; loop: boolean; whole: number };
 const DUCKED = 10 ** (-8 / 20), between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -16,16 +16,21 @@ export function pictureIn({ videoWidth, videoHeight, clientWidth, clientHeight }
   const by = videoWidth / videoHeight / (clientWidth / clientHeight) || 1, w = Math.min(1, by), h = Math.min(1, 1 / by); return [(1 - w) / 2, (1 - h) / 2, w, h];
 }
 /** Shows only a part of a cut, as large as the whole of it was. */
-function showPart(video: HTMLVideoElement, box?: [number, number, number, number]) {
+export function showPart(video: HTMLVideoElement, box?: [number, number, number, number]) {
   const { style } = video; if (!box) { style.transform = style.transformOrigin = style.clipPath = ''; return; }
   const [x, y, w, h] = pictureIn(video), [left, top, wide, high] = box, per = (value: number) => value * 100 + '%';
   style.transformOrigin = `${per(x)} ${per(y)}`; style.transform = `scale(${1 / wide}) translate(${per(-w * left)}, ${per(-h * top)})`;
   style.clipPath = `inset(${per(y + h * top)} ${per(1 - x - w * (left + wide))} ${per(1 - y - h * (top + high))} ${per(x + w * left)})`;
 }
 /** Everything a film is made of, as one line of text: the same line is the same film. */
-const lookOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = [], lyrics = '') => JSON.stringify([lyrics, wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), settings.captions || CAPTIONS[0], settings.captionLook || 'plain', Boolean(settings.titled), Boolean(settings.fade), [...care].sort()]);
+const bareOf = (wires: Partial<Wire>[], settings: Card['settings'] = {}, care: string[] = []) => JSON.stringify([wires.map(({ from, role, use, seam, mute, put, view }) => [role, from, use || 0, seam || 0, Boolean(mute), put ? [put.id, put.off, put.len, put.from] : 0, view?.box || 0]), Object.entries(settings.levels || {}).sort(), Boolean(settings.fade), [...care].sort()]);
+/** What is written in it: none of it counts while no captions are. */
+const wordsOf = ({ captions = CAPTIONS[0], captionLook = 'plain', captionAt, captionLang = '', captionRows = [], titled }: NonNullable<Card['settings']> = {}, lyrics = '') => JSON.stringify([Boolean(titled), captions === CAPTIONS[0] ? 0 : [lyrics, captionAt ?? captions, captionLook, captionLang, captionRows.map(row => JSON.stringify(row)).sort()]]);
+const lookOf = (wires: Partial<Wire>[], settings?: Card['settings'], care?: string[], lyrics?: string) => bareOf(wires, settings, care) + wordsOf(settings, lyrics);
 export const joinLook = (board: Board, card: Card) => lookOf(board.wires.filter(wire => wire.to === card.id), card.settings, card.care, filmLyrics(board, card.id));
 export const takeLook = (take: Take) => lookOf(take.wires || [], take.settings, take.care, take.lyrics);
+/** Only what is written in it differs from this take: its picture is the same. */
+export const sameBare = (board: Board, card: Card, take: Take) => bareOf(board.wires.filter(wire => wire.to === card.id), card.settings, card.care) === bareOf(take.wires || [], take.settings, take.care);
 
 export class JoinClock {
   /** Seconds into the film, and whether it is running. */
@@ -45,6 +50,9 @@ export class JoinClock {
   readonly #beds = new Map<string, HTMLAudioElement>();
   /** What will be written in the film, once it is known. */
   words: JoinWords | null = null;
+  /** The lettering the pointer rests on, seen before it is chosen. */
+  trying = '';
+  #lined: { of: unknown[]; lines: CaptionLine[] } = { of: [], lines: [] };
   #facts: Record<string, Facts> = {}; #asked = ''; #live = ''; #worded = ''; #soon?: ReturnType<typeof setTimeout>;
   constructor(desk: Desk, card: () => Card | undefined, video: (id: string) => HTMLVideoElement | null, told: () => void) { this.desk = desk; this.#card = card; this.#video = video; this.told = told; }
 
@@ -61,10 +69,21 @@ export class JoinClock {
     this.#worded = key; clearTimeout(this.#soon); if (none) { this.words = null; return; }
     this.#soon = setTimeout(() => { void this.desk.boards.filmWords(card.id).then(words => { if (this.#worded === key) { this.words = words; this.told(); } }, this.desk.report); }, 400);
   }
+  /** The captions of the card are written at all. */
+  get captioned() { const { captions = CAPTIONS[0] } = this.#card()?.settings || {}; return captions !== CAPTIONS[0]; }
+  get #zeros() { const { cuts } = this; return new Map<string, number>([...cuts.map(cut => [cut.card.id, cutZero(cut)] as const), ...this.sounds.map(sound => [sound.card.id, soundZero(this.span(sound, cuts), sound.skip)] as const)]); }
+  /** The captions as they stand on the card now, on the clock of the film. */
+  get lines(): CaptionLine[] {
+    const { settings } = this.#card() || {}; if (!this.words || !this.captioned) return []; const zeros = this.#zeros, { seconds } = this, of = [this.words, settings!.captionRows, settings!.captionLang, seconds, JSON.stringify([...zeros])];
+    if (of.some((value, at) => value !== this.#lined.of[at])) this.#lined = { of, lines: captionLines(this.words.lines, settings, zeros, seconds) as CaptionLine[] }; return this.#lined.lines;
+  }
+  get lineNow() { return this.lines.filter(line => this.t >= line.from && this.t < line.to + .35).at(-1); }
+  /** Something of a caption is changed on the card. */
+  write(line: CaptionLine, change: { words?: Record<string, string>; from?: number; to?: number; gone?: boolean }) { const card = this.#card(); if (!card) return; this.desk.setValues(card, { captionRows: captionRow(card.settings, line, { words: change.words, from: change.from, to: change.to, gone: change.gone }, this.#zeros) }); this.told(); }
   get cuts(): Cut[] {
     const { desk } = this, board = desk.board!, card = this.#card(); if (!card) return [];
     return cutsOf(materials(board, card).filter(row => row.role === 'clip').map(({ wire, card: from }) => {
-      const shown = desk.media(from), { fps = 24, frames = 0 } = shown ? this.#facts[from.id] || {} : {}; return { wire, card: from, shown, ready: Boolean(shown && frames), fps, frames, use: useOf(board, from), talks: !wire.mute && spoken(shownTake(board, from.id)?.settings.prompt || '').lines.length > 0 };
+      const shown = desk.media(from), { fps = 24, frames = 0, size } = shown ? this.#facts[from.id] || {} : {}; return { wire, card: from, shown, size, ready: Boolean(shown && frames), fps, frames, use: useOf(board, from), talks: !wire.mute && spoken(shownTake(board, from.id)?.settings.prompt || '').lines.length > 0 };
     })) as unknown as Cut[];
   }
   get sounds(): Laid[] {

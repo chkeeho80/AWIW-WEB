@@ -3,6 +3,7 @@ import { graphFor, choices, definitions, kind } from './comfy-composer-graph.mjs
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { largerFrame } from '../shared/image-enlarge.js';
 
 export const VIDEO_UPSCALE_LIMITS = Object.freeze({ maxSide: 2048, maxPixels: 2097152, maxFrames: 216000,
   maxDuration: 3600, maxWorkingBytes: 4 * 1024 ** 3, maxStagedBytes: 64 * 1024 ** 2,
@@ -64,9 +65,7 @@ export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, e
     || sourceWidth * sourceHeight > 4194304 || frames < 1 || frames > limits.maxFrames
     || !Number.isFinite(fps) || fps < 1 || fps > limits.maxFps || frames / fps > limits.maxDuration)
     throw fail('invalid_video_upscale_settings', 'Choose a supported video size, frame rate and range up to one hour.');
-  const portrait = sourceHeight > sourceWidth, square = sourceHeight === sourceWidth;
-  const width = target === '4k' ? portrait ? 2160 : 3840 : sourceWidth * 2;
-  const height = target === '4k' ? portrait || square ? 3840 : 2160 : sourceHeight * 2;
+  const { width, height } = largerFrame({ width: sourceWidth, height: sourceHeight }, target);
   const requiredScale = Math.min(width / sourceWidth, height / sourceHeight);
   if (width > limits.maxSide || height > limits.maxSide || width * height > limits.maxPixels
     || streams && (width < 64 || height < 64 || requiredScale < 1 || requiredScale > 4) || rtx && (width % 8 || height % 8))
