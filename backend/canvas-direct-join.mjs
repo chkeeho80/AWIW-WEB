@@ -24,16 +24,16 @@ const zerosOf = (plan, cuts) => new Map([...cuts.map(cut => [cut.from, cutZero(c
 // (Under a song laid beneath the film its words are those of the song, when they are sung in it; the cuts' own lines stand where it has none.)
 const wordsOf = (told, sung) => [...told.filter(line => !sung.some(row => row.from < line.to && row.to > line.from)), ...sung].sort((a, b) => a.from - b.from);
 /** The words as they are heard in the film, on the clock of what the card plays before it is made; `said`: as they stand on the card now. */
-export async function joinWords(plan, { ffmpegPath, write, signal }) {
+export async function joinWords(plan, { ffmpegPath, write, align, signal }) {
   const { settings, cuts, title } = plan, [width, height] = cuts[0].size || [16, 9], asked = captioned(settings), heard = [];
   if (asked) for (const [index, { item, from, a, all, seconds, fps, lines, wire }] of cuts.entries()) { const talk = Boolean(lines?.length) && !wire.mute; heard.push({ card: from, path: talk ? await write(item, `clip${index}.mp4`) : '', fps, seconds: all / fps, skip: a, keep: seconds, talk, lines }); }
-  const whole = cuts.reduce((sum, cut) => sum + cut.seconds, 0), lines = asked ? wordsOf(await cutCaptions(ffmpegPath, heard, { width, height, seconds: whole, signal }), sungBeneath(plan, cuts)) : [];
+  const whole = cuts.reduce((sum, cut) => sum + cut.seconds, 0), lines = asked ? wordsOf(await cutCaptions(ffmpegPath, heard, { width, height, seconds: whole, align, signal }), sungBeneath(plan, cuts)) : [];
   return { size: [width, height], title, lines, zeros: zerosOf(plan, cuts), whole };
 }
 /** Makes the film. `write` puts one of the card's things into the work folder and says where; `translated` puts what waits for it into the
  * chosen language; `large` makes the film larger before its words are written on it, or has it from before (`had`); `keep` is given that
  * larger film without words. */
-export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal, translated, large, keep }) {
+export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal, translated, align, large, keep }) {
   const { settings } = plan, ticked = id => plan.care.includes(id), cuts = [];
   for (const [index, { item, from, a, b, all, seconds, fps, lines, made, wire, follows }] of plan.cuts.entries()) {
     const path = await write(item, `clip${index}.mp4`), talk = Boolean(lines?.length) && !wire.mute, cut = { card: from, path, ...await probeClip(ffmpegPath, path, { signal }), skip: a, keep: seconds, mute: wire.mute === true, talk, lines: lines || [], box: wire.view?.box, carries: index > 0 && follows === plan.cuts[index - 1].from && !wire.view?.box && !plan.cuts[index - 1].wire.view?.box };
@@ -50,7 +50,7 @@ export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal, t
   for (const [index, sound] of plan.sounds.entries()) { const span = soundSpan(sound, clock), level = decibels(levelOf(settings, sound.wire), sound.loud); if (span.seconds > .3) laid.push({ ...span, level, fadeIn: FADE.in, fadeOut: FADE.out, path: await stretch(sound, index) }); }
   const mix = { talk: decibels(settings.levels?.own ?? 100), duck: ticked('duck') ? 8 : 0, seams: plan.cuts.map(cut => cut.wire.seam), laid, ...(settings.fade ? { fade: FADE, lit: Boolean(large || plan.title || captioned(settings)) } : {}) };
   const output = join(work, 'joined.mp4'), { seconds, ...small } = large?.had ? { seconds: lengthOf(clock), width: cuts[0].width, height: cuts[0].height } : await joinClips({ ffmpegPath, cuts, mix, output, signal });
-  const zeros = zerosOf(plan, clock), heard = captioned(settings) ? wordsOf(await cutCaptions(ffmpegPath, cuts, { ...small, seconds, signal }), sungBeneath(plan, clock)) : [], put = captioned(settings) && await translated(settings, captionLines(heard, settings, zeros, seconds), signal), told = put ? captionsSaid(settings, put) : settings;
+  const zeros = zerosOf(plan, clock), heard = captioned(settings) ? wordsOf(await cutCaptions(ffmpegPath, cuts, { ...small, seconds, align, signal }), sungBeneath(plan, clock)) : [], put = captioned(settings) && await translated(settings, captionLines(heard, settings, zeros, seconds), signal), told = put ? captionsSaid(settings, put) : settings;
   const captions = captioned(settings) ? captionLines(heard, told, zeros, seconds).filter(line => line.text.trim()) : [], { fps } = plan.cuts[0]; let { width, height } = small, input = 'joined.mp4', bare;
   if (large) { const made = large.had || await large.make({ path: output, ...small, fps, frames: Math.round(seconds * fps) }); [width, height] = made.size; input = 'bare.mp4'; if (made.path !== join(work, input)) await rename(made.path, join(work, input)); bare = { path: join(work, input), size: made.size }; }
   const look = captions.length && settings.captionLook && settings.captionLook !== 'plain' ? settings.captionLook : '';

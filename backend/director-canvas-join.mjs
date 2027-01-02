@@ -207,17 +207,28 @@ export function dialogueCaptions(clips, { maxChars = 16 } = {}) {
   const out = [];
   for (const clip of clips) {
     const lines = (clip.lines || []).flatMap(line => captionPieces(line, maxChars)); if (!lines.length) continue;
+    // (Where each was heard: it stands a moment longer than it is said, but not into the next.)
+    if (clip.heard?.length === lines.length) { for (const [nth, text] of lines.entries()) { const { from, to } = clip.heard[nth], next = clip.heard[nth + 1]?.from ?? Infinity; out.push({ from: Number((clip.offset + from).toFixed(2)), to: Number((clip.offset + Math.max(from + 0.5, Math.min(next, Math.max(to + 0.3, from + 1)))).toFixed(2)), text, card: clip.card, nth }); } continue; }
     const span = Math.max(0.6, clip.end - clip.start), total = lines.reduce((sum, line) => sum + line.length, 0); let at = clip.start;
     for (const [nth, line] of lines.entries()) { const length = span * line.length / total, from = clip.offset + at, to = clip.offset + at + length; out.push({ from: Number(from.toFixed(2)), to: Number(Math.max(from + 0.5, to).toFixed(2)), text: line, card: clip.card, nth }); at += length; }
   }
   return out;
 }
 
+// When each of several lines is said, by the aligner that also times songs (`align`); none where it is not there or cannot make them out: they share the time then.
+async function linesHeard(ffmpegPath, { path }, pieces, { lead, plays, align, signal }) {
+  const file = path + '.lines.flac', pad = 1.5;
+  try {
+    await runMedia(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-ss', String(lead), '-t', String(plays), '-i', path, '-vn', '-ac', '1', '-af', `aresample=16000,apad=pad_len=${pad * 16000}`, '-c:a', 'flac', file], { signal, faults: { missing: NO_FFMPEG, failed: words => new Error(words) } });
+    const { lines } = await align({ inputPath: file, text: pieces.join('\n'), duration: plays + pad, signal });
+    return lines?.length === pieces.length && lines.every(line => Number.isFinite(line.start) && line.end >= line.start) ? lines.map(line => ({ from: Math.min(line.start, Math.max(0, plays - 0.5)), to: Math.min(line.end, plays) })) : null;
+  } catch (error) { if (signal?.aborted) throw error; return null; } finally { await rm(file, { force: true }).catch(() => {}); }
+}
 /** The lines said in each cut as captions on the film's clock. */
-export async function cutCaptions(ffmpegPath, cuts, { width, height, seconds: whole, signal }) {
-  const clocks = []; let offset = 0;
-  for (const cut of cuts) { const { lead, plays } = usedOf(cut); if (cut.talk) clocks.push({ offset, card: cut.card, lines: cut.lines, ...await speechSpan(ffmpegPath, cut.path, { from: lead, seconds: plays, signal }) }); offset += plays; }
-  return dialogueCaptions(clocks, { maxChars: Math.max(10, Math.floor(width * 0.9 / (Math.min(width, height) / 768 * 46 * 0.6))) }).filter(line => line.from < whole);
+export async function cutCaptions(ffmpegPath, cuts, { width, height, seconds: whole, align, signal }) {
+  const clocks = [], maxChars = Math.max(10, Math.floor(width * 0.9 / (Math.min(width, height) / 768 * 46 * 0.6))); let offset = 0;
+  for (const cut of cuts) { const { lead, plays } = usedOf(cut); if (cut.talk) { const pieces = cut.lines.flatMap(line => captionPieces(line, maxChars)), heard = align && pieces.length > 1 ? await linesHeard(ffmpegPath, cut, pieces, { lead, plays, align, signal }) : null; clocks.push({ offset, card: cut.card, lines: cut.lines, heard, ...heard ? {} : await speechSpan(ffmpegPath, cut.path, { from: lead, seconds: plays, signal }) }); } offset += plays; }
+  return dialogueCaptions(clocks, { maxChars }).filter(line => line.from < whole);
 }
 /** Where a clip that speaks is cut close to its line: the frames left out before it, and the seconds used after them. */
 export async function closeToLine(ffmpegPath, { path, fps, seconds }, { signal } = {}) {
