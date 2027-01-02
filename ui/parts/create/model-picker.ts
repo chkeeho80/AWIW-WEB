@@ -19,6 +19,8 @@ export type Making={
   loras?:{source:LoraSource;files:string[];rows:{name:string}[]};
   use(answer:ModelAnswer):void;
   kept?():void;
+  /** Only which model is asked, without its numbers. */
+  only?:boolean;
 };
 export class ModelPicker{
   /** The models as last read. */
@@ -46,7 +48,7 @@ export class ModelPicker{
     if(environmentId&&(environmentId!==this.key||!this.list&&this.again&&Date.now()>this.again)){this.list=null;this.again=0;this.read(making)}
     const now=this.list&&making.now(this.list),name=this.title(making);
     const open=(event:Event)=>void openModelChooser({
-      choices:new ModelChoices(fetcher),list:this.list,environmentId,kind:making.kind,signal:making.signal,create:true,now:making.now,values:making.values,use:making.use,
+      choices:new ModelChoices(fetcher),list:this.list,environmentId,kind:making.kind,signal:making.signal,create:true,now:making.now,values:making.values,use:making.use,only:making.only,
       kept:()=>{this.read(making);making.kept?.()},from:{element:event.currentTarget as HTMLElement,title:making.title,ratio:making.ratio},
       ...(loras?{loras:{source:choice=>forModel(loras.source,choice),files:async()=>loras.files,rows:loras.rows}}:{}),
     });

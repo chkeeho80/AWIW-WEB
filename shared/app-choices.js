@@ -5,7 +5,7 @@ export const APP_CHOICES = Object.freeze([
   'awiw.reduce-motion', 'awiw.app-update-check-on-start', 'awiw.resources-gpu',
   'awiw.reminique.star', 'awiw.star.unseen', 'awiw.composer.image.reminique.pairs',
   'awiw.director.canvas.ai.v2', 'awiw.composer.music.writer.v1', 'awiw.composer.video.moves.writer.v1',
-  'awiw.music.notebook', 'awiw.canvas.boardSort', 'awiw.library-canvas.order', 'awiw.assetDelete.records', 'awiw.assetPicker.size',
+  'awiw.music.notebook', 'awiw.canvas.boardSort', 'awiw.library-canvas.order', 'awiw.assetDelete.records', 'awiw.assetPicker.size', 'awiw.remix.model',
 ]);
 export const CHOSEN = 'awiw:chosen';
 

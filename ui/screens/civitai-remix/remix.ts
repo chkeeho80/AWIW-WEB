@@ -6,9 +6,13 @@ import { getLocale } from '../../../shared/i18n.js';
 import { civitaiVisitUrl } from '../../../shared/civitai-visit-links.js';
 import { madeWhen } from '../../parts/earlier-works.ts';
 import { visitDomain } from '../../data/civitai-settings.ts';
-import { asFinished, isRunning, keptPicture, keptSmall, pastRemixes, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type PastRemix, type RemixJob, type RemixLora } from '../../data/remix.ts';
+import { ModelPicker, type Making } from '../../parts/create/model-picker.ts';
+import { environmentList } from '../../data/comfy-environments.ts';
+import { remixModel } from '../../../shared/remix-model.js';
+import { asFinished, chooseModel, chosenModel, isRunning, keptPicture, keptSmall, pastRemixes, remixWall, sawRemix, seenRemix, startRemix, stopRemix, watchRemix, type PastRemix, type RemixJob, type RemixLora } from '../../data/remix.ts';
 import { RemixStage, type Moment, type StagePhase } from './stage.ts';
 import { say } from './text.ts';
+import { modelButtonStyles } from '../../parts/create/model-picker.ts';
 import { styles } from './styles.ts';
 
 type RemixContext = {
@@ -19,7 +23,7 @@ type RemixContext = {
 const WAY_OUT: Record<string, string> = { 'no-ai': '#settings/ai-connections', 'no-ai-answered': '', 'no-engine': '#comfy/launcher', 'engine-off': '#comfy/launcher', 'engine-starting': '', 'no-model': '#comfy/model-hub', 'no-materials': '#civitai/curate' };
 
 export class CivitaiRemix extends LitElement {
-  static override styles = [base, styles];
+  static override styles = [base, modelButtonStyles, styles];
   static override properties = { phase: { state: true }, job: { state: true }, trouble: { state: true }, spot: { state: true }, known: { state: true }, past: { state: true }, opened: { state: true }, side: { state: true } };
   context!: RemixContext;
   private declare phase: StagePhase;
@@ -40,6 +44,7 @@ export class CivitaiRemix extends LitElement {
   /** A remix whose end has been told: it is not shown again by itself. */
   private over = seenRemix();
   private sayTimer = 0;
+  private models = new ModelPicker(() => this.requestUpdate());
 
   constructor() { super(); this.phase = 'idle'; this.job = null; this.trouble = null; this.spot = null; this.known = false; this.past = []; this.opened = null; this.side = null; }
 
@@ -59,6 +64,7 @@ export class CivitaiRemix extends LitElement {
     signal.addEventListener('abort', () => { clearTimeout(this.sayTimer); stage.close(); });
     signal.addEventListener('abort', watchRemix(job => this.hear(job)));
     signal.addEventListener('abort', visitDomain.subscribe(() => this.requestUpdate()));
+    signal.addEventListener('abort', environmentList.subscribe(() => this.requestUpdate()));
     void this.recall();
     remixWall(signal).then(items => { if (!signal.aborted) stage.wall(items); }, () => { /* The word stands by itself; pressing it says what is wrong. */ });
   }
@@ -96,7 +102,7 @@ export class CivitaiRemix extends LitElement {
     if (this.starting || this.phase === 'run') return;
     this.starting = true; this.trouble = null; this.over = this.job?.id || '';
     this.stage!.begin();
-    try { await startRemix(getLocale() === 'ko' ? 'ko' : 'en').then(job => { this.starting = false; this.hear(job); }); }
+    try { await startRemix(getLocale() === 'ko' ? 'ko' : 'en', this.models.list ? remixModel(this.models.list, chosenModel())?.id : undefined).then(job => { this.starting = false; this.hear(job); }); }
     catch (error) {
       const { code, message } = error as { code?: string; message: string };
       if (!this.isConnected) return;
@@ -136,6 +142,14 @@ export class CivitaiRemix extends LitElement {
     }, main ? 110 : 200);
   }
 
+  /** The image model that will draw: the same button and window as where pictures are made. */
+  private model() {
+    const environmentId = environmentList.get().builtin?.environmentId;
+    if (!environmentId) return nothing;
+    const making: Making = { kind: 'image', environmentId, signal: this.leaving.signal, title: say('word'), name: '', only: true,
+      now: list => remixModel(list, chosenModel()), use: ({ choice }) => { chooseModel(choice.id); this.requestUpdate(); } };
+    return this.models.title(making) ? this.models.view(making) : html`<span hidden>${this.models.view(making)}</span>`;
+  }
   private problem({ code, message }: { code: string; message: string }) {
     if (!Object.hasOwn(WAY_OUT, code)) return html`<p class="about" role="alert">${say('failed', { message })}</p>`;
     return html`<p class="about" role="alert">${say(code)}${WAY_OUT[code] ? html`<button @click=${() => location.assign(WAY_OUT[code]!)}>${say(code + '-go')}</button>` : nothing}</p>`;
@@ -153,16 +167,16 @@ export class CivitaiRemix extends LitElement {
       <button class="picture" style="left:${picture.left}px;top:${picture.top}px;width:${picture.width}px;height:${picture.height}px" aria-label=${say('open')} ?disabled=${!image?.assetId}
         @click=${() => this.context.openPicture(image!.assetId!)}>${this.stage!.draws ? nothing : html`<img src=${keptPicture(image!)} alt=${job.idea || ''}>`}</button>
       <div class="end ${end ? 'tall' : 'wide'}" style=${end ? `left:${end.left}px;top:${end.top}px` : ''}>
-        <p class="idea">${job.idea}</p>
+        <p class="idea">${job.idea}${this.opened && job.model ? html`<small>${job.model}</small>` : nothing}</p>
         <div class="acts"><button class="pill main" @click=${this.start}>${say('again')}</button>
-          ${this.opened ? html`<button class="pill" @click=${() => this.stage!.back()}>${say('toPast')}</button>` : html`<button class="pill" @click=${this.leave}>${say('first')}</button>`}</div>
+          ${this.opened ? html`<button class="pill" @click=${() => this.stage!.back()}>${say('toPast')}</button>` : html`<button class="pill" @click=${this.leave}>${say('first')}</button>${this.model()}`}</div>
       </div>`;
   }
   override render() {
     const { phase, trouble, spot, past, side } = this, job = this.opened ? asFinished(this.opened) : this.job;
     return html`<main class=${this.known ? phase : phase + ' opening'} tabindex="-1" @keydown=${this.keys}>
       <canvas aria-hidden="true"></canvas>
-      <div class="start"><button class="word" @click=${this.start}>${say('word')}</button>${trouble ? this.problem(trouble) : html`<p class="about">${say('about')}</p>`}</div>
+      <div class="start"><button class="word" @click=${this.start}>${say('word')}</button>${trouble ? this.problem(trouble) : html`<p class="about">${say('about')}</p>`}${this.model()}</div>
       ${phase === 'idle' ? nothing : job?.picks.map((pick, at) => html`<a class="caption" href=${civitaiVisitUrl('https://civitai.com/images/' + pick.id, visitDomain.get())} target="_blank" rel="noopener noreferrer" title=${say('source')}
         @pointerenter=${() => { this.stage!.hot = at; }} @pointerleave=${() => { this.stage!.hot = -1; }}><b>${say(pick.kind)}</b>${pick.taken}</a>`)}
       ${past.length && this.stage?.draws ? html`<button class="shelf" ?inert=${phase !== 'idle'} @click=${this.look}><i>${past.slice(0, 3).map(remix => html`<img src=${keptSmall(remix)} alt="">`)}</i>${say('past')}</button>` : nothing}

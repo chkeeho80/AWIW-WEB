@@ -36,6 +36,7 @@ import { createOnboarding } from './backend/onboarding.mjs';
 import { createFirstPicture } from './backend/first-picture.mjs';
 import { createHomeWriter } from './backend/home-writer.mjs';
 import { createRemix } from './backend/remix.mjs';
+import { REMIX_MODEL } from './shared/remix-model.js';
 import { createRemixLoras } from './backend/remix-loras.mjs';
 import { createRemixMaterials } from './backend/remix-materials.mjs';
 import { createRemixRecords } from './backend/remix-records.mjs';
@@ -606,7 +607,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
   civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
-  const settings=await start('settings',createSettingsService,{civitai,language:createAppLanguage({file:resolve(dataDir,'app-language.json')}),choices:createAppChoices({file:resolve(dataDir,'app-choices.json')})});
+  const appChoices=createAppChoices({file:resolve(dataDir,'app-choices.json')});
+  const settings=await start('settings',createSettingsService,{civitai,language:createAppLanguage({file:resolve(dataDir,'app-language.json')}),choices:appChoices});
   // App features ask the AI picker: a signed-in paid AI first, else the small local AI.
   const aiBrain=createAiBrain({
     providerHealth:async force=>{const store=await synavique.directorConversationStore(),defaults=store.getDefaults();return synavique.health(force,defaults.commands,defaults.projectPath||resolve(appRoot));},
@@ -618,14 +620,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   });
   activity.setAiHandover(aiBrain.handover);
   const imageRequest=async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;};
+  const builtInComfy=()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null;
   const homeWriter=createHomeWriter({file:resolve(dataDir,'home','writer.json')});
   const firstPicture=createFirstPicture({writer:homeWriter,stateFile:resolve(dataDir,'first-picture.json'),ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
     readPicture:id=>gallery.readImageForEdit(id,{original:true}),
     comfyRequest:imageRequest});
   const remix=createRemix({loras:createRemixLoras({listModels:query=>modelQueries.list(query),comfyRequest:imageRequest}),records:remixRecords,stateFile:resolve(dataDir,'remix.json'),materials:createRemixMaterials({operations:curate.operations,file:resolve(dataDir,'remix-materials.json')}),
     fetchPicture:async path=>{const result=await civitai.handle({method:'GET',path});await result?.file?.handle?.close?.();},
-    ask:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),pictureModels:()=>firstPicture.models(),comfyRequest:imageRequest});
-  const homeMedia=createHomeMedia({environment:()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null,modelHub:modelHub.operations,
+    ask:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),environment:builtInComfy,models:id=>modelChoices.list(id,'image'),chosenModel:()=>appChoices.read().choices[REMIX_MODEL],comfyRequest:imageRequest});
+  const homeMedia=createHomeMedia({environment:builtInComfy,modelHub:modelHub.operations,
     resolveVideo:videoAssets.resolve,
     resolveAudio:audioAssets.resolve,
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The engine request failed.');return result.data;},

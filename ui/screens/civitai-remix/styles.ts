@@ -78,7 +78,11 @@ export const styles = css`
   .end.tall { flex-direction: column; align-items: flex-start; max-width: min(400px, 30cqw); }
   .idea { max-width: 46em; font-size: var(--font-size-remix-idea); font-weight: var(--weight-medium); }
   .wide .idea { margin-inline-end: 14px; text-wrap: balance; }
-  .acts { display: flex; gap: 10px; }
+  .idea small { display: block; margin-top: 6px; color: var(--remix-soft); font-size: var(--font-size-remix-more); font-weight: var(--weight-regular); }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .wide .acts { flex: none; flex-wrap: nowrap; }
+  button.model-button { justify-self: center; background: var(--remix-press); color: var(--remix-soft); }
+  button.model-button:hover { background: var(--remix-press-lit); color: var(--remix-ink); }
   .pill { height: 42px; padding: 0 20px; border-radius: var(--radius-pill); background: var(--remix-press); white-space: nowrap; transition: background .2s, transform .2s; }
   .pill:hover { background: var(--remix-press-lit); }
   .pill:active { transform: scale(.97); }

@@ -1,6 +1,8 @@
 // The one remix of the app (backend/remix.mjs): what the AI spread out, what it took, what it drew. Read closely while one is
 // being made, and now and then otherwise, so that a remix an AI started shows here too.
 import { appRequest } from '../../shared/app-request.js';
+import { keepChoice } from '../../shared/app-choices.js';
+import { REMIX_MODEL } from '../../shared/remix-model.js';
 import { original, thumbnail } from './library-media.ts';
 import { closeWatchers, createLive, isAbort, type Reading } from './live.ts';
 
@@ -13,6 +15,8 @@ export type RemixLora = { id: string; name: string; gives: string; strength: num
 export type RemixJob = {
   id: string; status: 'gathering' | 'choosing' | 'drawing' | 'checking' | 'redrawing' | 'saving' | 'complete' | 'failed' | 'stopped';
   total?: number; hand: Material[]; picks: RemixPick[]; loras?: RemixLora[]; idea?: string; shape?: 'square' | 'portrait' | 'landscape';
+  /** The image model that draws it. */
+  model?: string;
   brain?: { kind: string; provider?: string; name?: string };
   image?: { url: string; width: number; height: number; assetId?: string | null; assetUrl?: string | null };
   error?: { code: string | null; message: string };
@@ -21,7 +25,7 @@ export type RemixJob = {
 /** A finished remix as it was kept (backend/remix-records.mjs). */
 export type PastRemix = {
   id: string; madeAt: string; idea: string; shape: NonNullable<RemixJob['shape']>;
-  image: { width: number; height: number; assetId: string }; loras?: RemixLora[];
+  model?: string; image: { width: number; height: number; assetId: string }; loras?: RemixLora[];
   materials: { id: number; kind: RemixKind; taken: string; why: string; width: number; height: number; picture: string | null }[];
 };
 
@@ -49,7 +53,11 @@ export function watchRemix(watch: (job: RemixJob | null | undefined) => void) {
 }
 
 const answered = ({ job }: { job: RemixJob | null }) => { remix.set({ data: job, error: null }); return job; };
-export const startRemix = async (language: string) => answered(await appRequest('/api/remix/start', { body: { language } }));
+/** `model`: an id of the list of image models; without one the server takes the person's choice. */
+export const startRemix = async (language: string, model?: string) => answered(await appRequest('/api/remix/start', { body: { language, ...(model ? { model } : {}) } }));
+/** The image model the person chose to draw remixes with; '' until they did. */
+export const chosenModel = () => { try { return localStorage.getItem(REMIX_MODEL) ?? ''; } catch { return ''; } };
+export const chooseModel = (id: string) => { try { keepChoice(localStorage, REMIX_MODEL, id); } catch { /* The server keeps it. */ } };
 export const stopRemix = async () => answered(await appRequest('/api/remix/stop', { body: {} }));
 const SEEN = 'awiw.remix.seen';
 /** The last remix whose picture was seen on this page: opening the page again begins afresh. */
@@ -61,7 +69,7 @@ export const remixWall = async (signal: AbortSignal): Promise<Material[]> => (aw
 /** The remixes made so far, newest first. */
 export const pastRemixes = async (signal: AbortSignal): Promise<PastRemix[]> => (await appRequest('/api/remix/past', { signal, cache: 'no-store' })).items;
 /** A kept remix as the one it was when it was finished: its materials are all that is left of the hand. */
-export const asFinished = ({ id, idea, shape, image, materials, loras }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, loras, image: { ...image, url: '' },
+export const asFinished = ({ id, idea, shape, model, image, materials, loras }: PastRemix): RemixJob => ({ id, status: 'complete', idea, shape, model, loras, image: { ...image, url: '' },
   hand: materials.map(({ id, width, height, picture }) => ({ id, previewUrl: '', width, height, picture })), picks: materials.map(({ id, kind, taken, why }, at) => ({ n: at + 1, id, kind, taken, why })) });
 export const keptSmall = ({ image }: PastRemix) => thumbnail(image.assetId);
 
