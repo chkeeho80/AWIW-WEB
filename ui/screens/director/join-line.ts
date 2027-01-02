@@ -20,11 +20,13 @@ const LEAST = 10, SEAMS = ['cut', 'j', 'l'] as const, between = (value: number, 
 export const joinTall = (sounds: number, captions: boolean) => 5.6 + (captions ? 2 : 0) + sounds * 2.5 + 3.6;
 
 export class JoinLine extends DeskPart {
-  static properties = { card: { attribute: false }, clock: { attribute: false }, films: { state: true }, menu: { state: true }, held: { state: true }, trimming: { state: true }, scripting: { type: Boolean } };
+  static properties = { card: { attribute: false }, clock: { attribute: false }, films: { state: true }, menu: { state: true }, held: { state: true }, trimming: { state: true }, scripting: { type: Boolean }, written: { type: Boolean } };
   declare card: Card;
   declare clock: JoinClock;
   /** The captions are open beside it. */
   declare scripting: boolean;
+  /** Its captions have their row below the cuts. */
+  declare written: boolean;
   declare films: Map<string, Film>;
   /** The cut whose meeting with the one before is being chosen. */
   declare menu: string;
@@ -212,7 +214,7 @@ export class JoinLine extends DeskPart {
         ${placed.slice(1).map(cut => { const how = say('seam.' + (cut.wire.seam || 'cut')); return html`<button type="button" class="seam ${cut.wire.seam ? 'on' : ''}" style="left:${cut.x - .25 * u}px" title=${how} aria-label=${say('seamOf', { name: nameOf(this.desk, cut.card), how })} aria-expanded=${menu === cut.card.id} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${() => { this.menu = menu === cut.card.id ? '' : cut.card.id; }}></button>`; })}
         ${chosen ? html`<div class="menu" style="left:${Math.max(0, chosen.x - 6 * u)}px" @pointerdown=${(event: Event) => event.stopPropagation()}>${SEAMS.map(seam => html`<button type="button" aria-pressed=${(chosen.wire.seam || 'cut') === seam} @click=${() => this.#meets(chosen, seam)}>${say('seam.' + seam)}</button>`)}</div>` : ''}
         <button type="button" class="more ${placed.length ? '' : 'first'}" style="left:${end}px" title=${say('joinAdd')} aria-label=${say('joinAdd')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${() => emit(this, 'add', end)}>+${placed.length ? '' : ' ' + say('joinAdd')}</button>${placed.some(cut => cut.ready) ? html`<b class="head"></b>` : ''}</div>
-      ${this.clock.captioned ? this.#words(X, u) : ''}${this.clock.sounds.map(sound => this.#lane(sound, X, u, placed))}${this.#said(placed)}`;
+      ${this.written ? this.#words(X, u) : ''}${this.clock.sounds.map(sound => this.#lane(sound, X, u, placed))}${this.#said(placed)}`;
   }
 }
 customElements.define('awiw-canvas-join-line', JoinLine);

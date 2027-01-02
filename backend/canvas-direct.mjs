@@ -286,7 +286,7 @@ export function createDirectMaking(on) {
   const wordsKnown = new Map();
   async function filmWords(board, id, signal) {
     let plan; try { ({ plan } = await planned(board, id, 0)); } catch (error) { if (['canvas_few_clips', 'canvas_input_empty'].includes(error.code)) return null; throw error; }
-    if (plan.way !== 'join') return null; for (const sound of plan.sounds) { if (sound.role === 'song') sound.sung = on.song(board, board.nodes.find(node => node.id === sound.from))?.lines; }
+    if (plan.way !== 'join') return null; for (const sound of plan.sounds) { if (sound.role === 'song' && on.song(board, board.nodes.find(node => node.id === sound.from))) sound.sung = (await on.songTimes(board.id, sound.from, signal))?.lines; }
     const key = JSON.stringify([captioned(plan.settings), plan.title, plan.cuts.map(cut => [cut.from, cut.item.key, cut.a, cut.b, cut.wire.mute, cut.lines]), plan.sounds.map(sound => [sound.from, sound.item.key, sound.use, sound.wire.put, sound.sung])]);
     if (!wordsKnown.has(key)) { if (wordsKnown.size > 40) wordsKnown.delete(wordsKnown.keys().next().value); wordsKnown.set(key, on.workIn(board, ({ ffmpegPath, put }) => joinWords(plan, { ffmpegPath, write: put, align: on.align })).catch(error => { wordsKnown.delete(key); throw error; })); }
     signal?.throwIfAborted(); return wordsKnown.get(key);

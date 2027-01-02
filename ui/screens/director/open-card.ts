@@ -135,7 +135,9 @@ export class OpenCard extends DeskPart {
     const size = isSound(card) ? plannedSize(desk, card) : this.over?.size || (desk.media(card) && !(kind === 'join' && this.#seesCuts) ? shownTake(desk.board!, card.id)?.size || desk.media(card)?.size || card.size : null) || plannedSize(desk, card); return size ? size[1] / size[0] : kind === 'image' ? 1 : 9 / 16;
   }
   /** What stands under the frame, in parts of the screen: a line of time, or a film's cuts. */
-  #under() { const card = this.#card, kind = kindOf(card); return kind === 'video' ? 7.4 : kind === 'join' ? joinTall(this.#clock!.sounds.length, this.#clock!.captioned) + 1.4 : isSound(card) ? kind === 'voice' && !this.desk.media(card) ? 3.4 : 8.6 : 0; }
+  /** The captions stand below the cuts: not while the film made of them is looked at, which holds them, unless they are known anyway. */
+  get #written() { const clock = this.#clock!; return clock.captioned && (this.#seesCuts || Boolean(clock.words)); }
+  #under() { const card = this.#card, kind = kindOf(card); return kind === 'video' ? 7.4 : kind === 'join' ? joinTall(this.#clock!.sounds.length, this.#written) + 1.4 : isSound(card) ? kind === 'voice' && !this.desk.media(card) ? 3.4 : 8.6 : 0; }
   /** The room the card has. While the star is asked everything of it is a little smaller and stands to the left. */
   get #room() { const { width, height } = this; return this.#star.aside ? { width: width * .6 / ASIDE, height: height / ASIDE } : { width, height }; }
   #layout() {
@@ -300,7 +302,7 @@ export class OpenCard extends DeskPart {
   /** What stands under the frame. */
   #line({ x, y, w }: { x: number; y: number; w: number }) {
     const { desk } = this, card = this.#card, kind = kindOf(card), at = `left:${x}px;top:${y}px;width:${w}px`;
-    if (kind === 'join') return html`<awiw-canvas-join-line class="under" style=${at} .desk=${desk} .card=${card} .clock=${this.#clock} .scripting=${this.scripting} @caption=${(event: CustomEvent<number>) => this.#script(true, event.detail)} @part=${(event: CustomEvent<string>) => { void this.#part(event.detail); }} @add=${(event: CustomEvent<number>) => { this.#addAt = event.detail; this.choosing = true; }}></awiw-canvas-join-line>`;
+    if (kind === 'join') return html`<awiw-canvas-join-line class="under" style=${at} .desk=${desk} .card=${card} .clock=${this.#clock} .scripting=${this.scripting} .written=${this.#written} @caption=${(event: CustomEvent<number>) => this.#script(true, event.detail)} @part=${(event: CustomEvent<string>) => { void this.#part(event.detail); }} @add=${(event: CustomEvent<number>) => { this.#addAt = event.detail; this.choosing = true; }}></awiw-canvas-join-line>`;
     if (kind !== 'video' && !isSound(card)) return '';
     const recipe = kind === 'video' ? this.catalog?.recipes?.find(row => row.id === makerOf(desk, card)) : undefined, limits = recipe?.limits?.frames ? { frames: recipe.limits.frames, fps: recipe.defaults?.fps || 24 } : null;
     return html`<awiw-canvas-time-line class="under ${w < 36 * unitOf(this.width, this.height) ? 'narrow' : ''}" style=${at} .desk=${desk} .card=${card} .take=${this.over} .media=${this.media} .limits=${limits} .planning=${this.planning} @planned=${() => { this.planning = false; }} @sing=${(event: CustomEvent<object>) => this.#make({ sing: event.detail })} @little=${this.#little} @out=${() => this.#frame(true)}></awiw-canvas-time-line>`;
