@@ -77,7 +77,7 @@ AWIW는 내 Windows PC에서 돌아가고 브라우저로 여는 창작 앱이�
 | **말로 고치기** | Ideogram 4.6 · Qwen Image 2.1 · FLUX.3 |
 | **영상** | FastH3 Omni · MiniMax H3 · Wan 2.2 · LTX 2.3 |
 | **동작 따라하기** | SCAIL-2 · MiniMax H3 캐릭터 교체 |
-| **음악과 효과음** | YuE2 · ACE-Step 1.5 Turbo · Stable Audio 3 |
+| **음악과 효과음** | YuE2 · [ACE Music](https://acemusic.ai) V1 Flash · Stable Audio 3 |
 | **음성** | VoxCPM2, 받아쓰기는 Qwen3-ASR과 Whisper large-v3-turbo |
 | **그림 업스케일** | SeedVR2 · 설치한 업스케일 모델 |
 | **영상 업스케일** | RelayVSR · RTX VSR · SeedVR2 |

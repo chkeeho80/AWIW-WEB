@@ -73,7 +73,7 @@ Pictures, videos, music, models and characters, each shown in its own way. Files
 | **Changing pictures by words** | Ideogram 4.6 · Qwen Image 2.1 · FLUX.3 |
 | **Video** | FastH3 Omni · MiniMax H3 · Wan 2.2 · LTX 2.3 |
 | **Motion** | SCAIL-2 · MiniMax H3 character swap |
-| **Music and sounds** | YuE2 · ACE-Step 1.5 Turbo · Stable Audio 3 |
+| **Music and sounds** | YuE2 · [ACE Music](https://acemusic.ai) V1 Flash · Stable Audio 3 |
 | **Voice** | VoxCPM2, with Qwen3-ASR and Whisper large-v3-turbo for transcription |
 | **Upscaling pictures** | SeedVR2 · the upscale models you have installed |
 | **Upscaling video** | RelayVSR · RTX VSR · SeedVR2 |
